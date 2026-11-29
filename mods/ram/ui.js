@@ -1,7 +1,7 @@
 // RAM's look and small shared helpers, used by main.js, all.js and hunk.js.
 import { div } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { keys, theme, shared, window } from "herdr";
+import { keys, theme, shared, setShared, props, window } from "herdr";
 
 export const AMBER = "#ffb547", CYAN = "#6fe3d3", GOLD = "#c9a24a", GREEN = "#7dff9b", RED = "#ff5f6d";
 // Other machines (.rodata, read-only memory): their own color, so they never pass for spaces.
@@ -38,14 +38,15 @@ export function navigating() {
   return n && typeof n.id === "string" && Date.now() - (Number(n.at) || 0) < NAV_LIFE ? n.id : null;
 }
 
-// A block's tooltip, on one line (multi-line tooltips draw their lines over
-// each other): what it is, where, and its state.
+// A block's hint, on one line: what it is, where, and its state.
 export function identity(a) {
   const where = [a.space_name, a.tab_name].filter(Boolean).join(" / ");
   return [a.title || a.program?.name || "terminal", where, LABEL[a.status] || "unreported"].filter(Boolean).join(" \u00b7 ");
 }
-// A heap row's or a block's tooltip: a command's (procs.js) also says a click peeks at it.
-export const tipOf = a => a.proc ? `${a.program?.name ?? "command"}: ${identity(a)} \u00b7 click: peek at its output` : identity(a);
+// A heap row's or a block's hint, and what a click does: an agent shows; a
+// command (procs.js) is peeked at.
+export const tipOf = a => a.proc ? `${a.program?.name ?? "command"}: ${identity(a)} \u00b7 Click: peek at its output`
+  : `${identity(a)} \u00b7 Click: show it`;
 // follow's return address (RET\u25b8): SP's amber, dimmed.
 export const RET_DIM = AMBER + "88";
 
@@ -88,18 +89,84 @@ export function led(a, size, motion) {
 }
 
 // A space's faults (agents that need you): FAULT n, or !n where room is short
-// (its tooltip says it in words).
-export function fault(n, compact = false) {
+// (its hint says it in words). ID: its own, for the hint (inside a row: depth 1).
+export function fault(n, compact = false, id = null) {
   const el = div().flex_none().px((compact ? 3 : 4) * U).rounded(2).bg("#3a1118").border(1).border_color(RED)
     .text_size((compact ? 10 : 10.5) * U).text_color(RED);
-  return compact ? el.tooltip(`FAULT ${n}: needs you`).child(`!${n}`) : el.child(`FAULT ${n}`);
+  const said = id ? hint(el.id(id), id, `FAULT ${n}: ${n === 1 ? "an agent needs" : `${n} agents need`} you`, "", 1) : el;
+  return said.child(compact ? `!${n}` : `FAULT ${n}`);
 }
 // A space's finished agents and commands you haven't looked at yet: +n in done's
 // cyan, boxed (the sticks' dim +n counts blocks that don't fit; ✓ is git's clean).
 export const DONE_BG = "#12423c";
-export function finished(n) {
-  return div().flex_none().px(3 * U).rounded(2).bg(DONE_BG).border(1).border_color(CYAN)
-    .text_size(10 * U).text_color(CYAN).tooltip(`${n} finished while you weren't looking`).child(`+${n}`);
+export function finished(n, id = null) {
+  const el = div().flex_none().px(3 * U).rounded(2).bg(DONE_BG).border(1).border_color(CYAN).text_size(10 * U).text_color(CYAN);
+  return (id ? hint(el.id(id), id, `+${n}: ${n === 1 ? "one finished" : `${n} finished`} while you weren't looking`, "", 1) : el).child(`+${n}`);
+}
+
+// The hint bar (the user's ask, after Bitwig's): instead of tooltips, the part
+// under the pointer says what it is, what its clicks do and its key, on the
+// thin bar along the bottom of the window (role "hint"), or, in a dialog, on
+// that dialog's own bottom line (hintLine()). Shared HINT lists the parts the
+// pointer is on, each { id, text, key, depth, overlay, from }: a part inside
+// another is one deeper, and a place's deepest shows (the panels' place, or a
+// dialog's). When the pointer comes onto a part, the parts as deep or deeper
+// are dropped, and so are other places'. FROM is the copy that drew it: after
+// each of its renders the list follows what it drew (endHints()), so a part
+// that went away under the pointer (it never says it was left) goes, and one
+// whose words changed says the new ones. ALSO: the part's own hover handler,
+// if it has one (an element has one).
+export const HINT = "ram.hint";
+// The hints' text size, on the bar and the dialogs' lines; hovered text is muted.
+export const HINT_TEXT = 11 * U;
+const copyOf = () => `${props()?.role ?? ""}@${props()?.overlay ?? ""}`;
+// The parts drawn with a hint in the render going on now, by id: { text, key }.
+let drawing = null;
+export function hint(el, id, text, key = "", depth = 0, also = null) {
+  const overlay = props()?.overlay ?? null, from = copyOf();
+  drawing?.set(id, { text, key });
+  return el.on_hover((on, cx) => {
+    also?.(on, cx);
+    const now = shared(HINT) ?? [], rest = now.filter(x => x.id !== id);
+    const next = on ? [...rest.filter(x => x.depth < depth && x.overlay === overlay), { id, text, key, depth, overlay, from }] : rest;
+    if (JSON.stringify(next) !== JSON.stringify(now)) setShared(HINT, next);
+  });
+}
+// A copy's render: beginHints() before it, endHints(cx) after it.
+export function beginHints() { drawing = new Map(); }
+export function endHints(cx) {
+  const drawn = drawing, from = copyOf();
+  drawing = null;
+  if (!drawn) return;
+  const fixed = () => {
+    const now = shared(HINT) ?? [];
+    const next = now.flatMap(x => x.from !== from ? [x] : drawn.has(x.id) ? [{ ...x, ...drawn.get(x.id) }] : []);
+    return JSON.stringify(next) !== JSON.stringify(now) ? next : null;
+  };
+  if (fixed()) cx.spawn(async () => { const next = fixed(); if (next) setShared(HINT, next); });
+}
+// What a place shows now (OVERLAY: a dialog's, null: the panels'): its deepest
+// part, the latest of those; null when the pointer is on none.
+export function hintNow(overlay = null) {
+  let best = null;
+  for (const x of shared(HINT) ?? []) if ((x.overlay ?? null) === overlay && (!best || x.depth >= best.depth)) best = x;
+  return best;
+}
+// A key and what it does, as the bars write them: the key in amber.
+export const keyPart = (k, what) => h_flex().flex_none().gap(5 * U).items_center()
+  .child(div().text_size(HINT_TEXT).font_semibold().text_color(AMBER).child(k))
+  .child(div().text_size(HINT_TEXT).text_color(theme().dim).child(what));
+// A dialog's own hint line, at its bottom: what the part under the pointer
+// says, else the dialog's main keys (KEYS: [key, what] pairs). EXTRA: parts
+// at its right end (the credits' close button).
+export function hintLine(keysShown = [], extra = []) {
+  const t = theme(), h = hintNow(props()?.overlay ?? null);
+  const row = h_flex().id("ram-dialog-hint").h((extra.length ? 24 : 19) * U).flex_none().gap(10 * U).items_center().overflow_hidden()
+    .border_t(1).border_color(t.border).pt(2 * U);
+  const said = h ? [div().flex_1().min_w(0).truncate().text_size(HINT_TEXT).text_color(t.muted).child(h.text),
+    ...(h.key ? [div().flex_none().text_size(HINT_TEXT).font_semibold().text_color(AMBER).child(h.key)] : [])]
+    : [...keysShown.map(([k, what]) => keyPart(k, what)), div().flex_1()];
+  return row.children(said).children(extra);
 }
 export const finishedW = n => textW(`+${n}`, 10 * U) + 6 * U + 2;
 
@@ -128,7 +195,7 @@ export function marks(sum, size = 11 * U) {
   return (sum?.marks ?? []).map(m => div().flex_none().text_size(size).text_color(MARK[m.kind]?.(t) ?? t.dim).child(m.short));
 }
 // A repo's "repo · branch" as one group: the repo name gives way first, so
-// the branch stays readable (the tooltip has both in full).
+// the branch stays readable (the hint has both in full).
 export function headGroup(head, color) {
   if (!head.repo || !head.branch) return div().min_w(0).truncate().text_color(color).child(head.text);
   return h_flex().min_w(0).gap(4 * U).items_center()

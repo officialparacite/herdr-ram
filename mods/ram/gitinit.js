@@ -10,7 +10,7 @@
 import { div } from "gpui-kit";
 import { h_flex, v_flex, InputState, Input } from "gpui-base";
 import { exec, readTextFile, props, closeOverlay, theme, shared, setShared, run, home } from "herdr";
-import { AMBER, CYAN, RED, U, stop, sameDir } from "./ui.js";
+import { AMBER, CYAN, RED, U, stop, sameDir, hint, hintLine } from "./ui.js";
 import { GIT_AGAIN } from "./git.js";
 
 export const TOOL_OPEN = "ram.tool.open";
@@ -152,10 +152,12 @@ export class GitInit {
       .child(div().flex_none().text_size(12.5 * U).font_semibold().text_color(CYAN).child("GIT"))
       .child(div().flex_1().min_w(0).truncate().text_size(11.5 * U).text_color(t.muted).child(title))
       .children(extra ? [extra] : []);
-    const hint = text => div().flex_none().text_size(10.5 * U).text_color(t.dim).child(text);
-    const row = (id, here, name, about, enabled, act) => h_flex().id(id).h(24 * U).flex_none().px(8 * U).gap(8 * U).items_center().rounded(2)
+    const note = text => div().flex_none().text_size(10.5 * U).text_color(t.dim).child(text);
+    // TIP: its hint.
+    const row = (id, here, name, about, enabled, act, tip) => h_flex().id(id).h(24 * U).flex_none().px(8 * U).gap(8 * U).items_center().rounded(2)
       .when(here, el => el.bg(AMBER + "1f"))
       .when(enabled, el => el.cursor_pointer().hover(st => st.bg(t.hover)))
+      .when(true, el => hint(el, id, tip))
       .on_mouse_down("left", stop)
       .on_click((_e, cx) => { cx.stop_propagation(); if (enabled) act(cx); })
       .child(div().w(10 * U).flex_none().text_size(11 * U).text_color(AMBER).child(here ? "\u25b8" : ""))
@@ -165,27 +167,29 @@ export class GitInit {
       const list = this.recent ?? [];
       const back = div().id("git-back").flex_none().px(6 * U).h(16 * U).flex().items_center().rounded(2).border(1).border_color(t.input)
         .text_size(10.5 * U).text_color(t.muted).cursor_pointer().hover(st => st.bg(t.hover).text_color(AMBER))
-        .tooltip("Back").on_mouse_down("left", stop)
+        .when(true, el => hint(el, "git-back", "Back \u00b7 Click: to creating a repo here", "\u2190")).on_mouse_down("left", stop)
         .on_click((_e, cx) => { cx.stop_propagation(); this.back(); cx.notify(); }).child("\u2190 back");
       return box.child(head("lazygit's recent repos", back))
         .child(v_flex().id("git-recent").flex_1().min_h(0).overflow_y_scrollbar()
           .children(list.map((repo, k) => row(`git-recent-${k}`, k === this.at, this.where(repo), "", true,
-            () => this.launch(repo)))))
-        .child(hint("\u2191\u2193 choose \u00b7 Enter: lazygit there \u00b7 \u2190 back \u00b7 Esc close"));
+            () => this.launch(repo), `${repo} \u00b7 Click: lazygit there`))))
+        .child(hintLine([["\u2191\u2193", "choose"], ["Enter", "lazygit there"], ["\u2190", "back"], ["Esc", "close"]]));
     }
     const recent = this.recent === undefined ? "reading lazygit's list\u2026"
       : this.recent.length ? `${this.recent.length} of lazygit's, to open instead` : "lazygit has none";
     return box.child(head(`${p.name ?? ""} \u00b7 ${where}`))
       .child(div().flex_none().text_size(11.5 * U).text_color(t.foreground).child(`${where} isn't in a git repository.`))
-      .child(div().id("git-branch").h(24 * U).flex_none().px(6 * U).flex().items_center().rounded(2).border(1).border_color(t.input)
+      .child(hint(div().id("git-branch").h(24 * U).flex_none().px(6 * U).flex().items_center().rounded(2).border(1).border_color(t.input),
+        "git-branch", "The first branch's name, if you want one \u00b7 Enter: the one marked below")
         .child(Input.new(this.branch).h_full().text_size(11.5 * U).text_color(t.foreground)))
-      .child(hint(`Its first branch: the name typed, else git's default${this.fallback ? ` (${this.fallback})` : ""}`))
+      .child(note(`Its first branch: the name typed, else git's default${this.fallback ? ` (${this.fallback})` : ""}`))
       .child(row("git-create", this.choice === 0, this.busy ? "Creating\u2026" : "Create a repo here", "git init, then lazygit", !this.busy,
-        cx => { this.choice = 0; this.create(cx); }))
+        cx => { this.choice = 0; this.create(cx); }, `git init in ${where}, then lazygit there \u00b7 Click: do it`))
       .child(row("git-recent-open", this.choice === 1, "Open a recent repo \u25b8", recent, Boolean(this.recent?.length),
-        cx => { this.choice = 1; this.toRecent(); cx.notify(); }))
+        cx => { this.choice = 1; this.toRecent(); cx.notify(); },
+        this.recent?.length ? "lazygit's recent repos, to open one instead \u00b7 Click: the list" : "lazygit has no recent repos yet"))
       .when(Boolean(this.error), el => el.child(div().id("git-error").flex_none().text_size(11 * U).text_color(RED).child(this.error)))
       .child(div().flex_1())
-      .child(hint("\u2191\u2193 choose \u00b7 Enter open \u00b7 Esc close"));
+      .child(hintLine([["\u2191\u2193", "choose"], ["Enter", "open"], ["Esc", "close"]]));
   }
 }

@@ -20,7 +20,8 @@ import { div } from "gpui-kit";
 import { h_flex, v_flex, InputState, Input, v_virtual_list, ScrollHandle } from "gpui-base";
 import { exec, readTextFile, theme, settings, panes, shared, setShared, run } from "herdr";
 import { READ } from "./git.js";
-import { AMBER, CYAN, GOLD, GREEN, RED, U, ADDR, REF, STATUS, stop, led, marks, tipOf, navigating, finished, DONE_BG } from "./ui.js";
+import { AMBER, CYAN, GOLD, GREEN, RED, U, ADDR, REF, STATUS, stop, led, marks, tipOf, navigating, finished, fault, DONE_BG,
+  hint, shortcut, terse } from "./ui.js";
 
 const HEADER_H = 19 * U, LABEL_H = 13 * U, STACK_H = 18 * U, SPACE_ROW = 20 * U, REPO_ROW = 15 * U, FILE_ROW = 17 * U;
 const HEAP_ROW = 19 * U, BOTTOM_H = 21 * U, PINS_H = 6 * U, DIFF_ROW = 15 * U, COMMIT_H = 30 * U;
@@ -260,7 +261,8 @@ export class AllStick {
     const toggle = this.view.reach(h_flex().id("ram-all-toggle").h(15 * U).px(5 * U).gap(4 * U).flex_none().items_center().rounded(2)
       .border(1).border_color(this.mode === "changes" ? AMBER : t.input).when(this.mode === "changes", el => el.bg(AMBER + "1f"))
       .cursor_pointer().hover(st => st.bg(t.hover))
-      .tooltip(this.mode === "changes" ? "Back to memory: the tree and every agent" : "Diff: each changed file's diff, and a commit box")
+      .when(true, el => hint(el, "ram-all-toggle", this.mode === "changes" ? "Back to memory: the tree and every agent \u00b7 Click: go back"
+        : "Diff: each changed file's diff, and a commit box \u00b7 Click: show it", terse(shortcut("ram.changes"))))
       .on_mouse_down("left", stop)
       .on_click((_e, cx) => { cx.stop_propagation(); this.toggle(); cx.notify(); })
       .children(this.view.key("ram.changes") ? [div().text_size(10 * U).font_semibold().text_color(AMBER).child(this.view.key("ram.changes"))] : [])
@@ -271,7 +273,8 @@ export class AllStick {
     const wrapBox = this.view.reach(div().id("ram-all-wrap").size(15 * U).flex_none().flex().items_center().justify_center().rounded(2)
       .border(1).border_color(wrap ? AMBER : t.input).when(wrap, el => el.bg(AMBER + "1f"))
       .text_size(10 * U).text_color(wrap ? AMBER : t.muted).cursor_pointer().hover(st => st.bg(t.hover))
-      .tooltip(wrap ? "Long diff lines wrap (click: one row each, scrolling sideways)" : "Wrap long diff lines")
+      .when(true, el => hint(el, "ram-all-wrap", wrap ? "Long diff lines wrap \u00b7 Click: one row each, scrolling sideways"
+        : "Long diff lines scroll sideways \u00b7 Click: wrap them"))
       .on_mouse_down("left", stop)
       .on_click((_e, cx) => { cx.stop_propagation(); setShared("ram.all.wrap", !wrap); cx.notify(); })
       .child("w"), "ram-all-wrap", { open: () => setShared("ram.all.wrap", !wrap), hint: wrap ? "one row each" : "wrap" });
@@ -330,7 +333,8 @@ export class AllStick {
       .when(s.active, el => el.bg(AMBER + "14")).hover(st => st.bg(t.hover))
       // ^b w's navigate mode is on it.
       .when(navigating() === s.id, el => el.border(1).border_color(CYAN))
-      .tooltip(`${ADDR(i)} ${s.name}: ${sum?.tip ?? "no git"}`)
+      .when(true, el => hint(el, `all-space-${s.id}`, `${ADDR(i)} ${s.name}: ${sum?.tip ?? "no git"}`
+        + " \u00b7 Click: show it \u00b7 Double-click: rename \u00b7 Drag: move it \u00b7 Right-click: its menu"))
       .on_mouse_down("left", (e, cx) => {
         cx.stop_propagation();
         v.grab("space", s.id, s.machine ?? "");
@@ -341,7 +345,8 @@ export class AllStick {
       // The arrow is a button of its own: pressing it doesn't drag the space
       // or count toward a double-click.
       .child(div().id(`all-fold-${s.id}`).w(11 * U).flex_none().text_size(10 * U).text_color(t.dim)
-        .when(count > 0, el => el.cursor_pointer().hover(st => st.text_color(AMBER)).tooltip(open ? "Fold" : "Unfold")
+        .when(count > 0, el => hint(el.cursor_pointer().hover(st => st.text_color(AMBER)), `all-fold-${s.id}`,
+          open ? "Click: fold its files" : "Click: unfold its files", "", 1)
           .on_mouse_down("left", stop)
           .on_click((_e, cx) => { cx.stop_propagation(); this.toggleFold(s.id); cx.notify(); }))
         .child(count > 0 ? (open ? "\u25be" : "\u25b8") : ""))
@@ -349,9 +354,8 @@ export class AllStick {
       .child(div().flex_1().min_w(0).truncate().text_size(11.5 * U).font_semibold().text_color(s.active ? AMBER : t.foreground).child(s.name))
       .children(hunks ? [hunks] : [])
       .children(sum?.repo ? marks(sum, 10.5 * U) : [])
-      .when(blocked > 0, el => el.child(div().flex_none().px(3 * U).rounded(2).bg("#3a1118").border(1).border_color(RED)
-        .text_size(10 * U).text_color(RED).child(`!${blocked}`)))
-      .when(done > 0, el => el.child(finished(done))),
+      .when(blocked > 0, el => el.child(fault(blocked, true, `allfault-${s.id}`)))
+      .when(done > 0, el => el.child(finished(done, `alldone-${s.id}`))),
       `all-space-${s.id}`, { open: () => v.go(s.id), rename: () => run("space.rename", { id: s.id }),
         fold: count > 0 ? want => fold(want) : null, scroll, hint: "show" });
   }
@@ -363,7 +367,8 @@ export class AllStick {
     const lines = f.binary ? "binary" : `+${f.add ?? 0} ${minus(f.del ?? 0)}`;
     return this.view.reach(h_flex().id(`all-file-${s.id}:${f.path}`).h(FILE_ROW).flex_none().pl(TREE_X + TREE_STEP * depth).pr(6 * U).gap(6 * U).items_center()
       .cursor_pointer().when(here, el => el.bg(t.selected)).hover(st => st.bg(t.hover))
-      .tooltip(`${f.path}: ${f.fresh ? "new file" : lines}`)
+      .when(true, el => hint(el, `all-file-${s.id}:${f.path}`, `${f.path}: ${f.fresh ? "new file" : lines}`
+        + ` \u00b7 Click: ${here && this.mode === "changes" ? "close its diff" : "its diff"}`))
       .on_mouse_down("left", stop)
       .on_click((_e, cx) => { cx.stop_propagation(); this.pick(s, r, f, cx); })
       .child(div().w(9 * U).flex_none().text_size(10.5 * U).text_color(LETTER[f.status] ?? AMBER).child(f.status))
@@ -408,7 +413,8 @@ export class AllStick {
       label(`HEAP \u2191${heap.length ? "  " + heap.length : ""}`),
       div().id("ram-all-heap-gap").h(HEAP_GAP).flex_none(),
       h_flex().id("ram-all-totals").h(BOTTOM_H).flex_none().px(6 * U).gap(6 * U).items_center().border_t(1).border_color(t.border)
-        .text_size(11 * U).tooltip(totals.tip)
+        .text_size(11 * U)
+        .when(true, el => hint(el, "ram-all-totals", `@: ${totals.tip}`))
         .child(div().flex_none().text_color(t.dim).child("@"))
         .children(marks(totals)),
     ];
@@ -433,7 +439,7 @@ export class AllStick {
     const red = a.status === "blocked", fin = a.status === "done", mine = a.space === active?.id && a.tab === active?.tabs.find(x => x.active)?.id;
     return this.view.reach(h_flex().id(`all-heap-${a.address}`).h(HEAP_ROW).flex_none().px(6 * U).gap(5 * U).items_center().cursor_pointer()
       .when(red, el => el.bg("#2a0f14")).when(fin, el => el.bg(DONE_BG + "aa")).hover(st => st.bg(red ? "#3a1520" : t.hover))
-      .tooltip(tipOf(a))
+      .when(true, el => hint(el, `all-heap-${a.address}`, tipOf(a)))
       .on_mouse_down("left", stop)
       .on_click((_e, cx) => { cx.stop_propagation(); this.view.open(a); })
       .child(led(a, 6, this.view.motion()))
@@ -466,7 +472,7 @@ export class AllStick {
         .when(sel.add > 0, e => e.child(div().flex_none().text_color(GREEN).child(`+${sel.add}`)))
         .when(sel.del > 0, e => e.child(div().flex_none().text_color(RED).child(minus(sel.del))))
         .child(this.view.reach(div().id("ram-all-diff-close").flex_none().px(3 * U).text_color(t.dim).cursor_pointer().hover(st => st.text_color(RED))
-          .tooltip("Close the diff").on_mouse_down("left", stop)
+          .when(true, el => hint(el, "ram-all-diff-close", "Close the diff \u00b7 Click: close it")).on_mouse_down("left", stop)
           .on_click((_e, cx) => { cx.stop_propagation(); this.closeDiff(); cx.notify(); }).child("\u00d7"),
           "ram-all-diff-close", { open: () => this.closeDiff(), close: () => this.closeDiff(), hint: "close the diff" })));
     const diffRowsShown = this.wrap ? this.wrapped(wrapColumns(width)) : this.rows;
@@ -481,7 +487,8 @@ export class AllStick {
     const commit = h_flex().id("ram-all-commit-row").h(COMMIT_H).flex_none().px(6 * U).gap(6 * U).items_center().border_t(1).border_color(t.border)
       .child(this.view.reach(div().id("ram-all-commit-message").flex_1().min_w(0).h(22 * U).px(6 * U).flex().items_center().rounded(2).border(1)
         .border_color(this.typing ? AMBER : t.input).cursor_text()
-        .tooltip(target ? `Commits all ${target.dirty} changed files in ${target.name} (${sel.name})` : "Pick a file first: its repo is the one committed")
+        .when(true, el => hint(el, "ram-all-commit-message", target ? `The commit's message: it commits all ${target.dirty} changed files in ${target.name} (${sel.name})`
+          : "The commit's message: pick a file first (its repo is the one committed)"))
         .on_mouse_down("left", stop)
         .child(Input.new(this.input).h_full().text_size(11 * U).text_color(t.foreground)),
         "ram-all-commit-message", { open: () => this.input.focus(), hint: "type the message" }))

@@ -222,8 +222,8 @@ const LABELS = {
   "pane.go": "focus", "pane.swap": "swap", "pane.split:right": "split right",
   "pane.split:down": "split down", "pane.close": "close pane", "pane.zoom": "zoom",
   "agent.next": "next", "agent.prev": "prev", "lazygit": "lazygit", "rg": "search",
-  "ram.meta": "meta", "ram.space": "space", "ram.hunk": "hunk", "ram.follow": "follow", "ram.enter": "enter",
-  "ram.bp": "BP here", "ram.peek": "peek", "ram.changes": "diff", "ram.credits": "credits",
+  "ram.meta": "SP\u25b8", "ram.space": "BP\u25b8", "ram.hunk": "hunk", "ram.follow": "follow", "ram.enter": "enter",
+  "ram.bp": "BP here", "ram.peek": "peek", "ram.changes": "diff", "ram.settings": "settings", "ram.credits": "credits",
   "app.palette": "palette", "app.help": "all keys", "app.settings": "settings",
   "layout.toggle:sidebar": "sidebar", "layout.switch": "layout", "app.zoom_in": "bigger",
   "app.zoom_out": "smaller", "app.zoom_reset": "normal size", "passthrough": "send ^b",
@@ -256,7 +256,7 @@ function hints() {
   for (const [action, spellings] of byAction) {
     const base = action.split(":")[0];
     const id = MERGED.has(base) ? base : action;
-    // RAM's P hides what's under its terminal: in meta the sticks.
+    // RAM's P hides what's under its terminal: in the SP view the sticks.
     const label = id === "ram.peek" && shared("ram.zoom") === "meta" ? "sticks" : LABELS[id];
     const item = items.get(id) ?? { id, keys: [], label: label ?? action.replace(/[._:]/g, " ") };
     item.keys.push(shown(spellings));

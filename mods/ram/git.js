@@ -263,7 +263,7 @@ export class Git {
   //          space name already says it, and main/master go)
   //   marks  ↑n commits to push, ↓n to pull, ±n uncommitted files, ⌂ no
   //          remote, or ✓ when none of those, for the space's own repo
-  //   tip    the same in words, on one line (tooltips can't wrap)
+  //   tip    the same in words, on one line (for a hint)
   // repo is info(): undefined while checking, null when there's none.
   summary(s, ps) {
     const g = this.info(s, ps);

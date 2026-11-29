@@ -130,6 +130,19 @@
           ]
         }
       ]
+    },
+    {
+      "id": "ram-hint",
+      "type": "block",
+      "size": {
+        "px": 26
+      },
+      "content": {
+        "mod": "ram",
+        "props": {
+          "role": "hint"
+        }
+      }
     }
   ]
 }
