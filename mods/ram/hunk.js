@@ -18,7 +18,7 @@
 import { div } from "gpui-kit";
 import { h_flex, v_flex, InputState, Input } from "gpui-base";
 import { exec, setShared, props, closeOverlay, theme } from "herdr";
-import { AMBER, CYAN, U, stop, ago, sameDir } from "./ui.js";
+import { AMBER, CYAN, U, stop, ago, sameDir, hint, hintLine } from "./ui.js";
 
 export const HUNK_LABEL = "ram.hunk";
 
@@ -144,6 +144,7 @@ export class HunkMenu {
       const here = k === this.choice;
       return h_flex().id(`hunk-cmd-${cmd.id}`).h(24 * U).flex_none().px(8 * U).gap(8 * U).items_center().rounded(2).cursor_pointer()
         .when(here, el => el.bg(AMBER + "1f")).hover(st => st.bg(t.hover))
+        .when(true, el => hint(el, `hunk-cmd-${cmd.id}`, `hunk ${cmd.name}: ${cmd.about} \u00b7 Click: open it`))
         .on_mouse_down("left", stop)
         .on_click((_e, cx) => { cx.stop_propagation(); this.pick(cmd); })
         .child(div().w(10 * U).flex_none().text_size(11 * U).text_color(AMBER).child(here ? "\u25b8" : ""))
@@ -160,10 +161,11 @@ export class HunkMenu {
       .child(h_flex().gap(6 * U).items_center()
         .child(div().text_size(12.5 * U).font_semibold().text_color(CYAN).child("hunk"))
         .child(div().min_w(0).truncate().text_size(11.5 * U).text_color(t.muted).child(`${p.name ?? ""}${p.repo ? " \u00b7 " + p.repo : ""}`)))
-      .child(div().id("hunk-ref").h(24 * U).flex_none().px(6 * U).flex().items_center().rounded(2).border(1).border_color(t.input)
+      .child(hint(div().id("hunk-ref").h(24 * U).flex_none().px(6 * U).flex().items_center().rounded(2).border(1).border_color(t.input),
+        "hunk-ref", "A ref or range, if you want one: diff, show, log and stash show take it \u00b7 Enter: open the one marked")
         .child(Input.new(this.ref).h_full().text_size(11.5 * U).text_color(t.foreground)))
       .child(v_flex().flex_none().children(COMMANDS.map(row)))
-      .child(div().text_size(10.5 * U).text_color(t.dim).child("\u2191\u2193 choose \u00b7 Enter open \u00b7 Esc close"));
+      .child(hintLine([["\u2191\u2193", "choose"], ["Enter", "open"], ["Esc", "close"]]));
   }
 }
 
@@ -192,8 +194,8 @@ export function hunkLine(view, e, shown, created) {
   const hovered = view.hoverTab === `hunk:${key}`;
   return h_flex().id(`hunk-${key}`).h(HUNK_LINE).flex_none().gap(6 * U).items_center().rounded(2).cursor_pointer()
     .when(here, el => el.bg(AMBER + "14")).hover(st => st.bg(t.hover))
-    .on_hover(view.hovering(`hunk:${key}`))
-    .tooltip(`${e.title || nameOf(e)}: ${words}${short ? ` \u00b7 /hunk ${short}` : ""}${here ? "" : " \u00b7 click: show it"}`)
+    .when(true, el => hint(el, `hunk-${key}`, `${e.title || nameOf(e)}: ${words}${short ? ` \u00b7 /hunk ${short}` : ""}${here ? "" : " \u00b7 Click: show it"}`,
+      "", 0, view.hovering(`hunk:${key}`)))
     .on_mouse_down("left", stop)
     .on_click((_e, cx) => { cx.stop_propagation(); view.showTool(e.tab); })
     .child(div().flex_none().text_size(10 * U).text_color(here ? AMBER : CYAN).child("\u25c6"))

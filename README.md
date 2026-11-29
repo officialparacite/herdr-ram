@@ -10,33 +10,35 @@ A Herdr layout for working on many projects at once. Each space is one project
 fit on one screen. You see which agents are working, which need you, what's
 running and what changed in each repo without opening anything.
 
-![RAM's meta level](preview.png)
+![RAM's SP view](preview.png)
 
-## Two levels, two pointers
+## Two views, two pointers
 
-Press `ctrl-b` and then the level's key, or click its button on the strip at
-the top. Each level keeps its own place, the way a stack keeps two pointers,
+Press `ctrl-b` and then the view's key, or click its button on the strip at
+the top. Each view keeps its own place, the way a stack keeps two pointers,
 and switching takes you back to it.
 
-- **meta** (`^b m`), above, at **SP▸** (amber): every space as a stick below
-  your terminal. A stick shows the space's tabs, its agents and running
+- **The SP view** (`^b m`), above, at **SP▸** (amber): every space as a stick
+  below your terminal. A stick shows the space's tabs, its agents and running
   commands (green working, red needs you, a cyan `+n` for what finished while
   you weren't looking) and its git branch. The `@` stick on the left lists
   every space with the files changed in each. Click a stick or a tab and the
-  terminal shows it; you stay in meta. SP marks that tab: it's the pointer
-  that jumps.
-- **space** (`^b i`), at **BP▸** (white): the space you work in, at its work
-  tab, with its stack of tabs, heap of agents and commands, other machines,
-  git, its reviews (HUNK) and its repo's languages (LANG, below). Each space
-  keeps its own BP, and it stays where you left it. A strip under the
-  terminal shows SP's tab.
+  terminal shows it; you stay in the SP view. SP marks that tab: it's the
+  pointer that jumps.
+- **The BP view** (`^b i`), at **BP▸** (white): the space you work in, at its
+  work tab, with its stack of tabs, heap of agents and commands, other
+  machines, git, its reviews (HUNK) and its repo's languages (LANG, below).
+  Each space keeps its own BP, and it stays where you left it. A strip under
+  the terminal shows SP's tab.
 
-For example: you work in api `&2` and watch an agent in testing `*1` from
-meta. `^b i` takes you back to api `&2`, and `^b m` to testing `*1`.
+For example: you work in api `&2` and watch an agent in testing `*1` from the
+SP view. `^b i` takes you back to api `&2`, and `^b m` to testing `*1`.
 
 lazygit and hunk open in tabs of their own, search and replace (`^b /`) in a
 window over the tab you're in, the `ctrl-b` key bar works in every layout, and
-an optional Neovim theme follows the layout.
+an optional Neovim theme follows the layout. A settings button (or `^b o`)
+opens RAM's settings, and a thin bar along the bottom says what the part under
+the pointer does, and its key.
 
 ## What's in it
 
@@ -44,14 +46,14 @@ an optional Neovim theme follows the layout.
 |---|---|
 | `layouts/ram.json`, `layouts/ram.svg` | the layout, and the picture Settings shows for it |
 | `themes/ram.json` | phosphor green on near-black, amber for the current thing |
-| `mods/ram/` | the layout's mod: the strip, the side column, the sticks, the peek strip, HUNK, LANG, GIT's dialog, the search window (and `ram-search`) and the credits |
+| `mods/ram/` | the layout's mod: the strip, the side column, the sticks, the peek strip, HUNK, LANG, GIT's dialog, the search window (and `ram-search`), the settings, the hint bar and the credits |
 | `mods/ram-menu/` | the terminals' right-click menu: Copy and Paste, then Herdr's own items |
 | `mods/prefix/` | the `ctrl-b` key bar, in every layout (with `^b w` navigate mode, `^b g` lazygit and `^b /` search) |
 | `mods/text-bigger/`, `mods/text-smaller/` | ⌘+ and ⌘−: the terminals' text a size bigger or smaller |
 | `keys.json` | my whole keymap: the `ctrl-b` keys, ⌘+/⌘−, and my terminal keys |
 | `nvim/` | my Herdr colorschemes (`herdr`, `herdr-ram`, `herdr-traveler`, `herdr-night-city`) and the switch that follows the layout (LazyVim) |
 | `tests/` | `verify.mjs`, checks that need no Herdr window; `search-e2e.mjs`, the search window with real ripgrep, fzf and bat; and `mutate.py` |
-| `preview.png` | a picture of the meta level (the gallery shows it) |
+| `preview.png` | a picture of the SP view (the gallery shows it) |
 | `RECIPE.md` | the brief to build RAM from scratch; an agent installs from it |
 
 ## What it installs
@@ -94,20 +96,31 @@ To update a machine, ask it the same again.
 `ctrl-b` then `space` switches layouts. `ctrl-alt-shift-escape` always goes back
 to Herdr's `main` layout and default keys.
 
-## The levels
+## The views
 
-| Level | The terminal | The side column | Under the terminal |
+| View | The terminal | The side column | Under the terminal |
 |---|---|---|---|
-| meta (`^b m`) | on top, at SP | the main stick `0x00 @`: every space's changed files and every agent and command, `d diff` for diffs and a commit box | every space as a stick: its tabs (frames, with the pointers' marks), agents and commands (heap), git line |
-| space (`^b i`) | the most room, at the bright BP | STACK (every space), HEAP (this space's agents and commands), `.rodata` (other machines), GIT, HUNK (its reviews), LANG | the peek strip: SP's tab, and under a review where you came from |
+| the SP view (`^b m`) | on top, at SP | the main stick `0x00 @`: every space's changed files and every agent and command, `d diff` for diffs and a commit box | every space as a stick: its tabs (frames, with the pointers' marks), agents and commands (heap), git line |
+| the BP view (`^b i`) | the most room, at the bright BP | STACK (every space), HEAP (this space's agents and commands), `.rodata` (other machines), GIT, HUNK (its reviews), LANG | the peek strip: SP's tab, and under a review where you came from |
 
-The strip on top shows the space you're in, its tabs, the level buttons and
-two squares for the level you're in: `b` shows or hides its side column, and
-`P` what's under its terminal (the sticks in meta, the peek strip in the space
-level). Each level remembers both, so you can hide the side column in the
-space level and still have the main stick in meta. In meta, clicks only select
-(the terminal shows it, you stay in meta), and `^b d` switches the main stick
-between memory and diff (and shows it if you hid it).
+The strip on top shows the space you're in, its tabs, the views' buttons
+(`SP▸` and `BP▸`) and RAM's settings button. `^b b` shows or hides the side
+column, and `^b P` what's under the terminal (the sticks in the SP view, the
+peek strip in the BP view), in the view you're in. Each view remembers both,
+so you can hide the side column in the BP view and still have the main stick
+in the SP view. In the SP view, clicks only select (the terminal shows it, you
+stay in the SP view), and `^b d` switches the main stick between memory and
+diff (and shows it if you hid it).
+
+**Settings** (the sliders button at the top right, or `^b o`) sets both for
+either view, and follow and `e` (below). A click on a row ticks it; ↑ ↓ and
+Enter do too, and `b`, `P`, `f` and `e` there do what their `^b` keys do. Esc
+closes it.
+
+**The hint bar** along the bottom says what the part under the pointer is,
+what a click does and its key; RAM has no tooltips. With the pointer on
+nothing, it lists the main keys of the view you're in. RAM's dialogs end with
+a hint line of their own.
 
 Click the space's name at the top left (or press `^b R`) for the credits: who
 made RAM, its license and its address. The side column ends with Settings,
@@ -116,26 +129,29 @@ terminal you're in (`ctrl-shift-f`).
 
 ## SP, BP and RET
 
-- **SP▸** (amber) is the tab meta shows, one across all the sticks. Clicking
-  a stick, a tab or an agent in meta moves it, and so do `^b w` and follow.
-- **BP▸** is a space's work tab: the one the space level shows in that space.
-  Changing tabs in the space level moves it. Every stick has one; the space
-  you work in has the bright one (white), the others are dim. `^b I`, or a
-  click on the `SP▸` mark, puts the bright BP on SP's tab, to work on what you
-  were watching.
-- **follow** (`^b f`, or the `f` under the sticks' `+`): when an agent starts
-  needing you, SP goes to it. Agents that ask meanwhile wait their turn, the
-  longest first, and once you've answered the last one SP goes back where it
-  was. Until then a dim **RET▸** marks that tab, like a return address. In
-  meta the terminal follows SP; in the space level only SP moves, `m meta`
-  turns red and the peek strip shows the agent, so `^b m` opens on it.
-- **e** (`^b e`, under `f`): with it on, lazygit, hunk and `^b I` from meta
-  take you into the space level. Off (the default), you stay in meta: the tool
-  shows in meta's terminal, and SP goes back when you quit it.
+- **SP▸** (amber) is the tab the SP view shows, one across all the sticks.
+  Clicking a stick, a tab or an agent in the SP view moves it, and so do
+  `^b w` and follow.
+- **BP▸** is a space's work tab: the one the BP view shows in that space.
+  Changing tabs in the BP view moves it. Every stick has one; the space you
+  work in has the bright one (white), the others are dim. `^b I`, or a click
+  on the `SP▸` mark, puts the bright BP on SP's tab, to work on what you were
+  watching.
+- **follow** (`^b f`, or Settings' Follow mode), in the SP view: when an agent
+  starts needing you, SP goes to it. Agents that ask meanwhile wait their
+  turn, the longest first, and once you've answered the last one SP goes back
+  where it was. Until then a dim **RET▸** marks that tab, like a return
+  address. In the BP view nothing jumps; back in the SP view, SP goes straight
+  to the agent that has waited longest. `SP▸` turns red while SP's agent needs
+  you.
+- **e** (`^b e`, or Settings' Open tools in the BP view): with it on, lazygit,
+  hunk and `^b I` from the SP view take you into the BP view. Off (the
+  default), you stay in the SP view: the tool shows in its terminal, and SP
+  goes back when you quit it.
 
-For example: you watch testing `*1` from meta and an agent in web asks for
-approval. SP jumps to web and `RET▸` marks testing `*1`. You approve, and SP
-is back on testing `*1`.
+For example: you watch testing `*1` from the SP view and an agent in web asks
+for approval. SP jumps to web and `RET▸` marks testing `*1`. You approve, and
+SP is back on testing `*1`.
 
 ## HEAP: agents and commands
 
@@ -161,8 +177,8 @@ them; Esc, any other key or a click closes it.
 | Agents | `a` / `A` next / previous |
 | Git | `g` lazygit at the repo you're in (a folder that isn't one: a dialog to make it one) |
 | Search | `/` the search window, at the repo you're in (else its folder) |
-| RAM | `m` meta · `i` space · `I` BP here · `f` follow · `e` enter · `P` sticks (meta) or peek strip (space) · `r` hunk (the space's review, else its menu) · `d` diff (meta's main stick) · `R` credits |
-| App | `:` palette · `?` all keys · `s` settings · `b` side column (each level keeps its own) · `space` next layout · `+` / `_` / `0` zoom in / out / reset · `ctrl-b` sends `ctrl-b` to the program |
+| RAM | `m` SP view · `i` BP view · `I` BP here · `f` follow · `e` enter · `P` sticks (SP view) or peek strip (BP view) · `r` hunk (the space's review, else its menu) · `d` diff (the SP view's main stick) · `o` settings · `R` credits |
+| App | `:` palette · `?` all keys · `s` settings · `b` side column (each view keeps its own) · `space` next layout · `+` / `_` / `0` zoom in / out / reset · `ctrl-b` sends `ctrl-b` to the program |
 
 `^b w` is navigate mode, and each move shows at once: `j` and `k` (or up and
 down) the next and previous space, `h` and `l` (or left and right) that space's
@@ -189,13 +205,13 @@ Herdr's keybinds screen.
 
 ## LANG: the repo's languages
 
-Under GIT and HUNK in the space level, LANG shows the space's repo by
-language, the way GitHub's Languages section does: a bar of each language's
-share of the bytes, then the three biggest with their share and file count,
-then `+n more`. It counts the files committed at HEAD and finds each one's
-language by its extension (or its name, like `Makefile`). Programming and
-markup languages count, as on GitHub; vendored and generated files
-(`node_modules/`, `vendor/`, lock files, `*.min.js`) never do.
+Under GIT and HUNK in the BP view, LANG shows the space's repo by language,
+the way GitHub's Languages section does: a bar of each language's share of the
+bytes, then the three biggest with their share and file count, then `+n more`.
+It counts the files committed at HEAD and finds each one's language by its
+extension (or its name, like `Makefile`). Programming and markup languages
+count, as on GitHub; vendored and generated files (`node_modules/`, `vendor/`,
+lock files, `*.min.js`) never do.
 
 - Click a language for its files, biggest first. Click a file and it opens in
   `$EDITOR` in a new tab.
@@ -210,7 +226,7 @@ markup languages count, as on GitHub; vendored and generated files
 They open in tabs of their own in the space you work in, one per repo, for the
 repo the space is named after (its first terminal's). GIT, HUNK, LANG and each
 stick's git line show that repo too, even while another tab is somewhere else.
-From meta they show in meta's terminal unless `e` is on.
+From the SP view they show in its terminal unless `e` is on.
 
 - `^b g`, or a click on a GIT line, opens lazygit (`lazygit <repo>`). In a
   folder that isn't a repo, a dialog asks what lazygit would: make one there
@@ -228,9 +244,9 @@ From meta they show in meta's terminal unless `e` is on.
 
 ## Search
 
-`^b /` (in any layout), or the `/ search` button at the top of the space
-level's column, opens a window over the tab you're in, at the repo of the
-terminal you came from (else its folder). It does what
+`^b /` (in any layout), or the `/ search` button at the top of the BP view's
+column, opens a window over the tab you're in, at the repo of the terminal you
+came from (else its folder). It does what
 [rg-fzf](https://github.com/officialparacite/rg-fzf) does, with every key also
 a button: ripgrep searches as you type and the results come in while it runs,
 and the file under the cursor shows beside them in bat's colors, its line lit.

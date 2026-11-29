@@ -29,7 +29,10 @@ const walk = n => [n, ...(n.children ?? []).flatMap(walk)];
 const layout = JSON.parse(await read("layouts/ram.json"));
 const nodes = walk(layout), byId = id => nodes.find(n => n.id === id);
 assert.equal(new Set(nodes.map(n => n.id)).size, nodes.length, "ids are unique");
-assert.deepEqual(nodes.map(n => n.id), ["ram-root", "ram-map", "ram-work", "sidebar", "ram-main", "ram-terminals", "ram-rams", "ram-peek"]);
+assert.deepEqual(nodes.map(n => n.id), ["ram-root", "ram-map", "ram-work", "sidebar", "ram-main", "ram-terminals", "ram-rams", "ram-peek", "ram-hint"]);
+// The hint bar: a thin block along the bottom, under everything else.
+assert.deepEqual([layout.children.at(-1).id, byId("ram-hint").content, byId("ram-hint").size, byId("ram-hint").hidden],
+  ["ram-hint", { mod: "ram", props: { role: "hint" } }, { px: 26 }, undefined]);
 assert.equal(layout.theme, "ram");
 assert.equal(layout.titlebar, "none");
 assert.equal(layout.preview, "layouts/ram.svg");
@@ -63,7 +66,7 @@ if (await has("layouts/night-city.json")) {
   const city = JSON.parse(await read("layouts/night-city.json"));
   assert(walk(city).filter(n => n.content?.mod).every(n => n.content.mod === "night-city"));
 }
-console.log("PASS: layout: strip, side column, terminals over a hidden block of space sticks and a hidden peek strip; Night City untouched");
+console.log("PASS: layout: strip, side column, terminals over a hidden block of space sticks and a hidden peek strip, the hint bar along the bottom; Night City untouched");
 
 // ---- Fixtures -----------------------------------------------------------------
 const modelURL = url(await read("mods/ram/model.js"));
@@ -112,7 +115,12 @@ const stub = url(`
         if (key === "child") o.kids.push(args[0]);
         else if (key === "children") o.kids.push(...args[0]);
         else if (key === "when") { if (args[0]) args[1](p); }
-        else if (key.startsWith("on_")) o.handlers[key + (typeof args[0] === "string" ? ":" + args[0] : "")] = args.at(-1);
+        else if (key.startsWith("on_")) {
+          const name = key + (typeof args[0] === "string" ? ":" + args[0] : "");
+          // GPUI keeps one hover handler per element: a second would replace the first.
+          if (name === "on_hover" && o.handlers[name]) (host.twoHovers ??= []).push(o.ops.find(x => x[0] === "id")?.[1] ?? o.kind);
+          o.handlers[name] = args.at(-1);
+        }
         else o.ops.push([key, ...args]);
         return p;
       };
@@ -236,10 +244,29 @@ const op = (n, key) => n?.ops.find(([k]) => k === key)?.slice(1);
 const motions = tree => flatten(tree).flatMap(n => n.ops.filter(([key]) => ["loop", "frames", "transition", "spin"].includes(key)));
 const textOf = tree => flatten(tree).flatMap(n => n.kids.filter(k => typeof k === "string"));
 const click = (tree, id) => { const n = withId(tree, id); assert(n, `no ${id}`); (n.handlers["on_click"])({}, cx); };
+// A part's hint (ui.js hint()): the pointer comes onto it, and the hint list says
+// { text, key } for it (null: it has no hint); then the pointer leaves again.
+const hintOn = n => {
+  const on = n?.handlers?.on_hover;
+  if (!on) return null;
+  on(true, cx);
+  const got = (host.shared.get("ram.hint") ?? []).find(x => x.id === idOf(n)) ?? null;
+  on(false, cx);
+  return got && { text: got.text, key: got.key };
+};
+// The hint as one line, its key after two spaces (as the tooltips were written).
+const tip = n => { const h = hintOn(n); return h ? h.text + (h.key ? "  " + h.key : "") : undefined; };
+// The settings window's rows (settings.js): a click on a row ticks it; its box shows
+// Herdr's check icon while on.
+const CHECK_ICON = "frame/settings/check.svg";
+// Every hint in a tree, written that way.
+const hintsIn = tree => flatten(tree).map(tip).filter(x => x !== undefined);
 const view = (role = {}) => { host.props = role; const v = new Ram(); v.init({}, cx); return v; };
 const layoutCalls = () => host.calls.filter(c => c.name.startsWith("layout."));
 // props() is one value in this fixture, so set each copy's own before it renders.
 const R = (v, role) => { host.props = role; return v.render(cx); };
+// The hint bar's copy (role "hint": no timers, no command loop).
+const hintCopy = view({ role: "hint" });
 // A part's width as drawn, the least it takes: its w (or size), 0 for a flex_1 part (it takes
 // what's left), else its parts side by side (an h_flex adds them up with its gaps) or the
 // widest, plus padding and borders, capped by max_w. Text: 0.6 em a character (the fonts are
@@ -304,6 +331,7 @@ assert(textOf(withId(tree, "tabchip-tab0-1")).includes("!1"), "&2 has the agent 
 assert(!flatten(tree).some(n => /^tab-close-/.test(idOf(n) ?? "")), "no - any more: each tab has its own x");
 const plus = withId(tree, "tab-new-s0");
 assert(plus, "one + pushes a tab");
+assert.equal(tip(plus), "Push a frame: a new tab in api \u00b7 Click: the menu of what to start (a terminal or an agent)  ^b C");
 assert.equal(op(plus, "w")[0], op(plus, "h")[0], "+ is a square");
 assert.equal(op(plus, "h")[0], 23 * 1.25, "+ is as tall as the tab chips");
 assert(spaces[0].tabs.every(tb => op(withId(tree, `tabchip-${tb.id}`), "h")[0] === 23 * 1.25), "the chips are 23 px tall");
@@ -335,38 +363,33 @@ click(tree, "tabchip-tab0-1");
 assert.deepEqual(host.calls, [{ name: "tab.select", args: { id: "tab0-1" } }], "a tab chip shows that tab");
 withId(tree, "tabchip-tab0-1").handlers["on_mouse_down:left"]({ click_count: 2 }, cx);
 assert.deepEqual(host.calls.at(-1), { name: "tab.rename", args: { id: "tab0-1" } }, "a double-click renames it");
-// The levels, top right: ^b, then each level's key (keys.json), its name and its
-// pointer's mark (meta SP▸ in amber, space BP▸ in white); then b (the side column)
-// and P (the peek strip), lit while they show.
+// The views, top right: SP\u25b8 (the SP view) and BP\u25b8 (the BP view), the one
+// you're in lit, SP's mark amber and BP's white; then RAM's settings (sliders).
+// b, P, follow and e are in the settings window (settings.js) and on their keys.
 const levels = textOf(withId(tree, "ram-levels"));
-assert.deepEqual(levels, ["^b", "m", "meta", "SP\u25b8", "i", "space", "BP\u25b8", "b", "P"], levels);
-assert.deepEqual(op(withId(tree, "ram-level-space"), "border_color"), ["#ffb547"], "the current level is lit");
-assert.deepEqual(["meta", "space"].map(l => op(withId(tree, `ram-level-${l}`), "w")[0]), [100 * 1.25, 100 * 1.25], "two buttons, one size");
+assert.deepEqual(levels, ["SP\u25b8", "BP\u25b8", "mods/ram/sliders.svg"], levels);
+assert.deepEqual(op(withId(tree, "ram-level-space"), "border_color"), ["#ffb547"], "the current view is lit");
+assert.deepEqual(["meta", "space"].map(l => op(withId(tree, `ram-level-${l}`), "w")[0]), [40 * 1.25, 40 * 1.25], "two small buttons, one size");
+assert.deepEqual(op(withId(tree, "ram-settings-open"), "size"), [26 * 1.25], "settings: a square as tall as them");
 assert(!withId(tree, "ram-level-hunk"), "no hunk level: HUNK is a bar in the space level's column");
+for (const id of ["ram-sidebar", "ram-peek-toggle"]) assert(!withId(tree, id), `${id}: in the settings window now`);
+assert(!textOf(withId(tree, "ram-strip")).some(x => ["meta", "space", "^b"].includes(x)), "no words meta or space, no ^b on the strip");
 {
   const markColor = (id, mark) => op(flatten(withId(tree, id)).find(n => n.kids.includes(mark)), "text_color")[0];
   assert.deepEqual([markColor("ram-level-meta", "SP\u25b8"), markColor("ram-level-space", "BP\u25b8")], ["#ffb547", "#ffffff"], "SP amber, BP white");
-  for (const id of ["ram-sidebar", "ram-peek-toggle"]) {
-    assert.deepEqual(op(withId(tree, id), "size"), [26 * 1.25], `${id}: a square as tall as the buttons`);
-    assert.deepEqual(op(withId(tree, id), "border_color"), ["#ffb547"], `${id}: lit, it shows`);
-  }
-  assert.equal(op(withId(tree, "ram-sidebar"), "tooltip")[0], "Hide the side column in the space level  ^b b");
-  assert(op(withId(tree, "ram-peek-toggle"), "tooltip")[0].startsWith("Hide the peek strip in the space level (SP's tab") && op(withId(tree, "ram-peek-toggle"), "tooltip")[0].endsWith("  ^b P"));
-  host.calls = [];
-  click(tree, "ram-sidebar");
-  assert.deepEqual(host.calls, [{ name: "layout.toggle", args: { id: "sidebar" } }], "b: the side column, as ^b b");
-  host.layout = { id: "root", type: "row", children: [{ id: "sidebar", type: "block", hidden: true }] };
-  assert.notDeepEqual(op(withId(R(map, {}), "ram-sidebar"), "border_color"), ["#ffb547"], "hidden: not lit");
-  host.layout = null;
-  host.shared.delete("ram.side.hidden");
-  click(tree, "ram-peek-toggle");
-  assert.equal(host.shared.get("ram.peek"), false, "P: the peek strip off");
-  assert.equal(host.shared.get("ram.sticks"), undefined, "(meta's sticks are meta's)");
-  assert.notDeepEqual(op(withId(R(map, {}), "ram-peek-toggle"), "border_color"), ["#ffb547"], "off: not lit");
-  assert(op(withId(R(map, {}), "ram-peek-toggle"), "tooltip")[0].startsWith("Show the peek strip in the space level"));
-  click(R(map, {}), "ram-peek-toggle");
-  assert.equal(host.shared.get("ram.peek"), true, "and on again");
-  host.shared.delete("ram.peek");
+  // Their hints say what each is, where a click goes and its key.
+  assert.equal(tip(withId(tree, "ram-level-meta")), "SP view: every space at once, at SP (the pointer that jumps) \u00b7 Click: go there  ^b m");
+  assert.equal(tip(withId(tree, "ram-level-space")), "BP view (you're in it): api, at its BP (your work tab)  ^b i");
+  assert.equal(tip(withId(tree, "ram-settings-open")),
+    "RAM's settings: the side column, the sticks, the peek strip, follow and e, for each view \u00b7 Click: open them  ^b o");
+  assert.deepEqual(textOf(withId(tree, "ram-settings-open")), ["mods/ram/sliders.svg"], "its icon: sliders, not Herdr's gear");
+  host.overlays = [];
+  host.stopped = false;
+  click(tree, "ram-settings-open");
+  assert(host.stopped, "the click stays off the strip");
+  assert.deepEqual(host.overlays.at(-1), { mod: "ram", kind: "dialog", width: 0.9, height: 0.86,
+    props: { role: "settings", at: host.shared.get("ram.settings.top") } }, "the settings window, as big as the search window");
+  assert(typeof host.shared.get("ram.settings.top") === "number", "the newest settings window is the one kept");
 }
 assert(!withId(tree, "ram-close"));
 host.platform = "linux"; host.buttons = true;
@@ -375,7 +398,7 @@ host.platform = "macos"; host.buttons = false;
 click(tree, "ram-level-meta");
 assert.equal(host.shared.get("ram.zoom"), "meta");
 assert.equal(level(), "meta");
-console.log("PASS: strip: the space's tabs as small fixed chips (*n shown, &n the rest, !n faults), click shows, double-click renames, a hover x closes; one square +; ^b, the two levels with SP\u25b8 and BP\u25b8, b and P");
+console.log("PASS: strip: the space's tabs as small fixed chips (*n shown, &n the rest, !n faults), click shows, double-click renames, a hover x closes; one square +; the two views as SP\u25b8 and BP\u25b8, and the settings button");
 
 // ---- meta: the strip on top, the space sticks under the terminal --------------------------
 host.calls = [];
@@ -385,13 +408,13 @@ await settle();
 assert.deepEqual(layoutCalls(), [{ name: "layout.resize", args: { id: "ram-map", px: 74 } },
   { name: "layout.resize", args: { id: "sidebar", px: 390 } }, { name: "layout.show", args: { id: "ram-rams" } }],
   "(the peek strip stays hidden: meta has none)");
-// In meta, b and P are meta's: its side column, and the sticks under its terminal.
-assert.equal(op(withId(tree, "ram-sidebar"), "tooltip")[0], "Hide the side column in meta  ^b b");
-assert.equal(op(withId(tree, "ram-peek-toggle"), "tooltip")[0], "Hide the sticks in meta  ^b P");
+// In the SP view its button's hint says a click goes to the BP view.
+assert.equal(tip(withId(tree, "ram-level-meta")), "SP view (you're in it): every space at once, at SP (the pointer that jumps) \u00b7 Click: the BP view  ^b m");
+assert.equal(tip(withId(tree, "ram-level-space")), "BP view: api, at its BP (your work tab) \u00b7 Click: go there  ^b i");
 assert.equal(sticksShown(), true, "meta shows its sticks");
 assert.deepEqual(host.shared.get("ram.sp"), { space: "s0", tab: "tab0-0", pane: null }, "meta's first show: SP is the tab it shows");
 assert(withId(tree, "ram-strip") && withId(tree, "tabchip-tab0-0"), "the strip stays on top: the space's tabs");
-assert(!withId(tree, "ram-follow"), "follow isn't on the strip: its f is under the sticks' +");
+assert(!withId(tree, "ram-follow"), "follow isn't on the strip: it's in the settings window (and on ^b f)");
 assert(!flatten(tree).some(n => /^region-/.test(idOf(n) ?? "")), "the space sticks aren't on the strip");
 assert.deepEqual(op(withId(tree, "ram-level-meta"), "border_color"), ["#ffb547"], "meta is lit");
 // The space sticks are a copy of their own (role rams), in the block under the terminal.
@@ -408,16 +431,15 @@ assert(widths.reduce((n, w) => n + w, 0) <= 1400, `the sticks fit the block: ${w
 assert.equal(new Set(widths).size, 1, `every stick one width: ${widths}`);
 for (const id of ["frame-tab0-0", "frame-tab0-1", "alloc-t1", "alloc-t2", "alloc-child", "block-t1", "block-child", "ram-scan", "ram-new-space"])
   assert(withId(tree, id), id);
-// Right of the last stick: + (a new space), then follow's f and the e switch, squares of one size.
+// Right of the last stick: + (a new space), a square. follow's f and e are in the
+// settings window now.
 assert.equal(idOf(withId(tree, "ram-regions").kids.at(-1)), "ram-stick-buttons", "after the last stick");
-assert.deepEqual(withId(tree, "ram-stick-buttons").kids.map(idOf), ["ram-new-space", "ram-follow", "ram-enter"], "f and e under the +");
-assert.equal(withId(tree, "ram-stick-buttons").kind, "v_flex", "one over the other");
-for (const id of ["ram-new-space", "ram-follow", "ram-enter"])
-  assert.deepEqual([op(withId(tree, id), "w")[0], op(withId(tree, id), "h")[0]], [30 * 1.25, 30 * 1.25], `${id} is a square`);
-assert.deepEqual([textOf(withId(tree, "ram-follow")), textOf(withId(tree, "ram-enter"))], [["f"], ["e"]], "just their keys");
+assert.deepEqual(withId(tree, "ram-stick-buttons").kids.map(idOf), ["ram-new-space"], "only the +");
+assert.deepEqual([op(withId(tree, "ram-new-space"), "w")[0], op(withId(tree, "ram-new-space"), "h")[0]], [30 * 1.25, 30 * 1.25], "+ is a square");
+assert.equal(tip(withId(tree, "ram-new-space")), "New space \u00b7 Click: push a new space onto the stack  ^b N");
 // *1 of api has five blocks (t1, its sub-agent, t5, t9 and a shell): the first two fit, +3 counts the rest.
 assert.deepEqual(textOf(withId(tree, "more-tab0-0")), ["+3"]);
-assert.equal(op(withId(tree, "more-tab0-0"), "tooltip")[0], "3 more: Claude, Claude, zsh");
+assert.equal(tip(withId(tree, "more-tab0-0")), "+3 more: Claude, Claude, zsh");
 assert(!withId(tree, "block-shell"), "the shell is in the +3, not cut off at the stick's edge");
 // A frame shows its tab's x while the pointer is on it.
 assert(!flatten(tree).some(n => /^framex-/.test(idOf(n) ?? "")), "no x until the pointer is on a frame");
@@ -447,9 +469,10 @@ for (const want of ["STACK \u2193  2", "HEAP \u2191  5", "*1", "&2", "@remote", 
   }
   for (const id of ["tab0-1", "tab1-1", "tab2-1", "tab3-1"]) assert.deepEqual(ptr(id), [], `${id}: no pointer`);
   assert.equal(text.filter(x => x === "SP\u25b8" || x === "S").length, 1, "one SP");
-  assert(op(withId(tree, "ptr-tab0-0"), "tooltip")[0].startsWith("SP and BP: the tab meta shows"), "SP's mark says what it is");
-  assert(op(withId(tree, "ptr-tab0-0"), "tooltip")[0].endsWith("click: BP here (^b I)"), "and that a click moves the BP there");
-  assert.equal(op(withId(tree, "ptr-tab1-0"), "tooltip")[0], "BP: web's work tab");
+  assert.equal(tip(withId(tree, "ptr-tab0-0")), "SP\u25b8 and BP\u25b8: the tab the SP view shows \u00b7 Click: BP here  ^b I",
+    "SP's mark says what it is, and that a click moves the BP there");
+  assert.equal(tip(withId(tree, "ptr-tab1-0")), "BP\u25b8: web's work tab");
+  assert.equal(hintOn(withId(tree, "ptr-tab0-0")) && host.shared.get("ram.hint").length, 0, "the pointer left: no hint");
   assert(withId(tree, "ptr-tab0-0").ops.some(([k, prop]) => k === "loop" && prop === "opacity"), "SP's mark breathes");
 }
 // Each frame's arrow from &n to its blocks: a line, then the drawn head (mods/ram/arrow.svg),
@@ -537,7 +560,7 @@ host.shared.delete("ram.enter");
 assert(!flatten(tree).some(n => idOf(n) === "git-s3" && n.handlers.on_click), "no repo, no click");
 // The git line in symbols: web on main with a remote and nothing to do is just ✓.
 assert.deepEqual(textOf(withId(tree, "git-s1")), ["\u2713"]);
-assert.equal(op(withId(tree, "git-s1"), "tooltip")[0], "web \u00b7 main: clean \u00b7 click: lazygit");
+assert.equal(tip(withId(tree, "git-s1")), "web \u00b7 main: clean \u00b7 Click: lazygit  ^b g");
 spaces[1].folder = "";
 // Short sticks: a "+n more" row where it fits (the labels count them all), the
 // agents that need you first. From the block's least height up, every stick's
@@ -630,8 +653,8 @@ console.log("PASS: meta: the strip on top (tabs); under the terminal every space
   let t2 = RR();
   const opsHead = textOf(withId(t2, "head-s2"));
   assert(opsHead.includes("!2") && !opsHead.includes("FAULT 2") && opsHead.includes("\u25c61"), opsHead.join("|"));
-  assert.equal(flatten(withId(t2, "head-s2")).find(n => n.kids.includes("!2")) && op(flatten(withId(t2, "head-s2")).find(n => n.kids.includes("!2")), "tooltip")[0],
-    "FAULT 2: needs you");
+  assert.deepEqual([textOf(withId(t2, "headfault-s2")), tip(withId(t2, "headfault-s2"))], [["!2"], "FAULT 2: 2 agents need you"],
+    "!2 says it in words in its hint");
   assert(!textOf(withId(t2, "alloc-t2")).includes("Needs you") && textOf(withId(t2, "alloc-t1")).includes("Working"),
     "Needs you doesn't fit at 160 (the red row and its light say it); Working does");
   const longName = flatten(withId(t2, "alloc-t5")).find(n => n.kids.includes("a-very-long-program-name"));
@@ -669,10 +692,10 @@ for (const want of ["0x01", "api", "STACK \u2193  4", "HEAP \u2191  5", "\u25c2B
   assert(st.includes(want), want);
 // GIT's line says what the meta git line says, right after GIT: repo · branch (the
 // repo name gives way first), then short marks: ↑ to push, ↓ to pull, ± uncommitted.
-// Its key shows when there's room; the tooltip says it all in words, on one line.
+// Its key shows when there's room; the hint says it all in words, on one line.
 assert.deepEqual(textOf(withId(tree, "ram-git-line")), ["GIT", "herdr", "\u00b7", "feat-x", "\u21912", "\u21931", "\u00b15", "^b g"]);
-assert.equal(op(withId(tree, "ram-git"), "tooltip")[0],
-  "herdr \u00b7 feat-x: 2 commits to push, 1 commit to pull, 5 uncommitted files \u00b7 click: lazygit (^b g)");
+assert.equal(tip(withId(tree, "ram-git")),
+  "GIT: herdr \u00b7 feat-x: 2 commits to push, 1 commit to pull, 5 uncommitted files \u00b7 Click: lazygit  ^b g");
 const headRow = flatten(withId(tree, "ram-git-line")).find(n => n.kids.some(k => typeof k === "object" && k.kids.includes("herdr")));
 assert(op(headRow.kids.find(k => k.kids?.includes("herdr")), "truncate") && op(headRow.kids.find(k => k.kids?.includes("feat-x")), "flex_none"),
   "the repo name truncates, the branch stays");
@@ -736,8 +759,10 @@ host.shared.set("ram.zoom", "space");
 assert.deepEqual(textOf(withId(tree, "ram-hunk-head")), ["HUNK", "no reviews", "^b r", "+"], "HUNK, no reviews, its key, +");
 host.overlays = [];
 click(tree, "ram-hunk-new");
-assert.deepEqual(host.overlays.at(-1), { mod: "ram", kind: "dialog", width: 470, height: 290,
+assert.deepEqual(host.overlays.at(-1), { mod: "ram", kind: "dialog", width: 470, height: 310,
   props: { role: "hunk-menu", space: "s0", name: "api", repo: "herdr" } });
+assert.equal(tip(withId(tree, "ram-hunk-head")), "HUNK: no reviews here yet \u00b7 Click: open one (the menu of what to review)  ^b r");
+assert.equal(tip(withId(tree, "ram-hunk-new")), "New review here \u00b7 Click: the menu of what to review");
 host.overlays = [];
 click(tree, "ram-hunk-head");
 assert.equal(host.overlays.at(-1)?.props?.role, "hunk-menu", "no review yet: the header (^b r) opens the menu too");
@@ -756,6 +781,9 @@ assert(mt.includes(".rodata") && !mt.includes("ROM") && mt.includes("remote") &&
 assert(mt.includes("0xF1") && mt.includes("0xF2") && mt.includes("RO"), "machines read as read-only chips at high addresses");
 assert(op(withId(tree, "ram-machine-remote"), "border_dashed") && op(withId(tree, "ram-machine-remote"), "bg")[0] === "#130f1b",
   ".rodata looks unlike a space: dashed, its own color");
+assert.deepEqual(["ram-machine-remote", "ram-machine-pc", "ram-machine-new-remote", "ram-machine-add"].map(id => tip(withId(tree, id))),
+  ["0xF1 remote: connected \u00b7 Click: go into ops, its first space", "0xF2 pc: cannot reach pc \u00b7 Click: Settings, Machines (to fix it)",
+    "New space on remote \u00b7 Click: push one there", "Add a machine \u00b7 Click: connect one over ssh"], "each says what a click does");
 const at = id => flatten(tree).findIndex(n => idOf(n) === id);
 assert(at("ram-heap") < at("ram-machines") && at("ram-machines") < at("ram-git") && at("ram-git") < at("ram-settings"),
   ".rodata under the heap, GIT under .rodata, then the keys");
@@ -1067,25 +1095,35 @@ console.log("PASS: the side column's edge drags (ram-work's gap); each level kee
   let next = host.waiting.at(-1);
   const sendHm = async c => { const w = next, b = host.waiting.length; w(c); await settle(); next = host.waiting.slice(b).at(-1); };
   const HR = () => R(hm, {});
+  // b and P are in the settings window (settings.js): it ticks them for either view.
+  host.shared.set("ram.settings.top", 7);
+  const SETTINGS = { role: "settings", at: 7, overlay: "o-settings" };
+  const sw = view(SETTINGS);
+  const SW = () => R(sw, SETTINGS);
+  const box = id => withId(SW(), `settings-row-${id}`);
+  const tickBox = id => click(SW(), `settings-row-${id}`);
+  const ticked = id => textOf(withId(SW(), `settings-${id}`)).includes(CHECK_ICON);
   host.calls = [];
   HR(); await settle();
   assert.deepEqual(toggles("sidebar"), [], "at the start the side column stays as the layout has it");
   assert.equal(kept(), undefined, "shown: nothing kept");
   // b (as ^b b: Herdr's layout.toggle) in the space level: the space level keeps it hidden.
-  click(HR(), "ram-sidebar");
+  tickBox("side-space");
   assert.equal(sidebarNode().hidden, true);
   let t = HR();
   assert.deepEqual(kept(), { space: true }, "hidden in the space level: kept for it");
   assert.deepEqual([sideHidden("space"), sideHidden("meta")], [true, false]);
-  assert.equal(op(withId(t, "ram-sidebar"), "tooltip")[0], "Show the side column in the space level  ^b b");
-  assert.notDeepEqual(op(withId(t, "ram-sidebar"), "border_color"), ["#ffb547"], "hidden: not lit");
+  assert.equal(tip(box("side-space")), "Side column in the BP view: hidden \u00b7 Click: show it  ^b b");
+  assert(!ticked("side-space") && ticked("side-meta"), "the window says so: hidden in the BP view, shown in the SP view");
+  assert.equal(tip(box("side-meta")), "Side column in the SP view: shown \u00b7 Click: hide it",
+    "(^b b changes the view you're in: the other view's hint has no key)");
   // meta keeps its own: ^b m shows it there, and that show isn't yours.
   host.shared.set("ram.zoom", "meta"); host.calls = [];
   HR(); await settle();
   assert.deepEqual(toggles("sidebar"), [SHOW("sidebar")], "meta: shown, as meta has it");
   t = HR();
   assert.deepEqual(kept(), { space: true }, "meta's own show isn't kept as yours");
-  assert.deepEqual(op(withId(t, "ram-sidebar"), "border_color"), ["#ffb547"], "meta: lit");
+  assert(ticked("side-meta") && !ticked("side-space"), "meta: ticked; the space level's still not");
   watch.fn(cx);
   assert.equal(hm.hiddenBase, false, "it settles on meta's");
   // ^b i: hidden again in the space level; shown there, nothing to keep.
@@ -1093,7 +1131,7 @@ console.log("PASS: the side column's edge drags (ram-work's gap); each level kee
   HR(); await settle();
   assert.deepEqual(toggles("sidebar"), [HIDE("sidebar")], "the space level: hidden, as you left it");
   assert.equal(sidebarNode().hidden, true);
-  click(HR(), "ram-sidebar");
+  tickBox("side-space");
   HR();
   assert.deepEqual(kept(), {}, "shown in the space level: forgotten");
   // A hide right before a level change is kept for the level it was made in,
@@ -1190,21 +1228,22 @@ console.log("PASS: the side column's edge drags (ram-work's gap); each level kee
   host.shared.set("ram.all.mode", "memory");
   // P in meta: its sticks hide (the terminal takes their room); the space level's peek strip stays on.
   host.calls = [];
-  click(HR(), "ram-peek-toggle");
+  tickBox("sticks");
   assert.deepEqual([host.shared.get("ram.sticks"), host.shared.get("ram.peek")], [false, undefined]);
   t = HR(); await settle();
   assert.deepEqual(toggles("ram-rams"), [HIDE("ram-rams")], "meta's sticks hide");
   assert.equal(sticksShown(), false);
-  assert.equal(op(withId(t, "ram-peek-toggle"), "tooltip")[0], "Show the sticks in meta  ^b P");
-  assert.notDeepEqual(op(withId(t, "ram-peek-toggle"), "border_color"), ["#ffb547"], "not lit");
+  assert.equal(tip(box("sticks")), "Sticks in the SP view: hidden \u00b7 Click: show them  ^b P");
+  assert(!ticked("sticks") && ticked("peek"), "not ticked; the peek strip still is");
   host.shared.set("ram.zoom", "space"); host.calls = [];
   t = HR(); await settle();
   assert.deepEqual(toggles("ram-rams"), [], "the space level has no sticks anyway");
-  assert.deepEqual(op(withId(t, "ram-peek-toggle"), "border_color"), ["#ffb547"], "its P is the peek strip's, on");
+  assert(ticked("peek"), "its P is the peek strip's, on");
+  assert.equal(tip(box("peek")), "Peek strip in the BP view: shown \u00b7 Click: hide it  ^b P");
   host.shared.set("ram.zoom", "meta"); host.calls = [];
   HR(); await settle();
   assert.deepEqual(toggles("ram-rams"), [], "back in meta: still hidden");
-  click(HR(), "ram-peek-toggle");
+  tickBox("sticks");
   HR(); await settle();
   assert.deepEqual(toggles("ram-rams"), [SHOW("ram-rams")], "P again: back");
   assert.equal(host.shared.get("ram.sticks"), true);
@@ -1289,6 +1328,7 @@ assert(textOf(at2).includes("STACK \u2193  4"), "STACK counts the spaces");
 for (const sp of spaces) assert(withId(at2, `all-space-${sp.id}`) && withId(at2, `all-group-${sp.id}`), sp.id);
 assert.deepEqual(textOf(withId(at2, "all-space-s0")), ["\u25be", "0x01", "api", "\u21912", "\u21931", "\u00b13", "!2"], "t2 and its sub-agent need you");
 assert.deepEqual(textOf(withId(at2, "all-space-s1")), ["", "0x02", "web", "\u2713", "!1"], "a clean space: no arrow, just ✓");
+assert.equal(tip(withId(at2, "allfault-s0")), "FAULT 2: 2 agents need you", "its !2 says it in words");
 assert.deepEqual(textOf(withId(at2, "all-file-s0:src/app.ts")), ["M", "src/", "app.ts", "+12", "\u22123"],
   "as the Changes panel: letter, folder/ name, +added −removed");
 assert.deepEqual(textOf(withId(at2, "all-file-s0:old.txt")), ["D", "", "old.txt", "\u221240"]);
@@ -1377,10 +1417,10 @@ assert(!withId(at2, "all-space-s1"), "changes lists only the spaces with changes
 assert(textOf(at2).includes("3 files in 1 spaces") && textOf(at2).includes("+12") && textOf(at2).includes("\u221243"));
 assert.deepEqual(op(withId(at2, "ram-all-toggle"), "border_color"), ["#ffb547"], "the toggle is lit");
 assert.deepEqual(textOf(withId(at2, "ram-all-toggle")), ["d", "diff"], "it reads d diff (the user's word), not changes");
-assert.equal(op(withId(at2, "ram-all-toggle"), "tooltip")[0], "Back to memory: the tree and every agent");
+assert.equal(tip(withId(at2, "ram-all-toggle")), "Back to memory: the tree and every agent \u00b7 Click: go back  ^b d");
 host.shared.set("ram.all.mode", "memory");
-assert.deepEqual([textOf(withId(AS(), "ram-all-toggle")), op(withId(AS(), "ram-all-toggle"), "tooltip")[0]],
-  [["d", "diff"], "Diff: each changed file's diff, and a commit box"], "in memory too");
+assert.deepEqual([textOf(withId(AS(), "ram-all-toggle")), tip(withId(AS(), "ram-all-toggle"))],
+  [["d", "diff"], "Diff: each changed file's diff, and a commit box \u00b7 Click: show it  ^b d"], "in memory too");
 host.shared.set("ram.all.mode", "changes");
 assert.equal(textOf(withId(at2, "ram-all-commit")).at(-1), "Commit herdr", "the commit box is for that file's repo");
 // w, next to changes: wrap the diff's long lines (off by default: one row each, scrolling sideways).
@@ -1553,7 +1593,7 @@ assert.equal(keysFile[`mod:${BAR}`]["/"], `${BAR}.rg`, "^b / is bound in every l
   const sb = withId(st, "ram-rg");
   assert(sb, "the space level's top row has search's button");
   assert.deepEqual(textOf(sb), ["/", "search"], "its key, then search, as meta's d diff");
-  assert.equal(op(sb, "tooltip")[0], "Search api  ^b /");
+  assert.equal(tip(sb), "Search api \u00b7 Click: the search window, at the terminal you're in  ^b /");
   const row = flatten(st).find(n => n.kids.includes(sb));
   assert.deepEqual(row.kids.slice(1).map(idOf), [undefined, "ram-rg", "ram-space-new"], "STACK's row: ^b w, search, then +");
   assert.deepEqual(textOf(row.kids[1]), ["^b w"]);
@@ -1688,12 +1728,15 @@ console.log("PASS: ^b / and the space level's / search: the search window over t
   assert.deepEqual(args(4).slice(0, 4), ["4003", DIR(3), "content", "hel"], "each key, the newest wins");
   assert.equal(sv.searchView.rows.length, 3, "the files stay until the new lines come");
   {
-    // In words on every part: the pick boxes' and the clear button's tooltips too.
-    const t2 = SV(), tips = flatten(t2).flatMap(n => n.ops.filter(o => o[0] === "tooltip").map(o => o[1]));
+    // In words on every part: the pick boxes' and the clear button's hints too.
+    const t2 = SV(), tips = hintsIn(t2);
     assert(withId(t2, "search-pick-0") && withId(t2, "search-clear"), "(rows and a query, so both show)");
     for (const x of [...textOf(t2), ...tips]) assert(!/[\u2325\u21e5\u21e7\u23ce\u2318\u232b]|\^[a-z]/.test(x), `in words: ${x}`);
-    assert.equal(op(withId(t2, "search-clear"), "tooltip")[0], "Clear the query  Cmd-Backspace");
-    assert.equal(op(withId(t2, "search-pick-0"), "tooltip")[0], "Pick  Tab");
+    assert.equal(tip(withId(t2, "search-clear")), "Clear the query \u00b7 Click: clear it  Cmd-Backspace");
+    assert.equal(tip(withId(t2, "search-pick-0")), "Click: pick this line  Tab");
+    // Its hint line along the bottom: its main keys, in words too.
+    assert.deepEqual(textOf(withId(t2, "ram-dialog-hint")), ["Enter", "files at the prompt", "Tab", "pick", "Ctrl-R", "replace",
+      "Alt-/", "every key", "Esc", "close"]);
   }
   host.files[`${DIR(4)}/000000`] = [line("src/main.rs", 2, 15, `    println!("${M}hel${E}lo");`),
     line("a.txt", 1, 1, `${M}Hel${E}lo world`), line("a.txt", 3, 11, `\tindented ${M}hel${E}lo`)].join("\n") + "\n";
@@ -1962,7 +2005,7 @@ console.log("PASS: the search window: results stream in from its run's files, ty
   assert(!withId(T(), "search-keylist"), "and the list goes");
   k("f1"); assert(withId(T(), "search-keylist")); k("f1"); assert(!withId(T(), "search-keylist"));
   // Keys are written in words, as rg-fzf's help writes them (the user's ask), on
-  // the buttons, in their tooltips and in the key list.
+  // the buttons, in their hints and in the key list.
   tree = T();
   assert.deepEqual([["search-lines"], ["search-json"], ["search-next"], ["search-prev"], ["search-close"], ["search-invert"],
     ["search-files"], ["search-mode"], ["search-numbers"]].map(([id]) => textOf(withId(tree, id))[0]),
@@ -1970,10 +2013,9 @@ console.log("PASS: the search window: results stream in from its run's files, ty
   assert(op(withId(tree, "search-foot"), "flex_wrap") && op(withId(tree, "search-flags"), "flex_wrap"),
     "the button rows wrap in a narrow window rather than run past its edge");
   const symbols = /[\u2325\u21e5\u21e7\u23ce\u2318\u232b]|\^[a-z]/;
-  const tips = t2 => flatten(t2).flatMap(n => n.ops.filter(o => o[0] === "tooltip").map(o => o[1]));
   k("alt-/");
   for (const t2 of [T(), (k("alt-/"), T())])
-    for (const x of [...textOf(t2), ...tips(t2)]) assert(!symbols.test(x), `in words, not symbols: ${x}`);
+    for (const x of [...textOf(t2), ...hintsIn(t2)]) assert(!symbols.test(x), `in words, not symbols: ${x}`);
   // Every key has a button on the window (or the wheel: Ctrl-D Ctrl-U scroll the preview; the replace
   // row's own, with the row, in the replace's checks).
   tree = T();
@@ -1985,7 +2027,7 @@ console.log("PASS: the search window: results stream in from its run's files, ty
   for (const [, action] of S.KEYS) {
     if (["pvdown", "pvup", "divleft", "divright", "keep", "apply", "applyall", "undo", "tofind", "torep"].includes(action)) continue;
     assert(withId(tree, buttons[action]), `${action}: a button`);
-    assert.match(op(withId(tree, buttons[action]), "tooltip")[0], /  \S+$/, `${action}'s tooltip ends with its key`);
+    assert.match(tip(withId(tree, buttons[action])), /  \S+$/, `${action}'s hint ends with its key`);
   }
   assert(withId(tree, "search-pv-body") === undefined || withId(tree, "search-pv-body").handlers.on_scroll_wheel, "the preview scrolls with the wheel");
   // A newer window (^b / again) closes this one.
@@ -2229,7 +2271,7 @@ console.log("PASS: the search window's options: \u2325v \u2325i \u2325p \u2325u 
   assert.equal(pvW(), 550, "the preview's share, 55%, by default");
   let dv = withId(T(), "search-divider");
   assert(dv && op(dv, "cursor_col_resize"), "between the list and the preview: a divider with a resize cursor");
-  assert.match(op(dv, "tooltip")[0], /Alt-\[ Alt-\]$/, "its keys in its tooltip");
+  assert.equal(tip(dv), "The divider between the list and the preview \u00b7 Drag: move it  Alt-[ Alt-]", "its keys in its hint");
   assert.deepEqual(flatten(withId(T(), "search-body")).filter(n => idOf(n)).map(idOf).filter(id => ["search-list", "search-divider", "search-pv"].includes(id)),
     ["search-list", "search-divider", "search-pv"], "list, divider, preview");
   // The drag: the divider's middle under the pointer (body px, zoom 1).
@@ -2814,16 +2856,16 @@ console.log("PASS: the search window in ram-search's tab (a list, its terminal, 
   for (const [id, action] of [["search-keep", "keep"], ["search-apply", "apply"], ["search-applyall", "applyall"], ["search-undo", "undo"],
     ["search-replace-field", "torep"], ["search-find", "tofind"], ["search-replace-on", "replace"]]) {
     assert(withId(tree, id), `${action}: a button`);
-    assert.match(op(withId(tree, id), "tooltip")[0], new RegExp(`  ${S.keyText(S.KEYS.find(x => x[1] === action)[0])}$`), `${id}'s tooltip ends with its key`);
+    assert.equal(hintOn(withId(tree, id)).key, S.keyText(S.KEYS.find(x => x[1] === action)[0]), `${id}'s hint has its key`);
   }
   assert.deepEqual(["search-keep", "search-apply", "search-applyall", "search-undo", "search-replace-on", "search-find", "search-replace-field"]
     .map(id => textOf(withId(tree, id)).slice(0, 2)),
     [["Alt-K", "keep case"], ["Alt-R", "replace"], ["Alt-A", "replace all"], ["Alt-Z", "undo"], ["Ctrl-R", "replace"], ["Alt-Up", "find"],
       ["Alt-Down", "replace with"]]);
-  assert.equal(op(withId(tree, "search-replace-on"), "tooltip")[0], "Replace: show or hide the row for the new text  Ctrl-R");
+  assert.equal(tip(withId(tree, "search-replace-on")), "Replace: show or hide the row for the new text  Ctrl-R");
+  assert.equal(tip(withId(tree, "search-replace-hide")), "Hide the replace row \u00b7 Click: hide it  Ctrl-R");
   alt("alt-a");
-  const tips = t2 => flatten(t2).flatMap(n => n.ops.filter(o => o[0] === "tooltip").map(o => o[1]));
-  for (const x of [...textOf(T()), ...tips(T())]) assert(!/[\u2325\u21e5\u21e7\u23ce\u2318\u232b]|\^[a-z]/.test(x), `in words: ${x}`);
+  for (const x of [...textOf(T()), ...hintsIn(T())]) assert(!/[\u2325\u21e5\u21e7\u23ce\u2318\u232b]|\^[a-z]/.test(x), `in words: ${x}`);
   k("escape");
   assert.equal(V().ask, null, "Esc as a key says no too");
   // Alt-Up and Alt-Down (the fields' buttons too, and a click in a field): which field types,
@@ -3006,7 +3048,8 @@ console.log("PASS: the search window in ram-search's tab (a list, its terminal, 
   assert.equal(runs.at(-1)[14], "", "a plain search");
   withId(T3(), "ram-search").handlers.on_key_down({ key: "r", keystroke: "ctrl-r", modifiers: { control: true } }, cx);
   assert.equal(textOf(withId(T3(), "search-note")).join(""), "Replace works on this Mac's files only");
-  assert.deepEqual([op(withId(T3(), "search-replace-on"), "cursor_pointer"), op(withId(T3(), "search-replace-on"), "tooltip")[0]],
+  assert.equal(tip(withId(T3(), "search-note-text")), "Replace works on this Mac's files only", "its hint has all of it");
+  assert.deepEqual([op(withId(T3(), "search-replace-on"), "cursor_pointer"), tip(withId(T3(), "search-replace-on"))],
     [undefined, "Replace works on this Mac's files only  Ctrl-R"]);
   await sv3.searchView.close();
   host.files = filesBefore;
@@ -3708,6 +3751,9 @@ console.log("PASS: the search window's replace (Ctrl-R): ripgrep's JSON gives ea
   lt = R(lside, { role: "side" });
   assert(withId(lt, "ram-lang-2") && !withId(lt, "ram-lang-3"));
   assert.deepEqual(textOf(withId(lt, "ram-lang-more")), ["+3 more"]);
+  assert.deepEqual(["ram-lang-head", "ram-lang-ext", "ram-lang-0", "ram-lang-more"].map(id => tip(withId(lt, id))),
+    ["LANG: herdr's languages, by size \u00b7 Click: every one", "ext: what else counts (YAML, Markdown and others) \u00b7 Click: pick them",
+      "Rust: 68.2%, 2 files \u00b7 Click: its files", "+3 more languages \u00b7 Click: every one"]);
   // Clicks: a language opens its files, the header and +n more all of them, ext the picker.
   host.overlays = [];
   const want = (mode, lang = null) => ({ mod: "ram", kind: "dialog", width: 500, height: 420,
@@ -3746,11 +3792,16 @@ console.log("PASS: the search window's replace (Ctrl-R): ripgrep's JSON gives ea
   let dv = view(dprops("list")); await settle();
   let dt = R(dv, dprops("list"));
   assert.deepEqual(textOf(withId(dt, "lang-row-0")), ["Rust", "90.9%", "2 files"]);
+  assert.deepEqual(textOf(withId(dt, "ram-dialog-hint")), ["\u2191\u2193", "choose", "Enter", "its files", "Esc", "close"], "its keys on its hint line");
+  assert.equal(tip(withId(dt, "lang-row-0")), "Rust: 90.9%, 2 files \u00b7 Click: its files");
   assert.equal(withId(dt, "lang-view-bar").kids.length, 3);
   host.props = dprops("list");
   click(dt, "lang-row-0");
   dt = R(dv, dprops("list"));
   assert.deepEqual(textOf(withId(dt, "lang-file-0")), ["src/main.rs", "1.2 KB"], "Rust's files, biggest first");
+  assert.deepEqual(textOf(withId(dt, "ram-dialog-hint")), ["\u2191\u2193", "choose", "Enter", "open in $EDITOR", "\u2190", "all languages", "Esc", "close"]);
+  assert.equal(tip(withId(dt, "lang-file-0")), "src/main.rs: 1.2 KB \u00b7 Click: open it in $EDITOR, in a new tab");
+  assert.equal(tip(withId(dt, "lang-back")), "All languages \u00b7 Click: back to the list  \u2190");
   host.calls = []; host.closed = [];
   click(dt, "lang-file-1");
   assert.deepEqual(host.calls, [{ name: "tab.new", args: { space: "s0", folder: "/repo/api", name: "lib.rs",
@@ -3767,6 +3818,8 @@ console.log("PASS: the search window's replace (Ctrl-R): ripgrep's JSON gives ea
   click(R(dv, dprops("ext")), "lang-ext-0");
   assert.deepEqual(host.shared.get("ram.lang.include"), ["Markdown", "YAML"]);
   assert.deepEqual(textOf(withId(R(dv, dprops("ext")), "lang-ext-0"))[0], "\u2713", "ticked");
+  assert.equal(tip(withId(R(dv, dprops("ext")), "lang-ext-0")), "Markdown counts \u00b7 Click: leave it out");
+  assert.deepEqual(textOf(withId(R(dv, dprops("ext")), "ram-dialog-hint")), ["\u2191\u2193", "choose", "Enter", "count it or not", "Esc", "close"]);
   click(R(dv, dprops("ext")), "lang-ext-0");
   assert.deepEqual(host.shared.get("ram.lang.include"), ["YAML"], "again: left out");
   assert.deepEqual(textOf(withId(R(lside, { role: "side" }), "ram-lang-head")).slice(0, 2), ["LANG", "4 languages"], "the column counts it");
@@ -3839,8 +3892,16 @@ console.log("PASS: ^b g opens lazygit like GIT's click, at the repo (a folder th
   const GV = () => R(gv, gp);
   let gt2 = GV();
   for (const want of ["GIT", "api \u00b7 ~/notes", "~/notes isn't in a git repository.", "Its first branch: the name typed, else git's default (main)",
-    "Create a repo here", "git init, then lazygit", "Open a recent repo \u25b8", "2 of lazygit's, to open instead", "\u2191\u2193 choose \u00b7 Enter open \u00b7 Esc close"])
+    "Create a repo here", "git init, then lazygit", "Open a recent repo \u25b8", "2 of lazygit's, to open instead"])
     assert(textOf(gt2).includes(want), want);
+  // Its keys on its hint line; the part under the pointer says what it does there instead.
+  assert.deepEqual(textOf(withId(gt2, "ram-dialog-hint")), ["\u2191\u2193", "choose", "Enter", "open", "Esc", "close"]);
+  withId(gt2, "git-create").handlers.on_hover(true, cx);
+  assert.deepEqual(textOf(withId(GV(), "ram-dialog-hint")), ["git init in ~/notes, then lazygit there \u00b7 Click: do it"]);
+  assert(!textOf(R(hintCopy, { role: "hint" })).includes("git init in ~/notes, then lazygit there \u00b7 Click: do it"),
+    "a dialog's hint stays in the dialog: not on the hint bar");
+  withId(gt2, "git-create").handlers.on_hover(false, cx);
+  assert.equal(textOf(withId(GV(), "ram-dialog-hint")).length, 6, "the pointer leaves: its keys again");
   assert.deepEqual(host.execs.map(e => [e.command, e.args[0], e.opts?.on ?? null]), [["git", "var", null], ["lazygit", "--print-config-dir", null], ["sh", "-c", null]],
     "git's default branch, lazygit's list and which of its repos still are, on the space's machine");
   assert.equal(textOf(withId(gt2, "git-create"))[0], "\u25b8", "Create is chosen first");
@@ -3974,17 +4035,20 @@ const show = (spaceId, tabId) => {
 const focusCalls = () => host.calls.filter(c => c.name === "agent.focus");
 const fmap = view({});
 fmap.size = { width: 1600, height: 700 };
-// follow's f is on the sticks (role rams); follow itself runs in the strip's copy.
-const frams = view({ role: "rams" });
-frams.size = { width: 1400, height: 340 };
-const FR = () => R(frams, { role: "rams" });
+// follow is ticked in the settings window (Behavior: SP view, Follow mode, Always
+// on) or turned on with ^b f; follow itself runs in the strip's copy.
+host.shared.set("ram.settings.top", 11);
+const FSET = { role: "settings", at: 11, overlay: "o-fset" };
+const fset = view(FSET);
+const FW = () => R(fset, FSET);
 host.shared.set("ram.zoom", "meta"); host.shared.set("ram.follow", false);
 host.calls = [];
 let ft = R(fmap, {}); await settle();
 assert.equal(focusCalls().length, 0, "follow off: nothing moves");
-assert(withId(FR(), "ram-follow") && !op(withId(FR(), "ram-follow"), "bg"), "meta's f is off");
-assert(op(withId(FR(), "ram-follow"), "tooltip")[0].endsWith("  ^b f"), "its tooltip says its key");
-click(FR(), "ram-follow");
+click(FW(), "settings-section-1");
+assert.deepEqual(textOf(withId(FW(), "settings-follow")), [], "Behavior: follow's box, not ticked");
+assert.equal(tip(withId(FW(), "settings-row-follow")), "Follow mode: off \u00b7 Click: turn it on  ^b f", "its hint says its key");
+click(FW(), "settings-row-follow");
 assert.equal(host.shared.get("ram.follow"), true);
 R(fmap, {}); await settle();
 assert.deepEqual(focusCalls(), [{ name: "agent.focus", args: { terminal: "t6" } }], "on: the agent that has waited longest");
@@ -3992,7 +4056,7 @@ show("s1", "tab1-0");
 host.calls = [];
 R(fmap, {}); await settle();
 assert.equal(focusCalls().length, 0, "it stays there: nothing new happened");
-assert.deepEqual(op(withId(FR(), "ram-follow"), "border_color"), ["#ffb547"], "the f is lit");
+assert.deepEqual(textOf(withId(FW(), "settings-follow")), [CHECK_ICON], "ticked in the window");
 // Another agent starts needing you while the one you're on still does: follow waits.
 agentList[3].status = "blocked"; raw[3].status_ms = Date.now();
 R(fmap, {}); await settle();
@@ -4010,23 +4074,24 @@ assert.equal(focusCalls().length, 0, "on t2 (needs you): t7 waits");
 show("s3", "tab3-1");
 R(fmap, {}); await settle();
 assert.equal(focusCalls().length, 0, "you picked a tab yourself: follow leaves you there");
-// In the space level follow moves SP too, never the screen: t9 asks, and t2 (waiting
-// longest, api &2) gets SP.
+// In the BP view follow does nothing (the user's ask): t9 asks, and neither the
+// screen nor SP moves.
 host.shared.set("ram.zoom", "space");
 agentList[8].status = "blocked"; raw[8].status_ms = Date.now() + 9;
 host.calls = [];
+const spThen = host.shared.get("ram.sp");
 R(fmap, {}); await settle();
-assert.equal(focusCalls().length, 0, "in the space level the screen stays");
-assert.deepEqual(host.shared.get("ram.sp"), { space: "s0", tab: "tab0-1", pane: "p1" }, "SP moves to it");
+assert.equal(focusCalls().length, 0, "in the BP view the screen stays");
+assert.deepEqual(host.shared.get("ram.sp"), spThen, "and so does SP");
 // Off is off.
 host.shared.set("ram.zoom", "meta"); host.shared.set("ram.follow", false);
 R(fmap, {}); await settle();
 assert.equal(focusCalls().length, 0);
-// ^b f: on or off, in the level you're in.
+// ^b f: on or off, wherever you are.
 host.shared.set("ram.zoom", "space");
 await send("follow");
 assert.equal(host.shared.get("ram.follow"), true);
-assert.equal(host.shared.get("ram.zoom"), "space", "^b f turns it on where you are: follow works in both levels");
+assert.equal(host.shared.get("ram.zoom"), "space", "^b f turns it on without changing the view (it acts in the SP view)");
 await send("follow");
 assert.equal(host.shared.get("ram.follow"), false, "again: off");
 assert.equal(keysFile[`mod:${BAR}`].f, `${BAR}.ram.follow`);
@@ -4147,8 +4212,10 @@ raw.forEach((r, i) => { if (i < 10) r.status_ms = now - i * 1000; });
   raw.forEach((r, i) => { if (i < 10) r.status_ms = now - i * 1000; });
   host.shared.set("ram.follow", false);
 }
-// In the space level: SP goes to each agent that needs you and back, and the screen
-// stays where you work. The meta button turns red while SP's agent needs you.
+// In the BP view follow does nothing: SP stays, and so does the screen. Coming into
+// the SP view with follow on counts every agent that needs you as new, as turning
+// it on does: SP goes straight to the one waiting longest. SP\u25b8 turns red while
+// SP's agent needs you.
 {
   const fs = view({});
   fs.size = { width: 1600, height: 700 };
@@ -4163,30 +4230,32 @@ raw.forEach((r, i) => { if (i < 10) r.status_ms = now - i * 1000; });
   t2.status = "idle";
   show("s0", "tab0-0"); host.calls = [];
   await FS();
-  assert.deepEqual(host.shared.get("ram.sp"), { space: "s1", tab: "tab1-0", pane: "p5" }, "SP to t6, web *1");
-  assert.deepEqual(moves(), [], "nothing else moves");
-  assert.deepEqual(op(metaButton(), "border_color"), ["#ff5f6d"], "meta's button is red: SP's agent needs you");
-  assert.equal(op(metaButton(), "tooltip")[0], "meta: SP is on an agent that needs you");
-  assert(flatten(metaButton()).some(n => n.ops.some(([k, prop]) => k === "loop" && prop === "opacity")), "and pulses");
-  t6.status = "working";
-  await FS();
-  assert.deepEqual(host.shared.get("ram.sp"), { space: "s3", tab: "tab3-1", pane: null }, "answered: SP goes back");
-  assert.notDeepEqual(op(metaButton(), "border_color"), ["#ff5f6d"], "and the button calms down");
-  assert.deepEqual(moves(), [], "the screen never moved");
-  // Then into meta: it shows SP, where follow left it.
-  t6.status = "blocked"; raw[5].status_ms = Date.now() + 20;
-  await FS();
-  assert.deepEqual(host.shared.get("ram.sp"), { space: "s1", tab: "tab1-0", pane: "p5" });
+  assert.deepEqual(host.shared.get("ram.sp"), { space: "s3", tab: "tab3-1", pane: null }, "t6 needs you: in the BP view SP stays");
+  assert.deepEqual(moves(), [], "nothing moves");
+  assert.notDeepEqual(op(metaButton(), "border_color"), ["#ff5f6d"], "nobody asks on SP's tab: SP\u25b8 is calm");
+  // Into the SP view: it shows SP (docs &2) first, then follow goes to t6.
   host.shared.set("ram.zoom", "meta"); host.calls = [];
   await FS();
-  assert.deepEqual(host.calls.filter(c => c.name === "pane.focus" || c.name === "tab.select"), [{ name: "pane.focus", args: { pane: "p5" } }],
-    "meta shows SP: t6's pane");
-  // You answer it there: SP goes back to where it was before follow's move.
+  assert.deepEqual(moves(), [{ name: "tab.select", args: { id: "tab3-1" } }], "the SP view shows SP");
+  show("s3", "tab3-1"); host.calls = [];
+  await FS();
+  assert.deepEqual(moves(), [{ name: "agent.focus", args: { terminal: "t6" } }], "then follow: straight to t6, waiting longest");
   show("s1", "tab1-0"); await FS();
+  assert.deepEqual(op(metaButton(), "border_color"), ["#ff5f6d"], "SP\u25b8 is red: SP's agent needs you");
+  assert.equal(tip(metaButton()), "SP view (you're in it): SP is on an agent that needs you \u00b7 Click: the BP view  ^b m");
+  assert(flatten(metaButton()).some(n => n.ops.some(([k, prop]) => k === "loop" && prop === "opacity")), "and pulses");
+  // You answer it: back to docs &2, where SP was.
   t6.status = "working"; host.calls = [];
   await FS();
-  assert.deepEqual(moves(), [{ name: "tab.select", args: { id: "tab3-1" } }], "answered in meta: back (the way back lived through the level change)");
+  assert.deepEqual(moves(), [{ name: "tab.select", args: { id: "tab3-1" } }], "answered: back");
   show("s3", "tab3-1"); await FS();
+  assert.notDeepEqual(op(metaButton(), "border_color"), ["#ff5f6d"], "and SP\u25b8 calms down");
+  // In the BP view again, a new ask moves nothing.
+  host.shared.set("ram.zoom", "space"); show("s0", "tab0-0"); await FS(); host.calls = [];
+  t6.status = "blocked"; raw[5].status_ms = Date.now() + 20;
+  await FS();
+  assert.deepEqual(moves(), [], "the BP view: nothing moves");
+  assert.deepEqual(host.shared.get("ram.sp"), { space: "s3", tab: "tab3-1", pane: null });
   t2.status = "blocked"; t6.status = "blocked";
   raw.forEach((r, i) => { if (i < 10) r.status_ms = now - i * 1000; });
   host.shared.set("ram.follow", false);
@@ -4194,7 +4263,7 @@ raw.forEach((r, i) => { if (i < 10) r.status_ms = now - i * 1000; });
 show("s0", "tab0-0");
 host.shared.set("ram.bp", { s0: "tab0-0" }); host.shared.set("ram.frame", "s0"); host.shared.set("ram.sp", { space: "s0", tab: "tab0-0", pane: null });
 host.shared.set("ram.zoom", "space"); host.calls = [];
-console.log("PASS: follow (its f under the sticks' +, ^b f, in either level): SP to the agent waiting longest, waits while yours needs you, moves on once answered, never undoes your own pick, and goes straight back after the last answer (unless it closed or you moved), without missing an agent that asks again; in the space level only SP moves and meta's button turns red");
+console.log("PASS: follow (the settings window, ^b f; the SP view only): SP to the agent waiting longest, waits while yours needs you, moves on once answered, never undoes your own pick, and goes straight back after the last answer (unless it closed or you moved), without missing an agent that asks again; in the BP view nothing moves, and coming back goes straight to the one waiting longest; SP\u25b8 turns red");
 
 // ---- RET: follow's return address, a dim mark on that frame while follow is away ------------
 {
@@ -4215,13 +4284,13 @@ console.log("PASS: follow (its f under the sticks' +, ^b f, in either level): SP
   rams.size = { width: 1400, height: 340 };
   assert.deepEqual(ptrText("tab3-1"), ["RET\u25b8"], "a RET mark on docs &2");
   assert.deepEqual(ptrColors("tab3-1"), ["#ffb54788"], "in SP's amber, dimmed");
-  assert.equal(op(withId(RR(), "ptr-tab3-1"), "tooltip")[0], "RET: follow takes SP back here once you've answered");
+  assert.equal(tip(withId(RR(), "ptr-tab3-1")), "RET\u25b8: follow takes SP back here once you've answered");
   assert.equal(textOf(withId(RR(), "frame-tab3-1"))[1], "*2", "a pointer points there: *2");
   assert(widthOf(withId(RR(), "ptr-tab3-1")) >= [..."RET\u25b8"].length * 10.5 * 1.25 * 0.6, "RET\u25b8 fits its column");
   // On docs' BP: both, by their initials.
   host.shared.set("ram.bp", { s3: "tab3-1" });
   assert.deepEqual(ptrText("tab3-1"), ["B", "R", "\u25b8"]);
-  assert.equal(op(withId(RR(), "ptr-tab3-1"), "tooltip")[0], "BP: docs's work tab \u00b7 RET: follow takes SP back here once you've answered");
+  assert.equal(tip(withId(RR(), "ptr-tab3-1")), "BP\u25b8: docs's work tab \u00b7 RET\u25b8: follow takes SP back here once you've answered");
   host.shared.set("ram.bp", { s3: "tab3-0" });
   // You answer: SP goes back, and the mark goes.
   show("s1", "tab1-0"); await FRR();
@@ -4319,8 +4388,12 @@ console.log("PASS: RET: while follow is away, a dim RET\u25b8 marks its return a
   host.shared.set("ram.zoom", "space");
   pmTail.fn(cx); await settle();
   host.readOut = null;
-  assert(op(withId(pt, "heap-tB"), "tooltip")[0].startsWith("Cargo: Running 48 tests \u00b7 web / 2 \u00b7 working") &&
-    op(withId(pt, "heap-tB"), "tooltip")[0].endsWith("click: peek at its output"));
+  assert(tip(withId(pt, "heap-tB")).startsWith("Cargo: Running 48 tests \u00b7 web / 2 \u00b7 working") &&
+    tip(withId(pt, "heap-tB")).endsWith(" \u00b7 Click: peek at its output"), tip(withId(pt, "heap-tB")));
+  {
+    const agentRow = flatten(pt).find(n => /^heap-t\d+$/.test(idOf(n) ?? ""));
+    assert(agentRow && tip(agentRow).endsWith(" \u00b7 Click: show it"), "an agent's row: a click shows it");
+  }
   // A click (or Enter) peeks at its output, over the tab you're on.
   host.calls = [];
   click(pt, "heap-tB");
@@ -4482,12 +4555,19 @@ console.log("PASS: commands in HEAP: a shell's command shows the moment it runs 
   assert.deepEqual(textOf(withId(mt3, "ptr-tab0-1")), ["S", "B", "\u25b8"], "SP and the bright BP on one frame");
   assert.deepEqual(textOf(withId(mt3, "ptr-tab0-0")), [], "api's old work tab: no mark");
   assert(textOf(withId(mt3, "ptr-tab1-0")).includes("BP\u25b8"), "web keeps its (dim) BP");
-  // e: the square under f (off by default), and ^b e.
-  assert.deepEqual(op(withId(mt3, "ram-enter"), "border_color"), [host.colors.input], "e is off by default");
-  assert(op(withId(mt3, "ram-enter"), "tooltip")[0].endsWith("  ^b e"), "its tooltip says its key");
-  click(mt3, "ram-enter");
+  // e: in the settings window (Behavior; off by default), and ^b e.
+  host.shared.set("ram.settings.top", 12);
+  const ESET = { role: "settings", at: 12, overlay: "o-eset" };
+  const eset = view(ESET);
+  const EW = () => R(eset, ESET);
+  click(EW(), "settings-section-1");
+  assert.deepEqual(textOf(withId(EW(), "settings-enter")), [], "e is off by default");
+  assert.equal(tip(withId(EW(), "settings-row-enter")), "Open tools in the BP view: off \u00b7 Click: turn it on  ^b e", "its hint says its key");
+  assert.deepEqual(textOf(withId(EW(), "settings-row-enter")), ["Open tools in the BP view",
+    "lazygit, hunk and BP here (^b I) take you to the BP view. Off: they open here, in the SP view.", "^b e"], "its row says what it does, with the keys");
+  click(EW(), "settings-row-enter");
   assert.equal(host.shared.get("ram.enter"), true);
-  assert.deepEqual(op(withId(RR(), "ram-enter"), "border_color"), ["#ffb547"], "lit while on");
+  assert.deepEqual(textOf(withId(EW(), "settings-enter")), [CHECK_ICON], "ticked while on");
   await send("enter");
   assert.equal(host.shared.get("ram.enter"), false, "^b e: off again");
   // A tool from meta (e off) shows in meta: SP moves onto it, and back when you quit it.
@@ -4679,7 +4759,7 @@ assert.deepEqual(host.shared.get("ram.hunk.sessions")?.map(x => [x.id.slice(0, 4
 tree = R(hside, { role: "side" });
 const sessRow = withId(tree, "hunk-tNEW");
 assert.deepEqual(words(sessRow), ["\u25c6", "diff", "\u270e3", "5m"], "its 3 notes (yours and the agent's)");
-assert.equal(op(sessRow, "tooltip")[0], "herdr working tree: 2 of your notes, 1 agent notes \u00b7 /hunk 9ff4", "and the id /hunk takes");
+assert.equal(tip(sessRow), "herdr working tree: 2 of your notes, 1 agent notes \u00b7 /hunk 9ff4", "and the id /hunk takes");
 host.calls = [];
 click(tree, "hunk-tNEW");
 assert.deepEqual(host.calls, [{ name: "tab.select", args: { id: "tabNEW" } }], "a click shows it");
@@ -4739,7 +4819,10 @@ const came = textOf(withId(tree, "peek-came")), spBox = textOf(withId(tree, "pee
 assert(came[0] === "\u21a9" && came.includes("api \u00b7 *1") && came.includes("one") && came.includes("two"), came.join("|"));
 assert(spBox[0] === "SP\u25b8" && spBox.includes("web \u00b7 *1") && spBox.includes("Claude \u00b7 Claude"), spBox.join("|"));
 assert.deepEqual(op(withId(tree, "peek-sp"), "border_color"), ["#ff5f6d"], "SP's agent needs you: its box is red");
-assert(op(withId(tree, "peek-came"), "tooltip")[0].startsWith("Back to api \u00b7 *1") && op(withId(tree, "peek-sp"), "tooltip")[0].includes("click: meta (^b m)"));
+assert(tip(withId(tree, "peek-came")).startsWith("\u21a9 api \u00b7 *1") && tip(withId(tree, "peek-came")).endsWith(": where you came from \u00b7 Click: back there  ^b r"),
+  tip(withId(tree, "peek-came")));
+assert(tip(withId(tree, "peek-sp")).startsWith("SP\u25b8: ") && tip(withId(tree, "peek-sp")).endsWith(", the tab the SP view shows \u00b7 Click: the SP view  ^b m"),
+  tip(withId(tree, "peek-sp")));
 host.calls = [];
 click(tree, "peek-came");
 assert.deepEqual([host.calls.at(-1), host.shared.get("ram.came")], [{ name: "tab.select", args: { id: "tab0-0" } }, null], "↩: back there");
@@ -4784,6 +4867,12 @@ assert.equal(textOf(withId(mt2, "hunk-cmd-diff"))[0], "\u25b8", "Enter opens the
 withId(mt2, "hunk-menu").handlers.on_key_down({ key: "down" }, cx);
 mt2 = R(menu, { role: "hunk-menu", space: "s0", name: "api", repo: "herdr", overlay: "oM" });
 assert.equal(textOf(withId(mt2, "hunk-cmd-staged"))[0], "\u25b8", "down moves the choice");
+// Its hint line: its keys, or what the command under the pointer opens.
+assert.deepEqual(textOf(withId(mt2, "ram-dialog-hint")), ["\u2191\u2193", "choose", "Enter", "open", "Esc", "close"]);
+withId(mt2, "hunk-cmd-log").handlers.on_hover(true, cx);
+assert.deepEqual(textOf(withId(R(menu, { role: "hunk-menu", space: "s0", name: "api", repo: "herdr", overlay: "oM" }), "ram-dialog-hint")),
+  ["hunk log: history (from the ref) \u00b7 Click: open it"]);
+withId(mt2, "hunk-cmd-log").handlers.on_hover(false, cx);
 menu.menuView.ref.set_value("HEAD~2");
 host.closed = [];
 host.props = { role: "hunk-menu", space: "s0", name: "api", repo: "herdr", overlay: "oM" };
@@ -5158,15 +5247,16 @@ console.log("PASS: RAM's right-click menu: Copy and Paste (on the terminal right
   const want = { "shift-c": "newmenu", "<": "tab.left", "shift-,": "tab.left", ">": "tab.right", "shift-.": "tab.right",
     "{": "space.earlier", "shift-[": "space.earlier", "}": "space.later", "shift-]": "space.later",
     e: "ram.enter", "shift-i": "ram.bp", "shift-p": "ram.peek", m: "ram.meta", i: "ram.space", r: "ram.hunk", f: "ram.follow",
-    g: "lazygit", "/": "rg", d: "ram.changes", b: "layout.toggle:sidebar", w: "navigate", h: "pane.go:left" };
+    g: "lazygit", "/": "rg", d: "ram.changes", b: "layout.toggle:sidebar", w: "navigate", h: "pane.go:left", o: "ram.settings" };
   for (const [k, action] of Object.entries(want)) assert.equal(bar[k], `${BAR}.${action}`, `^b ${k}`);
-  // Keys show where their buttons are: the levels, e and f, HUNK, GIT, search, STACK's row.
+  // Keys show where their buttons are: HUNK, GIT, search, STACK's row (the views' and
+  // the settings button's in their hints).
   host.shared.set("ram.zoom", "space");
   const t5 = R(side, { role: "side" });
   assert(textOf(withId(t5, "ram-git-line")).includes("^b g") && textOf(withId(t5, "ram-hunk-head")).includes("^b r")
     && textOf(withId(t5, "ram-rg")).includes("/") && textOf(t5).includes("^b w"), "GIT ^b g, HUNK ^b r, search /, STACK ^b w");
 }
-console.log("PASS: keys: C, < >, { }, e, I and P are bound after ^b, with the rest; the side column shows its keys by their parts");
+console.log("PASS: keys: C, < >, { }, e, I, P and o are bound after ^b, with the rest; the side column shows its keys by their parts");
 
 // ---- Credits (a click on the strip's space name, ^b R) ---------------------------------------
 {
@@ -5180,7 +5270,7 @@ console.log("PASS: keys: C, < >, { }, e, I and P are bound after ^b, with the re
   // opens them, and the press stays there (on the strip it would start a window drag).
   {
     const st = R(map, {}), name = withId(st, "ram-strip-space");
-    assert.equal(op(name, "tooltip")[0], "0x01 api \u00b7 click: credits (^b R)", "the name says what a click does");
+    assert.equal(tip(name), "0x01 api \u00b7 Click: credits  ^b R", "the name says what a click does");
     assert(op(name, "cursor_pointer"), "and looks clickable");
     host.overlays = []; host.stopped = false;
     name.handlers["on_mouse_down:left"]({}, cx);
@@ -5202,7 +5292,11 @@ console.log("PASS: keys: C, < >, { }, e, I and P are bound after ^b, with the re
   const ct = R(cv, props0);
   assert.equal(op(withId(ct, "ram-credits"), "track_focus")?.[0], cv.creditsView.handle, "with its root, so Enter reaches it");
   assert.deepEqual(textOf(ct), ["RAM", "a Herdr layout", "Made by", "Srivatsa Kannan", "Copyright 2026 Srivatsa Kannan \u00b7 Apache License 2.0",
-    "github.com/officialparacite/herdr-ram", "\u2197", "Esc", "close"], "only these, in this order");
+    "github.com/officialparacite/herdr-ram", "\u2197", "Enter", "close", "Esc", "close"], "only these, in this order");
+  // Its hint line along the bottom: its key, and its close button at the end.
+  assert.deepEqual(textOf(withId(ct, "ram-dialog-hint")), ["Enter", "close", "Esc", "close"]);
+  assert.equal(idOf(withId(ct, "ram-dialog-hint").kids.at(-1)), "credits-close", "the close button ends the line");
+  assert(op(withId(ct, "ram-dialog-hint"), "h")[0] >= op(withId(ct, "credits-close"), "h")[0] + 2 * 1.25 + 1, "and has room for it");
   assert.deepEqual(textOf(withId(ct, "credits-author")), ["Srivatsa Kannan"], "the real name");
   // As wide as its longest line, no wider: every line fits inside its padding and
   // border (nothing truncates), and the longest leaves less than 10 px.
@@ -5214,12 +5308,16 @@ console.log("PASS: keys: C, < >, { }, e, I and P are bound after ^b, with the re
   host.urls = []; host.stopped = false;
   click(ct, "credits-repo");
   assert.deepEqual(host.urls, [C.REPO], "the address opens in the browser");
-  assert(host.stopped && op(withId(ct, "credits-repo"), "tooltip")[0] === "Open it in your browser");
+  assert(host.stopped && tip(withId(ct, "credits-repo")) === "RAM's repo \u00b7 Click: open it in your browser");
+  withId(ct, "credits-repo").handlers.on_hover(true, cx);
+  assert.deepEqual(textOf(withId(R(cv, props0), "ram-dialog-hint")), ["RAM's repo \u00b7 Click: open it in your browser", "Esc", "close"],
+    "on the address: its hint on the line, the close button still at its end");
+  withId(ct, "credits-repo").handlers.on_hover(false, cx);
   assert.equal(C.REPO, "https://github.com/officialparacite/herdr-ram");
   host.closed = [];
   click(ct, "credits-close");
   assert.deepEqual(host.closed, ["oCr"], "Close closes it");
-  assert.equal(op(withId(ct, "credits-close"), "tooltip")[0], "Close  Esc");
+  assert.equal(tip(withId(ct, "credits-close")), "Close the credits (Enter or Esc too)");
   const keyDown = withId(ct, "ram-credits").handlers.on_key_down;
   host.closed = []; host.stopped = false;
   keyDown({ keystroke: "a", key: "a" }, cx);
@@ -5262,11 +5360,13 @@ console.log("PASS: credits: a click on the strip's space name or ^b R opens them
   const row = t => flatten(t).find(n => n.kids.some(k => idOf(k) === "ram-settings"));
   let kt = R(side, { role: "side" });
   assert.deepEqual(row(kt).kids.map(idOf), ["ram-settings", "ram-keys", "ram-commands", "ram-find"], "on Settings, Keys and Commands' line, last");
-  assert.deepEqual(row(kt).kids.map(n => op(n, "tooltip")[0]), ["Settings  ^b s", "Keys  ^b ?", "Commands  ^b :", "Search this terminal  ^\u21e7F"]);
+  assert.deepEqual(row(kt).kids.map(tip), ["Settings: Herdr's own \u00b7 Click: open them  ^b s", "Keys: every key \u00b7 Click: the list  ^b ?",
+    "Commands: every command \u00b7 Click: the palette  ^b :",
+    "Find: search this terminal (its screen and scrollback) \u00b7 Click: the find bar  ^\u21e7F"]);
   assert.deepEqual(textOf(withId(kt, "ram-find")), ["mods/ram/find.svg", "^\u21e7F"], "its own icon and its key");
   assert.notEqual(textOf(withId(kt, "ram-commands"))[0], "mods/ram/find.svg", "not Commands' magnifier");
   // Each button gets an equal share of the row; the keys show while the widest fits its
-  // share, else only the icons (the tooltips keep the keys).
+  // share, else only the icons (the hints keep the keys).
   const share = w => (w - 2 - 2 * 4 * 1.25 - 3 * 2 * 1.25) / 4;
   const contentW = n => widthOf({ ...n, ops: n.ops.filter(([k]) => k !== "flex_1") });
   let shownAt = null;
@@ -5282,12 +5382,13 @@ console.log("PASS: credits: a click on the strip's space name or ^b R opens them
   kt = R(side, { role: "side" });
   assert.deepEqual(textOf(row(kt)), ["mods/workspace-chrome/settings.svg", "frame/settings/keyboard.svg", "mods/workspace-chrome/search.svg", "mods/ram/find.svg"],
     "at 240 px: only the icons");
-  assert.equal(op(withId(kt, "ram-find"), "tooltip")[0], "Search this terminal  ^\u21e7F", "the tooltip keeps the key");
-  // With no key for it: its word, and the tooltip says what it does.
+  assert.equal(hintOn(withId(kt, "ram-find")).key, "^\u21e7F", "the hint keeps the key");
+  // With no key for it: its word, and the hint says what it does.
   host.keys = keysWas.filter(k => k.action !== "terminal.search");
   side.size = { width: 340, height: 700 };
   kt = R(side, { role: "side" });
-  assert.deepEqual([textOf(withId(kt, "ram-find")).at(-1), op(withId(kt, "ram-find"), "tooltip")[0]], ["Find", "Search this terminal"]);
+  assert.deepEqual([textOf(withId(kt, "ram-find")).at(-1), tip(withId(kt, "ram-find"))],
+    ["Find", "Find: search this terminal (its screen and scrollback) \u00b7 Click: the find bar"]);
   host.keys = [{ section: "terminal", keys: "ctrl-shift-f", action: "terminal.search" }, ...host.keys];
   kt = R(side, { role: "side" });
   // The terminal you're in: its find bar, whichever part has the keyboard.
@@ -5344,7 +5445,8 @@ assert(motions(RR()).length > 0, "active again: the scan line sweeps the sticks"
 host.shared.set("ram.zoom", "space");
 Object.assign(host, { spaces: [], panes: [], agents: [], raw: [], calls: [] });
 host.storage.clear();  // no exit history: nothing retained from closed spaces
-for (const role of [{}, { role: "side" }, { role: "peek" }, { role: "rams" }, { role: "lang" }, { role: "git-init" }, { role: "credits" }]) {
+for (const role of [{}, { role: "side" }, { role: "peek" }, { role: "rams" }, { role: "lang" }, { role: "git-init" }, { role: "credits" },
+  { role: "settings" }, { role: "hint" }]) {
   const v = view(role);
   assert(v.render(cx), JSON.stringify(role));
 }
@@ -5356,24 +5458,30 @@ assert(textOf(view({ role: "side" }).render(cx)).includes("STACK \u2193  0"), "m
 await settle();
 assert(!host.calls.some(c => !c.name.startsWith("layout.")), "an empty window runs nothing but sizes");
 for (const file of ["mods/ram/main.js", "mods/ram/ui.js", "mods/ram/all.js", "mods/ram/hunk.js", "mods/ram/model.js", "mods/ram/git.js", "mods/ram/langs.js",
-  "mods/ram/pointers.js", "mods/ram/procs.js", "mods/ram/gitinit.js", "mods/ram/credits.js", "mods/ram/find.svg", "mods/ram/mod.json", "mods/ram-menu/main.js", "mods/ram-menu/mod.json", "mods/ram-menu/copy.svg", "mods/ram-menu/paste.svg",
+  "mods/ram/pointers.js", "mods/ram/procs.js", "mods/ram/gitinit.js", "mods/ram/credits.js", "mods/ram/settings.js", "mods/ram/find.svg",
+  "mods/ram/sliders.svg", "mods/ram/mod.json", "mods/ram-menu/main.js", "mods/ram-menu/mod.json", "mods/ram-menu/copy.svg", "mods/ram-menu/paste.svg",
   "layouts/ram.json", "layouts/ram.svg", "themes/ram.json", `mods/${BAR}/main.js`]) {
   const content = await read(file);
   assert(!/\/(?:Users|home)\/[^/\s]+/.test(content), `private home path in ${file}`);
   assert(!/[\u2013\u2014]/u.test(content), `en/em dash in ${file}`);
 }
-// Tooltips are one line: GPUI draws a multi-line tooltip's lines over each other.
+// No tooltips (the user found them irritating): the hint bar says it instead, each
+// hint on one line, and no part has two hover handlers (GPUI keeps only one).
+for (const file of ["main.js", "ui.js", "all.js", "hunk.js", "langs.js", "gitinit.js", "credits.js", "search.js", "settings.js"])
+  assert(!(await read(`mods/ram/${file}`)).includes(".tooltip("), `no tooltips in ${file}`);
 Object.assign(host, { spaces, panes, agents: agentList, raw });
 for (const zoom of ["meta", "space"]) {
   host.shared.set("ram.zoom", zoom);
   for (const [copy, role] of [[map, {}], [side, { role: "side" }], [rams, { role: "rams" }]]) {
-    const tips = flatten(R(copy, role)).flatMap(n => n.ops.filter(([k]) => k === "tooltip").map(([, t]) => t));
+    const tree = R(copy, role), tips = hintsIn(tree);
+    assert(!flatten(tree).some(n => n.ops.some(([k]) => k === "tooltip")), `${zoom} ${role.role ?? "map"}: no tooltips`);
     assert(tips.length > 5 && tips.every(t => !String(t).includes("\n")), `${zoom} ${role.role ?? "map"}: ${tips.find(t => String(t).includes("\n"))}`);
   }
 }
+assert.deepEqual(host.twoHovers ?? [], [], "no part has two hover handlers");
 host.shared.set("ram.zoom", "space");
 Object.assign(host, { spaces: [], panes: [], agents: [], raw: [] });
-console.log("PASS: animations stop while inactive; every role builds with nothing open; one-line tooltips; no home paths or long dashes");
+console.log("PASS: animations stop while inactive; every role builds with nothing open; no tooltips, one-line hints; no home paths or long dashes");
 // ---- ⌘+ and ⌘-: every terminal's text a size bigger or smaller -----------------------
 {
   const keysNow = JSON.parse(await read("keys.json"));
@@ -5458,7 +5566,8 @@ host.props = { overlay: "o1" };
 host.shared.set("layout", "ram");
 const bar = new Prefix(); bar.init({}, cx2);
 let barText = textOf(bar.render(cx2));
-assert(barText.includes("RAM") && barText.includes("meta") && barText.includes("hunk") && barText.includes("r") && !barText.includes("rift"), barText);
+assert(barText.includes("RAM") && barText.includes("SP\u25b8") && barText.includes("hunk") && barText.includes("r") && !barText.includes("rift"), barText);
+assert(!barText.includes("meta"), "the views by their pointers' marks, not meta and space (the next check: m SP\u25b8, i BP\u25b8)");
 assert(barText.includes("follow") && barText.includes("f") && barText.includes("diff") && barText.includes("d"), "f follow, d diff");
 {
   // Each key right before what it does (the bar writes shift-i as I).
@@ -5467,7 +5576,7 @@ assert(barText.includes("follow") && barText.includes("f") && barText.includes("
   host.shared.set("ram.zoom", "space");
   barText = textOf(bar.render(cx2));
   for (const [k, label] of [["e", "enter"], ["I", "BP here"], ["P", "peek"], ["C", "new\u2026"], ["<", "move \u2190"], [">", "move \u2192"],
-    ["{", "move \u2191"], ["}", "move \u2193"], ["m", "meta"], ["i", "space"], ["r", "hunk"], ["R", "credits"]])
+    ["{", "move \u2191"], ["}", "move \u2193"], ["m", "SP\u25b8"], ["i", "BP\u25b8"], ["r", "hunk"], ["R", "credits"], ["o", "settings"]])
     assert(pair(k, label), `${k} ${label}`);
   // In meta, P hides the sticks under its terminal.
   host.shared.set("ram.zoom", "meta");
@@ -5837,5 +5946,223 @@ console.log("PASS: ^b w is navigate mode, each move shown at once: j/k the space
 // Night City's footer writes its keys the same way.
 if (await has("mods/night-city/main.js"))
   assert((await read("mods/night-city/main.js")).includes('shortcut(command).replace(/\\bctrl-/g, "^")'), "Night City shows ^b too");
+
+// ---- RAM's settings window (settings.js: the settings button, ^b o) -----------------------------
+{
+  Object.assign(host, { spaces, panes, agents: agentList, raw });
+  const saved = new Map(host.shared);
+  host.layout = JSON.parse(JSON.stringify(layout));
+  const sidebarNode = () => walk(host.layout).find(n => n.id === "sidebar");
+  host.shared.set("ram.zoom", "space");
+  for (const k of ["ram.side.hidden", "ram.sticks", "ram.peek", "ram.follow", "ram.enter"]) host.shared.delete(k);
+  // ^b o: the strip's copy opens it (the bar sends ram.settings; RAM hears "settings").
+  assert.equal(keysFile[`mod:${BAR}`].o, `${BAR}.ram.settings`, "^b o");
+  host.waiting = [];
+  view({}); await settle();
+  host.overlays = [];
+  host.waiting.at(-1)("settings"); await settle();
+  const at = host.shared.get("ram.settings.top");
+  assert.deepEqual(host.overlays, [{ mod: "ram", kind: "dialog", width: 0.9, height: 0.86, props: { role: "settings", at } }],
+    "the settings window, as big as the search window (room for the settings to come)");
+  const P = { role: "settings", at, overlay: "oSet" };
+  const sv = view(P), SW = () => R(sv, P);
+  assert(sv.settingsView.handle.is_focused(), "it takes the keyboard");
+  let t = SW();
+  assert.equal(op(withId(t, "ram-settings"), "track_focus")?.[0], sv.settingsView.handle, "its root has the keys");
+  // As Herdr's own Settings: what it is and the sections on the left, each with its
+  // icon (the shown one raised, its icon amber), the section's settings on the right.
+  assert.deepEqual(textOf(withId(t, "settings-sections")), ["Settings", "RAM", "mods/ram/view.svg", "View", "mods/ram/behavior.svg", "Behavior"]);
+  assert.deepEqual([op(withId(t, "settings-section-0"), "bg")[0], op(withId(t, "settings-section-1"), "bg")[0]], [host.colors.raised, "#00000000"]);
+  assert.equal(op(withId(t, "settings-page"), "max_w")[0], 700 * 1.25, "its rows keep to a width that reads well");
+  // View: each view's group, the one you're in marked; a row each, with what it
+  // does, its key and its box (ticked: Herdr's check icon).
+  const page = () => textOf(withId(SW(), "settings-page"));
+  assert.deepEqual(page(), ["View", "What each view shows. Each view keeps its own; ^b b and ^b P change the view you're in.",
+    "SP VIEW", "Side column", "The main stick: every space's changed files, agents and commands.", "^b b", CHECK_ICON,
+    "Sticks", "Every space as a stick of memory, under the terminal.", "^b P", CHECK_ICON,
+    "BP VIEW", "current", "Side column", "The space you work in: its stack, heap, machines, git, reviews and languages.", "^b b", CHECK_ICON,
+    "Peek strip", "SP's tab under the terminal; under a review, the tab you came from.", "^b P", CHECK_ICON],
+    "everything shows to start with");
+  const row = id => withId(SW(), `settings-row-${id}`), on = id => textOf(withId(SW(), `settings-${id}`)).includes(CHECK_ICON);
+  const IDS = ["side-meta", "sticks", "side-space", "peek", "follow", "enter"];
+  const outlined = () => IDS.filter(id => row(id)?.kids.some(k => typeof k === "object" && op(k, "absolute") && op(k, "border_color")?.[0] === "#6fe3d3"));
+  assert.deepEqual(outlined(), ["side-meta"], "the keyboard starts on the first row (outlined in cyan)");
+  assert.deepEqual([op(row("sticks"), "border_b")[0], op(row("sticks"), "border_color")[0]], [1, "#00000000"], "a group's last row has no line under it");
+  assert.equal(op(row("side-meta"), "border_color")[0], host.colors.border, "the others are parted by a line");
+  assert.deepEqual([hintOn(row("sticks")).key, hintOn(row("peek")).key], ["", "^b P"], "in the BP view ^b P is the peek strip's, not the sticks'");
+  // The keys: up/down (j k) go through the rows, Enter or Space ticks the outlined one.
+  const key = (k, keystroke = k) => { host.stopped = false; withId(SW(), "ram-settings").handlers.on_key_down({ key: k, keystroke }, cx); };
+  key("down"); key("j");
+  assert.deepEqual(outlined(), ["side-space"]);
+  key("k");
+  assert.deepEqual(outlined(), ["sticks"]);
+  assert(host.stopped, "the keys stay in the window");
+  key("j");
+  host.calls = [];
+  key("enter");
+  assert.deepEqual(host.calls, [{ name: "layout.toggle", args: { id: "sidebar" } }], "the BP view's column, in the BP view: as ^b b");
+  assert.equal(sidebarNode().hidden, true);
+  assert(!on("side-space") && on("side-meta"), "hidden in the BP view only");
+  // The other view's column: kept for that view, nothing changes on screen now.
+  host.calls = []; host.stopped = false;
+  assert.deepEqual([op(withId(SW(), "settings-side-meta"), "bg")?.[0], op(withId(SW(), "settings-side-space"), "bg")?.[0]], ["#ffb547", undefined],
+    "a ticked box is amber, an unticked one empty");
+  click(SW(), "settings-row-side-meta");
+  assert(host.stopped, "the click stays on the row");
+  assert.deepEqual([host.calls, host.shared.get("ram.side.hidden")], [[], { meta: true }], "the SP view's, hidden for when you go there");
+  assert.deepEqual(outlined(), ["side-meta"], "the keyboard goes where you clicked");
+  assert(!on("side-meta"));
+  assert.equal(tip(row("side-meta")), "Side column in the SP view: hidden \u00b7 Click: show it");
+  click(SW(), "settings-row-side-meta");
+  assert.deepEqual(host.shared.get("ram.side.hidden"), {}, "and shown again");
+  // b, P, f and e: what that ctrl-b key changes in the view you're in.
+  key("b");
+  assert.equal(sidebarNode().hidden, false, "b: the BP view's column back");
+  key("p", "shift-p");
+  assert.deepEqual([host.shared.get("ram.peek"), host.shared.get("ram.sticks")], [false, undefined], "P in the BP view: its peek strip");
+  host.shared.set("ram.zoom", "meta");
+  assert(page().indexOf("current") === page().indexOf("SP VIEW") + 1, "in the SP view, its group is the current one");
+  key("p", "shift-p");
+  assert.equal(host.shared.get("ram.sticks"), false, "P in the SP view: its sticks");
+  assert.equal(tip(row("sticks")), "Sticks in the SP view: hidden \u00b7 Click: show them  ^b P", "its key, as it acts in the SP view");
+  assert.equal(tip(row("peek")), "Peek strip in the BP view: hidden \u00b7 Click: show it",
+    "(the peek strip is the BP view's: in the SP view ^b P doesn't change it)");
+  key("f"); key("e");
+  assert.deepEqual([host.shared.get("ram.follow"), host.shared.get("ram.enter")], [true, true], "f and e");
+  host.stopped = false;
+  key("x");
+  assert(!host.stopped, "other keys pass by");
+  // Right and left (l h): the sections, each from its first row. Behavior: Follow
+  // mode and Open tools in the BP view, both the SP view's.
+  key("j");
+  assert.deepEqual(outlined(), ["sticks"]);
+  key("l");
+  assert.deepEqual(page(), ["Behavior", "Where RAM takes you, and when.", "SP VIEW", "current",
+    "Follow mode", "When an agent needs you, SP jumps to it (the one waiting longest first), then back once you've answered.", "^b f", CHECK_ICON,
+    "Open tools in the BP view", "lazygit, hunk and BP here (^b I) take you to the BP view. Off: they open here, in the SP view.", "^b e", CHECK_ICON]);
+  assert.deepEqual(outlined(), ["follow"], "a new section starts at its first row");
+  key("j"); key("enter");
+  assert.equal(host.shared.get("ram.enter"), false, "Enter ticks e off");
+  key("space", "space");
+  assert.equal(host.shared.get("ram.enter"), true, "Space ticks it too");
+  key("enter");
+  key("right");
+  assert.deepEqual(page()[0], "Behavior", "the last section stays");
+  key("j");
+  assert.deepEqual(outlined(), ["enter"]);
+  key("h");
+  assert.deepEqual([page()[0], outlined()], ["View", ["side-meta"]], "back at its first row");
+  key("left");
+  assert.equal(page()[0], "View", "the first section stays too");
+  click(SW(), "settings-section-1");
+  assert.deepEqual(page()[0], "Behavior", "a click on a section shows it");
+  assert.equal(tip(withId(SW(), "settings-section-0")), "View \u00b7 Click: show its settings  \u2190\u2192");
+  // Its hint line: its keys, or what the row under the pointer is and does, in gray.
+  assert.deepEqual(textOf(withId(SW(), "ram-dialog-hint")), ["\u2191\u2193", "move", "\u2190\u2192", "section", "Enter", "tick", "Esc", "close"]);
+  row("follow").handlers.on_hover(true, cx);
+  assert.deepEqual(textOf(withId(SW(), "ram-dialog-hint")), ["Follow mode: on \u00b7 Click: turn it off", "^b f"]);
+  const said = flatten(withId(SW(), "ram-dialog-hint")).find(n => n.kids.includes("Follow mode: on \u00b7 Click: turn it off"));
+  assert.equal(op(said, "text_color")[0], host.colors.muted, "gray, not the bright text color");
+  row("follow").handlers.on_hover(false, cx);
+  // Its ✕ (top right) closes it; so does a newer window (the settings button or ^b o again).
+  assert.deepEqual([textOf(withId(SW(), "settings-close")), tip(withId(SW(), "settings-close"))], [["mods/pane/close.svg"], "Close the settings  Esc"]);
+  host.closed = [];
+  click(SW(), "settings-close");
+  assert.deepEqual(host.closed, ["oSet"]);
+  const sv2 = view(P);
+  host.closed = [];
+  host.shared.set("ram.settings.top", at + 1);
+  R(sv2, P); await settle();
+  assert.deepEqual(host.closed, ["oSet"], "a newer window closes this one");
+  R(sv2, P); await settle();
+  assert.deepEqual(host.closed, ["oSet"], "once");
+  host.layout = null; host.props = {};
+  host.shared.clear(); for (const [k, v] of saved) host.shared.set(k, v);
+}
+console.log("PASS: settings window (the settings button, ^b o), laid out as Herdr's Settings: View has each view's side column (b) and what's under its terminal (P), Behavior follow mode (f) and e, each a row with what it does, its key and its box; a click or Enter ticks, the keys move, b P f e tick what they change in the view you're in, the other view's column is kept for it; its hint line; its close button; a newer window closes it");
+
+// ---- The hint bar (role "hint", along the bottom; ui.js hint()) ---------------------------------
+{
+  Object.assign(host, { spaces, panes, agents: agentList, raw });
+  const saved = new Map(host.shared);
+  host.shared.set("ram.zoom", "space");
+  // It starts with no hint left over from before (the shared state is kept on disk).
+  host.shared.set("ram.hint", [{ id: "old", text: "left over", key: "", depth: 0, overlay: null, from: "@" }]);
+  const hb = view({ role: "hint" });
+  assert.deepEqual(host.shared.get("ram.hint"), [], "a fresh start: none");
+  const HB = () => textOf(R(hb, { role: "hint" }));
+  // With the pointer on nothing: the main keys of the view you're in, as many as fit.
+  hb.size = { width: 1600, height: 22 };
+  assert.deepEqual(HB(), ["^b m", "SP view", "^b h", "side column", "^b w", "navigate", "^b /", "search", "^b g", "lazygit",
+    "^b r", "hunk", "^b o", "settings", "^b ?", "all keys"], "the BP view's");
+  host.shared.set("ram.zoom", "meta");
+  assert.deepEqual(HB(), ["^b i", "BP view", "^b f", "follow", "^b I", "BP here", "^b d", "diff", "^b /", "search", "^b w", "navigate",
+    "^b o", "settings", "^b ?", "all keys"], "the SP view's");
+  host.shared.set("ram.zoom", "space");
+  const keysWas = host.keys;
+  host.keys = keysWas.filter(k => k.action !== `${BAR}.ram.settings`);
+  assert(!HB().includes("settings"), "a key keys.json doesn't have: left out");
+  host.keys = keysWas;
+  hb.size = { width: 300, height: 22 };
+  assert.deepEqual(HB(), ["^b m", "SP view", "^b h", "side column"], "narrow: the ones that fit");
+  const bar = R(hb, { role: "hint" });
+  assert.equal(op(withId(bar, "ram-hint"), "overflow_hidden") !== undefined, true, "nothing runs past its edge");
+  hb.size = { width: 1600, height: 22 };
+  // The pointer on a part: what it is, what a click does, and its key on the right.
+  let st = R(map, {});
+  withId(st, "ram-level-meta").handlers.on_hover(true, cx);
+  assert.deepEqual(HB(), ["SP view: every space at once, at SP (the pointer that jumps) \u00b7 Click: go there", "^b m"]);
+  {
+    const bar = R(hb, { role: "hint" }), said = flatten(bar).find(n => n.kids.includes(HB()[0])), keyEl = flatten(bar).find(n => n.kids.includes("^b m"));
+    assert.deepEqual([op(said, "text_color")[0], op(said, "text_size")[0]], [host.colors.muted, 11 * 1.25], "the words in a quiet gray, 11 * U");
+    assert.deepEqual([op(keyEl, "text_color")[0], op(keyEl, "text_size")[0]], ["#ffb547", 11 * 1.25], "the key in amber");
+  }
+  // Onto a tab chip (the level button never said it was left): the chip's.
+  withId(st, "tabchip-tab0-1").handlers.on_hover(true, cx);
+  assert.equal(host.shared.get("ram.hint").length, 1, "the part it came from is dropped");
+  assert.equal(HB()[0], "api / &2 Claude \u00b7 Click: show it \u00b7 Double-click: rename \u00b7 Drag: move \u00b7 Right-click: its menu");
+  assert.equal(HB()[1], "^b 2", "a tab's key: ^b and its number");
+  // Its x, inside it: the x's, the deepest; off the x, the chip's again.
+  st = R(map, {});
+  withId(st, "tabx-tab0-1").handlers.on_hover(true, cx);
+  assert.deepEqual(HB(), ["Close this tab \u00b7 Click: close it (Herdr asks first only for a space's last tab)", "^b X"]);
+  withId(st, "tabx-tab0-1").handlers.on_hover(false, cx);
+  assert(HB()[0].startsWith("api / &2 Claude"), "back on the chip");
+  // A part that goes away under the pointer (it never says it was left): its hint goes
+  // with it, once the copy that drew it draws without it.
+  const gone = spaces[0].tabs.splice(1, 1)[0];
+  st = R(map, {}); await settle();
+  assert.deepEqual(host.shared.get("ram.hint"), [], "the tab closed: no hint left on it");
+  assert.equal(HB()[0], "^b m", "the keys again");
+  spaces[0].tabs.splice(1, 0, gone);
+  // A part whose words change while the pointer is on it says the new ones.
+  st = R(map, {});
+  withId(st, "ram-level-space").handlers.on_hover(true, cx);
+  assert.equal(HB()[0], "BP view (you're in it): api, at its BP (your work tab)");
+  spaces[0].name = "apiX";
+  R(map, {}); await settle();
+  assert.equal(HB()[0], "BP view (you're in it): apiX, at its BP (your work tab)");
+  spaces[0].name = "api";
+  R(map, {}); await settle();
+  withId(st, "ram-level-space").handlers.on_hover(false, cx);
+  // Another copy's parts: the side column's show on the same bar; a dialog's stay in it.
+  host.shared.set("ram.hint", [{ id: "x", text: "in a dialog", key: "", depth: 0, overlay: "oD", from: "lang@oD" }]);
+  assert.equal(HB()[0], "^b m", "a dialog's hint isn't the bar's");
+  const sd = R(side, { role: "side" });
+  withId(sd, "stack-s1").handlers.on_hover(true, cx);
+  assert.deepEqual(HB(), ["0x02 web \u00b7 Click: show it, at its BP \u00b7 Double-click: rename \u00b7 Drag: move it \u00b7 Right-click: its menu"]);
+  assert.deepEqual(host.shared.get("ram.hint").map(x => x.id), ["stack-s1"], "and the dialog's left over goes");
+  // Its badges sit inside it, one deeper: FAULT n and +n.
+  assert(withId(sd, "stackdone-s2"), "(ops has a finished agent)");
+  assert.equal(tip(withId(sd, "stackdone-s2")), "+1: one finished while you weren't looking");
+  assert(withId(sd, "stackfault-s0"), "(api's row has its FAULT badge)");
+  host.shared.set("ram.hint", [...host.shared.get("ram.hint"), { id: "y", text: "in a dialog", key: "", depth: 0, overlay: "oD", from: "lang@oD" }]);
+  withId(sd, "stackfault-s0").handlers.on_hover(true, cx);
+  assert.deepEqual(HB(), ["FAULT 2: 2 agents need you"], "the badge's, inside the row");
+  assert.deepEqual(host.shared.get("ram.hint").map(x => x.id), ["stack-s1", "stackfault-s0"], "the row stays under it; a dialog's left over goes");
+  host.shared.set("ram.hint", []);
+  host.shared.clear(); for (const [k, v] of saved) host.shared.set(k, v);
+}
+console.log("PASS: hint bar: with the pointer on nothing, the main keys of the view you're in (as many as fit); on a part, what it is, what a click does and its key; the deepest part's; it follows parts that go away or change; a dialog's stay in the dialog's own line");
 delete globalThis.__ramFixture;
 delete globalThis.localStorage;

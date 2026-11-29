@@ -10,7 +10,7 @@
 import { div } from "gpui-kit";
 import { h_flex, v_flex, ScrollHandle } from "gpui-base";
 import { exec, props, closeOverlay, theme, shared, setShared, run, settings } from "herdr";
-import { AMBER, CYAN, U, stop } from "./ui.js";
+import { AMBER, CYAN, U, stop, hint, hintLine } from "./ui.js";
 import { READ } from "./git.js";
 
 export const INCLUDE = "ram.lang.include";
@@ -285,17 +285,18 @@ export class LangView {
     const head = (title, extra) => h_flex().h(20 * U).flex_none().gap(6 * U).items_center()
       .child(div().flex_none().text_size(12.5 * U).font_semibold().text_color(CYAN).child(title))
       .child(div().flex_1().min_w(0).truncate().text_size(11.5 * U).text_color(t.muted).child(extra));
-    const hint = text => div().flex_none().text_size(10.5 * U).text_color(t.dim).child(text);
+    const note = text => div().flex_none().text_size(10.5 * U).text_color(t.dim).child(text);
     const scroll = rows => v_flex().id("lang-rows").flex_1().min_h(0).overflow_y_scrollbar().track_scroll(this.scroller).children(rows);
-    if (this.files === undefined) return box.child(head("LANG", p.repo ?? "")).child(hint("Reading the repo\u2026"));
-    if (this.mode === "ext") return this.picker(box, head, hint, scroll, include, act);
+    if (this.files === undefined) return box.child(head("LANG", p.repo ?? "")).child(note("Reading the repo\u2026")).child(div().flex_1())
+      .child(hintLine([["Esc", "close"]]));
+    if (this.mode === "ext") return this.picker(box, head, note, scroll, include, act);
     const list = summarize(this.files, include);
     const one = this.mode === "files" ? list.find(l => l.name === this.lang) : null;
     if (one) {
       const rows = one.files.map((f, k) => act(() => { openFile(p.space, p.top, f.path); close(); },
         h_flex().id(`lang-file-${k}`).h(20 * U).flex_none().px(6 * U).gap(8 * U).items_center()
         .rounded(2).cursor_pointer().hover(st => st.bg(t.hover))
-        .tooltip(`${f.path}: open in $EDITOR`)
+        .when(true, el => hint(el, `lang-file-${k}`, `${f.path}: ${sizeText(f.size)} \u00b7 Click: open it in $EDITOR, in a new tab`))
         .on_mouse_down("left", stop)
         .on_click((_e, cx) => { cx.stop_propagation(); openFile(p.space, p.top, f.path); close(); })
         .child(div().flex_1().min_w(0).truncate().text_size(11.5 * U).text_color(t.foreground).child(f.path))
@@ -304,15 +305,15 @@ export class LangView {
         .child(head(one.name, `${shareText(one.share)} \u00b7 ${filesText(one.count)} \u00b7 ${p.repo ?? ""}`)
           .child(div().id("lang-back").flex_none().px(6 * U).h(16 * U).flex().items_center().rounded(2).border(1).border_color(t.input)
             .text_size(10.5 * U).text_color(t.muted).cursor_pointer().hover(st => st.bg(t.hover).text_color(AMBER))
-            .tooltip("Every language").on_mouse_down("left", stop)
+            .when(true, el => hint(el, "lang-back", "All languages \u00b7 Click: back to the list", "\u2190")).on_mouse_down("left", stop)
             .on_click((_e, cx) => { cx.stop_propagation(); this.to("list"); cx.notify(); }).child("\u2190 all")))
         .child(scroll(rows))
-        .child(hint("\u2191\u2193 choose \u00b7 Enter or a click: open in $EDITOR, in a new tab \u00b7 \u2190 every language \u00b7 Esc close"));
+        .child(hintLine([["\u2191\u2193", "choose"], ["Enter", "open in $EDITOR"], ["\u2190", "all languages"], ["Esc", "close"]]));
     }
     const rows = list.map((l, k) => act(() => this.to("files", l.name),
       h_flex().id(`lang-row-${k}`).h(22 * U).flex_none().px(6 * U).gap(8 * U).items_center()
       .rounded(2).cursor_pointer().hover(st => st.bg(t.hover))
-      .tooltip(`${l.name}: its ${filesText(l.count)}`)
+      .when(true, el => hint(el, `lang-row-${k}`, `${l.name}: ${shareText(l.share)}, ${filesText(l.count)} \u00b7 Click: its files`))
       .on_mouse_down("left", stop)
       .on_click((_e, cx) => { cx.stop_propagation(); this.to("files", l.name); cx.notify(); })
       .child(div().size(8 * U).flex_none().rounded_full().bg(visible(l.color)))
@@ -322,13 +323,13 @@ export class LangView {
     return box
       .child(head("LANG", `${p.repo ?? ""} \u00b7 by size`))
       .when(list.length > 0, el => el.child(langBar("lang-view-bar", list, Math.max(40, this.width - 20 * U), 8 * U)))
-      .child(list.length ? scroll(rows) : hint("No code here yet: include more file types with ext"))
-      .child(hint("\u2191\u2193 choose \u00b7 Enter or a click: its files \u00b7 Esc close"));
+      .child(list.length ? scroll(rows) : note("No code here yet: include more file types with ext"))
+      .child(hintLine([["\u2191\u2193", "choose"], ["Enter", "its files"], ["Esc", "close"]]));
   }
 
   // ext: the repo's data, prose and unknown file types; a click includes one in
   // every repo's LANG, or leaves it out again.
-  picker(box, head, hint, scroll, include, act) {
+  picker(box, head, note, scroll, include, act) {
     const t = theme(), list = others(this.files, include);
     const toggle = key => {
       const now = new Set(shared(INCLUDE) ?? []);
@@ -337,7 +338,7 @@ export class LangView {
     };
     const rows = list.map((o, k) => act(() => toggle(o.key), h_flex().id(`lang-ext-${k}`).h(22 * U).flex_none().px(6 * U).gap(8 * U).items_center()
       .rounded(2).cursor_pointer().hover(st => st.bg(t.hover))
-      .tooltip(o.on ? `${o.key} counts: click to leave it out` : `Count ${o.key} too`)
+      .when(true, el => hint(el, `lang-ext-${k}`, o.on ? `${o.key} counts \u00b7 Click: leave it out` : `${o.key} doesn't count \u00b7 Click: count it too`))
       .on_mouse_down("left", stop)
       .on_click((_e, cx) => { cx.stop_propagation(); toggle(o.key); cx.notify(); })
       .child(div().size(12 * U).flex_none().flex().items_center().justify_center().rounded(2).border(1)
@@ -349,8 +350,8 @@ export class LangView {
       .child(div().w(64 * U).flex_none().text_size(10.5 * U).text_color(t.dim).child(filesText(o.count)))
       .child(div().w(56 * U).flex_none().text_size(10.5 * U).text_color(t.dim).child(sizeText(o.bytes)))));
     return box
-      .child(head("LANG", "what else counts, in every repo"))
-      .child(list.length ? scroll(rows) : hint("Everything in this repo counts already"))
-      .child(hint("\u2191\u2193 choose \u00b7 Enter or a click: count it or not \u00b7 programming and markup always count \u00b7 Esc close"));
+      .child(head("LANG", "what else counts, in every repo (code and markup always do)"))
+      .child(list.length ? scroll(rows) : note("Everything in this repo counts already"))
+      .child(hintLine([["\u2191\u2193", "choose"], ["Enter", "count it or not"], ["Esc", "close"]]));
   }
 }

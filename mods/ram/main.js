@@ -1,14 +1,15 @@
-// RAM: the window as a computer's memory, in two levels, each with its own
+// RAM: the window as a computer's memory, in two views, each with its own
 // place, as a stack has two pointers (pointers.js). A strip on top (the map
-// copy) shows the current space's tabs and the level buttons in both.
-//   meta      SP, the stack pointer: the one that jumps. The terminal on top
+// copy) shows the current space's tabs and the views' buttons, SP▸ and BP▸.
+// (In the code the SP view is the level "meta", the BP view "space".)
+//   SP view   SP, the stack pointer: the one that jumps. The terminal on top
 //             shows its tab, and under it every space is a stick of memory
 //             (role "rams"); the side column is the main stick (0x00 @,
-//             all.js), every space and agent at once. follow (the f under the
-//             sticks' +, ctrl-b f) moves SP to each agent that needs you, then
-//             back to its return address (a dim RET▸ on that frame meanwhile),
-//             in either level (outside meta without changing the screen).
-//   space     BP, the base pointer: each space's work tab, which stays. The
+//             all.js), every space and agent at once. follow (ctrl-b f, the
+//             settings window) moves SP to each agent that needs you, then
+//             back to its return address (a dim RET▸ on that frame meanwhile);
+//             it works in the SP view only.
+//   BP view   BP, the base pointer: each space's work tab, which stays. The
 //             terminal gets the room; the side column has the STACK (every
 //             space, growing down from the top), HEAP (this space's agents and
 //             the commands running in its tabs, procs.js, growing up from the
@@ -17,15 +18,16 @@
 //             HUNK (its reviews, hunk.js) and LANG (its languages, langs.js).
 //             Under the terminal a strip (role "peek") shows SP's tab; under a
 //             review, where you came from.
-// The level is shared "ram.zoom". Changing it shows that level's place (the
+// The view is shared "ram.zoom". Changing it shows that view's place (the
 // map copy's applyLevel()). lazygit and hunk's reviews open in tabs of their
 // own in the space you work in (its bright BP), for the repo it's named after;
-// from meta they stay in meta unless the e square (ctrl-b e) is on. Search
-// (ctrl-b /, the space level's / search) is a window over the window
+// from the SP view they stay there unless e (ctrl-b e, the settings window) is
+// on. Search (ctrl-b /, the BP view's / search) is a window over the window
 // (search.js), for the terminal you're in.
-// Roles "hunk-menu", "lang", "git-init", "search" and "credits" are dialogs
-// ("search" is also ram-search's tab). A click on the strip's space name (top
-// left) or ctrl-b R opens the credits (credits.js).
+// Roles "hunk-menu", "lang", "git-init", "search", "credits" and "settings"
+// are dialogs ("search" is also ram-search's tab). A click on the strip's space
+// name (top left) or ctrl-b R opens the credits (credits.js); the settings
+// button (top right) or ctrl-b o opens RAM's settings (settings.js).
 // The model, exit history and git info are night-city's (model.js, git.js).
 import { View, div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
@@ -39,12 +41,25 @@ import { HUNK_LABEL, COMMANDS, labelOf, Sessions, entries, nameOf, HunkMenu, mar
   HUNK_PAD, HUNK_TOP, HUNK_GAP, hunkHeight, reviewsIn, forRepo, hunkLine } from "./hunk.js";
 import { AMBER, CYAN, GOLD, GREEN, RED, ROM, ROM_LINE, ROM_BG, ROM_HOVER, U, CELL, LED, STATUS, RANK, ADDR, REF,
   stop, textW, terse, tipOf, shortcut, terminalKey, led, fault, finished, finishedW, DONE_BG, BP_ON, RET_DIM, marks, headGroup,
-  navigating, sameDir, ago } from "./ui.js";
+  navigating, sameDir, ago, hint, hintNow, keyPart, HINT, HINT_TEXT, beginHints, endHints } from "./ui.js";
 import { SP, BP, FRAME, CAME, GOTO, RET, live, spPlace, bpTab, frameSpace, bpPlace, show, goTo } from "./pointers.js";
 import { PROCS, Tail, track, sameProcs, procRows } from "./procs.js";
 import { GitInit, TOOL_OPEN } from "./gitinit.js";
 import { SearchView, openSearch } from "./search.js";
 import { Credits, openCredits } from "./credits.js";
+import { Settings, openSettings } from "./settings.js";
+
+// The hint bar's keys with the pointer on nothing: the view you're in's main
+// ones, [key, what], those keys.json has (filter(([k]) => k): no key, no hint).
+function mainKeys(lvl) {
+  const k = command => terse(shortcut(command));
+  const list = lvl === "meta"
+    ? [[k("ram.space"), "BP view"], [k("ram.follow"), "follow"], [k("ram.bp"), "BP here"], [k("ram.changes"), "diff"],
+      [k("rg"), "search"], [k("navigate"), "navigate"], [k("ram.settings"), "settings"], [k("app.help"), "all keys"]]
+    : [[k("ram.meta"), "SP view"], [k("pane.go:left"), "side column"], [k("navigate"), "navigate"], [k("rg"), "search"],
+      [k("lazygit"), "lazygit"], [k("ram.hunk"), "hunk"], [k("ram.settings"), "settings"], [k("app.help"), "all keys"]];
+  return list.filter(([key]) => key);
+}
 
 // The space sticks (regions) in meta, under the terminal.
 const HEADER_H = 19 * U, LABELS_H = 13 * U, FRAME_H = 18 * U, BOTTOM_H = 21 * U, PINS_H = 6 * U, HEAP_H = 20 * U;
@@ -94,8 +109,10 @@ export function fitBlocks(items, room) {
 // the padding around the sticks (24 * U).
 const REGION_MIN_H = 110 * U;
 // Fixed sizes: a space's chip on the strip, a region (it narrows when many
-// don't fit), a level button. Names truncate; the full name is in the tooltip.
-const CHIP_W = 118 * U, CHIP_H = 23 * U, REGION_W = 200 * U, LEVEL_W = 100 * U;
+// don't fit), a level button. Names truncate; the full name is in the hint.
+const CHIP_W = 118 * U, CHIP_H = 23 * U, REGION_W = 200 * U, LEVEL_W = 40 * U;
+// The settings button's icon (sliders: RAM's own settings, apart from Herdr's gear).
+const SLIDERS = "mods/ram/sliders.svg";
 // The side column's fixed parts, as drawn, so it knows how much room is left
 // for the stack and heap rows: GIT (its status line, then a line per file
 // GIT_GAP apart), .rodata (its header, then a chip and its pins per machine)
@@ -278,6 +295,10 @@ export default class Ram extends View {
     if (role === "git-init") { this.gitView = new GitInit(cx); return; }
     if (role === "search") { this.searchView = new SearchView(cx); return; }
     if (role === "credits") { this.creditsView = new Credits(cx); return; }
+    if (role === "settings") { this.settingsView = new Settings(cx, { level, sidebarHidden, sideHidden, keepHidden }); return; }
+    // The hint bar along the bottom (hintBar()): it only draws. Hints left
+    // from before (the list is kept with the shared state) go.
+    if (role === "hint") { if ((shared(HINT) ?? []).length) setShared(HINT, []); return; }
     // With "focusable" (mod.json), ctrl-b h j k l can give a copy the keyboard.
     // The side column takes it (its rows, keyboard()); the strip, the sticks and
     // the peek strip hand it straight back the way it came.
@@ -380,8 +401,9 @@ export default class Ram extends View {
     // one, else the menu; on a review: back), ram.git (lazygit), ram.rg
     // (search, search.js), ram.follow, ram.enter (the e square), ram.bp (BP moves to SP),
     // ram.peek (P: meta's sticks, or the space level's peek strip, on or off),
-    // ram.changes (the main stick's view), ram.credits (credits.js), ram.zoom,
-    // ram.back. "focus": the keyboard, handed straight back.
+    // ram.changes (the main stick's view), ram.credits (credits.js),
+    // ram.settings (settings.js), ram.zoom, ram.back. "focus": the keyboard,
+    // handed straight back.
     cx.spawn(async cx => {
       for (;;) {
         const c = await nextCommand();
@@ -408,6 +430,7 @@ export default class Ram extends View {
         }
         else if (c === "back") this.back(cx);
         else if (c === "credits") openCredits();
+        else if (c === "settings") openSettings();
         cx.notify();
       }
     });
@@ -814,7 +837,8 @@ export default class Ram extends View {
     if (!s) return;
     const g = this.gitInfo?.info(s, panes());
     if (!g) { this.noRepo(s, g, { name: "hunk" }); return; }
-    openOverlay({ mod: "ram", kind: "dialog", width: 470, height: 290,
+    // 310 high: the ref, the six commands and the hint line, as drawn.
+    openOverlay({ mod: "ram", kind: "dialog", width: 470, height: 310,
       props: { role: "hunk-menu", space: s.id, name: s.name, repo: g.name } });
   }
 
@@ -873,7 +897,8 @@ export default class Ram extends View {
     const t = theme();
     return div().id(id).size(size).flex_none().flex().items_center().justify_center().rounded(2)
       .text_color(shown ? t.muted : "#00000000")
-      .when(shown, el => el.cursor_pointer().hover(st => st.bg(t.hover).text_color(RED)).tooltip("Close this review"))
+      .when(shown, el => hint(el.cursor_pointer().hover(st => st.bg(t.hover).text_color(RED)), id,
+        "Close this review \u00b7 Click: close its tab (asks first when it has notes)", "", 1))
       .on_mouse_down("left", (_e, cx) => { if (shown) cx.stop_propagation(); })
       .on_click((_e, cx) => {
         if (!shown) return;
@@ -924,50 +949,53 @@ export default class Ram extends View {
     if (tab && tab.id !== shownTab()?.id) run("tab.select", { id: tab.id });
   }
 
-  // follow (the f square, ^b f). On: shared "ram.follow". It works in both
-  // levels, so turning it on never changes the level.
+  // follow (^b f, the settings window's Always on). On: shared "ram.follow". It
+  // works in the SP view only; turning it on never changes the view.
   toggleFollow() {
     setShared("ram.follow", shared("ram.follow") !== true);
   }
 
-  // With follow on, an agent that starts needing you gets SP: in meta its
-  // space and tab show (its stick lights up, the terminal is that agent);
-  // in the space level SP moves without changing the screen (the meta button
-  // lights up, the peek strip shows it). While the agent on SP's tab needs you
-  // too, follow waits, and moves on to the next once you've answered (the one
-  // waiting longest first). When you answer the last one, SP goes straight
-  // back to where it was before follow's first move (this.trip), unless that
-  // tab has closed: then it stays. An agent that asks again gets SP again at
-  // once, even if it asks before the move back has shown (this.backTo). It
-  // only acts on those changes, so moving SP yourself is never undone: that
-  // also drops a wait and the way back. The main stick never moves.
+  // With follow on, in the SP view, an agent that starts needing you gets SP:
+  // its space and tab show (its stick lights up, the terminal is that agent).
+  // In the BP view follow does nothing (the user's ask); coming back into the
+  // SP view counts every agent that needs you as new, as turning it on does,
+  // so SP goes straight to the one waiting longest. While the agent on SP's
+  // tab needs you too, follow waits, and moves on to the next once you've
+  // answered (the one waiting longest first). When you answer the last one,
+  // SP goes straight back to where it was before follow's first move
+  // (this.trip), unless that tab has closed: then it stays. An agent that asks
+  // again gets SP again at once, even if it asks before the move back has
+  // shown (this.backTo). It only acts on those changes, so moving SP yourself
+  // is never undone: that also drops a wait and the way back. The main stick
+  // never moves.
   follow(data, cx) {
-    const on = shared("ram.follow") === true, meta = level() === "meta";
-    // A level change into meta hasn't shown SP yet (restore()): what shows isn't SP,
-    // so nothing is decided until it is (the next render looks again).
-    if (on && meta && this.restoring) return;
+    const on = shared("ram.follow") === true && level() === "meta";
+    // A level change into the SP view hasn't shown SP yet (restore()): what shows
+    // isn't SP, so nothing is decided until it is (the next render looks again).
+    if (on && this.restoring) return;
     const now = new Map(data.list.filter(a => a.status === "blocked" && !a.child && a.pane)
       .map(a => [a.address, a.status_ms ?? 0]));
-    // Turning follow on counts every agent that needs you as new.
+    // Turning follow on (or coming into the SP view with it on) counts every agent
+    // that needs you as new.
     const seen = on && !this.followOn ? new Map() : this.followSeen ?? new Map();
     this.followSeen = now;
     this.followOn = on;
     if (!on) { this.followWait = null; this.trip = null; this.backTo = null; return; }
-    // SP: in meta the tab that shows, outside meta the one kept.
-    const sp = meta ? shownPlace() : spPlace();
+    // SP: the tab that shows.
+    const sp = shownPlace();
     // The move back hasn't shown yet: nothing is decided on the tab it's
     // leaving. Once it shows (or 3 s on, if it never does), follow looks at
     // everything that needs you again, so an ask in between isn't missed.
     let again = false;
     if (this.backTo) {
-      if (meta && sp?.tab !== this.backTo.tab && Date.now() - this.backTo.sent < 3000) return;
+      if (sp?.tab !== this.backTo.tab && Date.now() - this.backTo.sent < 3000) return;
       this.backTo = null;
       again = true;
     }
     this.watchTrip(sp?.tab);
     // On the tab follow took SP to, with nothing needing you any more (you
     // answered, or it was answered before SP got there): straight back.
-    if (this.trip?.arrived && !now.size) { this.followWait = null; this.goBack(meta, cx); return; }
+    if (this.trip?.arrived && !now.size) { this.followWait = null; this.goBack(cx); return; }
     if (this.followWait && sp?.tab !== this.followWait) this.followWait = null;
     const fresh = [...now].some(([address, ms]) => seen.get(address) !== ms);
     const answered = [...seen.keys()].some(address => !now.has(address));
@@ -979,9 +1007,8 @@ export default class Ram extends View {
     const next = blocked.sort((a, b) => (a.status_ms ?? 0) - (b.status_ms ?? 0) || a.address.localeCompare(b.address))[0];
     // The first move remembers where SP was; the moves after it keep that.
     if (!this.trip && sp) this.trip = { home: sp };
-    if (this.trip) Object.assign(this.trip, { to: next.tab, arrived: !meta, sent: Date.now() });
-    if (meta) cx.spawn(async () => run("agent.focus", { terminal: next.address }));
-    else cx.spawn(async () => setShared(SP, { space: next.space, tab: next.tab, pane: next.pane ?? null }));
+    if (this.trip) Object.assign(this.trip, { to: next.tab, arrived: false, sent: Date.now() });
+    cx.spawn(async () => run("agent.focus", { terminal: next.address }));
   }
 
   // The tab follow's last move took SP to: arrived once SP is on it. SP on any
@@ -996,17 +1023,14 @@ export default class Ram extends View {
 
   // You answered the last agent that needed you, on the tab follow took SP to
   // (or it was answered before SP got there): SP goes back to where it was
-  // before follow's first move, unless that tab has closed. In meta that
-  // shows; outside meta only SP moves.
-  goBack(meta, cx) {
+  // before follow's first move, unless that tab has closed.
+  goBack(cx) {
     const trip = this.trip;
     this.trip = null;
     const home = live(trip.home);
     if (!home) return;
-    if (meta) {
-      this.backTo = { tab: home.tab, sent: Date.now() };
-      cx.spawn(async () => show(home));
-    } else cx.spawn(async () => setShared(SP, home));
+    this.backTo = { tab: home.tab, sent: Date.now() };
+    cx.spawn(async () => show(home));
   }
 
   // follow's return address for the sticks (shared RET, their dim RET▸): where
@@ -1049,27 +1073,23 @@ export default class Ram extends View {
     setShared(PROCS, next);
   }
 
-  // The two levels, top right: ctrl-b then the key on each button (from
-  // keys.json, so they always match), the current one lit, and each with the
-  // mark of its pointer (SP▸ amber, BP▸ white), as on the sticks. While SP is
-  // on an agent that needs you, meta's turns red and pulses. Then b (the side
-  // column) and P (what's under the terminal: meta's sticks, the space level's
-  // peek strip), each for the level you're in, lit while they show.
+  // Top right: the two views by their pointers, SP▸ (the SP view: every space
+  // as a stick) and BP▸ (the BP view: the space you work in, at its BP), the
+  // one you're in lit. While SP is on an agent that needs you, SP▸ turns red
+  // and pulses. Then the settings button: RAM's settings window (settings.js),
+  // where the side column (b), what's under the terminal (P), follow (f) and e
+  // are, each view's own. Their hints say where a click goes.
   levelButtons(data) {
     const t = theme(), lvl = level(), s = frameSpace();
-    const key = command => shortcut(command).split(" ").slice(1).join(" ");
-    const prefix = terse(shortcut("ram.meta").split(" ")[0]);
     const sp = spPlace(), asking = sp ? askingIn(data, sp.tab).length : 0;
-    const button = (id, name, k, here, mark, markColor, action, tip, alarm = false) => {
-      const el = h_flex().id(id).relative().w(LEVEL_W).h(26 * U).px(8 * U).gap(6 * U).flex_none()
+    const button = (id, mark, here, markColor, action, tip, key, alarm = false) => {
+      const el = hint(h_flex().id(id).relative().w(LEVEL_W).h(26 * U).flex_none()
         .items_center().justify_center().rounded(2).border(1)
         .border_color(alarm ? RED : here ? AMBER : t.input).when(alarm, b => b.bg("#3a1118")).when(here && !alarm, b => b.bg(AMBER + "1f"))
-        .cursor_pointer().hover(st => st.bg(t.hover)).tooltip(tip)
+        .cursor_pointer().hover(st => st.bg(t.hover)), id, tip, terse(key))
         .on_mouse_down("left", stop)
         .on_click((_e, cx) => { cx.stop_propagation(); action(cx); })
-        .when(Boolean(k), b => b.child(div().text_size(12 * U).font_semibold().text_color(alarm ? RED : AMBER).child(k)))
-        .child(div().text_size(12 * U).text_color(alarm ? "#ffd0d4" : here ? AMBER : t.foreground).child(name))
-        .child(div().text_size(10 * U).font_semibold().text_color(markColor).child(mark));
+        .child(div().text_size(12 * U).font_semibold().text_color(alarm ? "#ffd0d4" : markColor).child(mark));
       if (alarm) {
         const pulse = div().absolute().top(0).left(0).right(0).bottom(0).rounded(2).border(1).border_color(RED);
         if (this.motion()) pulse.loop("opacity", { from: 0.2, to: 1, period: 900 });
@@ -1077,29 +1097,22 @@ export default class Ram extends View {
       }
       return el;
     };
-    const square = (id, k, on, action, tip) => div().id(id).size(26 * U).flex_none().flex().items_center().justify_center().rounded(2)
-      .border(1).border_color(on ? AMBER : t.input).when(on, el => el.bg(AMBER + "1f"))
-      .text_size(12 * U).font_semibold().text_color(on ? AMBER : t.muted).cursor_pointer()
-      .hover(st => st.bg(t.hover).text_color(AMBER)).tooltip(tip)
-      .on_mouse_down("left", stop)
-      .on_click((_e, cx) => { cx.stop_propagation(); action(); }).child(k);
-    const sideShown = sidebarHidden() !== true, where = lvl === "meta" ? "in meta" : "in the space level";
-    // P: what's under this level's terminal, meta's sticks or the space level's peek strip.
-    const under = lvl === "meta"
-      ? { key: STICKS, what: "the sticks in meta" }
-      : { key: "ram.peek", what: "the peek strip in the space level (SP's tab; under a review: where you came from)" };
-    const underOn = shared(under.key) !== false;
+    const spSays = asking ? `SP is on ${asking === 1 ? "an agent that needs" : `${asking} agents that need`} you`
+      : "every space at once, at SP (the pointer that jumps)";
+    const bpSays = s ? `${s.name}, at its BP (your work tab)` : "no space yet";
+    const inIt = here => here ? " (you're in it)" : "";
     return h_flex().id("ram-levels").flex_none().gap(6 * U).items_center()
-      .when(Boolean(prefix), el => el.child(div().text_size(11 * U).text_color(t.dim).child(prefix)))
-      .child(button("ram-level-meta", "meta", key("ram.meta"), lvl === "meta", "SP\u25b8", AMBER, () => this.goMeta(),
-        asking ? `meta: SP is on ${asking === 1 ? "an agent that needs" : `${asking} agents that need`} you` : "meta: every space, at SP (the pointer that jumps)",
-        asking > 0))
-      .child(button("ram-level-space", "space", key("ram.space"), lvl === "space", "BP\u25b8", BP_ON, () => this.enter(),
-        s ? `space: ${s.name}, at its BP (your work tab)` : "No space yet"))
-      .child(square("ram-sidebar", key("layout.toggle:sidebar") || "b", sideShown, () => run("layout.toggle", { id: "sidebar" }),
-        `${sideShown ? "Hide" : "Show"} the side column ${where}${shortcut("layout.toggle:sidebar") ? "  " + terse(shortcut("layout.toggle:sidebar")) : ""}`))
-      .child(square("ram-peek-toggle", key("ram.peek") || "P", underOn, () => setShared(under.key, !underOn),
-        `${underOn ? "Hide" : "Show"} ${under.what}${shortcut("ram.peek") ? "  " + terse(shortcut("ram.peek")) : ""}`));
+      .child(button("ram-level-meta", "SP\u25b8", lvl === "meta", AMBER, () => this.goMeta(),
+        `SP view${inIt(lvl === "meta")}: ${spSays} \u00b7 Click: ${lvl === "meta" ? "the BP view" : "go there"}`, shortcut("ram.meta"), asking > 0))
+      .child(button("ram-level-space", "BP\u25b8", lvl === "space", BP_ON, () => this.enter(),
+        `BP view${inIt(lvl === "space")}: ${bpSays}${lvl === "space" ? "" : " \u00b7 Click: go there"}`, shortcut("ram.space")))
+      .child(hint(div().id("ram-settings-open").size(26 * U).flex_none().flex().items_center().justify_center().rounded(2)
+        .border(1).border_color(t.input).cursor_pointer().hover(st => st.bg(t.hover)), "ram-settings-open",
+        "RAM's settings: the side column, the sticks, the peek strip, follow and e, for each view \u00b7 Click: open them",
+        terse(shortcut("ram.settings")))
+        .on_mouse_down("left", stop)
+        .on_click((_e, cx) => { cx.stop_propagation(); openSettings(); })
+        .child(svg(SLIDERS).size(14 * U).flex_none().text_color(t.muted)));
   }
 
   // ---------------------------------------------------------------- the keyboard in the side column
@@ -1188,11 +1201,12 @@ export default class Ram extends View {
       .on_click((_e, cx) => { cx.stop_propagation(); action(); }).child(label);
   }
 
-  // A small button: 22 x 15, or a square of `side` px.
-  mini(id, label, tip, action, side = null) {
+  // A small button: 22 x 15, or a square of `side` px. TIP: its hint (KEY its
+  // key, DEPTH how deep it sits in parts with hints of their own).
+  mini(id, label, tip, action, side = null, key = "", depth = 0) {
     const t = theme();
-    return div().id(id).w(side ?? 22 * U).h(side ?? 15 * U).flex_none().flex().items_center().justify_center().rounded(2)
-      .border(1).border_color(t.input).text_size((side ? 13 : 12) * U).text_color(t.muted).cursor_pointer().tooltip(tip)
+    return hint(div().id(id).w(side ?? 22 * U).h(side ?? 15 * U).flex_none().flex().items_center().justify_center().rounded(2)
+      .border(1).border_color(t.input).text_size((side ? 13 : 12) * U).text_color(t.muted).cursor_pointer(), id, tip, key, depth)
       .hover(st => st.bg(t.hover).text_color(AMBER))
       .on_mouse_down("left", stop)
       .on_click((_e, cx) => { cx.stop_propagation(); action(cx); }).child(label);
@@ -1205,7 +1219,7 @@ export default class Ram extends View {
     return h_flex().id("ram-rg").h(15 * U).px(5 * U).gap(4 * U).flex_none().items_center().rounded(2)
       .border(1).border_color(t.input)
       .cursor_pointer().hover(st => st.bg(t.hover))
-      .tooltip(`Search ${s.name}${full ? "  " + terse(full) : ""}`)
+      .when(true, el => hint(el, "ram-rg", `Search ${s.name} \u00b7 Click: the search window, at the terminal you're in`, terse(full)))
       .on_mouse_down("left", stop)
       .on_click((_e, cx) => { cx.stop_propagation(); this.search(cx, s); })
       .children(k ? [div().text_size(10 * U).font_semibold().text_color(AMBER).child(k)] : [])
@@ -1222,37 +1236,10 @@ export default class Ram extends View {
     const t = theme(), k = shortcut("space.new");
     return div().id("ram-new-space").w(size).h(size).flex_none().flex().items_center().justify_center().rounded(2)
       .border(1).border_dashed().border_color(t.input).text_size(15 * U).text_color(t.muted).cursor_pointer()
-      .hover(st => st.bg(t.hover).text_color(AMBER)).tooltip(`New space${k ? "  " + terse(k) : ""}`)
+      .hover(st => st.bg(t.hover).text_color(AMBER))
+      .when(true, el => hint(el, "ram-new-space", "New space \u00b7 Click: push a new space onto the stack", terse(k)))
       .on_mouse_down("left", stop)
       .on_click((_e, cx) => { cx.stop_propagation(); run("space.new"); }).child("+");
-  }
-
-  // A switch under meta's +, as wide as it: its letter the key after ctrl-b,
-  // lit while it's on.
-  toggle(id, command, letter, on, action, tip, size = NEW_W) {
-    const t = theme(), k = shortcut(command);
-    return div().id(id).w(size).h(size).flex_none().flex().items_center().justify_center().rounded(2)
-      .border(1).border_color(on ? AMBER : t.input).when(on, el => el.bg(AMBER + "1f"))
-      .text_size(13 * U).font_semibold().text_color(on ? AMBER : t.muted).cursor_pointer()
-      .hover(st => st.bg(t.hover).text_color(AMBER)).tooltip(tip + (k ? "  " + terse(k) : ""))
-      .on_mouse_down("left", stop)
-      .on_click((_e, cx) => { cx.stop_propagation(); action(); }).child(this.key(command) || letter);
-  }
-
-  // follow's switch (f): SP goes to each agent that needs you, then back.
-  followButton() {
-    const on = shared("ram.follow") === true;
-    return this.toggle("ram-follow", "ram.follow", "f", on, () => this.toggleFollow(), on
-      ? "follow is on: SP goes to each agent that needs you, then back (click to stop)"
-      : "follow: SP goes to each agent that needs you, then back");
-  }
-
-  // e (enter): the tools and ^b I take you into the space level from meta.
-  enterButton() {
-    const on = shared("ram.enter") === true;
-    return this.toggle("ram-enter", "ram.enter", "e", on, () => setShared("ram.enter", !on), on
-      ? "e is on: from meta, ^b I and the tools take you into the space level (click: stay in meta)"
-      : "e: from meta, ^b I and the tools take you into the space level (off: you stay in meta)");
   }
 
   menu(spec, cx) {
@@ -1264,10 +1251,10 @@ export default class Ram extends View {
   // A square of SIDE px.
   pushTab(s, side) {
     const k = shortcut("newmenu");
-    return this.mini(`tab-new-${s.id}`, "+", `Push a frame: new tab in ${s.name}${k ? "  " + terse(k) : ""}`, () => {
+    return this.mini(`tab-new-${s.id}`, "+", `Push a frame: a new tab in ${s.name} \u00b7 Click: the menu of what to start (a terminal or an agent)`, () => {
       run("space.select", { id: s.id });
       openOverlay({ mod: "new-menu", kind: "popup", width: 250, height: 512 });
-    }, side);
+    }, side, terse(k));
   }
 
   // A tab's own x, shown while the pointer is on that tab: closes it, as
@@ -1277,8 +1264,9 @@ export default class Ram extends View {
     const t = theme();
     return div().id(id).size(size).flex_none().flex().items_center().justify_center().rounded(2)
       .text_color(shown ? t.muted : "#00000000")
-      .when(shown, el => el.cursor_pointer().hover(st => st.bg(t.hover).text_color(RED)).tooltip("Close this tab"))
-      .on_mouse_down("left", (_e, cx) => { if (shown) cx.stop_propagation(); })
+      .when(shown, el => hint(el.cursor_pointer().hover(st => st.bg(t.hover).text_color(RED)), id,
+        "Close this tab \u00b7 Click: close it (Herdr asks first only for a space's last tab)", terse(shortcut("tab.close")), 1))
+      .on_mouse_down("left", (_e, cx) => { if (!shown) return; cx.stop_propagation(); })
       .on_click((_e, cx) => { if (!shown) return; cx.stop_propagation(); run("tab.close", { id: tabId }); })
       .child(svg("mods/pane/close.svg").size(size * 0.7));
   }
@@ -1367,7 +1355,7 @@ export default class Ram extends View {
     return h_flex().id(`block-${a.address || a.pane}`).h(small ? KID_H : BLOCK_H).w(width ?? this.blockW(a, small)).flex_none()
       .px(4 * U).gap(4 * U).items_center().rounded(2).overflow_hidden()
       .bg(CELL[state] ?? CELL.shell).border(1).border_color(a.focused ? AMBER : state === "done" ? CYAN : (LED[state] ?? LED.shell) + "66")
-      .tooltip(tipOf(a))
+      .when(true, el => hint(el, `block-${a.address || a.pane}`, tipOf(a), "", 1))
       .on_mouse_down("left", stop)
       .on_click((_e, cx) => { cx.stop_propagation(); this.open(a); })
       .child(led(a, small ? 5 : 6, this.motion()))
@@ -1398,7 +1386,7 @@ export default class Ram extends View {
     const inner = width - 2 - 12 * U, GAP = 6 * U;
     // The header: address, name (a few letters at least), ◆n, @machine, faults,
     // finished agents (+n). In a narrow stick FAULT n becomes !n, +n goes, then
-    // @machine truncates and goes (the tooltip and the dashed outline still say
+    // @machine truncates and goes (the hint and the dashed outline still say
     // where the space is).
     const mark = this.marker(s.id), markW = mark ? textW(`\u25c6${this.reviewCount?.get(s.id) ?? 0}`, 10 * U) + 2 * U : 0;
     const faultW = compact => textW(compact ? `!${blocked}` : `FAULT ${blocked}`, (compact ? 10 : 10.5) * U) + (compact ? 6 : 8) * U + 2;
@@ -1408,7 +1396,8 @@ export default class Ram extends View {
     const showDone = done > 0 && headUsed(tight) <= inner;
     const machineW = s.machine ? Math.min(textW(`@${s.machine}`, 10.5 * U), 70 * U, inner - headUsed(tight, showDone) - GAP) : 0;
     const header = h_flex().id(`head-${s.id}`).h(HEADER_H).flex_none().px(6 * U).gap(GAP).items_center().border_b(1).border_color(t.border)
-      .cursor_pointer().tooltip(`${ADDR(i)} ${s.name}${s.machine ? " @" + s.machine : ""}: show it (drag to move it)`)
+      .cursor_pointer()
+      .when(true, el => hint(el, `head-${s.id}`, `${ADDR(i)} ${s.name}${s.machine ? " @" + s.machine : ""} \u00b7 Click: show it, at its BP \u00b7 Drag: move it`))
       .on_mouse_down("left", (_e, cx) => { cx.stop_propagation(); if (live) this.grab("space", s.id, s.machine ?? ""); })
       .on_click(() => { if (live) this.go(s.id); })
       .child(div().flex_none().text_size(11 * U).text_color(CYAN).child(ADDR(i)))
@@ -1416,8 +1405,8 @@ export default class Ram extends View {
       .children(mark ? [mark] : [])
       .when(machineW >= textW("@ab", 10.5 * U), el => el.child(div().flex_none().max_w(machineW).truncate().text_size(10.5 * U)
         .text_color(t.dim).child(`@${s.machine}`)))
-      .when(blocked > 0, el => el.child(fault(blocked, tight)))
-      .when(showDone, el => el.child(finished(done)));
+      .when(blocked > 0, el => el.child(fault(blocked, tight, `headfault-${s.id}`)))
+      .when(showDone, el => el.child(finished(done, `headdone-${s.id}`)));
     const label = text => div().h(LABELS_H).flex_none().px(6 * U).text_size(10 * U).text_color(t.dim).child(text);
     // What fits: frames get up to 55% of the room (the shown one always
     // stays), the heap what's left (the ones that need you first). A "+n more"
@@ -1456,10 +1445,10 @@ export default class Ram extends View {
       const sp = h_flex().id(`ptr-${f.id}`).w(SP_W).flex_none().items_center().text_size(10.5 * U).font_semibold();
       if (ptrs.length === 1) sp.child(div().text_color(ptrs[0][2]).child(`${ptrs[0][1]}\u25b8`));
       else if (ptrs.length) sp.children(ptrs.map(([k, , c]) => div().text_color(c).child(k))).child(div().text_color(ptrs[0][2]).child("\u25b8"));
-      const bpTip = bright ? "BP: your work tab here, where the space level is" : `BP: ${s.name}'s work tab`;
-      const ptrTip = isSP ? `SP${isBP ? " and BP" : ""}: the tab meta shows \u00b7 click: BP here${shortcut("ram.bp") ? " (" + terse(shortcut("ram.bp")) + ")" : ""}`
-        : [isBP && bpTip, isRET && "RET: follow takes SP back here once you've answered"].filter(Boolean).join(" \u00b7 ");
-      if (ptrTip) sp.tooltip(ptrTip);
+      const bpTip = bright ? "BP\u25b8: your work tab here, the one the BP view shows" : `BP\u25b8: ${s.name}'s work tab`;
+      const ptrTip = isSP ? `SP\u25b8${isBP ? " and BP\u25b8" : ""}: the tab the SP view shows \u00b7 Click: BP here`
+        : [isBP && bpTip, isRET && "RET\u25b8: follow takes SP back here once you've answered"].filter(Boolean).join(" \u00b7 ");
+      if (ptrTip) hint(sp, `ptr-${f.id}`, ptrTip, isSP ? terse(shortcut("ram.bp")) : "", 1);
       if (isSP) sp.cursor_pointer().on_mouse_down("left", stop).on_click((_e, cx) => { cx.stop_propagation(); this.bpHere(); });
       if (isSP && this.motion()) sp.loop("opacity", { from: 0.45, to: 1, period: 1000 });
       // The arrow from &n to its blocks: a line, then the drawn head (it carries the
@@ -1472,8 +1461,8 @@ export default class Ram extends View {
         .loop("left", { from: 0, to: arrowW - 9 * U, period: 900 }));
       const row = h_flex().id(`frame-${f.id}`).relative().h(FRAME_H).flex_none().px(6 * U).gap(BLOCK_GAP).items_center().overflow_hidden()
         .when(here, el => el.bg(AMBER + "14"))
-        .when(Boolean(real), el => el.on_hover(this.hovering(f.id)))
-        .tooltip(`${s.name} / ${f.name}${!real ? " (closed)" : f.settled ? " (settled)" : ""}`)
+        .when(true, el => hint(el, `frame-${f.id}`, `${s.name} / ${REF(f.index, isSP || isBP || isRET)} ${f.name}${!real ? " (closed)"
+          : `${f.settled ? " (settled)" : ""} \u00b7 Click: show it \u00b7 Drag: move it \u00b7 Right-click: its menu`}`, "", 0, real ? this.hovering(f.id) : null))
         .on_mouse_down("left", (_e, cx) => { cx.stop_propagation(); if (real) this.grab("tab", f.id, s.id); })
         .on_click(() => { if (real) this.go(s.id, f.id); })
         .when(Boolean(real), el => el.on_mouse_down("right", (_e, cx) =>
@@ -1486,8 +1475,8 @@ export default class Ram extends View {
       fitted.widths.forEach((w, k) => row.child(this.block(items[k].a, data, items[k].small, w)));
       if (fitted.more) {
         const left = items.slice(fitted.widths.length).map(x => blockText(x.a));
-        row.child(div().id(`more-${f.id}`).w(moreW(fitted.more)).flex_none().text_size(10 * U).text_color(t.dim)
-          .tooltip(`${fitted.more} more: ${left.join(", ")}`).child(`+${fitted.more}`));
+        row.child(hint(div().id(`more-${f.id}`).w(moreW(fitted.more)).flex_none().text_size(10 * U).text_color(t.dim),
+          `more-${f.id}`, `+${fitted.more} more: ${left.join(", ")}`, "", 1).child(`+${fitted.more}`));
       }
       if (real && this.hoverTab === f.id) row.child(div().absolute().right(2 * U).top(1 * U).bg(t.background).rounded(2)
         .child(this.closeX(`framex-${f.id}`, f.id, FRAME_H - 2 * U, true)));
@@ -1500,14 +1489,14 @@ export default class Ram extends View {
       const ref = REF(a.tab_index, ptr), name = `${a.program?.name || "agent"}${a.child ? " \u21b3" : ""}`, status = STATUS[a.status] ?? "";
       // Its light, &n, name, what it's doing and its state, in INNER px: in a
       // narrow stick the state's word goes first (the light and the row's color
-      // still say it, the tooltip in words), then the name truncates.
+      // still say it, the hint in words), then the name truncates.
       const nameW = Math.min(textW(name, 11.5 * U), 110 * U), statusW = status ? textW(status, 10.5 * U) : 0;
       const fixed = n => 6 * U + textW(ref, 10.5 * U) + n * GAP;
       const showStatus = Boolean(status) && inner - fixed(4) - statusW >= Math.min(nameW, textW("abc", 11.5 * U));
       const nameMax = Math.max(0, Math.min(110 * U, inner - (showStatus ? fixed(4) + statusW : fixed(3))));
       return h_flex().id(`alloc-${a.address}`).h(HEAP_H).flex_none().px(6 * U).gap(GAP).items_center().cursor_pointer()
         .when(red, el => el.bg("#2a0f14")).when(fin, el => el.bg(DONE_BG + "aa")).hover(st => st.bg(red ? "#3a1520" : t.hover))
-        .tooltip(tipOf(a))
+        .when(true, el => hint(el, `alloc-${a.address}`, tipOf(a)))
         .on_mouse_down("left", stop)
         .on_click((_e, cx) => { cx.stop_propagation(); this.open(a); })
         .child(led(a, 6, this.motion()))
@@ -1518,11 +1507,11 @@ export default class Ram extends View {
           .text_color(red ? RED : fin ? CYAN : t[a.status] ?? t.dim).child(status)));
     });
     const more = (n, what) => div().h(FRAME_H).flex_none().px(6 * U).flex().items_center().text_size(10 * U).text_color(t.dim).child(`+${n} more ${what}`);
-    // Its git as marks (↑2 ±3 ⌂, or ✓); the tooltip says them in words on one line.
+    // Its git as marks (↑2 ±3 ⌂, or ✓); the hint says them in words on one line.
     const repo = Boolean(live && sum?.repo);
     const bottom = h_flex().h(BOTTOM_H).flex_none().px(6 * U).gap(6 * U).items_center().border_t(1).border_color(t.border)
       .child(h_flex().id(`git-${s.id}`).flex_1().min_w(0).h_full().gap(6 * U).items_center().overflow_hidden().text_size(11 * U)
-        .when(repo, el => el.cursor_pointer().hover(st => st.bg(t.hover)).tooltip(`${sum.tip} \u00b7 click: lazygit`)
+        .when(repo, el => hint(el.cursor_pointer().hover(st => st.bg(t.hover)), `git-${s.id}`, `${sum.tip} \u00b7 Click: lazygit`, terse(shortcut("lazygit")))
           .on_mouse_down("left", stop)
           .on_click((_e, cx) => { cx.stop_propagation(); this.openLazygitIn(live, cx); }))
         .when(Boolean(sum?.head?.text), el => el.child(headGroup(sum.head, t.muted)))
@@ -1605,8 +1594,8 @@ export default class Ram extends View {
       .gap(REGION_GAP).px(16 * U).py(12 * U)
       .children(items.map(x => this.region(x.s, x.i, data, x.w, x.sum, regionH)))
       .when(!blocks.length, el => el.child(div().text_size(13 * U).text_color(t.muted).child("No regions yet: open a space to allocate one.")))
-      // + (a new space), then follow's f and the e switch: squares as wide as NEW_W.
-      .child(v_flex().id("ram-stick-buttons").flex_none().gap(6 * U).child(this.newSpace()).child(this.followButton()).child(this.enterButton()));
+      // + (a new space): a square as wide as NEW_W. (follow and e are in the settings window.)
+      .child(v_flex().id("ram-stick-buttons").flex_none().gap(6 * U).child(this.newSpace()));
     const scan = div().id("ram-scan").absolute().top(0).bottom(0).left(0).w(2 * U).bg("#7dff9b1f");
     if (this.motion()) scan.loop("left", { from: 0, to: Math.max(2, width - 2), period: 7000 });
     return this.sized(v_flex().id("ram-rams").relative().size_full().overflow_hidden())
@@ -1642,8 +1631,9 @@ export default class Ram extends View {
     const chip = h_flex().id(`tabchip-${f.id}`).relative().w(CHIP_W).h(CHIP_H).pl(7 * U).pr(3 * U).gap(5 * U).flex_none().items_center().rounded(2).overflow_hidden()
       .bg(here ? "#0f1c15" : "#0b130f").border(1).border_color(here ? AMBER : t.border)
       .cursor_pointer().hover(st => st.bg(t.hover))
-      .on_hover(this.hovering(f.id))
-      .tooltip(`${s.name} / ${REF(f.index, here)} ${name}`)
+      .when(true, el => hint(el, `tabchip-${f.id}`,
+        `${s.name} / ${REF(f.index, here)} ${name} \u00b7 Click: show it \u00b7 Double-click: rename \u00b7 Drag: move \u00b7 Right-click: its menu`,
+        f.index <= 9 ? terse(shortcut(`tab.select:${f.index}`)) : "", 0, this.hovering(f.id)))
       // As in Traveler: a double-click renames the tab (Herdr asks for the name).
       .on_mouse_down("left", (e, cx) => {
         cx.stop_propagation();
@@ -1656,9 +1646,8 @@ export default class Ram extends View {
       .child(div().flex_1().min_w(0).truncate().text_size(11.5 * U).font_semibold()
         .text_color(toolTab ? CYAN : here ? AMBER : t.foreground).child(name))
       .when(list.length > 0 && !blocked, el => el.child(h_flex().flex_none().gap(2 * U).items_center().children(list.slice(0, 3).map(a => led(a, 5, this.motion())))))
-      // A small chip has room for the count only: !1 (FAULT 1 in its tooltip).
-      .when(blocked > 0, el => el.child(div().flex_none().px(3 * U).rounded(2).bg("#3a1118").border(1).border_color(RED)
-        .text_size(10 * U).text_color(RED).tooltip(`FAULT ${blocked}: needs you`).child(`!${blocked}`)))
+      // A small chip has room for the count only: !1 (FAULT 1 in its hint).
+      .when(blocked > 0, el => el.child(fault(blocked, true, `tabfault-${f.id}`)))
       .child(this.closeX(`tabx-${f.id}`, f.id, 15 * U, this.hoverTab === f.id));
     return this.dragMarks(this.droppable(chip, "tab", f.id, s.id, from => this.moveTab(s.id, from, f.id)),
       "tab", f.id, s.tabs.map(x => x.id), "x");
@@ -1679,7 +1668,7 @@ export default class Ram extends View {
       const tower = towers(data, []).find(x => x.id === s.id);
       row.child(h_flex().id("ram-strip-space").flex_none().max_w(150 * U).gap(6 * U).items_center()
           .cursor_pointer().hover(st => st.opacity(0.8))
-          .tooltip(`${ADDR(i)} ${s.name}${s.machine ? " @" + s.machine : ""} \u00b7 click: credits${credits ? " (" + credits + ")" : ""}`)
+          .when(true, el => hint(el, "ram-strip-space", `${ADDR(i)} ${s.name}${s.machine ? " @" + s.machine : ""} \u00b7 Click: credits`, credits))
           // The press stays here: on the strip it would start a window drag.
           .on_mouse_down("left", stop)
           .on_click((_e, cx) => { cx.stop_propagation(); openCredits(); })
@@ -1720,8 +1709,8 @@ export default class Ram extends View {
     const stackLabel = label(stackText, [
       ...(keyFits ? [div().flex_none().text_size(10 * U).text_color(t.dim).child(navKey)] : []),
       ...(s ? [this.reach(this.searchButton(s), "ram-rg", { open: cx => this.search(cx, s), hint: "search" })] : []),
-      this.reach(this.mini("ram-space-new", "+", `Push: new space${shortcut("space.new") ? "  " + terse(shortcut("space.new")) : ""}`, () => run("space.new")),
-        "ram-space-new", { open: () => run("space.new"), hint: "new space" })]);
+      this.reach(this.mini("ram-space-new", "+", "New space \u00b7 Click: push a new space onto the stack", () => run("space.new"), null,
+        terse(shortcut("space.new"))), "ram-space-new", { open: () => run("space.new"), hint: "new space" })]);
     if (!s) return this.sized(shell).child(stackLabel)
       .child(div().flex_1().px(10 * U).py(6 * U).text_size(13 * U).text_color(t.muted).child("No space yet"))
       .child(this.machinesRegion(compact)).child(this.kbBottom(compact));
@@ -1775,7 +1764,8 @@ export default class Ram extends View {
       const row = h_flex().id(`stack-${sp.id}`).relative().h(stackRow).flex_none().px(10 * U).gap(6 * U).items_center().cursor_pointer()
         .when(here, el => el.bg(AMBER + "14")).hover(st => st.bg(t.hover))
         .when(nav === sp.id, el => el.border(1).border_color(CYAN))
-        .tooltip(`${ADDR(i)} ${sp.name}${sp.machine ? " @" + sp.machine : ""}${here ? "" : ": its BP"}`)
+        .when(true, el => hint(el, `stack-${sp.id}`, `${ADDR(i)} ${sp.name}${sp.machine ? " @" + sp.machine : ""}`
+          + `${here ? " (you're in it)" : ""} \u00b7 Click: show it, at its BP \u00b7 Double-click: rename \u00b7 Drag: move it \u00b7 Right-click: its menu`))
         .on_mouse_down("left", (e, cx) => {
           cx.stop_propagation();
           this.grab("space", sp.id, group);
@@ -1789,8 +1779,8 @@ export default class Ram extends View {
         .children([this.marker(sp.id)].filter(Boolean))
         .when(Boolean(sp.machine) && !compact, el => el.child(div().flex_none().max_w(70 * U).truncate().text_size(10.5 * U)
           .text_color(t.dim).child(`@${sp.machine}`)))
-        .when(blocked > 0, el => el.child(fault(blocked)))
-        .when(done > 0, el => el.child(finished(done)))
+        .when(blocked > 0, el => el.child(fault(blocked, false, `stackfault-${sp.id}`)))
+        .when(done > 0, el => el.child(finished(done, `stackdone-${sp.id}`)))
         .child(div().w(30 * U).flex_none().text_size(10.5 * U).font_semibold().text_color(BP_ON).child(here ? "\u25c2BP" : ""));
       return this.reach(this.dragMarks(this.droppable(row, "space", sp.id, group, from => this.moveSpace(from, sp.id)),
         "space", sp.id, spaceOrder, "y"), `stack-${sp.id}`, { open: () => this.go(sp.id), rename: () => run("space.rename", { id: sp.id }), hint: "show" });
@@ -1799,7 +1789,7 @@ export default class Ram extends View {
       const red = a.status === "blocked", fin = a.status === "done", mine = a.tab === current?.id;
       return this.reach(h_flex().id(`heap-${a.address}`).h(heapRow).flex_none().px(10 * U).gap(7 * U).items_center().cursor_pointer()
         .hover(st => st.bg(red ? "#3a1520" : t.hover)).when(red, el => el.bg("#2a0f14")).when(fin, el => el.bg(DONE_BG + "aa"))
-        .tooltip(tipOf(a))
+        .when(true, el => hint(el, `heap-${a.address}`, tipOf(a)))
         .on_mouse_down("left", stop)
         .on_click((_e, cx) => { cx.stop_propagation(); this.open(a); })
         .child(led(a, 7, this.motion()))
@@ -1855,14 +1845,17 @@ export default class Ram extends View {
     const word = `HUNK${list.length ? "  " + list.length : ""}`;
     const keyFits = Boolean(key) && 20 * U + textW(word, 10.5 * U) + 2 * 6 * U + textW(key, 10.5 * U) + 22 * U + 2 <= this.size.width - 2;
     const head = this.reach(h_flex().id("ram-hunk-head").h(HUNK_TOP).flex_none().gap(6 * U).items_center().rounded(2).cursor_pointer()
-      .hover(st => st.bg(t.hover)).tooltip(list.length ? "hunk: the last review shown here" : "hunk: review this space's changes")
+      .hover(st => st.bg(t.hover))
+      .when(true, el => hint(el, "ram-hunk-head", shown && isHunkTab(shown) ? "HUNK: this space's reviews \u00b7 Click: back where you came from"
+        : list.length ? "HUNK: this space's reviews \u00b7 Click: the one shown last"
+        : "HUNK: no reviews here yet \u00b7 Click: open one (the menu of what to review)", key))
       .on_mouse_down("left", stop)
       .on_click((_e, cx) => { cx.stop_propagation(); this.goHunk(cx); })
       .child(div().flex_none().text_size(10.5 * U).text_color(CYAN).child("HUNK"))
       .child(div().flex_1().min_w(0).truncate().text_size(10.5 * U).text_color(t.dim).child(list.length ? String(list.length) : "no reviews"))
       .when(keyFits, el => el.child(div().flex_none().text_size(10.5 * U).text_color(t.dim).child(key))),
       "ram-hunk-head", { open: cx => this.goHunk(cx), hint: "review" });
-    head.child(this.reach(this.mini("ram-hunk-new", "+", "Open a review here (the menu)", () => this.hunkMenu(s)),
+    head.child(this.reach(this.mini("ram-hunk-new", "+", "New review here \u00b7 Click: the menu of what to review", () => this.hunkMenu(s), null, "", 1),
       "ram-hunk-new", { open: () => this.hunkMenu(s), hint: "menu" }));
     const box = v_flex().id("ram-hunk").flex_none().px(10 * U).py(HUNK_PAD).gap(HUNK_GAP).border_t(1).border_color(t.border)
       .child(head);
@@ -1886,12 +1879,13 @@ export default class Ram extends View {
       .child(list.length ? div().flex_1()
         : this.reach(h_flex().id("ram-machine-none").flex_1().min_w(0).h_full().px(4 * U).items_center().rounded(2)
           .cursor_pointer().hover(st => st.bg(t.hover).text_color(AMBER)).text_size(11.5 * U).text_color(t.dim)
-          .tooltip("Add a machine (ssh)")
+          .when(true, el => hint(el, "ram-machine-none", "Add a machine \u00b7 Click: connect one over ssh"))
           .on_mouse_down("left", stop)
           .on_click((_e, cx) => { cx.stop_propagation(); add(); })
           .child(div().min_w(0).truncate().child("Add a machine")), "ram-machine-none", { open: add, hint: "add a machine" }))
-      .when(list.length > 0, el => el.child(this.reach(this.mini("ram-machine-add", "+", "Add a machine", add), "ram-machine-add", { open: add, hint: "add a machine" })))
-      .when(!list.length, el => el.child(this.mini("ram-machine-add", "+", "Add a machine", add)));
+      .when(list.length > 0, el => el.child(this.reach(this.mini("ram-machine-add", "+", "Add a machine \u00b7 Click: connect one over ssh", add),
+        "ram-machine-add", { open: add, hint: "add a machine" })))
+      .when(!list.length, el => el.child(this.mini("ram-machine-add", "+", "Add a machine \u00b7 Click: connect one over ssh", add)));
     const box = v_flex().id("ram-machines").flex_none().px(10 * U).py(6 * U).gap(4 * U).border_t(1).border_color(t.border)
       .child(header);
     if (!list.length) return box;
@@ -1904,21 +1898,23 @@ export default class Ram extends View {
         else if (first) this.go(first.id);
         else run("space.new", { machine: m.name });
       };
+      const addr = "0x" + (0xF1 + k).toString(16).toUpperCase();
       const chip = this.reach(h_flex().id(`ram-machine-${m.name}`).h(26 * U).flex_none().px(6 * U).gap(6 * U).items_center().rounded(2)
         .bg(ROM_BG).border(1).border_dashed().border_color(on ? ROM : ROM_LINE)
         .cursor_pointer().hover(st => st.bg(ROM_HOVER))
-        .tooltip(on ? (first ? `Into ${first.name} on ${m.name}` : `New space on ${m.name}`) : (m.why || String(m.state ?? "asleep")))
+        .when(true, el => hint(el, `ram-machine-${m.name}`, `${addr} ${m.name}: ${on ? "connected" : m.why || String(m.state ?? "asleep").replace(/_/g, " ")} \u00b7 Click: `
+          + (on ? (first ? `go into ${first.name}, its first space` : "a new space there") : "Settings, Machines (to fix it)")))
         .on_mouse_down("left", stop)
         .on_click((_e, cx) => { cx.stop_propagation(); into(); }), `ram-machine-${m.name}`, { open: into, hint: on ? "go" : "settings" })
-        .child(div().flex_none().text_size(10.5 * U).text_color(ROM).child("0x" + (0xF1 + k).toString(16).toUpperCase()))
+        .child(div().flex_none().text_size(10.5 * U).text_color(ROM).child(addr))
         .child(div().flex_1().min_w(0).truncate().text_size(12 * U).font_semibold().text_color(on ? t.foreground : t.muted).child(m.name))
         .when(!compact, el => el.child(div().flex_none().px(3 * U).rounded(2).border(1).border_color(ROM_LINE)
           .text_size(9.5 * U).text_color(ROM).child("RO")))
         .child(div().size(7 * U).rounded_full().flex_none().bg(on ? GREEN : t.dim))
         .when(!on && !compact, el => el.child(div().flex_none().text_size(10.5 * U).text_color(t.dim)
           .child(String(m.state ?? "asleep").replace(/_/g, " "))))
-        .when(on, el => el.child(this.reach(this.mini(`ram-machine-new-${m.name}`, "+", `New space on ${m.name}`,
-          () => run("space.new", { machine: m.name })), `ram-machine-new-${m.name}`, { open: () => run("space.new", { machine: m.name }), hint: "new space" })));
+        .when(on, el => el.child(this.reach(this.mini(`ram-machine-new-${m.name}`, "+", `New space on ${m.name} \u00b7 Click: push one there`,
+          () => run("space.new", { machine: m.name }), null, "", 1), `ram-machine-new-${m.name}`, { open: () => run("space.new", { machine: m.name }), hint: "new space" })));
       const pins = h_flex().h(3 * U).flex_none().px(8 * U).gap(3 * U)
         .children(Array.from({ length: pinCount }, () => div().w(3 * U).h(3 * U).flex_none().bg(ROM_LINE)));
       box.child(v_flex().flex_none().child(chip).child(pins));
@@ -1936,15 +1932,16 @@ export default class Ram extends View {
     const sum = this.gitInfo?.summary(s, ps);
     const shown = s.tabs.find(x => x.active), here = Boolean(shown && isLazygitTab(shown.id));
     const key = terse(shortcut("lazygit"));
-    const tip = `${sum?.tip ?? "Checking git\u2026"} \u00b7 ${here ? "lazygit is open" : `click: lazygit${key ? " (" + key + ")" : ""}`}`;
+    const tip = `GIT: ${sum?.tip ?? "checking\u2026"} \u00b7 ${here ? "lazygit is open" : "Click: lazygit"}`;
     const box = v_flex().id("ram-git").flex_none().px(10 * U).py(GIT_PAD).gap(GIT_GAP).border_t(1).border_color(here ? AMBER : t.border)
       .when(here, el => el.bg(AMBER + "10"))
-      .cursor_pointer().hover(st => st.bg(t.hover)).tooltip(tip)
+      .cursor_pointer().hover(st => st.bg(t.hover))
+      .when(true, el => hint(el, "ram-git", tip, here ? "" : key))
       .on_mouse_down("left", stop)
       .on_click((_e, cx) => { cx.stop_propagation(); this.openLazygit(s, cx); });
     const top = h_flex().id("ram-git-line").h(GIT_TOP).flex_none().gap(6 * U).items_center().overflow_hidden().text_size(11.5 * U)
       .child(div().flex_none().text_size(10.5 * U).text_color(here ? AMBER : CYAN).child("GIT"));
-    // What the line says, so its key only shows when it fits (the tooltip has it too).
+    // What the line says, so its key only shows when it fits (the hint has it too).
     const said = !g ? [g === undefined ? "checking\u2026" : "not a repo"]
       : [sum.head?.text, ...sum.marks.map(m => m.short)].filter(Boolean);
     const need = textW("GIT", 10.5 * U) + said.reduce((n, x) => n + textW(x, 11.5 * U) + 6 * U, 0) + 6 * U + textW(key, 10.5 * U);
@@ -1979,14 +1976,15 @@ export default class Ram extends View {
     const said = files === undefined ? "counting\u2026"
       : list.length ? `${list.length} ${list.length === 1 ? "language" : "languages"}` : "no code counted";
     const head = this.reach(h_flex().id("ram-lang-head").h(LANG_TOP).flex_none().gap(6 * U).items_center().rounded(2).cursor_pointer()
-      .hover(st => st.bg(t.hover)).tooltip(`${g.name}: every language, by size`)
+      .hover(st => st.bg(t.hover))
+      .when(true, el => hint(el, "ram-lang-head", `LANG: ${g.name}'s languages, by size \u00b7 Click: every one`))
       .on_mouse_down("left", stop)
       .on_click((_e, cx) => { cx.stop_propagation(); open("list"); })
       .child(div().flex_none().text_size(10.5 * U).text_color(CYAN).child("LANG"))
       .child(div().flex_1().min_w(0).truncate().text_size(11 * U).text_color(t.dim).child(said)), "ram-lang-head", { open: () => open("list"), hint: "languages" });
     head.child(this.reach(h_flex().id("ram-lang-ext").h(15 * U).px(4 * U).flex_none().items_center().rounded(2).border(1).border_color(t.input)
       .text_size(10 * U).text_color(t.muted).cursor_pointer().hover(st => st.bg(t.hover).text_color(AMBER))
-      .tooltip("Count more file types: YAML, Markdown and others")
+      .when(true, el => hint(el, "ram-lang-ext", "ext: what else counts (YAML, Markdown and others) \u00b7 Click: pick them", "", 1))
       .on_mouse_down("left", stop)
       .on_click((_e, cx) => { cx.stop_propagation(); open("ext"); })
       .child("ext"), "ram-lang-ext", { open: () => open("ext"), hint: "more types" }));
@@ -1995,7 +1993,8 @@ export default class Ram extends View {
     if (!list.length) return box;
     box.child(langBar("ram-lang-bar", list, Math.max(20, this.size.width - 2 - 20 * U), LANG_BAR));
     list.slice(0, rows).forEach((l, k) => box.child(this.reach(h_flex().id(`ram-lang-${k}`).h(LANG_LINE).flex_none().gap(6 * U).items_center()
-      .rounded(2).cursor_pointer().hover(st => st.bg(t.hover)).tooltip(`${l.name}: ${filesText(l.count)} (click: the files)`)
+      .rounded(2).cursor_pointer().hover(st => st.bg(t.hover))
+      .when(true, el => hint(el, `ram-lang-${k}`, `${l.name}: ${shareText(l.share)}, ${filesText(l.count)} \u00b7 Click: its files`))
       .on_mouse_down("left", stop)
       .on_click((_e, cx) => { cx.stop_propagation(); open("files", l.name); })
       .child(div().size(7 * U).flex_none().rounded_full().bg(visible(l.color)))
@@ -2004,7 +2003,8 @@ export default class Ram extends View {
       .child(div().w(52 * U).flex_none().text_size(10.5 * U).text_color(t.dim).child(filesText(l.count))),
       `ram-lang-${k}`, { open: () => open("files", l.name), hint: "its files" })));
     if (rows > 0 && rows < list.length) box.child(this.reach(h_flex().id("ram-lang-more").h(LANG_LINE).flex_none().items_center().rounded(2)
-      .cursor_pointer().hover(st => st.bg(t.hover)).text_size(10.5 * U).text_color(t.dim).tooltip("Every language")
+      .cursor_pointer().hover(st => st.bg(t.hover)).text_size(10.5 * U).text_color(t.dim)
+      .when(true, el => hint(el, "ram-lang-more", `+${list.length - rows} more languages \u00b7 Click: every one`))
       .on_mouse_down("left", stop)
       .on_click((_e, cx) => { cx.stop_propagation(); open("list"); })
       .child(`+${list.length - rows} more`), "ram-lang-more", { open: () => open("list"), hint: "languages" }));
@@ -2013,20 +2013,25 @@ export default class Ram extends View {
 
   // The bottom row: Settings, Keys (every key), Commands (the palette) and Find
   // (findInTerminal), each with its key; when the column is too narrow for the
-  // widest of them in each one's equal share, only their icons (the tooltips
+  // widest of them in each one's equal share, only their icons (the hints
   // still say the keys).
   keysRow(compact) {
     const t = theme();
     const items = [
-      { id: "settings", icon: "mods/workspace-chrome/settings.svg", label: "Settings", key: terse(shortcut("app.settings")), act: () => run("app.settings") },
-      { id: "keys", icon: "frame/settings/keyboard.svg", label: "Keys", key: terse(shortcut("app.help")), act: () => run("app.help") },
-      { id: "commands", icon: "mods/workspace-chrome/search.svg", label: "Commands", key: terse(shortcut("app.palette")), act: () => run("app.palette") },
-      { id: "find", icon: "mods/ram/find.svg", label: "Find", tip: "Search this terminal", key: terminalKey("terminal.search"), act: () => this.findInTerminal() },
+      { id: "settings", icon: "mods/workspace-chrome/settings.svg", label: "Settings", tip: "Settings: Herdr's own \u00b7 Click: open them",
+        key: terse(shortcut("app.settings")), act: () => run("app.settings") },
+      { id: "keys", icon: "frame/settings/keyboard.svg", label: "Keys", tip: "Keys: every key \u00b7 Click: the list",
+        key: terse(shortcut("app.help")), act: () => run("app.help") },
+      { id: "commands", icon: "mods/workspace-chrome/search.svg", label: "Commands", tip: "Commands: every command \u00b7 Click: the palette",
+        key: terse(shortcut("app.palette")), act: () => run("app.palette") },
+      { id: "find", icon: "mods/ram/find.svg", label: "Find", tip: "Find: search this terminal (its screen and scrollback) \u00b7 Click: the find bar",
+        key: terminalKey("terminal.search"), act: () => this.findInTerminal() },
     ];
     const widest = Math.max(...items.map(x => 14 * U + 5 * U + textW(x.key || x.label, 11 * U)));
     const icons = compact || items.length * widest + 2 * 4 * U + (items.length - 1) * 2 * U > this.size.width - 2;
     const item = x => h_flex().id(`ram-${x.id}`).flex_1().h(KEY_H).gap(5 * U).items_center().justify_center().rounded(2)
-      .cursor_pointer().hover(st => st.bg(t.hover)).tooltip(`${x.tip ?? x.label}${x.key ? "  " + x.key : ""}`)
+      .cursor_pointer().hover(st => st.bg(t.hover))
+      .when(true, el => hint(el, `ram-${x.id}`, x.tip, x.key))
       .on_mouse_down("left", stop)
       .on_click((_e, cx) => { cx.stop_propagation(); x.act(); })
       .child(svg(x.icon).size(14 * U).flex_none().text_color(t.muted))
@@ -2114,8 +2119,8 @@ export default class Ram extends View {
       row.child(v_flex().id(`peek-${x.kind}`).flex_1().min_w(0).h_full().bg(t.chrome).rounded(2).border(1)
         .border_color(asking ? RED : t.border).overflow_hidden()
         .cursor_pointer().hover(st => st.border_color(sp ? AMBER : BP_ON))
-        .tooltip(sp ? `SP: ${where}, what meta shows \u00b7 click: meta${shortcut("ram.meta") ? " (" + terse(shortcut("ram.meta")) + ")" : ""}`
-          : `Back to ${where}${shortcut("ram.hunk") ? " (" + terse(shortcut("ram.hunk")) + ")" : ""}`)
+        .when(true, el => hint(el, `peek-${x.kind}`, sp ? `SP\u25b8: ${where}, the tab the SP view shows \u00b7 Click: the SP view`
+          : `\u21a9 ${where}: where you came from \u00b7 Click: back there`, terse(shortcut(sp ? "ram.meta" : "ram.hunk"))))
         .on_mouse_down("left", stop)
         .on_click((_e, cx) => {
           cx.stop_propagation();
@@ -2133,15 +2138,47 @@ export default class Ram extends View {
     return row;
   }
 
+  // ---------------------------------------------------------------- the hint bar
+
+  // The thin bar along the bottom (role "hint"): what the part of RAM under the
+  // pointer says (ui.js hint()) in a quiet gray, its key on the right; with the
+  // pointer on none, the main keys of the view you're in, as many as fit.
+  hintBar() {
+    const t = theme(), h = hintNow(null);
+    const row = this.sized(h_flex().id("ram-hint").size_full().px(12 * U).gap(12 * U).items_center().overflow_hidden()
+      .border_t(1).border_color(t.border));
+    if (h) return row.child(div().flex_1().min_w(0).truncate().text_size(HINT_TEXT).text_color(t.muted).child(h.text))
+      .when(Boolean(h.key), el => el.child(div().flex_none().text_size(HINT_TEXT).font_semibold().text_color(AMBER).child(h.key)));
+    const room = this.size.width - 2 * 12 * U;
+    let used = 0;
+    const fit = mainKeys(level()).filter(([k, what]) => {
+      const w = textW(k, HINT_TEXT) + 5 * U + textW(what, HINT_TEXT) + (used ? 12 * U : 0);
+      if (used + w > room) return false;
+      used += w;
+      return true;
+    });
+    return row.children(fit.map(([k, what]) => keyPart(k, what)));
+  }
+
   // ---------------------------------------------------------------- render
 
+  // Each copy's tree; the hint list follows the parts it drew (ui.js endHints()).
   render(cx) {
+    beginHints();
+    const tree = this.draw(cx);
+    endHints(cx);
+    return tree;
+  }
+
+  draw(cx) {
     const role = props()?.role;
     if (role === "hunk-menu") return this.menuView.render();
     if (role === "lang") return this.langView.render();
     if (role === "git-init") return this.gitView.render();
     if (role === "search") return this.searchView.render(cx);
     if (role === "credits") return this.creditsView.render();
+    if (role === "settings") return this.settingsView.render(cx);
+    if (role === "hint") return this.hintBar();
     this.countReviews();
     if (role === "side") return this.side(cx);
     if (role === "peek") return this.peek();

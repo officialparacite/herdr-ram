@@ -4,11 +4,11 @@ The owner's exact setup; the `main` branch is the package to share.
 
 Work on many projects at once and see all of them on one screen. Each space is
 one project (a repo with its agents and terminals), drawn as a stick of RAM.
-The meta view lines every space up below your terminal, so one glance shows
+The SP view lines every space up below your terminal, so one glance shows
 which agents are working, which need you (in red), what's running and what
-changed in each repo. Click a stick to jump to that space; the space view
-gives the one you work in the room. Comes with lazygit, hunk, search and
-replace, a ctrl-b key bar and a Neovim theme.
+changed in each repo. Click a stick to jump to that space; the BP view gives
+the one you work in the room. Comes with lazygit, hunk, search and replace, a
+ctrl-b key bar and a Neovim theme.
 
 ![RAM](preview.png)
 
@@ -22,23 +22,20 @@ replace, a ctrl-b key bar and a Neovim theme.
   gold `#c9a24a` pins, purple `#b68cff` other machines. JetBrains Mono for
   terminals and panels. Every panel size is `N * U` with `U = 1.25`. No title
   bar; the macOS window buttons sit at 18, 18.
-- **The strip, 74px, on top in both levels** (it drags the window): a line of
+- **The strip, 74px, on top in both views** (it drags the window): a line of
   small addresses (`0x0000`, `0x0400`, ...), then `0x05 name` for the space
   you're in (cyan address; a click opens the credits), its tabs as fixed
   118x23 chips (`*1` the shown tab, `&2` the rest, `!n` when an agent there
-  needs you; long names truncate), one square `+`, and on the right `^b`, two
-  fixed 100x26 level buttons, `m meta SP▸` and `i space BP▸` (the key in
-  amber, the name, the level's pointer: `SP▸` amber, `BP▸` white; the current
-  level lit, meta's red and pulsing while SP is on an agent that needs you),
-  and two 26x26 squares for the level you're in, `b` (its side column) and `P`
-  (what's under its terminal: the sticks in meta, the peek strip in the space
-  level), lit while they show. The left 100 points stay clear of the macOS
-  window buttons.
-- **The side column** (block `sidebar`) is 390px in meta and 340px in the
-  space level. Its edge drags (down to 240px), and each level keeps the width
-  you leave it at and whether it shows (`b`, `^b b`).
-- **meta:** the terminal on top (two thirds), under it every space as a stick
-  (one third, block `ram-rams`, which `P` hides to give the terminal the
+  needs you; long names truncate), one square `+`, and on the right two fixed
+  40x26 view buttons with the views' pointers, `SP▸` (amber) and `BP▸`
+  (white), the view you're in lit (`SP▸` red and pulsing while SP is on an
+  agent that needs you), then a 26x26 settings button (`sliders.svg`). The
+  left 100 points stay clear of the macOS window buttons.
+- **The side column** (block `sidebar`) is 390px in the SP view and 340px in
+  the BP view. Its edge drags (down to 240px), and each view keeps the width
+  you leave it at and whether it shows (`^b b`, Settings).
+- **The SP view:** the terminal on top (two thirds), under it every space as a
+  stick (one third, block `ram-rams`, which `P` hides to give the terminal the
   room). A stick: a header (address, name, `◆n` open reviews, `@machine`,
   `FAULT n`, a cyan boxed `+n` for agents and commands that finished unseen),
   `STACK ↓ n`, one frame per tab (its pointers' mark, `*n` where a pointer
@@ -47,56 +44,56 @@ replace, a ctrl-b key bar and a Neovim theme.
   and running command: light, `&n`, name, what it does or a command's last
   output line, its state) over `HEAP ↑ n`, the git line (`branch ↑2 ↓1 ±3 ⌂`,
   or `✓`, and a `+` for a new tab), and gold pins. The pointers' marks have a
-  column of their own: `SP▸` (amber, pulsing) on the one tab meta shows,
-  across all the sticks; `BP▸` on each space's work tab, white in the space
-  you work in and dim in the others; `RET▸` (dim amber) on follow's return
-  address while it's away; two on one tab by their initials (`SB▸`, `BR▸`).
-  Sticks share one width, 200x1.25, narrowing to 128x1.25 before the row
-  scrolls. Right of the last stick, three 30x1.25 squares, one under the
-  other: a dashed `+` (a new space), follow's `f` and `e`, each showing its
-  `^b` key, amber while on; the space you're in has an amber outline, another
-  machine's a dashed one. The side column is the **main stick** `0x00 @`: its
-  STACK is every space with its changed files as a tree (letter, folder/name,
-  `+added −removed`, an arrow folds a space, `+` makes a space), its HEAP
-  every agent and command of every space (space name first), and its last line
-  `@` with every repo's marks added up. `d diff` switches it to the diff view:
-  the spaces with changes and their files, the picked file's diff, and a
-  commit box for that file's repo. A small `w` box next to `d diff` wraps long
-  diff lines to the stick (off: they scroll sideways). Under it `.rodata`
-  (other machines, `Add a machine`, `+`) and Settings / Keys / Commands / Find
-  with their keys (`^b s`, `^b ?`, `^b :`, `^⇧F`), or only their icons in a
-  column too narrow for every key.
-- **space:** the terminal fills the rest. The side column has STACK (every
-  space from `0x01` down, a white `◂BP` on the one you work in, `@machine`,
-  FAULT, `◆n`, `+n`, and on its label row `^b w`, a `/ search` button drawn as
-  meta's `d diff`, and `+` for a new space), HEAP (this space's agents and
-  commands, the oldest at the bottom), `.rodata`, GIT (`repo · branch`, marks,
-  changed files), HUNK, LANG and the keys row, which never gets cut off; lists
-  that don't fit end in `+n more`.
-- **The peek strip** (block `ram-peek`, space level only), under the terminal
-  and as tall as the side column from the line over `.rodata` down, so its top
-  is on that line: a box for SP's tab (`SP▸`, the space and tab, what runs
-  there, its state, and as many of its last lines as fit; a red border while
-  an agent there needs you), and under a review opened from the space level a
-  box for where you came from (`↩`) on its left. No box repeats the tab you're
-  on or another box; with nothing to show, or with `P` off, it hides. While
-  the side column is hidden it keeps the height it had.
-- **HUNK** (space level, with a repo, between GIT and LANG): `HUNK` and how
-  many (its `^b r` key where it fits) with a `+`, then one line per review
-  RAM opened in this space: `◆` (amber for the one shown), what it shows,
-  `✎n` notes, how long ago it opened (`now`, `5m`, `2h`, `3d`) and a hover
-  `✕`. Other spaces' reviews aren't listed.
-- **LANG** (space level, with a repo, under HUNK): a line `LANG`, `n
-  languages` and an `ext` box; a 6x1.25 bar of segments as wide as each
-  language's share of the bytes (at least 2 px, 1 px apart, GitHub's colors,
-  the darkest lifted 45% toward white so they show on black); then the three
-  biggest (a dot, the name, `90.9%`, `2 files`) and `+n more`. In a short
-  column its rows give way first, then the whole section, while the stack and
-  heap have room for three and two rows. A language opens a 500x420 dialog of
-  its files (biggest first, their sizes; a click runs `tab.new` with `exec sh
-  -c 'exec "${EDITOR:-vi}" "$1"' sh <path>` at the repo's top); `LANG` and `+n
-  more` open the list of every language; `ext` the picker of the repo's data,
-  prose and unknown types (a tick each, its extensions, files and size).
+  column of their own: `SP▸` (amber, pulsing) on the one tab the SP view
+  shows, across all the sticks; `BP▸` on each space's work tab, white in the
+  space you work in and dim in the others; `RET▸` (dim amber) on follow's
+  return address while it's away; two on one tab by their initials (`SB▸`,
+  `BR▸`). Sticks share one width, 200x1.25, narrowing to 128x1.25 before the
+  row scrolls. Right of the last stick, a dashed 30x1.25 `+` (a new space);
+  the space you're in has an amber outline, another machine's a dashed one.
+  The side column is the **main stick** `0x00 @`: its STACK is every space
+  with its changed files as a tree (letter, folder/name, `+added −removed`, an
+  arrow folds a space, `+` makes a space), its HEAP every agent and command of
+  every space (space name first), and its last line `@` with every repo's
+  marks added up. `d diff` switches it to the diff view: the spaces with
+  changes and their files, the picked file's diff, and a commit box for that
+  file's repo. A small `w` box next to `d diff` wraps long diff lines to the
+  stick (off: they scroll sideways). Under it `.rodata` (other machines,
+  `Add a machine`, `+`) and Settings / Keys / Commands / Find with their keys
+  (`^b s`, `^b ?`, `^b :`, `^⇧F`), or only their icons in a column too narrow
+  for every key.
+- **The BP view:** the terminal fills the rest. The side column has STACK
+  (every space from `0x01` down, a white `◂BP` on the one you work in,
+  `@machine`, FAULT, `◆n`, `+n`, and on its label row `^b w`, a `/ search`
+  button drawn as the main stick's `d diff`, and `+` for a new space), HEAP
+  (this space's agents and commands, the oldest at the bottom), `.rodata`, GIT
+  (`repo · branch`, marks, changed files), HUNK, LANG and the keys row, which
+  never gets cut off; lists that don't fit end in `+n more`.
+- **The peek strip** (block `ram-peek`, BP view only), under the terminal and
+  as tall as the side column from the line over `.rodata` down, so its top is
+  on that line: a box for SP's tab (`SP▸`, the space and tab, what runs there,
+  its state, and as many of its last lines as fit; a red border while an agent
+  there needs you), and under a review opened from the BP view a box for where
+  you came from (`↩`) on its left. No box repeats the tab you're on or another
+  box; with nothing to show, or with `P` off, it hides. While the side column
+  is hidden it keeps the height it had.
+- **HUNK** (BP view, with a repo, between GIT and LANG): `HUNK` and how many
+  (its `^b r` key where it fits) with a `+`, then one line per review RAM
+  opened in this space: `◆` (amber for the one shown), what it shows, `✎n`
+  notes, how long ago it opened (`now`, `5m`, `2h`, `3d`) and a hover `✕`.
+  Other spaces' reviews aren't listed.
+- **LANG** (BP view, with a repo, under HUNK): a line `LANG`, `n languages`
+  and an `ext` box; a 6x1.25 bar of segments as wide as each language's share
+  of the bytes (at least 2 px, 1 px apart, GitHub's colors, the darkest lifted
+  45% toward white so they show on black); then the three biggest (a dot, the
+  name, `90.9%`, `2 files`) and `+n more`. In a short column its rows give way
+  first, then the whole section, while the stack and heap have room for three
+  and two rows. A language opens a 500x420 dialog of its files (biggest first,
+  their sizes; a click runs `tab.new` with
+  `exec sh -c 'exec "${EDITOR:-vi}" "$1"' sh <path>` at the repo's top);
+  `LANG` and `+n more` open the list of every language; `ext` the picker of
+  the repo's data, prose and unknown types (a tick each, its extensions, files
+  and size).
 - **GIT's dialog** (520x340), for a folder that isn't a repo: `GIT` with the
   space and folder, "isn't in a git repository", a branch name field (its
   hint names git's default, from `git var GIT_DEFAULT_BRANCH`), `Create a repo
@@ -136,62 +133,98 @@ replace, a ctrl-b key bar and a Neovim theme.
   wide as its longest line (466px) and as tall as what's in it. `RAM` (cyan)
   and `a Herdr layout`; `Made by` and the author's name, Srivatsa Kannan
   (amber); "Copyright 2026 Srivatsa Kannan · Apache License 2.0"; the repo's
-  address, underlined, and `↗` (a click opens it in the browser); and an
-  `Esc close` button. Enter or Esc closes it too.
+  address, underlined, and `↗` (a click opens it in the browser); and a hint
+  line with an `Esc close` button at its end. Enter or Esc closes it too.
+- **Settings** (the settings button or `^b o`): a dialog 0.9 x 0.86 of the
+  window (room for settings to come), laid out as Herdr's own Settings: on the
+  left `Settings`, `RAM` and the sections with their icons (`View`,
+  `Behavior`; the shown one raised, its icon amber); on the right the
+  section's title and one line on what it covers, then its settings in groups
+  by view (`SP VIEW`, `BP VIEW`, the one you're in marked `current` in amber),
+  each a row with its name, a dim line on what it does, its `^b` key in a
+  small box and a checkbox (amber with a check while on), the rows parted by
+  lines and no wider than 700x1.25; a `✕` at the top right and a hint line at
+  the bottom. View: the side column and the sticks for the SP view, the side
+  column and the peek strip for the BP view. Behavior, for the SP view: Follow
+  mode and Open tools in the BP view (`e`).
+- **The hint bar** (block `ram-hint`, 26px, along the bottom): with the
+  pointer on a part of RAM, what it is and what a click (or a drag,
+  double-click or right-click) does, in the muted text color, and its key in
+  amber on the right; with the pointer on nothing, the main keys of the view
+  you're in, as many as fit (`^b i BP view`, `^b f follow`, `^b I BP here`,
+  `^b d diff`, `^b / search`, `^b w navigate`, `^b o settings`,
+  `^b ? all keys` in the SP view; `^b m SP view`, `^b h side column`, `^b w`,
+  `^b /`, `^b g lazygit`, `^b r hunk`, `^b o`, `^b ?` in the BP view). There
+  are no tooltips. Every RAM dialog ends with a hint line of its own: its
+  keys, or what's under the pointer.
 - **The terminal menu** (right-click on a terminal, mod `ram-menu`): Copy and
   Paste, then Herdr's own items (split right and down, zoom, where
   right-clicks go, back to the parent, close pane), each with its key.
 - **The key bar:** `ctrl-b` opens a full-width bar on the bottom edge,
   `popover` background, 1px amber top border, a `^b` badge and "then a key ·
   Esc cancels", then the keys grouped as tabs, spaces, panes, agents, git,
-  search, RAM (only while RAM shows; its `P` reads `sticks` in meta and `peek`
-  in the space level) and app.
+  search, RAM (only while RAM shows; its `P` reads `sticks` in the SP view and
+  `peek` in the BP view) and app.
 
 **How it behaves:**
 
 - Agent states: working = green light (and a green dot runs along that tab's
   arrow); blocked = red light, a red heap row, `FAULT n` (or `!n`) on its
-  stick and chip; done = cyan, a brighter block and heap row in meta and a
-  cyan `+n` by its space; idle = dim. A running command is working until it
-  ends, then done until you look at its tab. `SP▸` pulses and a faint scan
-  line sweeps the sticks; every animation stops while the window isn't
-  active.
-- The two levels and their places: `^b m` shows meta at SP (again: the space
-  level), `^b i` the space level at the bright BP. A level change shows that
-  level's place, and nothing is taken for it until that has shown. SP is the
-  tab meta shows: clicks in meta, `^b w` there and follow move it. A space's
-  BP is the tab the space level shows in it: tab changes in the space level
-  move it, and the space you're in there is the one you work in (its BP is the
-  bright one). `^b I`, or a click on `SP▸`, moves the bright BP to SP's tab
-  (from meta it shows there only with `e` on). A tool's tab (lazygit, a
-  review) is never a BP: when it closes, RAM goes back to where you were when
-  it showed, in that level.
-- Clicking a space, tab, frame, block or agent shows it: in meta that moves
-  SP and you stay in meta; in the space level it moves the BP. A space alone
+  stick and chip; done = cyan, a brighter block and heap row in the SP view
+  and a cyan `+n` by its space; idle = dim. A running command is working until
+  it ends, then done until you look at its tab. `SP▸` pulses and a faint scan
+  line sweeps the sticks; every animation stops while the window isn't active.
+- The two views and their places: `^b m` (or `SP▸`) shows the SP view at SP
+  (again: the BP view), `^b i` (or `BP▸`) the BP view at the bright BP. A view
+  change shows that view's place, and nothing is taken for it until that has
+  shown. SP is the tab the SP view shows: clicks there, `^b w` there and
+  follow move it. A space's BP is the tab the BP view shows in it: tab changes
+  in the BP view move it, and the space you're in there is the one you work in
+  (its BP is the bright one). `^b I`, or a click on `SP▸`, moves the bright BP
+  to SP's tab (from the SP view it shows there only with `e` on). A tool's tab
+  (lazygit, a review) is never a BP: when it closes, RAM goes back to where
+  you were when it showed, in that view.
+- Clicking a space, tab, frame, block or agent shows it: in the SP view that
+  moves SP and you stay there; in the BP view it moves the BP. A space alone
   (a stick's name, a STACK row) shows its BP tab. A running command's row or
   block peeks at its output (`terminal.peek`), over the tab you're on. A
   double-click renames a space or tab, a hover `✕` closes a tab, right-click
   opens Herdr's menu (RAM's own on a terminal), and spaces (same machine) and
   tabs drag to reorder, with a line where they land.
-- follow (`^b f` or the `f` square, in both levels): when an agent newly
-  needs you, SP goes to the one waiting longest; while SP's agent needs you
-  the others wait; once it's answered, SP goes to the next; after the last,
-  SP goes straight back to where it was before follow's first move (a dim
-  `RET▸` marks it meanwhile), unless that tab closed or you moved SP
-  yourself; an agent that asks again gets SP again at once. In meta the
-  terminal shows SP; in the space level only SP moves (meta's button turns
-  red, the peek strip shows it).
-- `e` (`^b e` or its square, off by default): off, a tool opened from meta
-  shows in meta's terminal (SP moves onto it and back when you quit it); on,
-  the tools and `^b I` from meta go into the space level.
+- follow (`^b f` or Settings' Follow mode; the SP view only): when an agent
+  newly needs you, SP goes to the one waiting longest; while SP's agent needs
+  you the others wait; once it's answered, SP goes to the next; after the
+  last, SP goes straight back to where it was before follow's first move (a
+  dim `RET▸` marks it meanwhile), unless that tab closed or you moved SP
+  yourself; an agent that asks again gets SP again at once. In the BP view it
+  does nothing; coming back to the SP view with it on counts every agent that
+  needs you as new, as turning it on does, so SP goes straight to the one
+  waiting longest. `SP▸` is red while SP's agent needs you.
+- `e` (`^b e` or Settings' Open tools in the BP view, off by default): off, a
+  tool opened from the SP view shows in its terminal (SP moves onto it and
+  back when you quit it); on, the tools and `^b I` from the SP view go into
+  the BP view.
+- Settings: a click anywhere on a row ticks it; ↑↓ or `j` `k` move the outline
+  (cyan), ← → or `h` `l` the sections (each from its first row), Enter or
+  Space tick the outlined row, and `b`, `P`, `f` and `e` tick what their `^b`
+  key changes in the view you're in. The side column's row for the view you're
+  in runs `layout.toggle` (as `^b b` does); the other view's is kept for that
+  view (`ram.side.hidden`) and nothing moves now. A newer settings window
+  closes an older one (`ram.settings.top`); Esc or the `✕` closes it.
+- Hints: every part that does something says so on `on_hover` (what it is,
+  what a click does, its key); the bar shows the deepest part under the
+  pointer (a badge inside a row, rather than the row), and a dialog's hints
+  stay on that dialog's line. A part that goes away under the pointer never
+  says it was left, so after each render a copy drops the hints of parts it no
+  longer draws and refreshes the words of the rest (shared `ram.hint`).
 - More keys: `^b r` hunk (the space's last review for its repo, else the menu;
   on a review, back where you came from, and the review stays open), `^b d`
-  the main stick's diff view (from the space level: meta with diff; it shows
-  meta's side column if you hid it), `^b g` lazygit, `^b /` search, `^b P`
-  what's under the terminal off or on (the sticks in meta, the peek strip in
-  the space level), `^b b` the side column (each level keeps its own), `^b C`
-  the new-tab menu, `^b <` `>` move the tab, `^b {` `}` move the space, `^b R`
-  the credits.
+  the main stick's diff view (from the BP view: the SP view with diff; it
+  shows the SP view's side column if you hid it), `^b g` lazygit, `^b /`
+  search, `^b P` what's under the terminal off or on (the sticks in the SP
+  view, the peek strip in the BP view), `^b b` the side column (each view
+  keeps its own), `^b o` settings, `^b C` the new-tab menu, `^b <` `>` move
+  the tab, `^b {` `}` move the space, `^b R` the credits.
 - `^b w` navigate mode, each move shown at once: the bar shows one row
   (`navigate`, the space's name, `@machine`, `i of n`, `tab n` and its name,
   `i of n`); `j`/down and `k`/up the next and previous space, `h`/left and
@@ -306,55 +339,64 @@ replace, a ctrl-b key bar and a Neovim theme.
 
 - `layouts/ram.json`: column `ram-root` (`titlebar: none`, theme `ram`,
   `terminal_menu: ram-menu`, background gradient `#08110c` to `#050806`, not
-  resizable) with block `ram-map` (mod `ram`, 74px, `window_drag`) and row
+  resizable) with block `ram-map` (mod `ram`, 74px, `window_drag`), row
   `ram-work` (resizable: its 10px gap is the drag handle) holding block
   `sidebar` (mod `ram`, role `side`, min 240) and column `ram-main`:
   `ram-terminals` (`tab: active`, weight 2, cards with a 1px `#24402f` border,
-  amber on focus, `lone`), `ram-rams` (role `rams`, weight 1, min 168,
-  hidden) and `ram-peek` (role `peek`, 180px until the side column sizes it,
-  hidden). `ctrl-b b` toggles `sidebar`.
+  amber on focus, `lone`), `ram-rams` (role `rams`, weight 1, min 168, hidden)
+  and `ram-peek` (role `peek`, 180px until the side column sizes it, hidden);
+  last, block `ram-hint` (mod `ram`, role `hint`, 26px), the hint bar along
+  the bottom. `ctrl-b b` toggles `sidebar`.
 - `mods/ram/` is one mod in roles: none = the strip, which sizes the blocks
-  for the level (`layout.resize`, `layout.show`/`hide`, the peek strip's
-  height too), keeps each level's side column shown or hidden (it watches
-  `sidebar`'s `hidden` in `layout()`, since `^b b` is Herdr's
-  `layout.toggle`), keeps the running commands (`ram.procs`) and follow's
-  return address (`ram.ret`), and is the only copy with the command loop
-  (`ram.meta|space|hunk|git|rg|follow|enter|bp|peek|changes|credits|zoom|back`
-  from `nextCommand()`); `side`; `rams`; `peek`; and the dialogs `hunk-menu`,
-  `lang`, `git-init`, `search` (also `ram-search`'s tab) and `credits`. Its
-  mod.json is `{"place": "none", "focusable": true}`, so `pane.go` can give a
-  copy the keyboard (it gets `"focus"` from `nextCommand()`; the side column
-  keeps it, the others hand it back). `main.js` draws the levels;
-  `pointers.js` keeps SP, BP and the other places (shared state, since Herdr
-  shows one tab per space); `procs.js` the running commands (`terminals()`: a
-  shell whose foreground program isn't the shell; their last lines from
-  `hc read`); `gitinit.js` GIT's dialog; `credits.js` the credits; `search.js`
-  the search window (its run script, the preview, the keys, the replace and
-  its two scripts; Tab, Shift-Tab and Esc bound with `cx.bind_keys` in its own
-  key context); `ram-search` the shell entry for a file list; `all.js` the
-  main stick; `hunk.js` the reviews (it runs `hunk session list --json` every
-  3 s while a review is open, else every 15 s); `git.js` branch and counts per
-  space (`git status`, `git rev-parse`, `git diff --numstat`, again on
-  `watchFolder` changes and every minute); `model.js` the agents and exit
-  history; `ui.js` the colors and small parts; `langs.js` LANG: the language
-  table (name, GitHub's color, kind, extensions, file names),
+  for the view (`layout.resize`, `layout.show`/`hide`, the peek strip's height
+  too), keeps each view's side column shown or hidden (it watches `sidebar`'s
+  `hidden` in `layout()`, since `^b b` is Herdr's `layout.toggle`), keeps the
+  running commands (`ram.procs`) and follow's return address (`ram.ret`), and
+  is the only copy with the command loop (`ram.<command>` from
+  `nextCommand()`: meta, space, hunk, git, rg, follow, enter, bp, peek,
+  changes, credits, settings, zoom and back); `side`; `rams`; `peek`; `hint`
+  (the hint bar); and the dialogs `hunk-menu`, `lang`, `git-init`, `search`
+  (also `ram-search`'s tab), `credits` and `settings`. Its mod.json is
+  `{"place": "none", "focusable": true}`, so `pane.go` can give a copy the
+  keyboard (it gets `"focus"` from `nextCommand()`; the side column keeps it,
+  the others hand it back). `main.js` draws the views; `pointers.js` keeps SP,
+  BP and the other places (shared state, since Herdr shows one tab per space);
+  `procs.js` the running commands (`terminals()`: a shell whose foreground
+  program isn't the shell; their last lines from `hc read`); `gitinit.js`
+  GIT's dialog; `credits.js` the credits; `settings.js` the settings window;
+  `search.js` the search window (its run script, the preview, the keys, the
+  replace and its two scripts; Tab, Shift-Tab and Esc bound with
+  `cx.bind_keys` in its own key context); `ram-search` the shell entry for a
+  file list; `all.js` the main stick; `hunk.js` the reviews (it runs
+  `hunk session list --json` every 3 s while a review is open, else every
+  15 s); `git.js` branch and counts per space (`git status`, `git rev-parse`,
+  `git diff --numstat`, again on `watchFolder` changes and every minute);
+  `model.js` the agents and exit history; `ui.js` the colors, small parts and
+  the hints (`hint()` on a part, `hintLine()` for a dialog, `beginHints()` and
+  `endHints()` around every render); `langs.js` LANG: the language table
+  (name, GitHub's color, kind, extensions, file names),
   `git ls-tree -r -l -z --full-tree HEAD` at the repo's top on its machine
   (again when the branch changes and every minute), the summary and the dialog
   (role `lang`, modes `list`, `files`, `ext`); `arrow.svg` the frames' arrow
-  head and `find.svg` Find's icon.
-- Shared state: `ram.zoom` (meta or not), `ram.sp` (SP: space, tab, pane),
-  `ram.bp` (each space's BP tab), `ram.frame` (the space you work in),
-  `ram.came` (where you were when a tool's tab showed), `ram.goto` (what the
-  next level change shows), `ram.ret` (follow's return address), `ram.enter`
-  (`e`), `ram.peek` (the space level's `P`), `ram.sticks` (meta's `P`),
-  `ram.peek.h` (the peek strip's height), `ram.procs` (the running commands),
-  `ram.side` (dragged widths), `ram.side.hidden` (where you hid the side
-  column), `ram.all.mode`, `ram.all.wrap`, `ram.follow`, `ram.opening`,
-  `ram.tool.open` (what GIT's dialog picked), `ram.git.again` (a folder git
-  init made a repo), `ram.hunk.*`, `ram.lang.include` (what else LANG counts:
-  language names and `.ext`s), `ram.search.last` (each space's last search,
-  and the window's look and divider), `ram.search.top` (the newest search
-  window), and `navigate.space` (`{id, at}`, set by the key bar).
+  head, `find.svg` Find's icon, `sliders.svg` the settings button's, and
+  `view.svg` and `behavior.svg` its sections'.
+- Shared state: `ram.zoom` (`meta` for the SP view, else the BP view),
+  `ram.sp` (SP: space, tab, pane), `ram.bp` (each space's BP tab), `ram.frame`
+  (the space you work in), `ram.came` (where you were when a tool's tab
+  showed), `ram.goto` (what the next view change shows), `ram.ret` (follow's
+  return address), `ram.enter` (`e`), `ram.peek` (the BP view's `P`),
+  `ram.sticks` (the SP view's `P`), `ram.peek.h` (the peek strip's height),
+  `ram.procs` (the running commands), `ram.side` (dragged widths),
+  `ram.side.hidden` (where you hid the side column), `ram.all.mode`,
+  `ram.all.wrap`, `ram.follow`, `ram.opening`, `ram.tool.open` (what GIT's
+  dialog picked), `ram.git.again` (a folder git init made a repo),
+  `ram.hunk.*`, `ram.lang.include` (what else LANG counts: language names and
+  `.ext`s), `ram.search.last` (each space's last search, and the window's look
+  and divider), `ram.search.top` (the newest search window),
+  `ram.settings.top` (the newest settings window), `ram.hint` (the parts under
+  the pointer: id, words, key, how deep, the dialog and the copy that drew
+  them; kept on disk with the rest, so the hint bar clears it when it starts),
+  and `navigate.space` (`{id, at}`, set by the key bar).
 - Commands: `tab.select`, `space.select`, `pane.focus`, `pane.go`, `tab.move`,
   `space.move`, `tab.close`, `tab.rename`, `space.rename`, `space.new`,
   `tab.new` (a language's file, search's editor; GIT's dialog outside RAM),
@@ -483,7 +525,11 @@ not renamed. Everything replaced goes first to
 - Draw symbols that must line up (the arrow head is `arrow.svg`, centered with
   its line by flex): a glyph placed with absolute offsets sits off the line.
 - Rows of a `v_virtual_list` can't take clicks; the main stick's tree is a
-  plain scrolling list for that reason. Tooltips must be one line.
+  plain scrolling list for that reason. RAM draws no tooltips (the hint bar
+  says it instead), and a hint is one line. GPUI keeps one hover handler per
+  element: a part that has one of its own (a tab chip shows its `✕` on hover)
+  hands it to `hint()`, and the copies' roots, which watch the pointer for
+  drags, take none.
 - A review's notes live only in the open hunk window, which is why `^b r`
   leaves it open; `exec` in a tab's argv makes quitting the program close the
   tab.
@@ -491,13 +537,14 @@ not renamed. Everything replaced goes first to
   `herdr-app check` writes `gpui-kit.d.ts` and `jsconfig.json` into each mod;
   they are ignored here.
 - Herdr shows one tab per space, so RAM keeps its pointers itself (`ram.sp`,
-  `ram.bp`, shared) and shows a level's own place again when the level
-  changes; until that place shows, nothing is taken for it.
-- `^b b` and the `b` square are Herdr's `layout.toggle:sidebar`, so RAM learns
-  of a show or hide from the layout and keeps it for the level shown. On a
-  level change, one it hasn't seen yet belongs to the level being left, and
-  RAM's own show or hide for the new level (waited for, up to 2 s) never
-  counts as the person's; otherwise one level's setting leaks into the other.
+  `ram.bp`, shared) and shows a view's own place again when the view changes;
+  until that place shows, nothing is taken for it.
+- `^b b` (and Settings' side column row for the view you're in) is Herdr's
+  `layout.toggle:sidebar`, so RAM learns of a show or hide from the layout and
+  keeps it for the view shown. On a view change, one it hasn't seen yet
+  belongs to the view being left, and RAM's own show or hide for the new view
+  (waited for, up to 2 s) never counts as the person's; otherwise one view's
+  setting leaks into the other.
 - A hidden block's copy keeps running, timers too: the sticks' copy reads
   nothing while they're hidden, and the side column's doesn't share the peek
   strip's height while it's hidden.
@@ -534,18 +581,18 @@ not renamed. Everything replaced goes first to
   once it's linked), and `$EDITOR` in a new login shell is the editor the
   person picked (`nvim` or `fresh`).
 - `^b m` shows every space as a stick under the terminal with the main stick
-  beside it, `SP▸` on the tab meta shows and a `BP▸` on each stick; `^b i`
-  gives the terminal the room at the bright BP, with STACK, HEAP, `.rodata`,
-  GIT, HUNK and LANG beside it; switching back and forth, each level comes
-  back to its own tab.
-- In the space level the peek strip shows SP's tab, its top on the line over
+  beside it, `SP▸` on the tab the SP view shows and a `BP▸` on each stick;
+  `^b i` gives the terminal the room at the bright BP, with STACK, HEAP,
+  `.rodata`, GIT, HUNK and LANG beside it; switching back and forth, each view
+  comes back to its own tab.
+- In the BP view the peek strip shows SP's tab, its top on the line over
   `.rodata`, with as many of its last lines as fit; `P` hides it.
-- `^b b` in the space level hides its side column there only: `^b m` still
-  shows the main stick, and `^b i` finds it hidden again. `P` in meta hides
-  the sticks and gives the terminal their room; `^b d` brings meta's side
-  column back.
-- With follow on, an agent that asks takes SP there and `RET▸` marks where it
-  was; answering takes SP back.
+- `^b b` in the BP view hides its side column there only: `^b m` still shows
+  the main stick, and `^b i` finds it hidden again. `P` in the SP view hides
+  the sticks and gives the terminal their room; `^b d` brings the SP view's
+  side column back.
+- With follow on, in the SP view, an agent that asks takes SP there and `RET▸`
+  marks where it was; answering takes SP back. In the BP view nothing moves.
 - `^b r` in a repo opens the review menu, then a review in a tab of its own,
   listed under HUNK; `^b r` again goes back.
 - `^b g` opens lazygit at the space's repo and quitting it closes its tab; in
@@ -554,9 +601,9 @@ not renamed. Everything replaced goes first to
 - A command run in a shell tab shows in HEAP while it runs; one that ends in
   another tab stays Done, with a cyan `+1` on its space, until you look at
   that tab.
-- In the space level, LANG (under GIT and HUNK) shows the repo's languages
-  with the same shares GitHub would give its committed code; `ext` and a tick
-  on YAML makes YAML count; a language's file opens in `$EDITOR`.
+- In the BP view, LANG (under GIT and HUNK) shows the repo's languages with
+  the same shares GitHub would give its committed code; `ext` and a tick on
+  YAML makes YAML count; a language's file opens in `$EDITOR`.
 - `^b /` opens the search window at the space's repo: typing shows the matches
   as they come, the preview shows the file at the line, Enter puts the picked
   files at the prompt of the terminal you came from, and Esc closes it.
@@ -570,6 +617,10 @@ not renamed. Everything replaced goes first to
 - `^b h` gives the side column the keyboard: Enter on a row does what its
   click does, and Esc goes back to the terminal.
 - Right-clicking a terminal offers Copy and Paste.
+- `^b o`, or the settings button, opens Settings: a click on the BP view's
+  side column row hides that column as `^b b` does, and Esc closes it.
+- Hovering a STACK row shows on the hint bar, in gray, what it is and what a
+  click does; off RAM's parts the bar lists the view's keys.
 - A click on the strip's space name, or `^b R`, opens the credits, and Esc
   closes them; the side column's Find opens Herdr's find bar in the terminal
   you're in.

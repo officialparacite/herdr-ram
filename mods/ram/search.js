@@ -37,7 +37,7 @@ import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { exec, readTextFile, writeTextFile, props, closeOverlay, openOverlay, theme, shared, setShared, run, settings,
   notify, home, panes, focused, spaces } from "herdr";
-import { AMBER, CYAN, GREEN, RED, U, realDir } from "./ui.js";
+import { AMBER, CYAN, GREEN, RED, U, realDir, hint, hintLine } from "./ui.js";
 
 export const SEARCH_LAST = "ram.search.last";
 export const SEARCH_TOP = "ram.search.top";
@@ -1678,7 +1678,9 @@ export class SearchView {
       .child(this.flags(t))
       .child(this.help ? this.keyList(t) : this.body(t))
       .when(Boolean(this.busy || this.note), el => el.child(this.noteRow(t)))
-      .child(this.foot(t));
+      .child(this.foot(t))
+      .child(hintLine([["enter", "files at the prompt"], ["tab", "pick"], ["ctrl-r", "replace"], ["alt-/", "every key"], ["escape", "close"]]
+        .map(([k, what]) => [keyText(k), what])));
   }
 
   // A key's button: the key in amber, then what it does; lit while on. KS: its
@@ -1689,7 +1691,7 @@ export class SearchView {
     return h_flex().id(id).h(18 * U).px(5 * U).gap(4 * U).flex_none().items_center().rounded(2)
       .border(1).border_color(on ? AMBER : t.input).when(on, el => el.bg(AMBER + "1f"))
       .when(enabled, el => el.cursor_pointer().hover(st => st.bg(t.hover)))
-      .tooltip(key ? `${what}  ${k}` : what)
+      .when(true, el => hint(el, id, what, k))
       .on_click((_e, cx) => { cx.stop_propagation(); if (enabled) { this.act(action, cx); cx.notify(); } })
       .children(key ? [div().text_size(10 * U).font_semibold().text_color(enabled ? AMBER : t.dim).child(k)] : [])
       .child(div().text_size(10.5 * U).text_color(!enabled ? t.dim : on ? AMBER : t.muted).child(label));
@@ -1723,7 +1725,7 @@ export class SearchView {
 
   // A field (the query, or the replace's new text): its text around the cursor,
   // which shows where it types; a click puts the cursor there (and the typing).
-  fieldEl(t, which, v, at0, on, hint) {
+  fieldEl(t, which, v, at0, on, placeholder) {
     const key = which === "query" ? "field" : "rfield", cw = charW(QUERY), fit = Math.max(4, Math.floor((this.size[key] - 4 * U) / cw));
     const start = clamp(at0 - fit + 2, 0, Math.max(0, v.length - fit + 1));
     const shown = v.slice(start, start + fit), at = at0 - start;
@@ -1742,7 +1744,7 @@ export class SearchView {
         this.handle.focus();
         cx.notify();
       })
-      .when(!v, el => el.when(on, caret).child(div().flex_none().text_color(t.dim).child(hint)))
+      .when(!v, el => el.when(on, caret).child(div().flex_none().text_color(t.dim).child(placeholder)))
       .when(Boolean(v), el => el
         .child(div().flex_none().text_color(t.foreground).child(shown.slice(0, at)))
         .when(on, caret)
@@ -1753,15 +1755,16 @@ export class SearchView {
   query(t) {
     const v = this.field(), filename = this.st.mode === "filename", on = this.focus === "query" || !this.replaceOn();
     const mode = filename ? "Filename (fuzzy)" : `Content (${this.st.literal ? "literal" : this.st.pcre2 ? "pcre2" : "regex"})`;
-    const hint = filename ? " a file's name, as fzf matches it"
+    const placeholder = filename ? " a file's name, as fzf matches it"
       : this.st.literal ? " the text to find; empty lists the files" : " ripgrep's regex; empty lists the files";
     return h_flex().id("search-query").h(26 * U).flex_none().px(6 * U).gap(8 * U).items_center().rounded(2)
       .border(1).border_color(on ? AMBER : t.input).bg(t.background ?? t.chrome)
       .when(this.replaceOn(), el => el.child(this.button("search-find", "tofind", "find", on)))
       .child(this.button("search-mode", "mode", mode, filename))
-      .child(this.fieldEl(t, "query", v, this.at, on, hint))
+      .child(this.fieldEl(t, "query", v, this.at, on, placeholder))
       .when(Boolean(v), el => el.child(div().id("search-clear").flex_none().px(4 * U).text_size(11 * U).text_color(t.dim)
-        .cursor_pointer().hover(st => st.text_color(AMBER)).tooltip(`Clear the query  ${keyText("cmd-backspace")}`)
+        .cursor_pointer().hover(st => st.text_color(AMBER))
+        .when(true, el => hint(el, "search-clear", "Clear the query \u00b7 Click: clear it", keyText("cmd-backspace")))
         .on_click((_e, cx) => {
           cx.stop_propagation();
           this.ask = null;
@@ -1774,14 +1777,15 @@ export class SearchView {
   // and the replace keys.
   replaceRow(t) {
     const on = this.focus === "replace", can = !this.busy && Boolean(this.shown?.json) && this.rows.length > 0;
-    const hint = this.st.literal ? " the new text ($$ for a $); empty deletes what's found"
+    const placeholder = this.st.literal ? " the new text ($$ for a $); empty deletes what's found"
       : " the new text: $1 or ${name} for the regex's groups, $$ for a $; empty deletes the match";
     const box = h_flex().id("search-replace").flex_1().min_w(120 * U).h(26 * U).px(6 * U).gap(8 * U).items_center().rounded(2)
       .border(1).border_color(on ? AMBER : t.input).bg(t.background ?? t.chrome)
       .child(this.button("search-replace-field", "torep", "replace with", on))
-      .child(this.fieldEl(t, "replace", this.st.rep, this.rat, on, hint))
+      .child(this.fieldEl(t, "replace", this.st.rep, this.rat, on, placeholder))
       .child(div().id("search-replace-hide").flex_none().px(4 * U).text_size(11 * U).text_color(t.dim)
-        .cursor_pointer().hover(st => st.text_color(AMBER)).tooltip("Hide the replace row")
+        .cursor_pointer().hover(st => st.text_color(AMBER))
+        .when(true, el => hint(el, "search-replace-hide", "Hide the replace row \u00b7 Click: hide it", keyText(keyFor("replace"))))
         .on_click((_e, cx) => { cx.stop_propagation(); this.act("hide", cx); cx.notify(); })
         .child("\u2715"));
     return h_flex().id("search-replace-row").min_h(26 * U).flex_none().flex_wrap().gap(5 * U).items_center()
@@ -1847,7 +1851,8 @@ export class SearchView {
     const on = Boolean(this.drag);
     return h_flex().id("search-divider").w(DIV_W).h_full().flex_none().justify_center().cursor_col_resize()
       .rounded(2).hover(st => st.bg(t.hover))
-      .tooltip(`Drag to move the divider  ${keyText("alt-[")} ${keyText("alt-]")}`)
+      .when(true, el => hint(el, "search-divider", "The divider between the list and the preview \u00b7 Drag: move it",
+        `${keyText("alt-[")} ${keyText("alt-]")}`))
       .on_mouse_down("left", (_e, cx) => { cx.stop_propagation(); this.drag = true; this.handle.focus(); cx.notify(); })
       .child(div().w(on ? 2 : 1).h_full().bg(on ? AMBER : t.border));
   }
@@ -1891,7 +1896,8 @@ export class SearchView {
       .when(x.mark === "old", el => el.line_through()).child(x.text));
     const first = h_flex().h(ROW_H).flex_none().gap(6 * U).items_center().overflow_hidden()
       .child(div().id(`search-pick-${i}`).size(10 * U).flex_none().rounded(1).border(1).border_color(picked ? AMBER : t.input)
-        .when(picked, el => el.bg(AMBER)).tooltip(`${picked ? "Picked: click to unpick" : "Pick"}  ${keyText("tab")}`)
+        .when(picked, el => el.bg(AMBER))
+        .when(true, el => hint(el, `search-pick-${i}`, picked ? "Picked \u00b7 Click: unpick it" : "Click: pick this line", keyText("tab")))
         .on_click((_e, cx) => { cx.stop_propagation(); this.ask = null; this.pick(i); this.handle.focus(); cx.notify(); }))
       .child(h_flex().flex_none()
         .when(Boolean(dir), el => el.child(div().flex_none().text_color(t.dim).child(dir)))
@@ -2015,7 +2021,8 @@ export class SearchView {
     const n = this.busy ? { text: this.busy, level: "info" } : this.note;
     const color = n.level === "ok" ? GREEN : n.level === "bad" ? RED : AMBER;
     return h_flex().id("search-note").h(16 * U).flex_none().items_center().overflow_hidden()
-      .child(div().flex_1().min_w(0).truncate().text_size(11 * U).text_color(color).tooltip(n.text).child(n.text));
+      .child(hint(div().id("search-note-text").flex_1().min_w(0).truncate().text_size(11 * U).text_color(color), "search-note-text", n.text)
+        .child(n.text));
   }
 
   foot(t) {
