@@ -226,11 +226,13 @@ the shell as you go.
 
 Click a file to pick it (⌘-click adds one, shift-click a range), a folder to
 go in, a part of the path to go there; double-click a file to rename it, drag
-onto a folder or a part of the path to move, and right-click for a menu.
-`^b h` gives Files the keyboard, with [yazi](https://github.com/sxyazi/yazi)'s
-keys; the hint bar shows the main ones, and `~` lists them all. Esc takes back
-one thing at a time (a find, visual mode, a first key, the filter, the marks,
-what's copied), then gives the keyboard back to the terminal; `q` always does.
+onto a folder or a part of the path to move, or onto a terminal to type its
+path there (drag one of several marked and they all go), and right-click for a
+menu. `^b h` gives Files the keyboard, with
+[yazi](https://github.com/sxyazi/yazi)'s keys; the hint bar shows the main
+ones, and `~` lists them all. Esc takes back one thing at a time (a find,
+visual mode, a first key, the filter, the marks, what's copied), then gives
+the keyboard back to the terminal; `q` always does.
 
 | Area | Keys while Files has the keyboard |
 |---|---|
@@ -259,7 +261,13 @@ the bottom lists the second keys.
   Folders you open in Files go into zoxide.
 - On another machine (`@`, or a space on one) Files shows that machine's
   files, and copying between machines works like any copy, with scp
-  underneath.
+  underneath. Its files drag only onto a terminal on that machine; this
+  computer's files dropped onto another machine's terminal are copied there
+  first (not folders), as Herdr does with any file drop.
+- On a Mac, `y` and ⌘C put the files themselves on the clipboard as well as
+  their paths, as Finder copies them, so ⌘V in Slack attaches them and a
+  terminal gets their paths. Another machine's files go on as their paths
+  only. Herdr can't drag files out to other apps yet, so copy them instead.
 - `^b ?`, or the side column's Keys, lists every key in words, Herdr's and
   Files', with a filter.
 

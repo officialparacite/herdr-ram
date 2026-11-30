@@ -1616,6 +1616,8 @@ export default class Ram extends View {
   // Sizes come in screen points; the parts are drawn in px that zoom scales.
   // Each copy's root: its size (in design px), and a drag ends when the button
   // goes up anywhere in it (not on a spot to drop) or the pointer leaves it.
+  // Leaving doesn't end Files' own: Herdr's file drag comes with it and makes
+  // the pointer read as gone, so Files ends that one itself (dragAway()).
   sized(el) {
     const off = cx => { if (this.drag) { this.drag = null; cx.notify(); } };
     return el.on_size_change((size, cx) => {
@@ -1623,7 +1625,7 @@ export default class Ram extends View {
       if (w !== this.size.width || h !== this.size.height) { this.size = { width: w, height: h }; cx.notify(); }
     })
       .on_mouse_up("left", (_e, cx) => off(cx))
-      .on_hover((hovered, cx) => { if (!hovered) off(cx); });
+      .on_hover((hovered, cx) => { if (!hovered && this.drag?.kind !== "files") off(cx); });
   }
 
   // meta, under the terminal: every space as a stick of memory, side by side,

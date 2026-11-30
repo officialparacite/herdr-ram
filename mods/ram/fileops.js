@@ -28,6 +28,26 @@ export const LIST = [
   'fi',
 ].join("\n");
 
+// The Mac's clipboard, run as `osascript -l JavaScript -e CLIP_FILES BOARD
+// TEXT PATH...`: the files themselves, as Finder copies them, with TEXT as
+// their words. BOARD "" is the clipboard; a name is a private board of that
+// name (the tests', so a test never touches yours). After it, ⌘V in Slack or
+// Mail attaches the files, Finder copies them, a Herdr terminal types their
+// paths (it pastes copied files as their paths) and a text field gets TEXT.
+export const CLIP_FILES = [
+  'ObjC.import("AppKit");',
+  "function run(argv) {",
+  "  const board = argv[0], text = argv[1], paths = argv.slice(2);",
+  "  const pb = board ? $.NSPasteboard.pasteboardWithName(board) : $.NSPasteboard.generalPasteboard;",
+  "  pb.clearContents;",
+  "  const urls = $.NSMutableArray.array;",
+  "  for (const p of paths) urls.addObject($.NSURL.fileURLWithPath(p));",
+  '  if (!pb.writeObjects(urls)) throw new Error("the clipboard took no files");',
+  "  pb.setStringForType($(text), $.NSPasteboardTypeString);",
+  '  return "ok";',
+  "}",
+].join("\n");
+
 // LIST's output: [{ name, dir, link, size, mtime (ms) }]. A link counts as a
 // folder when it points at one.
 export function parseList(out) {

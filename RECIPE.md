@@ -402,6 +402,25 @@ replace, a ctrl-b key bar and a Neovim theme.
   command may run 10 minutes (exec's cap); the footer counts its seconds.
   After a move, a new file, a paste or a jump the cursor is on the item and
   nothing is marked, so a `d` right after acts on that one only.
+- Drags: each row is also Herdr's file drag (`drag_paths`, its machine as
+  `on`, none while it's being renamed), carrying its path, or every marked
+  one's when it's one of several marked, so a terminal it's dropped on types
+  them (another machine's files only in a terminal there) and Files' own
+  folders and path parts still take it as a move. Herdr's drag starts 2 px
+  into a press and then no click comes, so a folder let go on within 5 px of
+  its press goes in anyway. While it lasts every part reads the pointer as
+  gone, so leaving the side column ends nothing: Files' own drag ends on a
+  release anywhere in the window (`on_window_mouse_up`; it acts just after the
+  part under the pointer has had the release) or, let go outside the window,
+  on the next move without the button, and out of Files no folder in it
+  lights.
+- On a Mac, `y` and ⌘C (this computer's files only) also run `CLIP_FILES`
+  (`fileops.js`) with `osascript -l JavaScript`: the files as file URLs, as
+  Finder copies them, with their quoted paths as the text, after
+  `write_to_clipboard` has put the text there. One runs at a time; copies made
+  meanwhile wait, and only the newest of them goes. Another machine's files
+  stay text: Herdr pastes copied files into a terminal as if dropped, so a
+  copy fetched here would give a terminal there the copy's path.
 - Find, filter and the jumps, as you type: `/` and `?` open a line in the
   footer; each change finds from where the find started (down, or up for `?`;
   a capital makes it match case), lights every match in the names
@@ -671,6 +690,12 @@ replace, a ctrl-b key bar and a Neovim theme.
   release doesn't always reach the row it began on (a click on a STACK space
   runs `tab.select`): a move with no button held (no `pressed_button`) ends
   the drag too, or the drop line follows the pointer after a plain click.
+- During any drag in the window (Herdr's file drag from a Files row too) GPUI
+  reads every part as not hovered, so a copy's root sees the pointer leave the
+  moment one starts, and a release over a terminal never reaches the copy.
+  Files therefore ends its own drag on a window-wide release
+  (`on_window_mouse_up`, which hears it before the part under the pointer
+  does, hence `cx.timer.after(0, …)`), not on leaving.
 - A review's notes live only in the open hunk window, which is why `^b r`
   leaves it open; `exec` in a tab's argv makes quitting the program close the
   tab.
@@ -764,6 +789,8 @@ replace, a ctrl-b key bar and a Neovim theme.
   as you type, `f` narrows the list, and `z` with a few letters narrows the
   jump window as you type; Esc takes back one thing at a time, then gives the
   keyboard back.
+- Dragging a file from Files onto a terminal types its path there (no Enter),
+  and dragging it onto a folder in Files moves it.
 - `^b ?`, or the side column's Keys, opens RAM's key list with Files' keys in
   it; each row lights at once under the pointer, and typing filters it.
 - Right-clicking a terminal offers Copy and Paste.

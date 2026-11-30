@@ -29,7 +29,7 @@ import { exec, readTextFile, watchFolder, home, theme, settings, shared, setShar
   spaces, window } from "herdr";
 import { AMBER, CYAN, GREEN, RED, ROM, U, stop, textW, hint, hintLine, sameDir } from "./ui.js";
 import { openSearch } from "./search.js";
-import { LIST, TRASH, PUT, NAMES, LINK, CREATE, RENAME, BACK, lines, parseList, sortEntries, SORTS, bytes, dateText, fullDate,
+import { LIST, TRASH, PUT, NAMES, LINK, CREATE, RENAME, BACK, CLIP_FILES, lines, parseList, sortEntries, SORTS, bytes, dateText, fullDate,
   icon, iconOf, q, join, clean, parentOf, baseName, stemOf, shownPath, relPath, crumbParts, typedPath, matcher, splitMatches,
   isText } from "./fileops.js";
 import { CHORDS, spell, entryOf, chordKeys, keyWord, barKeys } from "./filekeys.js";
@@ -193,6 +193,8 @@ export class Files {
     this.pendingRename = null;
     this.press = null;
     this.downName = null;
+    this.clipNext = null;     // the Mac's clipboard script (clipFiles()): the copy waiting
+    this.clipBusy = false;    // and whether one runs
     this.lastReq = Number(shared(FILES_DO)?.at) || 0;
   }
 
@@ -769,7 +771,8 @@ export class Files {
     this.startTyping("create", cx, { title: "New file (end with / for a folder)" });
   }
   // y, x (⌘C, ⌘X): what's marked, to paste somewhere (p), on this machine or
-  // another; their paths go on the clipboard too, as Finder does.
+  // another; their paths go on the clipboard too, and on a Mac the files
+  // themselves, as Finder copies them (⌘V in Slack attaches them).
   yank(mode, cx) {
     const list = this.picked();
     if (!list.length || !this.loc) { this.say(`Put the cursor on something to ${mode === "cut" ? "cut" : "copy"}`, cx); return; }
@@ -779,9 +782,33 @@ export class Files {
     // name_1 there too (the folder isn't listed here by then).
     this.clip = { mode, machine: this.loc.machine ?? null, dir, names: list.map(e => e.name),
       folders: list.filter(e => e.dir && !e.link).map(e => e.name) };
-    cx.write_to_clipboard?.(list.map(e => q(join(dir, e.name))).join(" "));
+    const paths = list.map(e => join(dir, e.name)), text = paths.map(q).join(" ");
+    cx.write_to_clipboard?.(text);
+    // The files too (CLIP_FILES), with the same words; if osascript can't,
+    // the words stay. Only this Mac's files: another machine's would need a
+    // copy fetched here, and a terminal there would then get the copy's path
+    // instead of the file's own.
+    if (!this.remote() && window()?.platform === "macos") this.clipFiles(text, paths, cx);
     const what = list.length === 1 ? list[0].name : count(list.length, "item");
     this.say(`${mode === "cut" ? "Cut" : "Copied"} ${what}: p pastes ${list.length === 1 ? "it" : "them"} where you go`, cx);
+  }
+  // One clipboard script at a time, the newest copy last (two at once could
+  // finish out of order and leave the older files on it): a copy made while
+  // one runs waits for it, and of those that waited only the newest goes.
+  clipFiles(text, paths, cx) {
+    this.clipNext = { text, paths };
+    if (this.clipBusy) return;
+    this.clipBusy = true;
+    cx.spawn(async () => {
+      try {
+        while (this.clipNext) {
+          const c = this.clipNext;
+          this.clipNext = null;
+          try { await exec("osascript", ["-l", "JavaScript", "-e", CLIP_FILES, "", c.text, ...c.paths], { timeout: 10000 }); }
+          catch (_) { /* the words are on it */ }
+        }
+      } finally { this.clipBusy = false; }
+    });
   }
   unyank(cx) {
     if (!this.clip) return;
@@ -1311,6 +1338,10 @@ export class Files {
     this.top = clamp(this.top, 0, Math.max(0, list.length - this.fits));
     const cols = { size: width >= SIZE_FROM, date: width >= DATE_FROM };
     return v_flex().id("ram-files").w_full().h(height).flex_none().overflow_hidden()
+      // A drag of Files' own ends wherever the button goes up, over a
+      // terminal too (dragAway(), dragEnd()).
+      .on_window_mouse_move((e, cx) => this.dragAway(e, cx))
+      .on_window_mouse_up("left", (_e, cx) => { if (this.view.drag?.kind === "files") cx.timer.after(0, cx => this.dragEnd(cx)); })
       .child(this.topRow(t))
       .child(this.crumbs(width, t))
       .child(this.headers(cols, t))
@@ -1446,7 +1477,9 @@ export class Files {
         : hiddenN && shared(FILES_HIDDEN) !== true ? `Only hidden files (${hiddenN}): . shows them` : "Empty folder");
       return box.child(div().id("files-empty").px(12 * U).py(10 * U).text_size(11.5 * U).text_color(this.error ? RED : t.dim).child(text));
     }
-    const ctx = { t, cols, kb, cursor: kb ? this.cursorIndex(list) : -1, dir: this.dirNow(), clip: this.clipHere() };
+    const dir = this.dirNow();
+    const ctx = { t, cols, kb, cursor: kb ? this.cursorIndex(list) : -1, dir, clip: this.clipHere(),
+      marked: list.filter(x => this.marks.has(x.name)).map(x => join(dir, x.name)), on: this.loc?.machine || null };
     const shown = list.slice(this.top, this.top + this.fits);
     box.children(shown.map((e, k) => this.row(e, this.top + k, list, ctx)));
     if (list.length > this.fits) {
@@ -1475,9 +1508,15 @@ export class Files {
     const when = e.mtime ? ` \u00b7 ${fullDate(e.mtime)}` : "";
     const state = marked ? "marked" : clipped === "cut" ? "cut" : clipped ? "copied" : "";
     const said = e.dir ? `${name}${e.link ? " (a link)" : ""} \u00b7 folder${state ? `, ${state}` : ""}${when}`
-      + " \u00b7 Click: go in \u00b7 Drag: move it \u00b7 Right-click: its menu"
+      + " \u00b7 Click: go in \u00b7 Drag: onto a folder moves it, onto a terminal types its path \u00b7 Right-click: its menu"
       : `${name}${e.link ? " (a link)" : ""} \u00b7 ${bytes(e.size)}${state ? `, ${state}` : ""}${when}`
-      + " \u00b7 Click: pick \u00b7 Double-click: rename \u00b7 Right-click: its menu";
+      + " \u00b7 Click: pick \u00b7 Double-click: rename \u00b7 Drag: onto a folder moves it, onto a terminal types its path"
+      + " \u00b7 Right-click: its menu";
+    // What a drag carries for Herdr (drag_paths): this row's path, or every
+    // marked one's when this row is one of several marked, as Finder drags
+    // them. A terminal it's dropped on types them; Files' own folders and
+    // path parts move them (down(), moved(), dropOn()).
+    const paths = marked && ctx.marked.length > 1 ? ctx.marked : [join(ctx.dir, name)];
     const el = hint(h_flex().id(id).relative().h(ROW_H).flex_none().pr(8 * U).gap(6 * U).items_center().cursor_pointer()
       .when(marked || here, x => x.bg(t.selected)).when(!marked && !here, x => x.hover(st => st.bg(t.hover)))
       .when(over, x => x.bg(AMBER + "26").border(1).border_color(AMBER))
@@ -1492,10 +1531,12 @@ export class Files {
         const m = ev?.modifiers ?? {};
         if (!e.dir || m.platform || m.shift || m.control || (ev?.click_count ?? 1) > 1 || this.dragMoved) return;
         cx.stop_propagation();
+        this.press = null;
         this.go(join(ctx.dir, name), cx);
       })
       .on_mouse_move((ev, cx) => this.moved(e, ev, cx))
-      .on_mouse_up("left", (_ev, cx) => this.dropOn(e, ctx.dir, cx))
+      .on_mouse_up("left", (ev, cx) => this.dropOn(e, ctx.dir, cx, ev))
+      .when(!renaming, x => x.drag_paths(paths, { on: ctx.on }))
       // The mark bar: amber when marked, green copied, red cut.
       .child(div().w(MARK_W).h_full().flex_none()
         .bg(clipped === "cut" ? RED : clipped ? GREEN : marked ? AMBER : "#00000000"))
@@ -1570,13 +1611,43 @@ export class Files {
     const over = e.dir && !d.names.includes(e.name) ? `file:${e.name}` : null;
     if (d.over !== over) { d.over = over; cx.notify(); }
   }
-  // The button let go over a row: dropped on a folder, the dragged ones move into it.
-  dropOn(e, dir, cx) {
-    const d = this.view.drag;
+  // The button let go over a row: dropped on a folder, the dragged ones move
+  // into it. A folder pressed and let go here without a drag of Files' own
+  // (under its 5 px) goes in, as a click would: Herdr's file drag starts
+  // after 2 px and then no click comes. (When the click does come, it goes
+  // in and this never runs.)
+  dropOn(e, dir, cx, ev = null) {
+    const d = this.view.drag, p = this.press;
     this.press = null;
-    if (d?.kind !== "files") return;
+    if (d?.kind !== "files") {
+      const m = ev?.modifiers ?? {};
+      if (p?.name !== e.name || !e.dir || m.platform || m.shift || m.control || (ev?.click_count ?? 1) !== 1) return;
+      const dx = (ev?.position?.x ?? p.x) - p.x, dy = (ev?.position?.y ?? p.y) - p.y;
+      if (dx * dx + dy * dy >= 25) return;
+      cx.stop_propagation();
+      this.go(join(dir, e.name), cx);
+      return;
+    }
     this.view.drag = null;
     if (d.over === `file:${e.name}` && e.dir) this.moveInto(d.names, join(dir, e.name), cx);
+    cx.notify();
+  }
+  // Herdr's file drag (drag_paths) starts first, and while it lasts every
+  // part reads the pointer as gone, so leaving the column ends nothing: a
+  // drag of Files' own ends when the button goes up anywhere in the window
+  // (dragEnd() just after, once the part let go on has acted), or, let go
+  // outside the window, on the next move without it. Out of Files, nothing
+  // in it is where it would land.
+  dragAway(e, cx) {
+    const d = this.view.drag;
+    if (d?.kind !== "files") return;
+    if (e?.pressed_button !== "left") { this.dragEnd(cx); return; }
+    const l = e?.local_position, b = e?.bounds;
+    if (d.over && l && b && (l.x < 0 || l.y < 0 || l.x >= b.width || l.y >= b.height)) { d.over = null; cx.notify(); }
+  }
+  dragEnd(cx) {
+    if (this.view.drag?.kind !== "files") return;
+    this.view.drag = null;
     cx.notify();
   }
 

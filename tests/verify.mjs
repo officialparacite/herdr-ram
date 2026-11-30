@@ -6555,7 +6555,7 @@ console.log("PASS: hint bar: with the pointer on nothing, the main keys of the v
   assert.deepEqual([...fv.files.marks], ["docs", "lib", "src", "logo.png", "notes.txt"], "shift-click: the range");
   assert.deepEqual(textOf(withId(FV(), "files-status")), ["6 items \u00b7 5 marked \u00b7 88 KB \u00b7 1 hidden"]);
   assert.equal(tip(withId(FV(), "file:notes.txt")),
-    `notes.txt \u00b7 300 B, marked \u00b7 ${O.fullDate(T * 1000)} \u00b7 Click: pick \u00b7 Double-click: rename \u00b7 Right-click: its menu`);
+    `notes.txt \u00b7 300 B, marked \u00b7 ${O.fullDate(T * 1000)} \u00b7 Click: pick \u00b7 Double-click: rename \u00b7 Drag: onto a folder moves it, onto a terminal types its path \u00b7 Right-click: its menu`);
   // ctrl-b h: the column takes the keyboard, and the window's bar says FILES.
   // (The bar is another copy; its init clears a row left from before, so it
   // starts before Files shares one.)
@@ -6718,6 +6718,7 @@ console.log("PASS: hint bar: with the pointer on nothing, the main keys of the v
   assert.deepEqual([box.value(), box.range, barNow().badge], ["README.md", { start: 6, end: 6 }, "RENAME"],
     "the cursor sits before the extension (yazi's); with two marked, r renames the row the keyboard is on");
   assert(withId(FV(), "files-line"), "the box is in its row");
+  assert.equal(op(withId(FV(), "file:README.md"), "drag_paths"), undefined, "a row being renamed doesn't drag (its box takes the mouse)");
   box.set_value("GUIDE.md"); box.handlers.submit({}, cx); await settle();
   assert.deepEqual([host.ran.at(-1).kind, host.ran.at(-1).args.slice(3)],
     ["rename", ["/repo/api/README.md", "/repo/api/GUIDE.md", "0"]], "a rename asks the script not to overwrite");
@@ -6747,6 +6748,46 @@ console.log("PASS: hint bar: with the pointer on nothing, the main keys of the v
   kd("y");
   assert.deepEqual([host.clipboard, fv.files.clip.mode], ["/repo/api/logo.png", "copy"]);
   assert.equal(textOf(withId(FV(), "files-ran"))[0], "Copied logo.png: p pastes it where you go");
+  // On a Mac the file itself goes on the clipboard too (CLIP_FILES on the
+  // clipboard itself, BOARD ""), its path as the words: ⌘V in Slack attaches
+  // it, a terminal types it. Elsewhere only the words.
+  await settle();
+  const clips = () => host.execs.filter(x => x.command === "osascript");
+  assert.deepEqual(clips().at(-1)?.args, ["-l", "JavaScript", "-e", O.CLIP_FILES, "", "/repo/api/logo.png", "/repo/api/logo.png"],
+    "the file on the Mac's clipboard, with its path as the words");
+  host.platform = "linux";
+  const clipsBefore = clips().length;
+  kd("y"); await settle();
+  assert.deepEqual([clips().length, host.clipboard], [clipsBefore, "/repo/api/logo.png"], "elsewhere: the path alone, as before");
+  host.platform = "macos";
+  // One script at a time, the newest copy last (two at once could finish out
+  // of order and leave the older files on it): a copy made while one runs
+  // waits, and of those that waited only the newest goes.
+  const hookY = host.execHook, slowClips = [];
+  host.execHook = (command, args, opts) => command === "osascript" ? new Promise(r => slowClips.push(r)) : hookY?.(command, args, opts);
+  const clipsAt = clips().length, clipped = () => clips().slice(clipsAt).map(x => x.args.at(-1));
+  kd("y"); kd("k"); kd("y"); kd("k"); kd("y"); await settle();
+  assert.deepEqual(clipped(), ["/repo/api/logo.png"], "one runs; the copies made meanwhile wait");
+  slowClips.shift()({ code: 0, stdout: "ok", stderr: "" }); await settle();
+  assert.deepEqual(clipped(), ["/repo/api/logo.png", "/repo/api/lib"], "then only the newest (src's, between them, never runs)");
+  slowClips.shift()({ code: 0, stdout: "ok", stderr: "" }); await settle();
+  assert.equal(clipped().length, 2, "and nothing after it");
+  host.execHook = hookY;
+  kd("j"); kd("j"); kd("y"); await settle();
+  assert.deepEqual([clipped(), fv.files.clip.names], [["/repo/api/logo.png", "/repo/api/lib", "/repo/api/logo.png"], ["logo.png"]],
+    "a later copy runs at once (logo.png copied again)");
+  // A drag carries the row's path for Herdr (drag_paths): a terminal it's
+  // dropped on types it. One of several marked carries them all.
+  ft = FV();
+  assert.deepEqual(op(withId(ft, "file:logo.png"), "drag_paths"), [["/repo/api/logo.png"], { on: null }], "a row drags its own path");
+  fv.files.marks = new Set(["notes.txt", "README.md"]);
+  ft = FV();
+  const markedInOrder = fv.files.list().filter(e => fv.files.marks.has(e.name)).map(e => `/repo/api/${e.name}`);
+  assert.deepEqual([markedInOrder.length, op(withId(ft, "file:notes.txt"), "drag_paths")], [2, [markedInOrder, { on: null }]],
+    "one of several marked: all of them, in the list's order");
+  assert.deepEqual(op(withId(ft, "file:logo.png"), "drag_paths"), [["/repo/api/logo.png"], { on: null }], "an unmarked one: its own");
+  assert.deepEqual(op(withId(ft, "file:src"), "drag_paths"), [["/repo/api/src"], { on: null }], "folders too");
+  fv.files.marks = new Set();
   ft = FV();
   assert.deepEqual([textOf(withId(ft, "files-clip")), op(withId(ft, "files-clip"), "text_color")], [["1 to paste"], ["#7dff9b"]],
     "what's copied: green");
@@ -7170,6 +7211,75 @@ console.log("PASS: hint bar: with the pointer on nothing, the main keys of the v
     ["put", ["mv", "0", "/repo/api/docs", "/repo/api/notes.txt"], null]);
   assert.equal(textOf(withId(FV(), "files-ran"))[0], "$ mv notes.txt docs/");
   assert.equal(fv.files.undos.length, 1, "a drag can be undone too");
+  // A click that slid a little: Herdr's file drag starts after 2 px and then
+  // no click comes, so a folder let go under Files' own 5 px still goes in.
+  // (A clean click goes in itself and stops the release from running.)
+  fv.files.go("/repo/api", cx); await settle();
+  const upOn = (id, ev) => withId(FV(), id).handlers["on_mouse_up:left"]({ click_count: 1, modifiers: {}, position: { x: 0, y: 0 }, ...ev }, cx);
+  down("file:src", { position: { x: 10, y: 10 } });
+  withId(FV(), "file:src").handlers.on_click({ click_count: 1, modifiers: {} }, cx); await settle();
+  assert.deepEqual([fv.files.dirNow(), fv.files.press], ["/repo/api/src", null],
+    "a clean click goes in itself, its press done with (no later release takes it up)");
+  fv.files.go("/repo/api", cx); await settle();
+  down("file:src", { position: { x: 10, y: 10 } });
+  upOn("file:src", { position: { x: 13, y: 11 } }); await settle();
+  assert.equal(fv.files.dirNow(), "/repo/api/src", "3 px off and let go on it: in, as a click");
+  fv.files.go("/repo/api", cx); await settle();
+  down("file:src", { position: { x: 10, y: 10 } });
+  upOn("file:src", { position: { x: 16, y: 10 } }); await settle();
+  assert.equal(fv.files.dirNow(), "/repo/api", "6 px off: a drag let go, not a click");
+  down("file:src", { position: { x: 10, y: 10 } });
+  upOn("file:docs", { position: { x: 12, y: 10 } }); await settle();
+  assert.equal(fv.files.dirNow(), "/repo/api", "let go on another row: no click");
+  down("file:src", { position: { x: 10, y: 10 } });
+  upOn("file:src", { position: { x: 12, y: 10 }, modifiers: { platform: true } }); await settle();
+  assert.equal(fv.files.dirNow(), "/repo/api", "with ⌘ it only marks, as its click does");
+  down("file:notes.txt", { position: { x: 10, y: 10 } });
+  upOn("file:notes.txt", { position: { x: 12, y: 10 } }); await settle();
+  assert.equal(fv.files.dirNow(), "/repo/api", "a file stays picked (its click only picks)");
+  // Herdr's file drag starts first (2 px), and while it lasts every part
+  // reads the pointer as gone: the column's hover-out leaves Files' drag on,
+  // which ends when the button goes up anywhere in the window, just after the
+  // part let go on has acted on it.
+  fv.files.marks = new Set();
+  const winMove = ev => withId(FV(), "ram-files").handlers.on_window_mouse_move({ pressed_button: "left",
+    local_position: { x: 10, y: 10 }, bounds: { x: 0, y: 0, width: 300, height: 600 }, ...ev }, cx);
+  const winUp = () => withId(FV(), "ram-files").handlers["on_window_mouse_up:left"]({ click_count: 1, modifiers: {} }, cx);
+  const dragOn = () => {
+    down("file:notes.txt", { position: { x: 10, y: 10 } });
+    mvTo("file:README.md", { position: { x: 10, y: 40 } });
+    mvTo("file:docs");
+  };
+  const puts = () => host.ran.filter(r => r.kind === "put").length;
+  dragOn();
+  withId(FV(), "ram-side").handlers.on_hover(false, cx);
+  assert.deepEqual([fv.drag?.kind, fv.drag?.over], ["files", "file:docs"], "the column's hover-out (Herdr's drag) leaves it on");
+  winMove({});
+  assert.equal(fv.drag.over, "file:docs", "a move in Files: the folder under it stays lit");
+  for (const at of [{ x: 320, y: 10 }, { x: -5, y: 10 }, { x: 10, y: -5 }, { x: 10, y: 650 }]) {
+    fv.drag.over = "file:docs";
+    winMove({ local_position: at });
+    assert.equal(fv.drag.over, null, `out of Files (${at.x}, ${at.y}), over a terminal, say: nothing in it lights`);
+  }
+  host.ran = [];
+  winUp();
+  assert.equal(fv.drag?.kind, "files", "the window hears the release before the part under it");
+  await settle();
+  assert.deepEqual([fv.drag, op(withId(FV(), "file:notes.txt"), "opacity")], [null, undefined],
+    "let go over a terminal (it types the path): over, nothing dimmed");
+  mvTo("file:docs", { pressed_button: null });
+  down("file:docs", { position: { x: 10, y: 10 }, modifiers: { platform: true } });
+  upOn("file:docs", { position: { x: 10, y: 10 }, modifiers: { platform: true } }); await settle();
+  assert.equal(puts(), 0, "a ⌘-click on a folder after it moves nothing");
+  fv.files.marks = new Set();
+  dragOn();
+  winUp();
+  withId(FV(), "file:docs").handlers["on_mouse_up:left"]({}, cx); await settle();
+  assert.deepEqual([puts(), fv.drag], [1, null], "let go on a folder: the row still moves it, once");
+  dragOn();
+  winMove({ pressed_button: undefined });
+  assert.equal(fv.drag, null, "let go outside the window: the next move without the button ends it");
+  fv.files.marks = new Set();
   // The menu: what's marked, the folder, the machines.
   host.overlays = [];
   withId(FV(), "file:README.md").handlers["on_mouse_down:right"]({}, cx);
@@ -7327,6 +7437,11 @@ console.log("PASS: hint bar: with the pointer on nothing, the main keys of the v
   assert.equal(textOf(withId(FV(), "files-ran"))[0], "remote $ trash remote.txt", "the footer says where it ran");
   kd("end"); kd("y");
   assert.equal(host.clipboard, "/srv/box/remote.txt");
+  await settle();
+  assert.equal(host.execs.filter(x => x.command === "osascript" && x.args.includes("/srv/box/remote.txt")).length, 0,
+    "another machine's file: only its path (a copy here would give a terminal there the copy's path)");
+  assert.deepEqual(op(withId(FV(), "file:remote.txt"), "drag_paths"), [["/srv/box/remote.txt"], { on: "remote" }],
+    "its drag says which machine it's on, so Herdr drops it only into a terminal there");
   const pickMachine = async m => { host.shared.set("ram.files.do", { at: Date.now() + Math.random(), action: "machine", arg: { machine: m } });
     FV(); await settle(); await settle(); };
   await pickMachine(null);
