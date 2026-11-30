@@ -9,7 +9,7 @@ import { div, svg } from "gpui-kit";
 import { h_flex, v_flex, InputState, Input, v_virtual_list, VirtualListScrollHandle } from "gpui-base";
 import { keys, props, closeOverlay, openOverlay, setShared, shared, theme, window } from "herdr";
 import { AMBER, CYAN, U, stop, hint, hintLine } from "./ui.js";
-import { FILE_KEYS, keyWord } from "./filekeys.js";
+import { FILE_KEYS, LINUX_ONLY } from "./filekeys.js";
 
 export const KEYS_TOP = "ram.keys.top";
 // FIRST: the section to put first ("files" when Files had the keyboard).
@@ -43,7 +43,8 @@ const WORDS = {
   "ram.follow": "follow: go to each agent that needs you (SP view)", "ram.enter": "open tools in the BP view (on or off)",
   "ram.bp": "BP here: this tab becomes the space's work tab", "ram.peek": "the sticks (SP view) or the peek strip (BP view)",
   "ram.changes": "the diff of what changed", "ram.credits": "credits", "ram.settings": "RAM's settings",
-  "ram.files": "Stack or Files in the side column", "ram.git": "lazygit", "ram.rg": "search", "ram.keys": "every key (this list)",
+  "ram.files": "Files in the side column, with the keys", "ram.stack": "the stack in the side column",
+  "ram.git": "lazygit", "ram.rg": "search", "ram.keys": "every key (this list)",
   "pane.go": d => d === "left" ? "the pane to the left (in RAM: the side column)" : `the pane ${DIRS[d] ?? d}`,
   "pane.swap": d => `swap with the pane ${DIRS[d] ?? d}`,
   "pane.split": d => d === "right" ? "split: a new pane to the right" : d === "down" ? "split: a new pane below" : `split ${d}`,
@@ -127,8 +128,12 @@ export function keyRows(all, filter = "", first = null, mac = window()?.platform
       .filter(i => i >= 0);
     r.keys = keep.map(i => r.keys[i]);
   }
-  const files = FILE_KEYS.map(([ks, , what, sub]) => ({ group: "Files", keys: [ks.map(keyWord).join("  ")], what,
-    where: "in Files (^b h)", sub }));
+  // Files' own keys, written as the window writes keys (⌘ on a Mac, Super- on
+  // Linux); the Linux-only spellings left out on a Mac.
+  const spellFile = k => k.split(" ").map(p => keyText(p, mac)).join(" ");
+  const files = FILE_KEYS.map(([ks, , what, sub]) => ({ group: "Files",
+    keys: [ks.filter(k => !mac || !LINUX_ONLY.has(k)).map(spellFile).join("  ")], what,
+    where: "in Files (a click in it, ^b F or ^b h)", sub }));
   const all2 = [...rows.values(), ...files];
   const names = first === "files" ? ["Files", ...GROUPS.map(([n]) => n)] : [...GROUPS.map(([n]) => n), "Files"];
   const out = [];

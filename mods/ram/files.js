@@ -1093,6 +1093,34 @@ export class Files {
     const h = this.homeOf(this.loc?.machine);
     this.go(GO[which] ? join(h, GO[which]) : h || "", cx);
   }
+  // g s and the top row's space button: back to the space's folder, where
+  // Files starts in it (its repo, else where its first terminal is, else its
+  // own folder; none: its machine's home), on the space's machine. With no
+  // space open, this computer's home. DIR "" stands for that home.
+  spaceRoot() {
+    const s = spaces().find(x => x.active) ?? null;
+    if (!s) return { space: null, machine: null, dir: "" };
+    return { space: s, machine: s.machine ?? null, dir: clean(this.view.spaceFolder?.(s) ?? s.folder ?? "") };
+  }
+  // Whether Files shows that place now (a home it hasn't learned isn't; a
+  // home it went to as "" is).
+  atSpaceRoot(r = this.spaceRoot()) {
+    const dir = r.dir || this.homeOf(r.machine);
+    return Boolean(dir && this.loc) && this.sameLoc({ machine: r.machine, dir }, { machine: this.loc.machine, dir: this.dirNow() });
+  }
+  goSpace(cx) {
+    const r = this.spaceRoot();
+    if (this.atSpaceRoot(r)) { this.say(r.space ? "This is the space's folder" : "This is home (no space is open)", cx); return; }
+    this.go(r.dir, cx, r.machine);
+  }
+  spaceButton() {
+    const r = this.spaceRoot(), here = this.atSpaceRoot(r), m = r.machine;
+    const place = r.dir ? this.tilde(r.dir, m) : this.tilde(this.homeOf(m) || "~", m);
+    const on = m ? ` on ${machineLabel(m)}` : "";
+    const text = !r.space ? (here ? `No space open: this is home (${place})` : `No space open \u00b7 Click: home (${place})`)
+      : here ? `${r.space.name}'s folder: you're here (${place}${on})` : `Back to ${r.space.name}'s folder: ${place}${on}`;
+    return this.button("files-space", "space", text, "g s", cx => this.goSpace(cx), here);
+  }
   // g t: the machine's Trash folder (macOS' own, else the standard one).
   goTrash(cx) {
     cx.spawn(async cx => {
@@ -1306,7 +1334,10 @@ export class Files {
       case "space": this.asSpace(); break;
       case "keys": openKeys("files"); break;
       default:
-        if (action.startsWith("go:")) { const which = action.slice(3); if (which === "trash") this.goTrash(cx); else this.goHome(which, cx); }
+        if (action.startsWith("go:")) {
+          const which = action.slice(3);
+          if (which === "trash") this.goTrash(cx); else if (which === "space") this.goSpace(cx); else this.goHome(which, cx);
+        }
         else if (action.startsWith("sort:")) { const [, key, desc] = action.split(":"); this.sortBy(key, desc === "desc"); }
         else return;
     }
@@ -1338,6 +1369,9 @@ export class Files {
     this.top = clamp(this.top, 0, Math.max(0, list.length - this.fits));
     const cols = { size: width >= SIZE_FROM, date: width >= DATE_FROM };
     return v_flex().id("ram-files").w_full().h(height).flex_none().overflow_hidden()
+      // A press in Files that no part kept (the footer, the which-key box).
+      .on_mouse_down("left", () => this.claim())
+      .on_mouse_down("right", () => this.claim())
       // A drag of Files' own ends wherever the button goes up, over a
       // terminal too (dragAway(), dragEnd()).
       .on_window_mouse_move((e, cx) => this.dragAway(e, cx))
@@ -1355,7 +1389,7 @@ export class Files {
     const t = theme();
     return hint(div().id(id).size(22 * U).flex_none().flex().items_center().justify_center().rounded(3)
       .text_color(off ? t.dim : t.muted).when(!off, el => el.cursor_pointer().hover(st => st.bg(t.hover).text_color(AMBER))), id, text, key)
-      .on_mouse_down("left", stop)
+      .on_mouse_down("left", (e, cx) => this.grab(e, cx))
       .on_click((_e, cx) => { cx.stop_propagation(); if (!off) { act(cx); cx.notify(); } })
       .child(svg(icon(name)).size(14 * U));
   }
@@ -1365,7 +1399,7 @@ export class Files {
     const where = h_flex().id("files-machine").h(22 * U).flex_1().min_w(0).px(6 * U).gap(6 * U).items_center().rounded(3)
       .cursor_pointer().hover(st => st.bg(t.hover))
       .when(true, el => hint(el, "files-machine", `${machineLabel(m)}${m ? " (another machine)" : ""} \u00b7 Click: pick a machine, to see its files`, "@"))
-      .on_mouse_down("left", stop)
+      .on_mouse_down("left", (e, cx) => this.grab(e, cx))
       .on_click((_e, cx) => this.machineMenu(cx))
       .child(svg(icon("monitor")).size(14 * U).flex_none().text_color(m ? ROM : t.muted))
       .child(div().flex_1().min_w(0).truncate().text_size(11.5 * U).font_semibold().text_color(m ? ROM : t.foreground).child(machineLabel(m)))
@@ -1374,6 +1408,7 @@ export class Files {
       .child(where)
       .child(this.button("files-up", "up", top ? "Up: this is the top" : `Up: ${this.tilde(parentOf(dir), m)}`, "h", cx => this.up(cx), top))
       .child(this.button("files-home", "home", `Home: ${this.tilde(this.homeOf(m) || "~", m)}`, "g h", cx => this.goHome("home", cx)))
+      .child(this.spaceButton())
       .child(div().w(1).h(14 * U).mx(3 * U).flex_none().bg(t.border))
       .child(this.button("files-new", "file-plus", "New file or folder: type a name (end with / for a folder)", "a",
         cx => this.create(cx), Boolean(this.error)))
@@ -1402,7 +1437,7 @@ export class Files {
         .text_color(last ? t.foreground : t.muted).when(last, e => e.font_semibold())
         .when(over, e => e.bg(AMBER + "33").text_color(AMBER))
         .when(!last, e => e.cursor_pointer().hover(st => st.bg(t.hover).text_color(AMBER)))
-        .on_mouse_down("left", stop)
+        .on_mouse_down("left", (e, cx) => this.grab(e, cx))
         .on_click((_e, cx) => { cx.stop_propagation(); if (!last) this.go(x.path, cx); })
         .on_mouse_move((_e, cx) => {
           const dd = this.view.drag;
@@ -1442,7 +1477,7 @@ export class Files {
         .when(key === "date", el => el.w(DATE_W).flex_none().justify_end())
         .text_size(10 * U).text_color(on ? t.muted : t.dim).hover(st => st.text_color(t.foreground)), id,
         on ? `Sorted by ${label.toLowerCase()}, ${order} \u00b7 Click: the other way` : `Sort by ${label.toLowerCase()} \u00b7 Click: sort`, keys)
-        .on_mouse_down("left", stop)
+        .on_mouse_down("left", (e, cx) => this.grab(e, cx))
         .on_click((_e, cx) => { cx.stop_propagation(); this.sortBy(key); cx.notify(); })
         .child(div().flex_none().when(on, el => el.font_semibold()).child(label))
         .when(on, el => el.child(div().flex_none().text_size(9 * U).text_color(AMBER).child(sort.desc ? "\u25be" : "\u25b4")));
@@ -1459,7 +1494,7 @@ export class Files {
   rows(list, listH, cols, kb, t) {
     const box = v_flex().id("files-list").relative().flex_1().min_h(0).overflow_hidden()
       .on_mouse_down("left", (_e, cx) => { this.marks = new Set(); this.visual = null; cx.notify(); })
-      .on_mouse_down("right", (_e, cx) => { this.marks = new Set(); this.menu("folder", cx); })
+      .on_mouse_down("right", (_e, cx) => { this.marks = new Set(); this.menu("folder", cx); this.claim(); })
       .on_mouse_up("left", () => { this.press = null; })
       .on_mouse_move((_e, cx) => { const d = this.view.drag; if (d?.kind === "files" && d.over) { d.over = null; cx.notify(); } })
       .on_scroll_wheel((e, cx) => {
@@ -1526,6 +1561,7 @@ export class Files {
         if (!this.marks.has(name)) this.marks = new Set([name]);
         this.at = name;
         this.menu("items", cx);
+        this.claim();
       })
       .on_click((ev, cx) => {
         const m = ev?.modifiers ?? {};
@@ -1563,11 +1599,20 @@ export class Files {
         .when(lit, el => el.text_color(AMBER).bg(AMBER + "30").rounded(2)).child(text)));
   }
 
+  // A press anywhere in Files gives it the keyboard, as ctrl-b h does
+  // (main.js kbClaim()); a line being typed already has it. Parts that keep
+  // their press to themselves (grab()) ask for it too; the rest of Files
+  // reaches the root's own press.
+  claim() { if (!this.typing) this.view.kbClaim?.(); }
+  grab(_e, cx) { cx.stop_propagation(); this.claim(); }
+
   // A press on a row: marks it (⌘ adds or takes away, shift marks the range),
-  // and may start a drag. The keyboard stays where it is (the user's ask):
-  // ctrl-b h gives it to the column. A double-click on a file renames it.
+  // and may start a drag. It gives Files the keyboard (claim()), as ctrl-b h
+  // does: the user's ask, once ⌘C after picking a file with the mouse went to
+  // the terminal. A double-click on a file renames it.
   down(e, i, list, ev, cx) {
     cx.stop_propagation();
+    this.claim();
     const m = ev?.modifiers ?? {}, name = e.name, again = (ev?.click_count ?? 1) >= 2 && this.downName === name;
     this.downName = name;
     this.dragMoved = false;
@@ -1612,20 +1657,22 @@ export class Files {
     if (d.over !== over) { d.over = over; cx.notify(); }
   }
   // The button let go over a row: dropped on a folder, the dragged ones move
-  // into it. A folder pressed and let go here without a drag of Files' own
-  // (under its 5 px) goes in, as a click would: Herdr's file drag starts
-  // after 2 px and then no click comes. (When the click does come, it goes
-  // in and this never runs.)
+  // into it. Let go on the row it was pressed on (under Files' own 5 px of
+  // drag) without ⌘, ⌃ or ⇧, it's a click: a folder goes in (Herdr's file
+  // drag starts after 2 px and then no click comes; when the click does come,
+  // it goes in and this never runs), and a file that was one of several
+  // marked is picked alone, as Finder does (the press kept the others marked
+  // so a drag could take them all).
   dropOn(e, dir, cx, ev = null) {
     const d = this.view.drag, p = this.press;
     this.press = null;
     if (d?.kind !== "files") {
       const m = ev?.modifiers ?? {};
-      if (p?.name !== e.name || !e.dir || m.platform || m.shift || m.control || (ev?.click_count ?? 1) !== 1) return;
+      if (p?.name !== e.name || m.platform || m.shift || m.control || (ev?.click_count ?? 1) !== 1) return;
       const dx = (ev?.position?.x ?? p.x) - p.x, dy = (ev?.position?.y ?? p.y) - p.y;
       if (dx * dx + dy * dy >= 25) return;
-      cx.stop_propagation();
-      this.go(join(dir, e.name), cx);
+      if (e.dir) { cx.stop_propagation(); this.go(join(dir, e.name), cx); return; }
+      if (this.marks.size > 1 && this.marks.has(e.name)) { this.marks = new Set([e.name]); cx.notify(); }
       return;
     }
     this.view.drag = null;
@@ -1664,7 +1711,7 @@ export class Files {
     return hint(div().id(id).size(16 * U).flex_none().flex().items_center().justify_center().rounded(2).text_color(t.muted)
       .cursor_pointer().hover(st => st.bg(t.hover).text_color(AMBER)), id,
       `Open ${e.name} \u00b7 Click: text in $EDITOR (a new tab), anything else with its app`, "\u23ce", 1)
-      .on_mouse_down("left", stop)
+      .on_mouse_down("left", (ev, cx) => this.grab(ev, cx))
       .on_click((_ev, cx) => {
         cx.stop_propagation();
         cx.spawn(async cx => this.openFiles([join(dir, e.name)], this.loc?.machine ?? null, cx));

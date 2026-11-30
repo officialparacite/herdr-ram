@@ -73,15 +73,16 @@ replace, a ctrl-b key bar and a Neovim theme.
   the column's top is a `Stack | Files` switch (28x1.25, the shown one
   raised), counted in the column's height. Files has a top row (30x1.25: the
   machine, `This Mac` or its name in purple, with a `▾`; then icon buttons for
-  up, home, a new file and hidden files, each with its key), the path as
-  crumbs (24x1.25, `~ › projects › api`, each a click and a drop target; past
-  the room the parts after the first give way to `…`), column heads (20x1.25:
-  Name, Size from a 250px-wide column, Modified from 300px; a click sorts by
-  it, again the other way, an amber `▴` or `▾` on the sorted one) and rows of
-  22x1.25: a 3x1.25 bar (amber marked, green copied, red cut), a 15x1.25 line
-  icon by kind (`icons/`; folders cyan), the name (a dim `@` for a link; while
-  a find is on, its matches lit amber), size and date in dim. Marked rows and
-  the keyboard's row are on the theme's selection color, the keyboard's row
+  up, home, the space's folder (dim when you're there), a new file and hidden
+  files, each with its key), the path as crumbs (24x1.25,
+  `~ › projects › api`, each a click and a drop target; past the room the
+  parts after the first give way to `…`), column heads (20x1.25: Name, Size
+  from a 250px-wide column, Modified from 300px; a click sorts by it, again
+  the other way, an amber `▴` or `▾` on the sorted one) and rows of 22x1.25: a
+  3x1.25 bar (amber marked, green copied, red cut), a 15x1.25 line icon by
+  kind (`icons/`; folders cyan), the name (a dim `@` for a link; while a find
+  is on, its matches lit amber), size and date in dim. Marked rows and the
+  keyboard's row are on the theme's selection color, the keyboard's row
   outlined in cyan with a `↗` that opens it; a cut row is dimmed, a folder you
   can drop on amber, and a 3px scrollbar shows when they don't all fit. After
   a first key a which-key box (amber top border) lists the second keys on up
@@ -175,25 +176,28 @@ replace, a ctrl-b key bar and a Neovim theme.
 - **Settings** (the settings button or `^b o`): a dialog 0.9 x 0.86 of the
   window (room for settings to come), laid out as Herdr's own Settings: on the
   left `Settings`, `RAM` and the sections with their icons (`View`,
-  `Behavior`; the shown one raised, its icon amber); on the right the
-  section's title and one line on what it covers, then its settings in groups
-  by view (`SP VIEW`, `BP VIEW`, the one you're in marked `current` in amber),
-  each a row with its name, a dim line on what it does, its `^b` key in a
-  small box and a checkbox (amber with a check while on), the rows parted by
-  lines and no wider than 700x1.25; a `✕` at the top right and a hint line at
-  the bottom. View: the side column and the sticks for the SP view, the side
-  column and the peek strip for the BP view. Behavior, for the SP view: Follow
-  mode and Open tools in the BP view (`e`).
+  `Behavior`, `Notifications`; the shown one raised, its icon amber); on the
+  right the section's title and one line on what it covers, then its settings
+  in groups by view (`SP VIEW`, `BP VIEW`, the one you're in marked `current`
+  in amber; `BOTH VIEWS` for a setting that's the same in both), each a row
+  with its name, a dim line on what it does, its `^b` key in a small box and a
+  checkbox (amber with a check while on), the rows parted by lines and no
+  wider than 700x1.25; a `✕` at the top right and a hint line at the bottom.
+  View: the side column and the sticks for the SP view, the side column and
+  the peek strip for the BP view. Behavior, for the SP view: Follow mode and
+  Open tools in the BP view (`e`). Notifications, for both views: Agent
+  notifications (on to start with; no key).
 - **The hint bar** (block `ram-hint`, 26px, along the bottom): with the
   pointer on a part of RAM, what it is and what a click (or a drag,
   double-click or right-click) does, in the muted text color, and its key in
   amber on the right; with the pointer on nothing, the main keys of the view
   you're in, as many as fit (`^b i BP view`, `^b f follow`, `^b I BP here`,
-  `^b d diff`, `^b / search`, `^b F files`, `^b w navigate`, `^b o settings`,
-  `^b ? all keys` in the SP view; `^b m SP view`, `^b h side column`, `^b w`,
-  `^b /`, `^b F files`, `^b g lazygit`, `^b r hunk`, `^b o`, `^b ?` in the BP
-  view); while Files has the keyboard, `FILES` (or `VISUAL`, a first key, or
-  what you're typing) and Files' main keys instead, cut with `…`, `^b ?` last.
+  `^b d diff`, `^b / search`, `^b F files` (`^b S stack` while Files shows),
+  `^b w navigate`, `^b o settings`, `^b ? all keys` in the SP view;
+  `^b m SP view`, `^b h side column`, `^b w`, `^b /`, `^b F files` (or
+  `^b S stack`), `^b g lazygit`, `^b r hunk`, `^b o`, `^b ?` in the BP view);
+  while Files has the keyboard, `FILES` (or `VISUAL`, a first key, or what
+  you're typing) and Files' main keys instead, cut with `…`, `^b ?` last.
   There are no tooltips. Every RAM dialog ends with a hint line of its own:
   its keys, or what's under the pointer.
 - **The key list** (`^b ?` in RAM, the side column's Keys, `~` or F1 in
@@ -365,26 +369,40 @@ replace, a ctrl-b key bar and a Neovim theme.
   when there is one. HUNK's `✕` asks first when the review has notes.
 - The keyboard: `^b h` from the terminal gives the side column the keyboard
   (Herdr's `pane.go` sends it `"focus"`): ↑↓ or `j` `k` move the outline,
-  Enter does what a click does, `x` what a `✕` does, `r` renames, ← → fold
-  the main stick's spaces, Esc goes back to the terminal (`pane.go right`).
-  The strip, the sticks and the peek strip hand the keyboard straight back.
-  In LANG's and GIT's dialogs ↑↓ choose, Enter opens, ← or Backspace go
-  back, Esc closes.
-- Files: `^b F` or the switch shows it in the view you're in (each view keeps
-  its own, `ram.files.on`). The BP view's starts at the shown space's repo
-  (else its folder), the SP view's at home, and each place comes back where
-  you left it (`ram.files.where`). A listing is one `sh -c` script (`LIST`) on
-  the machine shown (`exec` with `on`), parsed and sorted in JS (folders
-  first; by name in natural order unless `,` picked another), at most 5,000
-  rows; this computer's folder is watched (`watchFolder`) and listed again
-  after a change, another machine's every 3 s while the window is active. Only
-  `^b h` gives Files the keyboard (`pane.go`; a click only picks); `q`,
-  `^b l`, or Esc with nothing left to take back hand it to the terminal
-  (`pane.go right`). Its keys are yazi's defaults (`filekeys.js`: one table
-  for the keys, the which-key box and the key list) with RAM's `u` and `@` and
-  Finder's ⌘ keys; `ctrl-b` is never Files'. While Files has the keyboard the
-  hint bar shows its badge and main keys (`ram.files.bar`, written only when
-  it changes). A menu's, a question's, the preview's or a jump window's answer
+  Enter does what a click does, `x` what a `✕` does, `r` renames, ← → fold the
+  main stick's spaces, Esc goes back to the terminal it came from
+  (`pane.focus` on the pane the shown tab has focused; with none,
+  `pane.go right`). The strip, the sticks, the peek strip and the hint bar
+  hand the keyboard straight back (`pane.go` the way it came). In LANG's and
+  GIT's dialogs ↑↓ choose, Enter opens, ← or Backspace go back, Esc closes.
+- Files: `^b F`, or the switch's Files, shows it in the view you're in (each
+  view keeps its own, `ram.files.on`) with the keyboard, even when it shows
+  already; `^b S`, or Stack, shows the stack and leaves the keyboard with the
+  terminal. Either key shows the side column when that view hid it. The BP
+  view's starts at the shown space's repo (else its folder), the SP view's at
+  home, and each place comes back where you left it (`ram.files.where`). A
+  listing is one `sh -c` script (`LIST`) on the machine shown (`exec` with
+  `on`), parsed and sorted in JS (folders first; by name in natural order
+  unless `,` picked another), at most 5,000 rows; this computer's folder is
+  watched (`watchFolder`) and listed again after a change, another machine's
+  every 3 s while the window is active. A press anywhere in Files gives it the
+  keyboard as `^b h` does (`pane.go left`, a step per pane of a tab split side
+  by side; in a zoomed tab the column takes it itself, so the zoom stays).
+  `^b F` leaves the time it asked in `ram.files.claim`, and the side column's
+  copy asks once it has drawn Files (a claim 3 s old is let be). `q`, or Esc
+  with nothing left to take back, hands it to the terminal it came from
+  (`pane.focus`), and so do `^b l` and `^b S`. A plain click on one of several
+  marked files picks just that one, as Finder does; the press keeps them
+  marked, so a drag from it takes them all. `g s` and the button after home go
+  to the space's folder (where Files starts in it, on its machine; this
+  computer's home with no space open). Its keys are yazi's defaults
+  (`filekeys.js`: one table for the keys, the which-key box and the key list)
+  with RAM's `u` and `@`, Finder's ⌘ keys and, for Omarchy (which sends
+  Super-C, Super-V and Super-X to a terminal app as Ctrl-Insert, Shift-Insert
+  and Ctrl-X), those three too (`LINUX_ONLY`: the key list leaves them out on
+  a Mac); `ctrl-b` is never Files'. While Files has the keyboard the hint bar
+  shows its badge and main keys (`ram.files.bar`, written only when it
+  changes). A menu's, a question's, the preview's or a jump window's answer
   comes back through `ram.files.do`, and the side column acts on it just after
   the render.
 - Files' actions run as `sh -c SCRIPT sh ARG...` (`fileops.js`: `LIST`,
@@ -460,15 +478,15 @@ replace, a ctrl-b key bar and a Neovim theme.
 **Built from:**
 
 - `layouts/ram.json`: column `ram-root` (`titlebar: none`, theme `ram`,
-  `terminal_menu: ram-menu`, background gradient `#08110c` to `#050806`, not
-  resizable) with block `ram-map` (mod `ram`, 74px, `window_drag`), row
-  `ram-work` (resizable: its 10px gap is the drag handle) holding block
-  `sidebar` (mod `ram`, role `side`, min 240) and column `ram-main`:
-  `ram-terminals` (`tab: active`, weight 2, cards with a 1px `#24402f` border,
-  amber on focus, `lone`), `ram-rams` (role `rams`, weight 1, min 168, hidden)
-  and `ram-peek` (role `peek`, 180px until the side column sizes it, hidden);
-  last, block `ram-hint` (mod `ram`, role `hint`, 26px), the hint bar along
-  the bottom. `ctrl-b b` toggles `sidebar`.
+  `terminal_menu: ram-menu`, `toast: ram-toast`, background gradient `#08110c`
+  to `#050806`, not resizable) with block `ram-map` (mod `ram`, 74px,
+  `window_drag`), row `ram-work` (resizable: its 10px gap is the drag handle)
+  holding block `sidebar` (mod `ram`, role `side`, min 240) and column
+  `ram-main`: `ram-terminals` (`tab: active`, weight 2, cards with a 1px
+  `#24402f` border, amber on focus, `lone`), `ram-rams` (role `rams`, weight
+  1, min 168, hidden) and `ram-peek` (role `peek`, 180px until the side column
+  sizes it, hidden); last, block `ram-hint` (mod `ram`, role `hint`, 26px),
+  the hint bar along the bottom. `ctrl-b b` toggles `sidebar`.
 - `mods/ram/` is one mod in roles: none = the strip, which sizes the blocks
   for the view (`layout.resize`, `layout.show`/`hide`, the peek strip's height
   too), keeps each view's side column shown or hidden (it watches `sidebar`'s
@@ -476,8 +494,8 @@ replace, a ctrl-b key bar and a Neovim theme.
   running commands (`ram.procs`) and follow's return address (`ram.ret`), and
   is the only copy with the command loop (`ram.<command>` from
   `nextCommand()`: meta, space, hunk, git, rg, follow, enter, bp, peek,
-  changes, credits, settings, files, keys, zoom and back); `side`; `rams`;
-  `peek`; `hint` (the hint bar); and the dialogs `hunk-menu`, `lang`,
+  changes, credits, settings, files, stack, keys, zoom and back); `side`;
+  `rams`; `peek`; `hint` (the hint bar); and the dialogs `hunk-menu`, `lang`,
   `git-init`, `search` (also `ram-search`'s tab), `credits`, `settings`,
   `keys` (the key list) and Files' `file-menu`, `file-ask`, `file-preview` and
   `file-jump`. Its mod.json is `{"place": "none", "focusable": true}`, so
@@ -524,10 +542,12 @@ replace, a ctrl-b key bar and a Neovim theme.
   view shows Files), `ram.files.where` (each place's machine and folder),
   `ram.files.do` (what a Files window answered), `ram.files.hidden`,
   `ram.files.sort`, `ram.files.bar` (Files' keys for the hint bar),
-  `ram.keys.top` (the newest key list), `ram.hint` (the parts under the
-  pointer: id, words, key, how deep, the dialog and the copy that drew them;
-  kept on disk with the rest, so the hint bar clears it when it starts), and
-  `navigate.space` (`{id, at}`, set by the key bar).
+  `ram.files.claim` (when `^b F` last asked for the keyboard), `ram.alerts`
+  (agent notifications: off when false), `ram.keys.top` (the newest key list),
+  `ram.hint` (the parts under the pointer: id, words, key, how deep, the
+  dialog and the copy that drew them; kept on disk with the rest, so the hint
+  bar clears it when it starts), and `navigate.space` (`{id, at}`, set by the
+  key bar).
 - Commands: `tab.select`, `space.select`, `pane.focus`, `pane.go`, `tab.move`,
   `space.move`, `tab.close`, `tab.rename`, `space.rename`, `space.new`,
   `tab.new` (a language's file, search's editor; GIT's dialog outside RAM),
@@ -558,27 +578,41 @@ replace, a ctrl-b key bar and a Neovim theme.
   run `pane.focus` on that pane (or terminal), then `terminal.copy` /
   `terminal.paste`, then close the menu, since those act on the focused
   terminal; the rest are Herdr's own menu items, each with its key.
+- `mods/ram-toast`: the notification cards, named by the layout root's
+  `toast`. It is Herdr's own `toast` mod (its dot, title and first line, a
+  login notice's command with Copy; a click runs the card's action and closes
+  it) with one switch: while `ram.alerts` is false (Settings' Agent
+  notifications), a card whose action is `agent.focus` (an agent needs you or
+  finished) closes in `init`, before it's drawn, and one showing when it's
+  turned off closes just after. Herdr gives a layout's own card a fixed
+  340x72, room for one line of the text, so a card cut short (a second line,
+  or more than fits) without an action says `Click to read it all`, and a
+  click opens the notice whole in a dialog of the same mod (`props.notice`)
+  with Copy and Close.
 - `mods/prefix` + `keys.json` (the bar's name is `NAME` in its main.js and
   `BAR` in `mods/ram/ui.js`): `global` binds `ctrl-b` → `mod.open:prefix` and
   ⌘+/⌘− → `mod.open:text-bigger` / `text-smaller`. The second keys are the
   `mod:prefix` section, each `prefix.<command>[:<first argument>]`; Herdr runs
   a bound key as that binding, so it reaches the bar's `nextCommand()` as its
-  action and never its `on_key_down`. The bar runs it once and closes
+  action and never its `on_key_down`. The bar runs it once
   (`run(command, {<first arg name from commands()>: value})`, digits become
-  numbers). Extras: `prefix.passthrough` (`hc keys <terminal> ctrl+b`),
-  `prefix.worktree` (the shipped `worktree` dialog), `prefix.lazygit`
-  (`ram.git` in RAM, else a lazygit tab at the focused terminal's repo),
-  `prefix.rg` (`ram.rg` in RAM, else RAM's search window, mod `ram` role
-  `search`, for the focused terminal), `prefix.newmenu` (the new-tab menu),
-  `prefix.tab.left` / `tab.right` and `space.earlier` / `space.later`
-  (`tab.move` / `space.move` one place) and `prefix.navigate`, which maps each
-  later action back to its key (`j` is `pane.go:down`). A folder that isn't a
-  repo gets RAM's GIT dialog (mod `ram`, role `git-init`) from
-  `prefix.lazygit` too. In RAM, `space.next` / `space.prev` and navigate show
-  a space at its BP (shared `ram.bp`), and `app.help` (`?`) opens RAM's key
-  list (`ram.keys`) instead of Herdr's. The bar's overlay is a frameless popup
-  whose root is `w_full().h(4000).justify_end()`, so Herdr clips it to the
-  window and the bar lands on the bottom edge.
+  numbers), then closes: closed first, it would hand the keyboard back to a
+  mod block that had it (RAM's side column) before a `pane.go` away from it
+  ran, and the block would take it back after. Extras: `prefix.passthrough`
+  (`hc keys <terminal> ctrl+b`), `prefix.worktree` (the shipped `worktree`
+  dialog), `prefix.lazygit` (`ram.git` in RAM, else a lazygit tab at the
+  focused terminal's repo), `prefix.rg` (`ram.rg` in RAM, else RAM's search
+  window, mod `ram` role `search`, for the focused terminal), `prefix.newmenu`
+  (the new-tab menu), `prefix.tab.left` / `tab.right` and
+  `space.earlier` / `space.later` (`tab.move` / `space.move` one place) and
+  `prefix.navigate`, which maps each later action back to its key (`j` is
+  `pane.go:down`). A folder that isn't a repo gets RAM's GIT dialog (mod
+  `ram`, role `git-init`) from `prefix.lazygit` too. In RAM,
+  `space.next` / `space.prev` and navigate show a space at its BP (shared
+  `ram.bp`), and `app.help` (`?`) opens RAM's key list (`ram.keys`) instead of
+  Herdr's. The bar's overlay is a frameless popup whose root is
+  `w_full().h(4000).justify_end()`, so Herdr clips it to the window and the
+  bar lands on the bottom edge.
 - `mods/text-bigger`, `mods/text-smaller`: empty frameless windows that, on
   open, step `font_size` in settings.json (read, edit, `writeTextFile` with
   the old text, up to 3 tries; a file that doesn't parse is left alone) and
@@ -608,11 +642,11 @@ not renamed. Everything replaced goes first to
    the editor).
 3. Copy `layouts/ram.json`, `layouts/ram.svg` and `themes/ram.json` to the
    same paths in `~/.config/herdr-app`. Then each of `mods/ram`,
-   `mods/ram-menu`, `mods/prefix`, `mods/text-bigger` and `mods/text-smaller`:
-   copy it next to `mods/` (without `gpui-kit.d.ts`, `herdr.d.ts` and
-   `jsconfig.json`), move the old one into the backup, then move the new one
-   in whole. Link `~/.config/herdr-app/mods/ram/ram-search` as `ram-search` in
-   a folder on the login shell's PATH (`~/.local/bin`).
+   `mods/ram-menu`, `mods/ram-toast`, `mods/prefix`, `mods/text-bigger` and
+   `mods/text-smaller`: copy it next to `mods/` (without `gpui-kit.d.ts`,
+   `herdr.d.ts` and `jsconfig.json`), move the old one into the backup, then
+   move the new one in whole. Link `~/.config/herdr-app/mods/ram/ram-search`
+   as `ram-search` in a folder on the login shell's PATH (`~/.local/bin`).
 4. Then replace `keys.json` with this one, the old one into the backup. Off
    macOS, drop its `terminal` key `ctrl-[` (only macOS needs it).
 5. With Neovim on LazyVim: copy `nvim/`'s files to the same paths under
@@ -689,6 +723,24 @@ not renamed. Everything replaced goes first to
 - Tab never reaches the side column's `on_key_down` either: Files' Tab (the
   preview) is bound with `cx.bind_keys` in the column's own key context
   (`RamSide`), again at each `^b h`.
+- Herdr knows a mod block has the keyboard only when `pane.go` moved it there,
+  and only then hands it back there after a dialog or popup closes. A copy
+  that takes the keys itself (`handle.focus()`) isn't known, so `^b l` and Esc
+  from it do nothing: a click in Files moves the keyboard the way `^b h` does,
+  and the way back is `pane.focus` on the pane the shown tab has focused. A
+  `pane.go` while a popup is open (the key bar's own keys, a right-click menu)
+  takes effect when it closes.
+- The key bar runs its command before it closes. Closed first, Herdr would
+  hand the keyboard back to the side column if it had it, then run the
+  `pane.go` away from it, and the column's `"focus"` would arrive after and
+  take the keys back (`^b l` needed two presses from Files, `^b n` left the
+  keys there). `^b S` moves the keys away on purpose, so the column passes on
+  the one `"focus"` that comes within 500 ms of its `stack`.
+- Herdr sizes its own `toast` mod's cards to their text but a layout's own
+  card at 340x72, so RAM's card shows a notice's first line and opens one
+  that's cut short whole on a click.
+- Files on the clipboard are a Mac thing: Herdr on Linux reads only text and
+  pictures from the clipboard, so `y` there copies the paths as text.
 - A drag to reorder starts on the press and ends on the release, but a click's
   release doesn't always reach the row it began on (a click on a STACK space
   runs `tab.select`): a move with no button held (no `pressed_button`) ends
@@ -786,14 +838,22 @@ not renamed. Everything replaced goes first to
   back to where you started.
 - `^b h` gives the side column the keyboard: Enter on a row does what its
   click does, and Esc goes back to the terminal.
-- `^b F` shows Files at the space's repo; `^b h`, then `a`, `notes.md` and
-  Enter make that file with the cursor on it, `d` and `y` move it to the
-  Trash, and `u` brings it back. `/` and two letters light the matching names
-  as you type, `f` narrows the list, and `z` with a few letters narrows the
-  jump window as you type; Esc takes back one thing at a time, then gives the
-  keyboard back.
+- `^b F` shows Files at the space's repo with the keyboard in it: `a`,
+  `notes.md` and Enter make that file with the cursor on it, `d` and `y` move
+  it to the Trash, and `u` brings it back. `/` and two letters light the
+  matching names as you type, `f` narrows the list, and `z` with a few letters
+  narrows the jump window as you type; Esc takes back one thing at a time,
+  then gives the keyboard back.
 - Dragging a file from Files onto a terminal types its path there (no Enter),
   and dragging it onto a folder in Files moves it.
+- A click on a file in Files, then ⌘C, copies it, and `^b l` gives the
+  keyboard back to the terminal in one press; `^b S` shows the stack with the
+  keys in the terminal.
+- The button after Files' home, or `g s`, goes back to the space's folder, and
+  is dim there.
+- With Agent notifications off (Settings, Notifications), an agent that needs
+  you shows no card at the bottom right; the stack still marks its space with
+  `FAULT`.
 - `^b ?`, or the side column's Keys, opens RAM's key list with Files' keys in
   it; each row lights at once under the pointer, and typing filters it.
 - Right-clicking a terminal offers Copy and Paste.

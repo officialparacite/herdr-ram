@@ -8,7 +8,7 @@
 // The second key is looked up in keys.json's "mod:prefix" section, so every prefix
 // key shows in the keybinds screen and is edited in one place. Each action there is
 // "prefix.<command>[:<first argument>]": Herdr hands it to nextCommand() below, the
-// bar closes, then the command runs. Extras: "prefix.passthrough" types ctrl-b
+// command runs, then the bar closes. Extras: "prefix.passthrough" types ctrl-b
 // into the focused terminal, "prefix.worktree" opens the new-worktree dialog, and
 // "prefix.navigate" (^b w) is the Herdr TUI's navigate mode (below).
 // Esc, any other key, or a click outside the bar closes it at once; a key runs once.
@@ -226,7 +226,7 @@ const LABELS = {
   "agent.next": "next", "agent.prev": "prev", "lazygit": "lazygit", "rg": "search",
   "ram.meta": "SP\u25b8", "ram.space": "BP\u25b8", "ram.hunk": "hunk", "ram.follow": "follow", "ram.enter": "enter",
   "ram.bp": "BP here", "ram.peek": "peek", "ram.changes": "diff", "ram.settings": "settings", "ram.credits": "credits",
-  "ram.files": "files",
+  "ram.files": "files", "ram.stack": "stack",
   "app.palette": "palette", "app.help": "all keys", "app.settings": "settings",
   "layout.toggle:sidebar": "sidebar", "layout.switch": "layout", "app.zoom_in": "bigger",
   "app.zoom_out": "smaller", "app.zoom_reset": "normal size", "passthrough": "send ^b",
@@ -303,7 +303,11 @@ export default class Prefix extends View {
 
   // The one way a key runs: once per bar, then the bar is gone. lazygit and
   // search outside RAM first ask git where the repo is, and the bar stays up for
-  // that moment (once it closes, its tasks stop).
+  // that moment (once it closes, its tasks stop). The command runs before the
+  // bar closes, as RAM's right-click menu does it: closing first would hand the
+  // keyboard back to a mod block that had it (RAM's side column) before a move
+  // away from it ran, and that block would take it back after the move (^b l
+  // needed two presses from Files, ^b n left the keys in Files).
   finish(c, cx) {
     if (this.done) return;
     this.done = true;
@@ -313,8 +317,8 @@ export default class Prefix extends View {
       });
       return;
     }
-    this.hide();
     runCommand(c);
+    this.hide();
   }
 
   // ---------------------------------------------------------------- navigate mode

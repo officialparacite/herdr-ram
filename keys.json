@@ -61,6 +61,7 @@
     "shift-r": "prefix.ram.credits",
     "o": "prefix.ram.settings",
     "shift-f": "prefix.ram.files",
+    "shift-s": "prefix.ram.stack",
     "h": "prefix.pane.go:left",
     "shift-h": "prefix.pane.swap:left",
     "j": "prefix.pane.go:down",

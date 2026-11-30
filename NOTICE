@@ -25,11 +25,15 @@ parts from these projects:
 - mods/ram-menu (a terminal's right-click menu) has the items of Herdr's own
   menu mod (Herdr, Apache License 2.0), with Copy and Paste added first.
 
+- mods/ram-toast (the layout's notification cards) is Herdr's own toast mod
+  (Herdr, Apache License 2.0), with agents' cards left out while RAM's
+  settings turn them off, and a long notice shown whole in a dialog.
+
 - mods/ram/langs.js gives each language the color and kind GitHub's Linguist
   gives it (https://github.com/github-linguist/linguist, MIT License below).
 
-Everything else (the rest of mods/ram and mods/ram-menu, mods/prefix,
-keys.json, layouts/, themes/, nvim/ and tests/) is new code.
+Everything else (the rest of mods/ram, mods/ram-menu and mods/ram-toast,
+mods/prefix, keys.json, layouts/, themes/, nvim/ and tests/) is new code.
 
 ----------------------------------------------------------------------------
 Night City (vib-z/herdr-layouts):

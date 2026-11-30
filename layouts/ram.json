@@ -23,6 +23,7 @@
   },
   "preview": "layouts/ram.svg",
   "terminal_menu": "ram-menu",
+  "toast": "ram-toast",
   "resizable": false,
   "children": [
     {
