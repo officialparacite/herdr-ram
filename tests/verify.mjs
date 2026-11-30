@@ -7346,6 +7346,9 @@ console.log("PASS: hint bar: with the pointer on nothing, the main keys of the v
   fv.kbTake(); kd("p"); await settle(); await settle();
   assert.deepEqual(host.ran.map(r => [r.kind ?? r.command, r.on]), [["names", "remote"], ["scp", null], ["trash", null]],
     "scp there, then the Trash here (never rm)");
+  // (AutoSDE's find: the kind came from the folder shown, never the copy's.)
+  assert.deepEqual(host.ran[0].args.slice(3), ["0", "/srv/box", "d", "docs"],
+    "a folder goes to NAMES as a folder (d), as the list showed it, so a taken name gets name_1 there");
   assert.equal(fv.files.clip, null);
   // Between two other machines: scp -3, through here.
   kd("end"); kd("y");
