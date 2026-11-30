@@ -173,7 +173,7 @@ export class Files {
     this.chord = null;        // the first key of a two-key command
     this.renaming = null;
     this.typing = null;       // a line to type: { kind, state, value, at, title }
-    this.clip = null;         // { mode: "copy" | "cut", machine, dir, names }
+    this.clip = null;         // { mode: "copy" | "cut", machine, dir, names, folders }
     this.ran = null;          // what ran: { cmd, machine, err }
     this.job = null;          // while it runs: { what, started }
     this.flash = null;        // a short notice: { text, until }
@@ -774,7 +774,11 @@ export class Files {
     const list = this.picked();
     if (!list.length || !this.loc) { this.say(`Put the cursor on something to ${mode === "cut" ? "cut" : "copy"}`, cx); return; }
     const dir = this.dirNow();
-    this.clip = { mode, machine: this.loc.machine ?? null, dir, names: list.map(e => e.name) };
+    // Which of them are folders, as the list shows them: a paste onto another
+    // machine tells its NAMES script (scp()), so a taken folder name gets
+    // name_1 there too (the folder isn't listed here by then).
+    this.clip = { mode, machine: this.loc.machine ?? null, dir, names: list.map(e => e.name),
+      folders: list.filter(e => e.dir && !e.link).map(e => e.name) };
     cx.write_to_clipboard?.(list.map(e => q(join(dir, e.name))).join(" "));
     const what = list.length === 1 ? list[0].name : count(list.length, "item");
     this.say(`${mode === "cut" ? "Cut" : "Copied"} ${what}: p pastes ${list.length === 1 ? "it" : "them"} where you go`, cx);
@@ -832,10 +836,7 @@ export class Files {
   // each file is copied to its own name; a cut's originals go to the Trash
   // once every one arrived.
   async scp(c, srcs, on, dest, what, force, cx) {
-    const kinds = c.names.flatMap(n => {
-      const e = (c.machine ?? null) === (this.loc?.machine ?? null) && sameDir(c.dir, this.dirNow()) ? this.byName(n) : null;
-      return [e?.dir && !e?.link ? "d" : "f", n];
-    });
+    const kinds = c.names.flatMap(n => [c.folders?.includes(n) ? "d" : "f", n]);
     const named = await this.runCmd("", ["sh", "-c", NAMES, "sh", force ? "1" : "0", dest, ...kinds],
       { what: `${what} to ${machineLabel(on)}`, on, cwd: dest, reload: false }, cx);
     if (!named.ok) return false;

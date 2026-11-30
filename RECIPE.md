@@ -398,11 +398,12 @@ replace, a ctrl-b key bar and a Neovim theme.
   `u` undoes the last 20 actions from what each script printed about where
   things went: what an action made goes to the Trash, and what it moved or
   trashed moves back, stopping rather than overwriting when a name is in the
-  way. A copy or cut between machines checks the names there first, runs one
-  `scp` per item, then sends a cut's originals to the Trash. A command may run
-  10 minutes (exec's cap); the footer counts its seconds. After a move, a new
-  file, a paste or a jump the cursor is on the item and nothing is marked, so
-  a `d` right after acts on that one only.
+  way. A copy or cut between machines checks the names there first (which
+  items are folders is noted when you copy, since that folder isn't listed by
+  then), runs one `scp` per item, then sends a cut's originals to the Trash. A
+  command may run 10 minutes (exec's cap); the footer counts its seconds.
+  After a move, a new file, a paste or a jump the cursor is on the item and
+  nothing is marked, so a `d` right after acts on that one only.
 - Find, filter and the jumps, as you type: `/` and `?` open a line in the
   footer; each change finds from where the find started (down, or up for `?`;
   a capital makes it match case), lights every match in the names
