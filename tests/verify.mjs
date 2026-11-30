@@ -994,7 +994,8 @@ console.log("PASS: side: stack down, heap up to its label, .rodata (Add a machin
 // ---- Drag to reorder ----------------------------------------------------------------
 // As Herdr's own lists: press a space or tab, move onto another of its group, let go there.
 const down = (t2, id) => withId(t2, id).handlers["on_mouse_down:left"]({ click_count: 1 }, cx);
-const over = (t2, id) => withId(t2, id).handlers.on_mouse_move({}, cx);
+// (A real drag: the left button held while the pointer moves.)
+const over = (t2, id) => withId(t2, id).handlers.on_mouse_move({ pressed_button: "left" }, cx);
 const up = (t2, id) => withId(t2, id).handlers["on_mouse_up:left"]({}, cx);
 const dropLine = n => n.kids.find(k => typeof k === "object" && op(k, "absolute") && (op(k, "w")?.[0] === 2 || op(k, "h")?.[0] === 2));
 host.shared.set("ram.zoom", "space");
@@ -1038,6 +1039,17 @@ up(ds, "stack-s2");
 assert.deepEqual(host.calls, [], "and nothing moves");
 withId(ds, "ram-side").handlers["on_mouse_up:left"]({}, cx);
 assert.equal(side.drag, null);
+// A plain click whose release the row never heard about (in the real app a
+// click on a STACK row left the drag on): moving on with no button held is
+// no drag, so no drop line shows and nothing dims.
+host.calls = [];
+ds = R(side, { role: "side" });
+down(ds, "stack-s3"); withId(ds, "stack-s1").handlers.on_mouse_move({}, cx);
+assert.equal(side.drag, null, "a move with no button held ends the drag");
+ds = R(side, { role: "side" });
+assert(!dropLine(withId(ds, "stack-s1")) && !op(withId(ds, "stack-s3"), "opacity"), "no drop line, nothing dimmed");
+up(ds, "stack-s1");
+assert.deepEqual(host.calls, [], "and letting go later moves nothing");
 // meta, under the terminal: a stick by its name onto another stick; a frame onto a frame of its own space.
 host.shared.set("ram.zoom", "meta");
 rams.size = { width: 1400, height: 340 };

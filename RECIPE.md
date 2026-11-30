@@ -666,6 +666,10 @@ replace, a ctrl-b key bar and a Neovim theme.
 - Tab never reaches the side column's `on_key_down` either: Files' Tab (the
   preview) is bound with `cx.bind_keys` in the column's own key context
   (`RamSide`), again at each `^b h`.
+- A drag to reorder starts on the press and ends on the release, but a click's
+  release doesn't always reach the row it began on (a click on a STACK space
+  runs `tab.select`): a move with no button held (no `pressed_button`) ends
+  the drag too, or the drop line follows the pointer after a plain click.
 - A review's notes live only in the open hunk window, which is why `^b r`
   leaves it open; `exec` in a tab's argv makes quitting the program close the
   tab.
