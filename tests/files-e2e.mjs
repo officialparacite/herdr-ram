@@ -29,6 +29,10 @@ const host = globalThis.__files = {
   props: {}, shared: new Map(), calls: [], overlays: [], spaces: [], inputs: [], clipboard: null, execs: [],
   exec(command, args = [], opts = {}) {
     host.execs.push({ command, args, opts });
+    // Files' Mac clipboard (CLIP_FILES) on the clipboard itself (its board
+    // argument ""): never for real, so a test never takes what you copied.
+    // A board with a name (the tests' own) runs for real.
+    if (command === "osascript" && args[4] === "") return Promise.resolve({ code: 0, stdout: "ok\n", stderr: "" });
     inflight++;
     return new Promise((resolve, reject) => {
       // RAM_TRASH points the scripts' Trash inside this test's own folder.
@@ -248,6 +252,13 @@ try {
     await show(root);
     mark("plain.txt", "sub");
     files.yank("copy", cx);
+    // On a Mac the files go on the clipboard too: here only asked for (the
+    // stand-in above never runs it on the clipboard itself), with their paths.
+    if (host.platform === "macos") {
+      const asked = host.execs.filter(x => x.command === "osascript").at(-1);
+      assert.deepEqual(asked?.args.slice(4), ["", host.clipboard, at("sub"), at("plain.txt")],
+        "the clipboard itself, the words, the files (in the list's order: folders first)");
+    }
     await show(at("b"));
     files.paste(false, cx); await settle();
     ranOk();
@@ -455,6 +466,28 @@ try {
       const f2 = j.file; j.close(); await settle();
       assert(!existsSync(f2));
     } finally { process.env.PATH = path; host.props = {}; for (const f of made) rmSync(f, { force: true }); }
+  });
+  // The Mac's clipboard script (CLIP_FILES) for real, on a board of this
+  // test's own (never the clipboard itself): what Finder, Slack and Herdr's
+  // terminal read back is the files, and a text field gets their words.
+  await ok("on a Mac: the clipboard script puts the files and their words on a board (the test's own, never yours)", async () => {
+    if (process.platform !== "darwin") return;
+    mkdirSync(at("clip dir"), { recursive: true });
+    const board = `ram-files-e2e-${process.pid}`, files = [at("with space.md"), at("clip dir")];
+    const text = files.map(O.q).join(" ");
+    const w = await host.exec("osascript", ["-l", "JavaScript", "-e", O.CLIP_FILES, board, text, ...files]);
+    assert.equal(w.code, 0, w.stderr);
+    const READ = ['ObjC.import("AppKit");', "function run(argv) {", "  const pb = $.NSPasteboard.pasteboardWithName(argv[0]);",
+      "  const urls = pb.readObjectsForClassesOptions($([$.NSURL]), $({}));", "  const files = [];",
+      "  for (let i = 0; i < urls.count; i++) files.push(ObjC.unwrap(urls.objectAtIndex(i).path));",
+      "  const types = ObjC.deepUnwrap(pb.types);",
+      "  const out = JSON.stringify({ files, text: ObjC.unwrap(pb.stringForType($.NSPasteboardTypeString)), filenames: types.includes(\"NSFilenamesPboardType\") });",
+      "  pb.releaseGlobally;", "  return out;", "}"].join("\n");
+    const r = await host.exec("osascript", ["-l", "JavaScript", "-e", READ, board]);
+    assert.equal(r.code, 0, r.stderr);
+    assert.deepEqual(JSON.parse(r.stdout), { files, text, filenames: true },
+      "the files (as Finder's copy: Herdr's terminal reads NSFilenamesPboardType as files) and the words, quoted where they must be");
+    rmSync(at("clip dir"), { recursive: true });
   });
   await ok("; runs a command in the folder shown", async () => {
     await show(root);
