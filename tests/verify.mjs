@@ -188,14 +188,23 @@ const stub = url(`
   const findNode = (n, id) => n?.id === id ? n : (n?.children ?? []).map(c => findNode(c, id)).find(Boolean) ?? null;
   const LAYOUT_CMDS = ["layout.resize", "layout.show", "layout.hide", "layout.toggle"];
   // host.events: runs, overlays opened (by role, else mod) and overlay closes in the order they happened.
-  export const run = (name, args) => { host.calls.push({ name, args }); (host.events ??= []).push("run " + name);
+  // run() refuses at once what Herdr's validate_args refuses (src/commands.rs):
+  // arguments that aren't an object, and an id, pane, space, terminal or
+  // target that isn't a string (or null).
+  export const run = (name, args) => {
+    if (args !== undefined && args !== null && (typeof args !== "object" || Array.isArray(args)))
+      throw new Error(name + ": arguments must be an object (Herdr)");
+    for (const k of ["id", "pane", "space", "terminal", "target"])
+      if (args && args[k] !== undefined && args[k] !== null && typeof args[k] !== "string")
+        throw new Error(name + ": argument " + k + " must be a string (or null to omit it) (Herdr)");
+    host.calls.push({ name, args }); (host.events ??= []).push("run " + name);
     const n = LAYOUT_CMDS.includes(name) && host.layout && !host.layoutLag ? findNode(host.layout, args.id) : null;
     if (n && name === "layout.resize") n.size = args.px !== undefined ? { px: args.px } : { weight: args.weight };
     else if (n) n.hidden = name === "layout.hide" || (name === "layout.toggle" && n.hidden !== true); };
   export const openOverlay = spec => { host.overlays.push(spec); (host.events ??= []).push("open " + (spec.props?.role ?? spec.mod));
     return "o" + host.overlays.length; };
   export const notify = n => host.notes.push(n);
-  export const closeOverlay = id => { (host.closed ??= []).push(id); (host.events ??= []).push("close " + id); }, commands = () => [], focused = () => host.focused ?? null, home = () => "/home/tester";
+  export const closeOverlay = id => { (host.closed ??= []).push(id); (host.events ??= []).push("close " + id); }, commands = () => host.commands ?? [], focused = () => host.focused ?? null, home = () => "/home/tester";
   export const hc = async args => { host.hcs.push(args);
     if (args[0] === "read" && host.readOut != null) return { code: 0, stdout: host.readOut };
     if (args[0] === "machine") return { code: 0, stdout: JSON.stringify({ machines: host.machines ?? [] }) };
@@ -5984,6 +5993,16 @@ assert(barText.includes("search") && barText.includes("/") && !barText.includes(
     const b = new prefixMod.default(); b.init({}, cx2); b.finish(c);
     assert.deepEqual(host.events, [`run ${c.split(":")[0]}`, "close oB"], `${c}: it runs, then the bar closes`);
   }
+  // Herdr refuses a command whose arguments are wrong at once (run throws: a
+  // pane given as a number, from a keys.json key such as "pane.focus:3"). The
+  // bar still closes, or it would sit over the window taking every key and
+  // click until Esc; the error still goes on to Herdr's log.
+  host.commands = [{ name: "pane.focus", args: [{ name: "pane", required: false }, { name: "terminal", required: false }] }];
+  host.events = []; host.props = { overlay: "oB" };
+  const refused = new prefixMod.default(); refused.init({}, cx2);
+  assert.throws(() => refused.finish("pane.focus:3"), /argument pane must be a string/, "Herdr refuses it");
+  assert.deepEqual(host.events, ["close oB"], "and the bar closes all the same");
+  host.commands = undefined;
   host.props = {};
   assert.equal(keysFile[`mod:${BAR}`]["shift-s"], `${BAR}.ram.stack`, "^b S: the stack");
   assert.equal(keysFile[`mod:${BAR}`]["shift-f"], `${BAR}.ram.files`, "^b F: Files");

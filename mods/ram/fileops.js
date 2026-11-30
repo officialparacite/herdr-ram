@@ -34,16 +34,23 @@ export const LIST = [
 // name (the tests', so a test never touches yours). After it, ⌘V in Slack or
 // Mail attaches the files, Finder copies them, a Herdr terminal types their
 // paths (it pastes copied files as their paths) and a text field gets TEXT.
+// The words go on last, on the first file as Finder puts them (put on first,
+// they'd be an item of their own ahead of the files), and in a finally: the
+// board is cleared first, so a failure putting the files on would otherwise
+// leave it empty instead of holding the words.
 export const CLIP_FILES = [
   'ObjC.import("AppKit");',
   "function run(argv) {",
   "  const board = argv[0], text = argv[1], paths = argv.slice(2);",
   "  const pb = board ? $.NSPasteboard.pasteboardWithName(board) : $.NSPasteboard.generalPasteboard;",
   "  pb.clearContents;",
-  "  const urls = $.NSMutableArray.array;",
-  "  for (const p of paths) urls.addObject($.NSURL.fileURLWithPath(p));",
-  '  if (!pb.writeObjects(urls)) throw new Error("the clipboard took no files");',
-  "  pb.setStringForType($(text), $.NSPasteboardTypeString);",
+  "  try {",
+  "    const urls = $.NSMutableArray.array;",
+  "    for (const p of paths) urls.addObject($.NSURL.fileURLWithPath(p));",
+  '    if (!pb.writeObjects(urls)) throw new Error("the clipboard took no files");',
+  "  } finally {",
+  "    pb.setStringForType($(text), $.NSPasteboardTypeString);",
+  "  }",
   '  return "ok";',
   "}",
 ].join("\n");

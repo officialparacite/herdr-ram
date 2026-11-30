@@ -308,7 +308,10 @@ export default class Prefix extends View {
   // bar closes, as RAM's right-click menu does it: closing first would hand the
   // keyboard back to a mod block that had it (RAM's side column) before a move
   // away from it ran, and that block would take it back after the move (^b l
-  // needed two presses from Files, ^b n left the keys in Files).
+  // needed two presses from Files, ^b n left the keys in Files). It closes even
+  // when the command throws (Herdr refuses one whose arguments are wrong, such
+  // as a pane given as a number): left open, the bar would cover the window and
+  // take every key and click until Esc.
   finish(c, cx) {
     if (this.done) return;
     this.done = true;
@@ -318,8 +321,7 @@ export default class Prefix extends View {
       });
       return;
     }
-    runCommand(c);
-    this.hide();
+    try { runCommand(c); } finally { this.hide(); }
   }
 
   // ---------------------------------------------------------------- navigate mode

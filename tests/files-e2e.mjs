@@ -480,13 +480,27 @@ try {
     const READ = ['ObjC.import("AppKit");', "function run(argv) {", "  const pb = $.NSPasteboard.pasteboardWithName(argv[0]);",
       "  const urls = pb.readObjectsForClassesOptions($([$.NSURL]), $({}));", "  const files = [];",
       "  for (let i = 0; i < urls.count; i++) files.push(ObjC.unwrap(urls.objectAtIndex(i).path));",
-      "  const types = ObjC.deepUnwrap(pb.types);",
-      "  const out = JSON.stringify({ files, text: ObjC.unwrap(pb.stringForType($.NSPasteboardTypeString)), filenames: types.includes(\"NSFilenamesPboardType\") });",
+      "  const types = ObjC.deepUnwrap(pb.types), items = pb.pasteboardItems;",
+      "  const first = Number(items.count) ? ObjC.deepUnwrap(items.objectAtIndex(0).types) : [];",
+      "  const out = JSON.stringify({ files, text: ObjC.unwrap(pb.stringForType($.NSPasteboardTypeString)), filenames: types.includes(\"NSFilenamesPboardType\"),",
+      "    items: Number(items.count), first: [\"public.file-url\", \"public.utf8-plain-text\"].filter(t => first.includes(t)) });",
       "  pb.releaseGlobally;", "  return out;", "}"].join("\n");
     const r = await host.exec("osascript", ["-l", "JavaScript", "-e", READ, board]);
     assert.equal(r.code, 0, r.stderr);
-    assert.deepEqual(JSON.parse(r.stdout), { files, text, filenames: true },
+    // Laid out as Finder lays out a copy (what Slack attaches from): one item
+    // per file, the words on the first, not an item of their own.
+    assert.deepEqual(JSON.parse(r.stdout), { files, text, filenames: true, items: 2, first: ["public.file-url", "public.utf8-plain-text"] },
       "the files (as Finder's copy: Herdr's terminal reads NSFilenamesPboardType as files) and the words, quoted where they must be");
+    // macOS refusing the files (here a path it can't make a file address of:
+    // the empty one) after the board was cleared: the words still go on, as
+    // when osascript can't run at all, so ⌘V never pastes nothing.
+    const board2 = `${board}-b`;
+    const f = await host.exec("osascript", ["-l", "JavaScript", "-e", O.CLIP_FILES, board2, "the words", ""]);
+    assert.notEqual(f.code, 0, "it says it failed");
+    const r2 = await host.exec("osascript", ["-l", "JavaScript", "-e", READ, board2]);
+    assert.equal(r2.code, 0, r2.stderr);
+    assert.deepEqual(JSON.parse(r2.stdout), { files: [], text: "the words", filenames: false, items: 1, first: ["public.utf8-plain-text"] },
+      "the board holds the words, and no files");
     rmSync(at("clip dir"), { recursive: true });
   });
   await ok("; runs a command in the folder shown", async () => {
