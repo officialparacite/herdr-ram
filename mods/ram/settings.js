@@ -1,25 +1,30 @@
 // RAM's settings (role "settings"), drawn the way Herdr's own Settings is: its
-// sections on the left (View, Behavior; more later), the picked one's settings
-// on the right, grouped by view, each a row with what it is, what it does,
-// its ctrl-b key and a box to tick. A click on a row ticks it; ↑↓ (j k) move,
-// ← → (h l) change section, Enter or Space tick the row outlined, and b, P, f
-// and e tick what that ctrl-b key changes in the view you're in. Esc closes it
-// (Herdr's overlay.close), and so does its ✕. The settings button (top right)
-// or ctrl-b o opens it, and a newer window closes an older one. Every ctrl-b
-// key works without it. Each view keeps its own side column (b) and what's
-// under its terminal (P), and the window sets either view's, not only the one
-// shown. It's as big as the search window, with room for the settings to come;
-// its rows keep to a width that reads well. Its bottom line is its hint line
-// (ui.js hintLine()). In the code the SP view is the level "meta", the BP view
-// "space"; main.js hands over its level helpers (no import loop).
+// sections on the left (View, Behavior, Notifications; more later), the picked
+// one's settings on the right, grouped by view, each a row with what it is,
+// what it does, its ctrl-b key and a box to tick. A click on a row ticks it;
+// ↑↓ (j k) move, ← → (h l) change section, Enter or Space tick the row
+// outlined, and b, P, f and e tick what that ctrl-b key changes in the view
+// you're in. Esc closes it (Herdr's overlay.close), and so does its ✕. The
+// settings button (top right) or ctrl-b o opens it, and a newer window closes
+// an older one. Every ctrl-b key works without it. Each view keeps its own
+// side column (b) and what's under its terminal (P), and the window sets
+// either view's, not only the one shown. A setting for both views (agent
+// notifications) sits in a group of its own. It's as big as the search
+// window, with room for the settings to come; its rows keep to a width that
+// reads well. Its bottom line is its hint line (ui.js hintLine()). In the
+// code the SP view is the level "meta", the BP view "space"; main.js hands
+// over its level helpers (no import loop).
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { closeOverlay, openOverlay, props, run, setShared, shared, theme } from "herdr";
 import { AMBER, CYAN, U, stop, shortcut, terse, hint, hintLine } from "./ui.js";
 
 export const SETTINGS_TOP = "ram.settings.top";
-const VIEW_NAME = { meta: "SP view", space: "BP view" };
-const ICON = { view: "mods/ram/view.svg", behavior: "mods/ram/behavior.svg" };
+// Agent notifications (Herdr's cards at the bottom right): off when false.
+// mods/ram-toast reads it too (the layout's own notification card).
+export const ALERTS = "ram.alerts";
+const VIEW_NAME = { meta: "SP view", space: "BP view", both: "Both views" };
+const ICON = { view: "mods/ram/view.svg", behavior: "mods/ram/behavior.svg", notifications: "frame/settings/bell.svg" };
 const CHECK = "frame/settings/check.svg", CLOSE = "mods/pane/close.svg";
 
 export function openSettings() {
@@ -83,6 +88,15 @@ export class Settings {
             flag("enter", "ram.enter", false, shortcut("ram.enter"), { title: "Open tools in the BP view",
               about: `lazygit, hunk and BP here${bp ? ` (${bp})` : ""} take you to the BP view. Off: they open here, in the SP view.`,
               what: "Open tools in the BP view" }),
+          ] },
+        ] },
+      { id: "notifications", name: "Notifications", icon: ICON.notifications, about: "What pops up to tell you something.",
+        groups: [
+          { level: "both", rows: [
+            flag("alerts", ALERTS, true, "", { title: "Agent notifications",
+              about: "A card at the bottom right when an agent needs you or finishes; a click on it goes there. Off: no card"
+                + " (the stack and the sticks still show who needs you). Other notices, such as errors, always show.",
+              what: "Agent notifications" }),
           ] },
         ] },
     ];

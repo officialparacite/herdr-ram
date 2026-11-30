@@ -45,6 +45,7 @@ key in words.
 | `themes/ram.json` | phosphor green on near-black, amber for the current thing |
 | `mods/ram/` | the layout's mod: the strip, the side column, the sticks, the peek strip, HUNK, LANG, GIT's dialog, the search window (and `ram-search`), Files, the key list, the settings, the hint bar and the credits |
 | `mods/ram-menu/` | the terminals' right-click menu: Copy and Paste, then Herdr's own items |
+| `mods/ram-toast/` | the notification cards: Herdr's own, with a switch in RAM's settings for agents' cards |
 | `mods/ram-prefix/` | the `ctrl-b` key bar, in every layout (with `^b w` navigate mode, `^b g` lazygit and `^b /` search) |
 | `mods/ram-text-bigger/`, `mods/ram-text-smaller/` | ⌘+ and ⌘−: the terminals' text a size bigger or smaller |
 | `keys.json` | only the keys RAM needs; they go next to yours |
@@ -116,11 +117,11 @@ H=~/.config/herdr-app
 cp layouts/ram.json layouts/ram.svg "$H/layouts/"
 cp themes/ram.json "$H/themes/"
 mkdir -p "$H/.incoming"
-for m in ram ram-menu ram-prefix ram-text-bigger ram-text-smaller; do
+for m in ram ram-menu ram-toast ram-prefix ram-text-bigger ram-text-smaller; do
   cp -R "mods/$m" "$H/.incoming/" && mv "$H/.incoming/$m" "$H/mods/$m"
 done
 rmdir "$H/.incoming"
-for m in ram ram-menu ram-prefix ram-text-bigger ram-text-smaller; do herdr-app check "$H/mods/$m"; done
+for m in ram ram-menu ram-toast ram-prefix ram-text-bigger ram-text-smaller; do herdr-app check "$H/mods/$m"; done
 # Optional: ram-search on your PATH (~/.local/bin, or another folder on it).
 mkdir -p ~/.local/bin && ln -s "$H/mods/ram/ram-search" ~/.local/bin/ram-search
 # Merge RAM's keys into yours; a key you already use keeps yours (it says which).
@@ -162,9 +163,10 @@ stay in the SP view), and `^b d` switches the main stick between memory and
 diff (and shows it if you hid it).
 
 **Settings** (the sliders button at the top right, or `^b o`) sets both for
-either view, and follow and `e` (below). A click on a row ticks it; ↑ ↓ and
-Enter do too, and `b`, `P`, `f` and `e` there do what their `^b` keys do. Esc
-closes it.
+either view, follow and `e` (below), and whether agents' notification cards
+show (an agent needs you or finished; other notices, such as errors, always
+do). A click on a row ticks it; ↑ ↓ and Enter do too, and `b`, `P`, `f` and
+`e` there do what their `^b` keys do. Esc closes it.
 
 **The hint bar** along the bottom says what the part under the pointer is,
 what a click does and its key; RAM has no tooltips. With the pointer on
@@ -216,23 +218,27 @@ than work, so they don't show.
 
 ## Files: a file manager in the side column
 
-`^b F`, or the Stack | Files switch at the top of the side column, turns the
-column into a file manager; each view keeps its own. It starts at the space's
-repo (else its folder) in the BP view and at your home in the SP view, and
-each comes back where you left it. Every action runs the command you'd type,
-on the machine it shows, and the line under the list shows it
-(`$ mv notes.md docs/`, or `personal $ …` on another machine), so you pick up
-the shell as you go.
+`^b F`, or Files in the Stack | Files switch at the top of the side column,
+turns the column into a file manager and gives it the keyboard; `^b S`, or
+Stack, brings the stack back and leaves the keyboard with the terminal. Each
+view keeps its own, and either key shows the side column if you hid it. It
+starts at the space's repo (else its folder) in the BP view and at your home
+in the SP view, and each comes back where you left it. Every action runs the
+command you'd type, on the machine it shows, and the line under the list shows
+it (`$ mv notes.md docs/`, or `personal $ …` on another machine), so you pick
+up the shell as you go.
 
-Click a file to pick it (⌘-click adds one, shift-click a range), a folder to
-go in, a part of the path to go there; double-click a file to rename it, drag
-onto a folder or a part of the path to move, or onto a terminal to type its
-path there (drag one of several marked and they all go), and right-click for a
-menu. `^b h` gives Files the keyboard, with
-[yazi](https://github.com/sxyazi/yazi)'s keys; the hint bar shows the main
-ones, and `~` lists them all. Esc takes back one thing at a time (a find,
-visual mode, a first key, the filter, the marks, what's copied), then gives
-the keyboard back to the terminal; `q` always does.
+Click a file to pick it (⌘-click adds one, shift-click a range; a plain click
+on one of several marked picks just that one), a folder to go in, a part of
+the path to go there; double-click a file to rename it, drag onto a folder or
+a part of the path to move, or onto a terminal to type its path there (drag
+one of several marked and they all go), and right-click for a menu. A click
+anywhere in Files gives it the keyboard, as `^b h` does, so ⌘C and ⌘V right
+after a click copy and paste files. Its keys are
+[yazi](https://github.com/sxyazi/yazi)'s; the hint bar shows the main ones,
+and `~` lists them all. Esc takes back one thing at a time (a find, visual
+mode, a first key, the filter, the marks, what's copied), then gives the
+keyboard back to the terminal; `q` always does, and so do `^b l` and `^b S`.
 
 | Area | Keys while Files has the keyboard |
 |---|---|
@@ -242,11 +248,13 @@ the keyboard back to the terminal; `q` always does.
 | Change | `a` new file (end with `/` for a folder) · `r` rename · `d` to the Trash · `D` delete for good · `u` undo · `;` run a command here (`:` in a new tab) |
 | Find | `/` / `?` find as you type (`n` / `N` next / previous) · `f` filter as you type · `s` / `S` the search window by name / content · `z` jump to a file or folder (fzf) · `Z` jump to a folder you use (zoxide) |
 | Open | `o` or Enter open (text in `$EDITOR` in a new tab, the rest with its app) · `O` open with… · `Tab` preview |
-| Go | `g h` home · `g c` `~/.config` · `g d` `~/Downloads` · `g t` the Trash · `g space` a path you type · `g f` where a link points · `@` another machine |
+| Go | `g h` home · `g s` the space's folder (home with no space open) · `g c` `~/.config` · `g d` `~/Downloads` · `g t` the Trash · `g space` a path you type · `g f` where a link points · `@` another machine |
 | More | `.` hidden files · `,` then `n` name, `m` date, `s` size, `e` extension or `a` letter by letter (a capital: the other way) · `t t` a terminal here · `t s` this folder as a space · `~` every key · `q` back to the terminal |
 
-Finder's ⌘C ⌘X ⌘V ⌘A ⌘Z and ⌘⌫ work too. After `g`, `c`, `,` or `t`, a box at
-the bottom lists the second keys.
+Finder's ⌘C ⌘X ⌘V ⌘A ⌘Z and ⌘⌫ work too (Super on Linux; under Omarchy, which
+sends Super-C, Super-V and Super-X to terminal apps as Ctrl-Insert,
+Shift-Insert and Ctrl-X, those work as well). After `g`, `c`, `,` or `t`, a
+box at the bottom lists the second keys.
 
 - Nothing goes by accident: `d` moves to the Trash (the Mac's own; on Linux
   and other machines the standard Trash folder) and `D` deletes for good, both
@@ -259,6 +267,9 @@ the bottom lists the second keys.
 - `z` lists every file and folder under the one you're in (fd, else find) and
   lets fzf rank what you type; `Z` lists zoxide's folders, most used first.
   Folders you open in Files go into zoxide.
+- The button after home, or `g s`, goes back to the space's folder (where
+  Files starts in it, on the space's machine), or to your home when no space
+  is open; it's dim when you're there.
 - On another machine (`@`, or a space on one) Files shows that machine's
   files, and copying between machines works like any copy, with scp
   underneath. Its files drag only onto a terminal on that machine; this
@@ -267,7 +278,9 @@ the bottom lists the second keys.
 - On a Mac, `y` and ⌘C put the files themselves on the clipboard as well as
   their paths, as Finder copies them, so ⌘V in Slack attaches them and a
   terminal gets their paths. Another machine's files go on as their paths
-  only. Herdr can't drag files out to other apps yet, so copy them instead.
+  only. Herdr can't drag files out to other apps yet, so copy them instead. On
+  Linux the clipboard gets their paths only: Herdr there reads only text and
+  pictures from it.
 - `^b ?`, or the side column's Keys, lists every key in words, Herdr's and
   Files', with a filter.
 
@@ -284,7 +297,7 @@ them; Esc, any other key or a click closes it.
 | Agents | `a` / `A` next / previous |
 | Git | `g` lazygit at the repo you're in (a folder that isn't one: a dialog to make it one) |
 | Search | `/` the search window, at the repo you're in (else its folder) |
-| RAM | `m` SP view · `i` BP view · `I` BP here · `f` follow · `e` enter · `P` sticks (SP view) or peek strip (BP view) · `r` hunk (the space's review, else its menu) · `d` diff (the SP view's main stick) · `F` Files (the side column) · `o` settings · `R` credits |
+| RAM | `m` SP view · `i` BP view · `I` BP here · `f` follow · `e` enter · `P` sticks (SP view) or peek strip (BP view) · `r` hunk (the space's review, else its menu) · `d` diff (the SP view's main stick) · `F` Files (the side column, with the keyboard) · `S` the stack (the side column) · `o` settings · `R` credits |
 | App | `:` palette · `?` all keys (in RAM, RAM's own list: every key in words, Files' too) · `s` settings · `b` side column (each view keeps its own) · `space` next layout · `+` / `_` / `0` zoom in / out / reset · `ctrl-b` sends `ctrl-b` to the program |
 
 `^b w` is navigate mode, and each move shows at once: `j` and `k` (or up and
@@ -297,8 +310,9 @@ space at its BP and outlines the one it's on in cyan.
 `k`) move an outline over everything a click reaches, Enter clicks it, `x`
 closes, `r` renames, ← → fold a space in the main stick, and Esc goes back to
 the terminal. The column's bottom row shows those keys meanwhile. With Files
-shown, `^b h` gives Files the keyboard instead, with its own keys (above).
-Right-click a terminal for Copy and Paste, then Herdr's own menu.
+shown, `^b h` (or a click in Files, or `^b F`) gives Files the keyboard
+instead, with its own keys (above). Right-click a terminal for Copy and Paste,
+then Herdr's own menu.
 
 Every key is in `keys.json` (`mod:ram-prefix` holds the keys after `ctrl-b`)
 and shows in Herdr's keybinds screen, where you can change them.
@@ -443,8 +457,8 @@ did, undo included, and that nothing is left behind.
 ```sh
 H=~/.config/herdr-app
 herdr-app do layout.switch '{"name":"main"}'
-rm -rf "$H"/mods/ram "$H"/mods/ram-menu "$H"/mods/ram-prefix "$H"/mods/ram-text-bigger "$H"/mods/ram-text-smaller
-rm -rf "$H"/data/ram "$H"/data/ram-menu "$H"/data/ram-prefix "$H"/data/ram-text-bigger "$H"/data/ram-text-smaller
+rm -rf "$H"/mods/ram "$H"/mods/ram-menu "$H"/mods/ram-toast "$H"/mods/ram-prefix "$H"/mods/ram-text-bigger "$H"/mods/ram-text-smaller
+rm -rf "$H"/data/ram "$H"/data/ram-menu "$H"/data/ram-toast "$H"/data/ram-prefix "$H"/data/ram-text-bigger "$H"/data/ram-text-smaller
 rm -f "$H"/layouts/ram.json "$H"/layouts/ram.svg "$H"/layouts/.state/ram.json "$H"/themes/ram.json
 rm -f ~/.local/bin/ram-search
 ```

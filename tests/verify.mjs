@@ -187,12 +187,13 @@ const stub = url(`
   export const layout = () => host.layout ?? null;
   const findNode = (n, id) => n?.id === id ? n : (n?.children ?? []).map(c => findNode(c, id)).find(Boolean) ?? null;
   const LAYOUT_CMDS = ["layout.resize", "layout.show", "layout.hide", "layout.toggle"];
-  // host.events: runs and overlay closes in the order they happened.
+  // host.events: runs, overlays opened (by role, else mod) and overlay closes in the order they happened.
   export const run = (name, args) => { host.calls.push({ name, args }); (host.events ??= []).push("run " + name);
     const n = LAYOUT_CMDS.includes(name) && host.layout && !host.layoutLag ? findNode(host.layout, args.id) : null;
     if (n && name === "layout.resize") n.size = args.px !== undefined ? { px: args.px } : { weight: args.weight };
     else if (n) n.hidden = name === "layout.hide" || (name === "layout.toggle" && n.hidden !== true); };
-  export const openOverlay = spec => { host.overlays.push(spec); return "o" + host.overlays.length; };
+  export const openOverlay = spec => { host.overlays.push(spec); (host.events ??= []).push("open " + (spec.props?.role ?? spec.mod));
+    return "o" + host.overlays.length; };
   export const notify = n => host.notes.push(n);
   export const closeOverlay = id => { (host.closed ??= []).push(id); (host.events ??= []).push("close " + id); }, commands = () => [], focused = () => host.focused ?? null, home = () => "/home/tester";
   export const hc = async args => { host.hcs.push(args);
@@ -5209,10 +5210,21 @@ console.log("PASS: the peek strip is as tall as the side column from the line ov
   host.stopped = false;
   press("q");
   assert(!host.stopped, "other keys aren't the column's");
-  // Esc: the keyboard back to the terminal (to the right).
+  // Esc: the keyboard back to the terminal, to the pane the tab shown has
+  // focused (where it came from, whoever gave the column the keys).
   host.calls = [];
+  host.focused = { space: "s0", tab: "tab0-0", pane: "p0", terminal: "t1" };
   press("escape");
-  assert.deepEqual(host.calls, [{ name: "pane.go", args: { direction: "right" } }], "Esc: back to the terminal");
+  assert.deepEqual(host.calls, [{ name: "pane.focus", args: { pane: "p0" } }], "Esc: back to the terminal it came from");
+  host.focused = null;
+  host.calls = [];
+  await take("focus"); press("escape");
+  assert.deepEqual(host.calls, [{ name: "pane.go", args: { direction: "right" } }], "(no focused pane known: the way it came)");
+  host.focused = { terminal: "t9" };
+  host.calls = [];
+  await take("focus"); press("escape");
+  assert.deepEqual(host.calls, [{ name: "pane.focus", args: { terminal: "t9" } }], "(a terminal of the layout's own: that one)");
+  host.focused = null;
   kt = KS();
   assert(withId(kt, "ram-settings") && !outlined(kt).length, "the keys row again");
   // A click elsewhere takes the keyboard away: the outline goes too.
@@ -5220,6 +5232,38 @@ console.log("PASS: the peek strip is as tall as the side column from the line ov
   assert(outlined(KS()).length === 1);
   host.keyboard = null; ks.kb.since -= 1000;
   assert(!outlined(KS()).length && withId(KS(), "ram-settings"), "the keyboard went elsewhere: back to normal");
+  // A click in Files (kbClaim()): Herdr moves the keyboard in from the
+  // terminal (pane.go left), a step per pane in a tab split side by side; in
+  // a zoomed tab the column takes it itself; with it already here, nothing.
+  const tab0 = spaces[0].tabs[0], left = { name: "pane.go", args: { direction: "left" } };
+  host.calls = [];
+  ks.kbClaim();
+  assert.deepEqual([host.calls, ks.handle.is_focused()], [[left], false], "one pane: one step left (the keys come with \"focus\")");
+  host.calls = []; tab0.panes = 3;
+  ks.kbClaim();
+  assert.deepEqual(host.calls, [left, left, left], "three panes: up to three steps (one past the column does nothing)");
+  host.calls = []; tab0.zoomed = true;
+  ks.kbClaim();
+  assert.deepEqual([host.calls, ks.handle.is_focused()], [[], true], "a zoomed tab: the column takes them, its zoom stays");
+  delete tab0.panes; delete tab0.zoomed;
+  host.calls = [];
+  ks.kbClaim();
+  assert.deepEqual(host.calls, [], "with the keyboard: nothing to ask");
+  host.keyboard = null; ks.kb.since -= 1000;
+  // ^b S (the column hears "stack"): Herdr hands the keyboard back here as
+  // the key bar closes, just after it, and that goes on to the terminal.
+  host.focused = { space: "s0", tab: "tab0-0", pane: "p0", terminal: "t1" };
+  host.calls = [];
+  await take("stack"); await take("focus");
+  assert.deepEqual([host.calls, ks.kb, ks.handle.is_focused()], [[{ name: "pane.focus", args: { pane: "p0" } }], null, false],
+    "^b S: the handover is passed on, not taken");
+  await take("focus");
+  assert(ks.handle.is_focused(), "the next \"focus\" (^b h) is taken");
+  host.keyboard = null; ks.kb.since -= 1000;
+  await take("stack"); ks.leaveAt -= 1000; host.calls = [];
+  await take("focus");
+  assert.deepEqual([host.calls, ks.handle.is_focused()], [[], true], "a \"focus\" well after ^b S is taken too");
+  host.focused = null;
   // In meta the main stick's rows: Enter shows, ← → fold a space.
   host.shared.set("ram.zoom", "meta");
   ks.gitInfo.git[K("/repo/web")] = webGit;
@@ -5246,19 +5290,21 @@ console.log("PASS: the peek strip is as tall as the side column from the line ov
   press("escape");
   host.shared.set("ram.zoom", "space");
   spaces[0].tabs.pop(); panes.pop(); raw.pop();
-  // The strip, the sticks and the peek strip hand the keyboard straight back.
+  // The strip, the sticks, the peek strip and the hint bar hand the keyboard straight back.
   host.calls = [];
   await send("focus");
   assert.deepEqual(host.calls, [{ name: "pane.go", args: { direction: "down" } }], "the strip: back down to the terminal");
-  for (const role of ["rams", "peek"]) {
-    const v2 = view({ role }), w2 = host.waiting.at(-1);
+  for (const role of ["rams", "peek", "hint"]) {
+    const before = host.waiting.length, v2 = view({ role });
+    assert(host.waiting.length > before, `${role}: it listens for "focus"`);
+    const w2 = host.waiting.at(-1);
     host.calls = [];
     w2("focus"); await settle();
     assert.deepEqual(host.calls, [{ name: "pane.go", args: { direction: "up" } }], `${role}: back up to the terminal`);
     assert(v2);
   }
 }
-console.log("PASS: keyboard: \"focus\" gives the side column the keyboard (^b h); \u2191\u2193 j k move an outline over every part a click reaches, Enter clicks, x closes, r renames, \u2190 \u2192 fold, Esc goes back; the bottom row says the keys; the other copies hand it back");
+console.log("PASS: keyboard: \"focus\" gives the side column the keyboard (^b h, or a click in Files: kbClaim() asks Herdr, a step per pane, a zoomed tab taking it itself); \u2191\u2193 j k move an outline over every part a click reaches, Enter clicks, x closes, r renames, \u2190 \u2192 fold, Esc goes back to the pane it came from; ^b S passes Herdr's handover on; the bottom row says the keys; the other copies (the hint bar too) hand it back");
 
 // ---- LANG's dialog by keyboard --------------------------------------------------------------
 {
@@ -5364,6 +5410,76 @@ console.log("PASS: LANG's dialog: \u2191\u2193 choose, Enter does what a click d
   host.props = {};
 }
 console.log("PASS: RAM's right-click menu: Copy and Paste (on the terminal right-clicked, then it closes), then Herdr's items with their keys; the keyboard works it");
+
+// ---- RAM's notification card (mods/ram-toast, the layout's root "toast") -----------------------
+{
+  assert.equal(layout.toast, "ram-toast", "the layout shows Herdr's notices with RAM's card");
+  assert.deepEqual(JSON.parse(await read("mods/ram-toast/mod.json")), { place: "none" });
+  const rt = await import(await load("mods/ram-toast/main.js"));
+  const card = (p, overlay = "oT") => { host.props = { ...p, overlay }; host.closed = []; const v = new rt.default(); v.init({}, cx); return v; };
+  const needs = { title: "Claude needs you", body: "api / 1", level: "error", action: { name: "agent.focus", args: { terminal: "t2" } } };
+  // On (the default): an agent's card as Herdr draws it; a click goes there.
+  host.shared.delete("ram.alerts");
+  let v = card(needs);
+  assert.deepEqual([host.closed, textOf(v.render(cx))], [[], ["Claude needs you", "api / 1"]], "shown, as Herdr's");
+  host.calls = [];
+  click(v.render(cx), "toast");
+  assert.deepEqual([host.calls, host.closed], [[{ name: "agent.focus", args: { terminal: "t2" } }], ["oT"]], "a click: to the agent, and it closes");
+  // Off (RAM's settings): gone before it shows, a "finished" one too.
+  host.shared.set("ram.alerts", false);
+  for (const p of [needs, { ...needs, title: "Claude finished", level: "info" }]) {
+    v = card(p);
+    assert.deepEqual([host.closed, withId(v.render(cx), "toast") ?? null], [["oT"], null], `${p.title}: closed at once, nothing drawn`);
+  }
+  // Every other notice still shows.
+  v = card({ title: "pane.split failed", body: "no pane to split", level: "error" });
+  assert.deepEqual([host.closed, textOf(v.render(cx))], [[], ["pane.split failed", "no pane to split"]], "an error: shown, off or on");
+  v = card({ title: "Settings saved", body: "", level: "info", action: { name: "app.settings", args: {} } });
+  assert.deepEqual([host.closed, textOf(v.render(cx))], [[], ["Settings saved"]], "a card with another action: shown");
+  // Turned off while one shows: it goes too (once).
+  host.shared.delete("ram.alerts");
+  v = card(needs);
+  host.shared.set("ram.alerts", false);
+  v.render(cx); v.render(cx); await settle();
+  assert.deepEqual(host.closed, ["oT"], "turned off while it showed: closed");
+  host.shared.delete("ram.alerts");
+  // Longer than the card: its first line, "Click to read it all", and a click
+  // opens it whole (a dialog of this mod), with Copy and Close.
+  const long = { title: "Terminal failed to start", body: "zsh: no such file or directory: /opt/tools/bin/thing\nsecond line", level: "error" };
+  assert.deepEqual([long, { title: "Short", body: "short" }, { title: "Short", body: "one\ntwo" }, { title: "Two\nlines", body: "" },
+    { title: "T".repeat(35), body: "" }, { title: "Short", body: "b".repeat(37) }, { title: "T".repeat(34), body: "b".repeat(36) }].map(rt.cutShort),
+    [true, false, true, true, true, true, false], "cut short: a second line, or more than fits");
+  v = card(long);
+  assert.deepEqual(textOf(v.render(cx)), ["Terminal failed to start", "zsh: no such file or directory: /opt/tools/bin/thing", "Click to read it all"]);
+  host.overlays = [];
+  click(v.render(cx), "toast");
+  assert.deepEqual([host.overlays.at(-1), host.closed], [{ mod: "ram-toast", kind: "dialog", width: 560,
+    props: { notice: { title: long.title, body: long.body, level: "error" } } }, ["oT"]], "a click: the whole notice, and the card closes");
+  const agentLong = card({ ...needs, body: "a long space name / a long tab name, longer than fits" });
+  assert.deepEqual(textOf(agentLong.render(cx)).slice(-1),
+    ["a long space name / a long tab name, longer than fits"], "an agent's card cut short goes to the agent (no \"read it all\")");
+  host.overlays = []; host.calls = [];
+  click(agentLong.render(cx), "toast");
+  assert.deepEqual([host.overlays, host.calls, host.closed], [[], [{ name: "agent.focus", args: { terminal: "t2" } }], ["oT"]],
+    "its click: to the agent only");
+  const nv = card({ notice: { title: long.title, body: long.body, level: "error" } }, "oN");
+  const nt = nv.render(cx);
+  assert.deepEqual(textOf(nt).slice(0, 3), [long.title, "zsh: no such file or directory: /opt/tools/bin/thing", "second line"], "every line");
+  assert.equal(op(withId(nt, "ram-notice-text"), "h"), undefined, "as tall as its text");
+  host.clipboard = null;
+  click(nt, "ram-notice-copy");
+  assert.equal(host.clipboard, `${long.title}\n${long.body}`, "Copy: all of it");
+  click(nv.render(cx), "ram-notice-close");
+  assert.deepEqual(host.closed, ["oN"], "Close");
+  const many = Array.from({ length: 21 }, (_, i) => `line ${i}`).join("\n");
+  assert.deepEqual(op(withId(card({ notice: { title: "Many", body: many, level: "info" } }, "oM").render(cx), "ram-notice-text"), "h"), [400],
+    "past 20 lines: a box of its own that scrolls");
+  // A login notice keeps Herdr's own look: the command and Copy.
+  v = card({ title: "Machine needs login", body: "box needs login; run hc machine login box", level: "warning" });
+  assert.deepEqual(textOf(v.render(cx)), ["box needs a login: run", "hc machine login box", "Copy"]);
+  host.props = {};
+}
+console.log("PASS: RAM's notification card (the layout's own, mods/ram-toast): Herdr's notices as Herdr draws them, agent cards dropped while RAM's settings turn them off, a notice cut short opened whole on a click");
 
 // ---- Every click has a key: the new ones are bound -------------------------------------------
 {
@@ -5589,6 +5705,7 @@ assert(!host.calls.some(c => !c.name.startsWith("layout.")), "an empty window ru
 for (const file of ["mods/ram/main.js", "mods/ram/ui.js", "mods/ram/all.js", "mods/ram/hunk.js", "mods/ram/model.js", "mods/ram/git.js", "mods/ram/langs.js",
   "mods/ram/pointers.js", "mods/ram/procs.js", "mods/ram/gitinit.js", "mods/ram/credits.js", "mods/ram/settings.js", "mods/ram/files.js", "mods/ram/find.svg",
   "mods/ram/sliders.svg", "mods/ram/mod.json", "mods/ram-menu/main.js", "mods/ram-menu/mod.json", "mods/ram-menu/copy.svg", "mods/ram-menu/paste.svg",
+  "mods/ram-toast/main.js", "mods/ram-toast/mod.json", "mods/ram/filekeys.js", "mods/ram/keys.js", "mods/ram/fileops.js",
   ...["folder", "file", "monitor", "trash", "terminal"].map(n => `mods/ram/icons/${n}.svg`),
   "layouts/ram.json", "layouts/ram.svg", "themes/ram.json", `mods/${BAR}/main.js`]) {
   const content = await read(file);
@@ -5599,6 +5716,7 @@ for (const file of ["mods/ram/main.js", "mods/ram/ui.js", "mods/ram/all.js", "mo
 // hint on one line, and no part has two hover handlers (GPUI keeps only one).
 for (const file of ["main.js", "ui.js", "all.js", "hunk.js", "langs.js", "gitinit.js", "credits.js", "search.js", "settings.js", "files.js"])
   assert(!(await read(`mods/ram/${file}`)).includes(".tooltip("), `no tooltips in ${file}`);
+assert(!(await read("mods/ram-toast/main.js")).includes(".tooltip("), "no tooltips in RAM's notification card either");
 Object.assign(host, { spaces, panes, agents: agentList, raw });
 for (const zoom of ["meta", "space"]) {
   host.shared.set("ram.zoom", zoom);
@@ -5706,7 +5824,8 @@ assert(barText.includes("follow") && barText.includes("f") && barText.includes("
   host.shared.set("ram.zoom", "space");
   barText = textOf(bar.render(cx2));
   for (const [k, label] of [["e", "enter"], ["I", "BP here"], ["P", "peek"], ["C", "new\u2026"], ["<", "move \u2190"], [">", "move \u2192"],
-    ["{", "move \u2191"], ["}", "move \u2193"], ["m", "SP\u25b8"], ["i", "BP\u25b8"], ["r", "hunk"], ["R", "credits"], ["o", "settings"]])
+    ["{", "move \u2191"], ["}", "move \u2193"], ["m", "SP\u25b8"], ["i", "BP\u25b8"], ["r", "hunk"], ["R", "credits"], ["o", "settings"],
+    ["F", "files"], ["S", "stack"]])
     assert(pair(k, label), `${k} ${label}`);
   // In meta, P hides the sticks under its terminal.
   host.shared.set("ram.zoom", "meta");
@@ -5853,10 +5972,21 @@ assert(barText.includes("search") && barText.includes("/") && !barText.includes(
   runBar("space.prev");
   assert.deepEqual(host.calls, [{ name: "space.select", args: { id: "s0" } }], "no BP kept there yet: the space as it is");
   host.shared.set("ram.bp", { s0: "tab0-0" });
-  for (const [c, cmd] of [["ram.enter", "enter"], ["ram.bp", "bp"], ["ram.peek", "peek"]]) {
+  for (const [c, cmd] of [["ram.enter", "enter"], ["ram.bp", "bp"], ["ram.peek", "peek"], ["ram.files", "files"], ["ram.stack", "stack"]]) {
     runBar(c);
     assert.deepEqual(host.calls, [{ name: c, args: {} }], `${c} goes to RAM (which hears it as ${cmd})`);
   }
+  // A key's command runs before the bar closes (as RAM's right-click menu does
+  // it): closing first would hand the keyboard back to a mod block that had it
+  // (RAM's side column) before a move away ran, and it would take it back.
+  for (const c of ["pane.go:right", "tab.next", "ram.stack", "app.settings"]) {
+    host.events = []; host.props = { overlay: "oB" };
+    const b = new prefixMod.default(); b.init({}, cx2); b.finish(c);
+    assert.deepEqual(host.events, [`run ${c.split(":")[0]}`, "close oB"], `${c}: it runs, then the bar closes`);
+  }
+  host.props = {};
+  assert.equal(keysFile[`mod:${BAR}`]["shift-s"], `${BAR}.ram.stack`, "^b S: the stack");
+  assert.equal(keysFile[`mod:${BAR}`]["shift-f"], `${BAR}.ram.files`, "^b F: Files");
 }
 host.focused = null;
 console.log("PASS: the ^b bar (every layout) lists g lazygit and / search (they work everywhere), C, < > and { }, and RAM's keys under RAM only while RAM shows");
@@ -6093,7 +6223,7 @@ if (await has("mods/night-city/main.js"))
   host.layout = JSON.parse(JSON.stringify(layout));
   const sidebarNode = () => walk(host.layout).find(n => n.id === "sidebar");
   host.shared.set("ram.zoom", "space");
-  for (const k of ["ram.side.hidden", "ram.sticks", "ram.peek", "ram.follow", "ram.enter"]) host.shared.delete(k);
+  for (const k of ["ram.side.hidden", "ram.sticks", "ram.peek", "ram.follow", "ram.enter", "ram.alerts"]) host.shared.delete(k);
   // ^b o: the strip's copy opens it (the bar sends ram.settings; RAM hears "settings").
   assert.equal(keysFile[`mod:${BAR}`].o, `${BAR}.ram.settings`, "^b o");
   host.waiting = [];
@@ -6110,7 +6240,8 @@ if (await has("mods/night-city/main.js"))
   assert.equal(op(withId(t, "ram-settings"), "track_focus")?.[0], sv.settingsView.handle, "its root has the keys");
   // As Herdr's own Settings: what it is and the sections on the left, each with its
   // icon (the shown one raised, its icon amber), the section's settings on the right.
-  assert.deepEqual(textOf(withId(t, "settings-sections")), ["Settings", "RAM", "mods/ram/view.svg", "View", "mods/ram/behavior.svg", "Behavior"]);
+  assert.deepEqual(textOf(withId(t, "settings-sections")), ["Settings", "RAM", "mods/ram/view.svg", "View", "mods/ram/behavior.svg", "Behavior",
+    "frame/settings/bell.svg", "Notifications"]);
   assert.deepEqual([op(withId(t, "settings-section-0"), "bg")[0], op(withId(t, "settings-section-1"), "bg")[0]], [host.colors.raised, "#00000000"]);
   assert.equal(op(withId(t, "settings-page"), "max_w")[0], 700 * 1.25, "its rows keep to a width that reads well");
   // View: each view's group, the one you're in marked; a row each, with what it
@@ -6123,7 +6254,7 @@ if (await has("mods/night-city/main.js"))
     "Peek strip", "SP's tab under the terminal; under a review, the tab you came from.", "^b P", CHECK_ICON],
     "everything shows to start with");
   const row = id => withId(SW(), `settings-row-${id}`), on = id => textOf(withId(SW(), `settings-${id}`)).includes(CHECK_ICON);
-  const IDS = ["side-meta", "sticks", "side-space", "peek", "follow", "enter"];
+  const IDS = ["side-meta", "sticks", "side-space", "peek", "follow", "enter", "alerts"];
   const outlined = () => IDS.filter(id => row(id)?.kids.some(k => typeof k === "object" && op(k, "absolute") && op(k, "border_color")?.[0] === "#6fe3d3"));
   assert.deepEqual(outlined(), ["side-meta"], "the keyboard starts on the first row (outlined in cyan)");
   assert.deepEqual([op(row("sticks"), "border_b")[0], op(row("sticks"), "border_color")[0]], [1, "#00000000"], "a group's last row has no line under it");
@@ -6185,8 +6316,22 @@ if (await has("mods/night-city/main.js"))
   key("space", "space");
   assert.equal(host.shared.get("ram.enter"), true, "Space ticks it too");
   key("enter");
+  // Notifications: agent notifications (both views), on to start with.
   key("right");
-  assert.deepEqual(page()[0], "Behavior", "the last section stays");
+  assert.deepEqual(page(), ["Notifications", "What pops up to tell you something.", "BOTH VIEWS",
+    "Agent notifications", "A card at the bottom right when an agent needs you or finishes; a click on it goes there. Off: no card"
+      + " (the stack and the sticks still show who needs you). Other notices, such as errors, always show.", CHECK_ICON],
+    "one row for both views: no key, no view marked current");
+  assert.deepEqual(outlined(), ["alerts"]);
+  key("enter");
+  assert.deepEqual([host.shared.get("ram.alerts"), on("alerts")], [false, false], "Enter turns them off");
+  assert.equal(tip(row("alerts")), "Agent notifications: off \u00b7 Click: turn it on", "(no key in its hint)");
+  click(SW(), "settings-row-alerts");
+  assert.deepEqual([host.shared.get("ram.alerts"), on("alerts")], [true, true], "a click turns them on again");
+  key("right");
+  assert.deepEqual(page()[0], "Notifications", "the last section stays");
+  key("h");
+  assert.deepEqual([page()[0], outlined()], ["Behavior", ["follow"]], "back a section, at its first row");
   key("j");
   assert.deepEqual(outlined(), ["enter"]);
   key("h");
@@ -6218,7 +6363,7 @@ if (await has("mods/night-city/main.js"))
   host.layout = null; host.props = {};
   host.shared.clear(); for (const [k, v] of saved) host.shared.set(k, v);
 }
-console.log("PASS: settings window (the settings button, ^b o), laid out as Herdr's Settings: View has each view's side column (b) and what's under its terminal (P), Behavior follow mode (f) and e, each a row with what it does, its key and its box; a click or Enter ticks, the keys move, b P f e tick what they change in the view you're in, the other view's column is kept for it; its hint line; its close button; a newer window closes it");
+console.log("PASS: settings window (the settings button, ^b o), laid out as Herdr's Settings: View has each view's side column (b) and what's under its terminal (P), Behavior follow mode (f) and e, Notifications agent notifications (both views), each a row with what it does, its key and its box; a click or Enter ticks, the keys move, b P f e tick what they change in the view you're in, the other view's column is kept for it; its hint line; its close button; a newer window closes it");
 
 // ---- The hint bar (role "hint", along the bottom; ui.js hint()) ---------------------------------
 {
@@ -6237,6 +6382,9 @@ console.log("PASS: settings window (the settings button, ^b o), laid out as Herd
   host.shared.set("ram.zoom", "meta");
   assert.deepEqual(HB(), ["^b i", "BP view", "^b f", "follow", "^b I", "BP here", "^b d", "diff", "^b /", "search", "^b F", "files",
     "^b w", "navigate", "^b o", "settings", "^b ?", "all keys"], "the SP view's");
+  host.shared.set("ram.files.on", { meta: true });
+  assert.deepEqual(HB().slice(10, 12), ["^b S", "stack"], "Files shown: the key that brings the stack back, in its place");
+  host.shared.delete("ram.files.on");
   host.shared.set("ram.zoom", "space");
   const keysWas = host.keys;
   host.keys = keysWas.filter(k => k.action !== `${BAR}.ram.settings`);
@@ -6403,15 +6551,20 @@ console.log("PASS: hint bar: with the pointer on nothing, the main keys of the v
     [", m", "sort:date"], [", M", "sort:date:desc"], [", s", "sort:size"], [", a", "sort:alpha"], [", n", "sort:natural"], [", e", "sort:ext"],
     ["escape", "escape"], ["q", "quit"], ["~", "keys"], ["f1", "keys"]])
     assert.equal(K.entryOf(k)?.[1], action, `${k} is ${action} in yazi`);
-  // RAM's own, and Finder's keys beside yazi's (the user's "aight").
-  for (const [k, action] of [["u", "undo"], ["@", "machines"], ["t t", "terminal"], ["t s", "space"],
-    ["cmd-c", "yank"], ["cmd-x", "cut"], ["cmd-v", "paste"], ["cmd-a", "all"], ["cmd-z", "undo"], ["cmd-backspace", "trash"]])
+  // RAM's own, and Finder's keys beside yazi's (the user's "aight"); on Linux,
+  // what Omarchy sends a terminal app for Super-C, Super-V and Super-X too.
+  for (const [k, action] of [["u", "undo"], ["@", "machines"], ["t t", "terminal"], ["t s", "space"], ["g s", "go:space"],
+    ["cmd-c", "yank"], ["cmd-x", "cut"], ["cmd-v", "paste"], ["cmd-a", "all"], ["cmd-z", "undo"], ["cmd-backspace", "trash"],
+    ["ctrl-insert", "yank"], ["shift-insert", "paste"], ["ctrl-x", "cut"]])
     assert.equal(K.entryOf(k)?.[1], action, `${k} is ${action}`);
+  assert.deepEqual([...K.LINUX_ONLY].sort(), ["ctrl-insert", "ctrl-x", "shift-insert"], "the Linux-only spellings");
+  assert.deepEqual([K.spell({ key: "insert", modifiers: { control: true } }), K.spell({ key: "insert", modifiers: { shift: true } }),
+    K.spell({ key: "x", modifiers: { control: true }, key_char: "x" })], ["ctrl-insert", "shift-insert", "ctrl-x"], "as the keys arrive");
   assert.equal(K.entryOf("ctrl-b"), null, "ctrl-b is RAM's prefix key: Files never takes it");
   // The second keys of each two-key command, for the which-key box.
   assert.deepEqual(K.chordKeys("c").map(x => x[0]), ["c", "d", "f", "n"]);
   assert.deepEqual(K.chordKeys("t").map(x => x[0]), ["t", "s"]);
-  assert.deepEqual(K.chordKeys("g").map(x => x[0]), ["g", "h", "c", "d", "t", "space", "f"]);
+  assert.deepEqual(K.chordKeys("g").map(x => x[0]), ["g", "h", "s", "c", "d", "t", "space", "f"]);
   assert.equal(K.chordKeys(",").length, 10, "five sorts, each way round");
   assert(K.chordKeys("c").every(([, what]) => what.length > 3), "each says what it does");
   assert.deepEqual(K.chordKeys("x"), [], "x starts nothing");
@@ -6507,6 +6660,7 @@ console.log("PASS: hint bar: with the pointer on nothing, the main keys of the v
   };
   const timersAt = host.timers.length;
   const fv = view({ role: "side" });
+  const fvWait = host.waiting.at(-1);  // its nextCommand() ("focus", "stack")
   const fvTick = host.timers[timersAt].fn;
   fv.size = { width: 340, height: 900 };
   const FV = () => R(fv, { role: "side" });
@@ -6517,10 +6671,13 @@ console.log("PASS: hint bar: with the pointer on nothing, the main keys of the v
   // The switch at the column's top: Stack (what the column always had) | Files.
   assert.deepEqual(textOf(withId(ft, "ram-side-switch")), ["Stack", "Files"]);
   assert(withId(ft, "ram-stack") && !withId(ft, "ram-files"), "the stack to start with");
+  assert.deepEqual([tip(withId(ft, "ram-side-stack")), tip(withId(ft, "ram-side-files"))],
+    ["Stack: shown  ^b S", "Files \u00b7 Click: show the files here, with the keys  ^b F"], "each with its own key");
   click(ft, "ram-side-files");
   assert.deepEqual(host.shared.get("ram.files.on"), { space: true }, "the BP view's own");
   ft = FV(); await settle(); ft = FV();
   assert(withId(ft, "ram-files") && !withId(ft, "ram-stack") && withId(ft, "ram-side-switch"), "Files instead of the stack");
+  assert.equal(tip(withId(ft, "ram-side-stack")), "Stack \u00b7 Click: show the stack again  ^b S");
   // It starts in the space's folder, read with LIST, watched, and zoxide learns it.
   assert.deepEqual(lists().at(-1), { command: "sh", args: ["-c", O.LIST, "sh", "/repo/api"], opts: { on: null, timeout: 20000 } });
   assert.equal(host.watches?.at(-1), "/repo/api", "this machine's folder is watched");
@@ -6535,13 +6692,16 @@ console.log("PASS: hint bar: with the pointer on nothing, the main keys of the v
   const filesH = op(withId(ft, "ram-files"), "h")[0];
   assert.equal(filesH, 900 - 2 - SWITCH - (1 + 2 * 3 * 1.25 + 28 * 1.25), "it fills the column between the switch and the keys");
   assert(withId(ft, "ram-settings"), "the column's own bottom row stays (its keys are on the window's bar now)");
-  // The mouse: a click marks (⌘ adds, shift a range) but never takes the
-  // keyboard (the user's ask), so what you type still goes to the terminal.
+  // The mouse: a click marks (⌘ adds, shift a range), and gives Files the
+  // keyboard as ctrl-b h does (the user's ask, once ⌘C after a mouse pick
+  // went to the terminal): Herdr moves it here (pane.go left), so it knows
+  // where the keys are and gives them back after a window of Files' closes.
   const down = (id, ev = {}) => withId(FV(), id).handlers["on_mouse_down:left"]({ click_count: 1, modifiers: {}, position: { x: 0, y: 0 }, ...ev }, cx);
-  host.keyboard = null; fv.kb = null;
+  host.keyboard = null; fv.kb = null; host.calls = [];
   down("file:notes.txt");
-  assert.deepEqual([[...fv.files.marks], fv.handle.is_focused(), fv.files.keyboard()], [["notes.txt"], false, false],
-    "a click marks it and leaves the keyboard where it was");
+  assert.deepEqual([[...fv.files.marks], host.calls], [["notes.txt"], [{ name: "pane.go", args: { direction: "left" } }]],
+    "a click marks it and asks Herdr for the keyboard");
+  assert(!fv.files.keyboard(), "(Files has it once Herdr hands it over: \"focus\")");
   ft = FV();
   assert.deepEqual([op(withId(ft, "file:notes.txt"), "bg"), op(flatten(withId(ft, "file:notes.txt")).find(n => op(n, "w")?.[0] === 3 * 1.25), "bg")],
     [[host.colors.selected], ["#ffb547"]], "marked: the theme's selection and an amber bar at the left");
@@ -6564,7 +6724,7 @@ console.log("PASS: hint bar: with the pointer on nothing, the main keys of the v
   assert.equal(host.shared.get("ram.files.bar"), null, "a row left from before (a reload) goes when the bar starts");
   hb.size = { width: 1600, height: 26 };
   const HB = () => textOf(R(hb, { role: "hint" }));
-  let kNext = host.waiting.at(-1);
+  let kNext = fvWait;
   const take = async c => { const w = kNext, before = host.waiting.length; w(c); await settle(); kNext = host.waiting.slice(before).at(-1); };
   await take("focus");
   assert(fv.handle.is_focused() && fv.files.keyboard(), "\"focus\" (ctrl-b h) gives Files the keyboard");
@@ -6645,13 +6805,15 @@ console.log("PASS: hint bar: with the pointer on nothing, the main keys of the v
   kd("escape");
   assert.deepEqual([fv.files.marks.size, fv.files.keyboard()], [0, true], "Esc: the marks go, Files keeps the keyboard");
   host.calls = [];
+  host.focused = { space: "s0", tab: "tab0-0", pane: "p0", terminal: "t1" };
   kd("escape");
-  assert.deepEqual([host.calls, fv.kb, barNow()], [[{ name: "pane.go", args: { direction: "right" } }], null, null],
-    "Esc again: back to the terminal, and the bar's row goes");
+  assert.deepEqual([host.calls, fv.kb, barNow()], [[{ name: "pane.focus", args: { pane: "p0" } }], null, null],
+    "Esc again: back to the terminal it came from, and the bar's row goes");
   await take("focus");
   host.calls = [];
   kd("q");
-  assert.deepEqual(host.calls, [{ name: "pane.go", args: { direction: "right" } }], "q always goes back");
+  assert.deepEqual(host.calls, [{ name: "pane.focus", args: { pane: "p0" } }], "q always goes back");
+  host.focused = null;
   await take("focus");
   // Moving between folders: l goes in, h out (with the folder you came from
   // marked), H back and L forward again; zoxide learns each one.
@@ -7280,6 +7442,115 @@ console.log("PASS: hint bar: with the pointer on nothing, the main keys of the v
   winMove({ pressed_button: undefined });
   assert.equal(fv.drag, null, "let go outside the window: the next move without the button ends it");
   fv.files.marks = new Set();
+  // A plain click on one of several marked files picks it alone, as Finder
+  // does; the press keeps them all marked, so a drag from it takes them all.
+  fv.files.marks = new Set(["notes.txt", "README.md", "logo.png"]);
+  down("file:notes.txt", { position: { x: 10, y: 10 } });
+  assert.equal(fv.files.marks.size, 3, "the press keeps the marks (a drag would take all three)");
+  upOn("file:notes.txt", { position: { x: 11, y: 10 } });
+  assert.deepEqual([...fv.files.marks], ["notes.txt"], "let go there: that one alone");
+  fv.files.marks = new Set(["notes.txt", "README.md"]);
+  down("file:notes.txt", { position: { x: 10, y: 10 }, modifiers: { platform: true } });
+  upOn("file:notes.txt", { position: { x: 10, y: 10 }, modifiers: { platform: true } });
+  assert.deepEqual([...fv.files.marks], ["README.md"], "with \u2318 it only takes that one off");
+  fv.files.marks = new Set(["notes.txt", "README.md"]);
+  down("file:notes.txt", { position: { x: 10, y: 10 } });
+  mvTo("file:README.md", { position: { x: 10, y: 40 } });
+  assert.deepEqual([...fv.drag.names].sort(), ["README.md", "notes.txt"], "a drag from it: both");
+  winUp(); withId(FV(), "file:README.md").handlers["on_mouse_up:left"]({}, cx); await settle();
+  assert.equal(fv.files.marks.size, 2, "a drag let go keeps them marked");
+  fv.files.marks = new Set();
+  // A press anywhere in Files asks for the keyboard (claim()): the parts that
+  // keep their press to themselves (buttons, path, headings, the machine) and
+  // the rest through Files' own root (the footer); not while a line is being
+  // typed (it has the keys), and not once Files has them.
+  const leftGo = { name: "pane.go", args: { direction: "left" } };
+  const pressOn = (id, button = "left") => withId(FV(), id).handlers[`on_mouse_down:${button}`]({ click_count: 1, modifiers: {},
+    position: { x: 0, y: 0 } }, cx);
+  for (const id of ["files-up", "files-home", "files-space", "files-new", "files-hidden", "files-machine", "files-crumb-0",
+    "files-sort-natural", "file:notes.txt", "ram-files"]) {
+    fv.kb = null; host.keyboard = null; host.calls = []; host.stopped = false;
+    pressOn(id);
+    assert.deepEqual([host.calls, host.stopped], [[leftGo], id !== "ram-files"],
+      `a press on ${id} asks for the keyboard${id === "ram-files" ? "" : " (once: the press stops there)"}`);
+  }
+  fv.files.marks = new Set(); fv.files.press = null; fv.files.downName = null;
+  fv.kb = null; host.keyboard = null; host.calls = [];
+  pressOn("ram-files", "right");
+  assert.deepEqual(host.calls, [leftGo], "a right-press on the footer too");
+  // A right-click's menu opens first: Herdr then keeps the keyboard with the
+  // menu as it moves it to the column, and hands it to Files when it closes.
+  host.events = [];
+  withId(FV(), "file:README.md").handlers["on_mouse_down:right"]({}, cx);
+  assert.deepEqual(host.events, ["open file-menu", "run pane.go"], "a file's menu, then the keyboard");
+  host.events = [];
+  withId(FV(), "files-list").handlers["on_mouse_down:right"]({}, cx);
+  assert.deepEqual(host.events, ["open file-menu", "run pane.go"], "the folder's menu too");
+  await take("focus"); kd("/");
+  assert(fv.files.typing, "(a find being typed)");
+  fv.kb = null; host.calls = [];
+  pressOn("files-up");
+  assert.deepEqual(host.calls.filter(c => c.name === "pane.go"), [], "a press while a line is typed asks nothing");
+  kd("escape"); kd("escape");
+  await take("focus"); host.calls = [];
+  pressOn("ram-files");
+  assert.deepEqual(host.calls, [], "Files has the keys: nothing to ask");
+  fv.files.marks = new Set();
+  // The space's folder (g s, or the button after home): where Files starts in
+  // the space shown (its repo here, not the space's own folder), on its
+  // machine; with no space open, this computer's home. There already: the
+  // button is dim, and g s says so.
+  const ownFolder = spaces[0].folder;
+  spaces[0].folder = "/home/tester/elsewhere";
+  fv.spaceFolder = s => s.id === spaces[0].id ? "/repo/api" : Object.getPrototypeOf(fv).spaceFolder.call(fv, s);
+  fv.files.go("/repo/api/docs", cx); await settle();
+  assert.equal(tip(withId(FV(), "files-space")), "Back to api's folder: /repo/api  g s");
+  click(FV(), "files-space"); await settle();
+  assert.equal(fv.files.dirNow(), "/repo/api", "the button: back to the space's folder");
+  ft = FV();
+  assert.deepEqual([tip(withId(ft, "files-space")), op(withId(ft, "files-space"), "text_color")[0]],
+    ["api's folder: you're here (/repo/api)  g s", host.colors.dim], "there: dim, and it says so");
+  fv.files.go("/repo/api/src", cx); await settle();
+  kd("g"); kd("s"); await settle();
+  assert.equal(fv.files.dirNow(), "/repo/api", "g s too");
+  kd("g"); kd("s");
+  assert.equal(textOf(withId(FV(), "files-ran"))[0], "This is the space's folder", "g s there: it says so");
+  spaces[0].folder = ownFolder; delete fv.spaceFolder;
+  const spacesWas = host.spaces, goWas = fv.files.go, went = [];
+  fv.files.go = (dir, _cx, machine) => went.push([dir, machine]);
+  const ops = { id: "sR", name: "ops", index: 1, machine: "remote", active: true, folder: "/srv/ops", tabs: [{ id: "tR", active: true }] };
+  host.spaces = [ops];
+  assert.equal(tip(fv.files.spaceButton()), "Back to ops's folder: /srv/ops on remote  g s", "another machine's space: its folder there");
+  host.spaces = [{ ...ops, folder: "/repo/api" }];
+  assert.equal(tip(fv.files.spaceButton()), "Back to ops's folder: /repo/api on remote  g s",
+    "the same path on another machine isn't here");
+  host.spaces = [ops];
+  fv.files.goSpace(cx);
+  host.spaces = [{ ...ops, folder: "" }];
+  fv.files.goSpace(cx);
+  host.spaces = [];
+  assert.equal(tip(fv.files.spaceButton()), "No space open \u00b7 Click: home (~)  g s");
+  const locWas = fv.files.loc;
+  fv.files.loc = { machine: "remote", dir: "/srv/ops" };
+  fv.files.goSpace(cx);
+  fv.files.loc = locWas;
+  fv.files.go = goWas; host.spaces = spacesWas;
+  assert.deepEqual(went, [["/srv/ops", "remote"], ["", "remote"], ["", null]],
+    "another machine's space: there; one with no folder: that machine's home; none open: home here");
+  FV(); await settle();
+  assert.equal(fv.files.dirNow(), "/repo/api", "(back in api)");
+  // With no space open Files shows this computer's home (gone to as "",
+  // the home it stands for): there already, the button is dim and g s says so.
+  host.spaces = [];
+  FV(); await settle(); ft = FV();
+  assert.deepEqual([fv.files.loc.dir, fv.files.dirNow(), tip(withId(ft, "files-space")), op(withId(ft, "files-space"), "text_color")[0]],
+    ["", "/home/tester", "No space open: this is home (~)  g s", host.colors.dim], "no space open, at home: dim, and it says so");
+  host.execs = [];
+  kd("g"); kd("s"); await settle();
+  assert.deepEqual([textOf(withId(FV(), "files-ran"))[0], lists()], ["This is home (no space is open)", []], "g s there: it says so (no reload)");
+  host.spaces = spacesWas;
+  FV(); await settle();
+  assert.equal(fv.files.dirNow(), "/repo/api", "(back in api again)");
   // The menu: what's marked, the folder, the machines.
   host.overlays = [];
   withId(FV(), "file:README.md").handlers["on_mouse_down:right"]({}, cx);
@@ -7327,10 +7598,16 @@ console.log("PASS: hint bar: with the pointer on nothing, the main keys of the v
     ["RAM", "Spaces", "Tabs", "Panes", "Agents", "Terminal", "Window", "Files"], "else RAM's first, Files' last");
   const fileRows = rows.find(g => g.name === "Files").rows;
   assert(fileRows.length > 60, `${fileRows.length} Files keys`);
-  assert.deepEqual(fileRows.find(r => r.what === "copy").keys, "y  \u2318C", "a key's spellings together");
-  assert(fileRows.every(r => r.where === "in Files (^b h)" && r.sub), "each says where it works, and its kind (Move, Select, ...)");
+  assert.deepEqual(fileRows.find(r => r.what === "copy").keys, "y  \u2318C", "a key's spellings together (on a Mac, not the Linux-only ones)");
+  assert(fileRows.every(r => r.where === "in Files (a click in it, ^b F or ^b h)" && r.sub),
+    "each says where it works, and its kind (Move, Select, ...)");
+  const linuxFiles = KV.keyRows(host.keys, "", "files", false).find(g => g.name === "Files").rows;
+  assert.deepEqual(["copy", "paste", "cut"].map(w => linuxFiles.find(r => r.what.startsWith(w)).keys),
+    ["y  Super-C  ^Insert", "p  Super-V  \u21e7Insert", "x  Super-X  ^x"], "on Linux: Super, and what Omarchy sends for it");
+  assert.equal(linuxFiles.find(r => r.what === "the space's folder (home with no space open)")?.keys, "g s", "g s: the space's folder");
   const ramRows = rows.find(g => g.name === "RAM").rows;
-  assert(ramRows.some(r => r.keys === "^b F" && r.what === "Stack or Files in the side column"), JSON.stringify(ramRows.slice(0, 3)));
+  assert(ramRows.some(r => r.keys === "^b F" && r.what === "Files in the side column, with the keys"), JSON.stringify(ramRows.slice(0, 3)));
+  assert(ramRows.some(r => r.keys === "^b S" && r.what === "the stack in the side column"), "^b S: the stack");
   assert(ramRows.every(r => r.keys.startsWith("^b ")), "RAM's are all ^b keys");
   // The ^b keys are found by what the bar is (the global key that opens a
   // mod keys.json has a section for), whatever order keys() lists them in:
@@ -7491,15 +7768,71 @@ console.log("PASS: hint bar: with the pointer on nothing, the main keys of the v
   assert(withId(ft, "ram-stack") && !withId(ft, "ram-files") && fv.files.watching === null && fv.files.shown === false);
   assert.equal(host.shared.get("ram.files.bar"), null, "its keys leave the window's bar");
   assert.deepEqual(HB().slice(0, 2), ["^b m", "SP view"], "which shows the view's own keys again");
-  // The SP view keeps its own choice, and starts at home.
+  // The SP view keeps its own choice, and starts at home. ^b F (the strip
+  // hears "files") shows Files in the view you're in, with the keyboard: the
+  // side column's copy asks Herdr for it once it draws Files (FILES_CLAIM).
+  // ^b F again leaves Files shown; ^b S (the strip hears "stack") brings the
+  // stack back and asks for nothing.
   host.shared.set("ram.zoom", "meta");
   FV();
   assert(withId(FV(), "ram-all"), "the main stick (Files is off in this view)");
-  const cmd2 = host.waiting.at(-1);
-  cmd2("files"); await settle();
+  let stripNext = host.waiting.at(-1);
+  const strip = async c => { const w = stripNext, before = host.waiting.length; w(c); await settle(); stripNext = host.waiting.slice(before).at(-1); };
+  const lefts = () => host.calls.filter(c => c.name === "pane.go");
+  fv.kb = null; host.keyboard = null; host.calls = [];
+  await strip("files");
   assert.deepEqual(host.shared.get("ram.files.on"), { space: false, meta: true }, "^b F: the view you're in");
-  FV(); await settle(); FV();
+  FV();
+  assert.deepEqual(lefts(), [], "not while it draws (Herdr's pane.go finds the column once it's drawn)");
+  await settle(); FV(); await settle();
   assert.deepEqual([fv.files.dirNow(), textOf(withId(FV(), "files-crumbs"))], ["/home/tester", ["~"]]);
+  assert.deepEqual(lefts(), [{ name: "pane.go", args: { direction: "left" } }], "with the keyboard: asked for once, as Files shows");
+  const claimed = host.shared.get("ram.files.claim"), realNow = Date.now;
+  Date.now = () => claimed;
+  await strip("files");
+  Date.now = realNow;
+  FV(); await settle();
+  assert.deepEqual([host.shared.get("ram.files.on").meta, host.shared.get("ram.files.claim") > claimed, lefts().length], [true, true, 2],
+    "^b F again: Files stays (no toggle), and asks for the keyboard again (a new time, even in the same millisecond)");
+  host.calls = [];
+  const claimBefore = host.shared.get("ram.files.claim");
+  await strip("stack"); FV(); await settle();
+  assert.deepEqual([host.shared.get("ram.files.on").meta, Boolean(withId(FV(), "ram-all")), lefts(), host.shared.get("ram.files.claim")],
+    [false, true, [], claimBefore], "^b S: the stack again, and nothing asked (no claim left for Files to find later)");
+  // Hidden in this view, the side column shows with either key (kept shown for it).
+  host.layout = { id: "root", type: "row", children: [{ id: "sidebar", type: "block", hidden: true }] };
+  host.shared.set("ram.side.hidden", { meta: true });
+  host.calls = [];
+  await strip("files");
+  assert.deepEqual([host.calls.filter(c => c.name.startsWith("layout.")), host.shared.get("ram.side.hidden")],
+    [[{ name: "layout.show", args: { id: "sidebar" } }], {}], "^b F with the column hidden: it shows, and stays shown in this view");
+  host.layout = null;
+  // Hidden since Herdr opened, the column had no copy yet: Herdr starts one
+  // as it shows, just after ^b F, and that copy takes the keyboard too.
+  const fresh = view({ role: "side" });
+  fresh.size = { width: 340, height: 900 };
+  host.calls = [];
+  R(fresh, { role: "side" }); await settle(); R(fresh, { role: "side" }); await settle();
+  assert.deepEqual(lefts(), [{ name: "pane.go", args: { direction: "left" } }], "a copy started just after ^b F: the keyboard, asked for once");
+  // An old ^b F (3 s ago or more) asks for nothing.
+  host.shared.set("ram.files.claim", Date.now() - 5000); fv.claimSeen = 0; host.calls = [];
+  FV(); await settle();
+  assert.deepEqual(lefts(), [], "a ^b F from 5 s ago is let be");
+  // The switch: Files comes with the keyboard; the stack, with the column
+  // holding the keys, gives them back to the terminal.
+  fv.kb = null; host.keyboard = null; host.calls = [];
+  click(FV(), "ram-side-files");
+  assert.deepEqual(lefts(), [{ name: "pane.go", args: { direction: "left" } }], "a click on Files (shown already): the keyboard");
+  await take("focus"); host.calls = [];
+  host.focused = { space: "s0", tab: "tab0-0", pane: "p0", terminal: "t1" };
+  click(FV(), "ram-side-stack");
+  assert.deepEqual([host.shared.get("ram.files.on").meta, host.calls], [false, [{ name: "pane.focus", args: { pane: "p0" } }]],
+    "a click on Stack: the stack, the keys back to the terminal");
+  click(FV(), "ram-side-files");
+  fv.kb = null; host.keyboard = null; host.calls = [];
+  click(FV(), "ram-side-stack");
+  assert.deepEqual([host.shared.get("ram.files.on").meta, host.calls], [false, []], "a click on Stack, the keys in the terminal: they stay there");
+  host.focused = null;
   host.shared.set("ram.zoom", "space");
   // Back to the fixture as it was.
   host.execHook = null; host.fs = null; host.mimes = null; host.files = wasFiles; host.keyboard = null; host.machines = [];

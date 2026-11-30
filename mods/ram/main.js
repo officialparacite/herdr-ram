@@ -58,11 +58,13 @@ import { KeysView, openKeys } from "./keys.js";
 // ones, [key, what], those keys.json has (filter(([k]) => k): no key, no hint).
 function mainKeys(lvl) {
   const k = command => terse(shortcut(command));
+  // ^b F or ^b S: whichever changes the side column (Files shown: the stack).
+  const side = filesOn(lvl) ? [k("ram.stack"), "stack"] : [k("ram.files"), "files"];
   const list = lvl === "meta"
     ? [[k("ram.space"), "BP view"], [k("ram.follow"), "follow"], [k("ram.bp"), "BP here"], [k("ram.changes"), "diff"],
-      [k("rg"), "search"], [k("ram.files"), "files"], [k("navigate"), "navigate"], [k("ram.settings"), "settings"], [k("app.help"), "all keys"]]
+      [k("rg"), "search"], side, [k("navigate"), "navigate"], [k("ram.settings"), "settings"], [k("app.help"), "all keys"]]
     : [[k("ram.meta"), "SP view"], [k("pane.go:left"), "side column"], [k("navigate"), "navigate"], [k("rg"), "search"],
-      [k("ram.files"), "files"], [k("lazygit"), "lazygit"], [k("ram.hunk"), "hunk"], [k("ram.settings"), "settings"], [k("app.help"), "all keys"]];
+      side, [k("lazygit"), "lazygit"], [k("ram.hunk"), "hunk"], [k("ram.settings"), "settings"], [k("app.help"), "all keys"]];
   return list.filter(([key]) => key);
 }
 
@@ -180,6 +182,8 @@ export const LEVELS = {
   space: { map: { px: 74 }, side: 340, rams: false },
 };
 const SIDE_HIDDEN = "ram.side.hidden", STICKS = "ram.sticks";
+// When ^b F last asked for Files with the keyboard (sideShow(), a time).
+const FILES_CLAIM = "ram.files.claim";
 // Whether level LVL keeps its side column hidden.
 export const sideHidden = lvl => shared(SIDE_HIDDEN)?.[lvl] === true;
 // Whether the space sticks show: in meta, unless P hid them.
@@ -316,11 +320,14 @@ export default class Ram extends View {
     if (role === "hint") {
       if ((shared(HINT) ?? []).length) setShared(HINT, []);
       if (shared(FILES_BAR)) setShared(FILES_BAR, null);
+      // ctrl-b j from the side column (or from a terminal with nothing under
+      // it) lands here: hand the keyboard straight back.
+      this.bounce("up", cx);
       return;
     }
     // With "focusable" (mod.json), ctrl-b h j k l can give a copy the keyboard.
-    // The side column takes it (its rows, keyboard()); the strip, the sticks and
-    // the peek strip hand it straight back the way it came.
+    // The side column takes it (its rows, keyboard()); the strip, the sticks,
+    // the peek strip and the hint bar hand it straight back the way it came.
     if (role === "peek") {
       cx.timer.every(1500, cx => this.readPeek(cx));
       this.bounce("up", cx);
@@ -357,14 +364,25 @@ export default class Ram extends View {
       cx.timer.every(2000, cx => {
         if (window()?.active && level() === "space") this.readTails(cx, activeSpace()?.id ?? "");
       });
-      // The keyboard, while ctrl-b h has given it to this column (keyboard()).
+      // The keyboard, while ctrl-b h (or a click in Files, files.js claim())
+      // has given it to this column (keyboard()).
       this.handle = cx.focus_handle();
       this.kb = null;
+      this.leaveAt = 0;
+      // The newest ^b F this copy acted on (filesSide()). A copy that starts
+      // just after one (the column was hidden since Herdr opened: ^b F shows
+      // it, and only then does Herdr start its copy) still acts on it.
+      this.claimSeen = 0;
       this.bindSide(cx);
       cx.spawn(async cx => {
         for (;;) {
           const c = await nextCommand();
+          // ^b S gives the keyboard to the terminal. Herdr hands it back here
+          // as the key bar closes (the column had it when the bar opened), just
+          // after "stack": that one is passed on instead of taken.
+          if (c === "stack") { this.leaveAt = Date.now(); continue; }
           if (c !== "focus") continue;
+          if (Date.now() - this.leaveAt < 500) { this.leaveAt = 0; this.kbLeave(); cx.notify(); continue; }
           this.kb = { at: this.kb?.at ?? 0, since: Date.now() };
           this.bindSide(cx);
           this.handle.focus();
@@ -427,10 +445,10 @@ export default class Ram extends View {
     // (search, search.js), ram.follow, ram.enter (the e square), ram.bp (BP moves to SP),
     // ram.peek (P: meta's sticks, or the space level's peek strip, on or off),
     // ram.changes (the main stick's view), ram.credits (credits.js),
-    // ram.settings (settings.js), ram.files (the side column's Files, in the
-    // view you're in, files.js), ram.keys (RAM's key list, keys.js; ^b ? asks
-    // for it in RAM), ram.zoom, ram.back. "focus": the keyboard, handed
-    // straight back.
+    // ram.settings (settings.js), ram.files and ram.stack (the side column's
+    // Files or its stack, in the view you're in: sideShow(); files.js),
+    // ram.keys (RAM's key list, keys.js; ^b ? asks for it in RAM), ram.zoom,
+    // ram.back. "focus": the keyboard, handed straight back.
     cx.spawn(async cx => {
       for (;;) {
         const c = await nextCommand();
@@ -458,7 +476,7 @@ export default class Ram extends View {
         else if (c === "back") this.back(cx);
         else if (c === "credits") openCredits();
         else if (c === "settings") openSettings();
-        else if (c === "files") setFilesOn(lvl, !filesOn(lvl));
+        else if (c === "files" || c === "stack") this.sideShow(c === "files");
         else if (c === "keys") openKeys();
         cx.notify();
       }
@@ -473,6 +491,20 @@ export default class Ram extends View {
         if (c === "focus") run("pane.go", { direction: dir });
       }
     });
+  }
+
+  // ^b F and ^b S: the side column's Files or its stack, in the view you're
+  // in (the column shown too, if this view had it hidden). Files comes with
+  // the keyboard, as a click in it does: the side column's copy claims it the
+  // next time it draws Files (FILES_CLAIM), when the column is on screen for
+  // Herdr's pane.go to find. The stack leaves the keyboard with the terminal
+  // (the side copy's "stack": if the column had it, it passes it on).
+  sideShow(files) {
+    const lvl = level();
+    if (filesOn(lvl) !== files) setFilesOn(lvl, files);
+    if (sidebarHidden()) { keepHidden(lvl, false); run("layout.show", { id: "sidebar" }); }
+    // A new time each press (two in one millisecond would read as one).
+    if (files) setShared(FILES_CLAIM, Math.max(Date.now(), (Number(shared(FILES_CLAIM)) || 0) + 1));
   }
 
   refreshMachines(cx) {
@@ -1164,11 +1196,23 @@ export default class Ram extends View {
     this.kb = null;
     return false;
   }
-  // The keyboard comes here (a click in Files' list, a rename that ended).
+  // The keyboard comes here (a rename that ended: Herdr already has it here).
   kbTake() {
     if (!this.handle) return;
     this.kb = { at: this.kb?.at ?? 0, since: Date.now() };
     this.handle.focus();
+  }
+  // A click in Files (or ^b F, the switch's Files) gives the column the
+  // keyboard, as ctrl-b h does: Herdr moves it here from the terminal
+  // (pane.go left; in a tab split side by side, one step per pane), so it
+  // knows where the keys are, hands them back here when its own windows
+  // close, and ^b l and Esc take them back to the terminal. A zoomed tab's
+  // panes would change instead: there the column takes the keys itself.
+  kbClaim() {
+    if (!this.handle || this.kbOn()) return;
+    const tab = activeSpace()?.tabs.find(t => t.active);
+    if (tab?.zoomed) { this.kbTake(); return; }
+    for (let i = 0; i < Math.max(1, Number(tab?.panes) || 1); i++) run("pane.go", { direction: "left" });
   }
 
   // A clickable part, ACT its keys: { open, close, rename, fold(open), hint }.
@@ -1224,10 +1268,15 @@ export default class Ram extends View {
     cx.notify();
   }
 
-  // The keyboard back to the terminal (Esc, or Files' q).
+  // The keyboard back to the terminal (Esc, Files' q, ^b S): to the pane the
+  // tab shown has focused, which is where it came from (a click or ctrl-b h),
+  // whether or not Herdr knows the column had it.
   kbLeave() {
     this.kb = null;
-    run("pane.go", { direction: "right" });
+    const f = focused();
+    if (f?.pane) run("pane.focus", { pane: f.pane });
+    else if (f?.terminal) run("pane.focus", { terminal: f.terminal });
+    else run("pane.go", { direction: "right" });
   }
 
   // The bottom row: Settings / Keys / Commands / Find. In Files the keys are
@@ -1682,22 +1731,29 @@ export default class Ram extends View {
       .child(this.kbBottom(false));
   }
 
-  // The side column's top: Stack | Files (^b F), the view you're in's own.
-  // Stack is what the column always had (the main stick in the SP view);
-  // Files is the file manager (files.js).
+  // The side column's top: Stack | Files (^b S, ^b F), the view you're in's
+  // own. Stack is what the column always had (the main stick in the SP
+  // view); Files is the file manager (files.js). Files comes with the
+  // keyboard, as a click in it does; the stack leaves it with the terminal.
   sideSwitch() {
-    const t = theme(), lvl = level(), on = filesOn(lvl), key = terse(shortcut("ram.files"));
-    const seg = (id, label, mine) => hint(h_flex().id(id).flex_1().h_full().items_center().justify_center().rounded(2)
+    const t = theme(), lvl = level(), on = filesOn(lvl);
+    const seg = (id, label, mine, files) => hint(h_flex().id(id).flex_1().h_full().items_center().justify_center().rounded(2)
       .text_size(11 * U).text_color(mine ? t.foreground : t.dim).when(mine, el => el.bg(t.raised).font_semibold())
       .when(!mine, el => el.cursor_pointer().hover(st => st.bg(t.hover).text_color(t.muted))), id,
-      mine ? `${label}: shown` : `${label} \u00b7 Click: show ${label === "Files" ? "the files here" : "the stack again"}`, key)
+      mine ? `${label}: shown` : `${label} \u00b7 Click: show ${files ? "the files here, with the keys" : "the stack again"}`,
+      terse(shortcut(files ? "ram.files" : "ram.stack")))
       .on_mouse_down("left", stop)
-      .on_click((_e, cx) => { cx.stop_propagation(); if (!mine) { setFilesOn(lvl, !on); cx.notify(); } })
+      .on_click((_e, cx) => {
+        cx.stop_propagation();
+        if (!mine) setFilesOn(lvl, files);
+        if (files) this.kbClaim(); else if (this.kbOn()) this.kbLeave();
+        cx.notify();
+      })
       .child(label);
     return h_flex().id("ram-side-switch").h(SWITCH_H).flex_none().px(6 * U).py(4 * U).border_b(1).border_color(t.border)
       .child(h_flex().flex_1().h_full().p(2).gap(2).rounded(3).border(1).border_color(t.border)
-        .child(seg("ram-side-stack", "Stack", !on))
-        .child(seg("ram-side-files", "Files", on)));
+        .child(seg("ram-side-stack", "Stack", !on, false))
+        .child(seg("ram-side-files", "Files", on, true)));
   }
 
   // The side column in Files (either view): the switch, the file manager
@@ -1705,6 +1761,13 @@ export default class Ram extends View {
   filesSide(cx) {
     const t = theme();
     this.kbStart();
+    // ^b F asked for Files with the keyboard (sideShow()): it's on screen now,
+    // so Herdr's pane.go can find the column, just after this drawing.
+    const claim = Number(shared(FILES_CLAIM)) || 0;
+    if (claim > this.claimSeen && Date.now() - claim < 3000) {
+      this.claimSeen = claim;
+      cx.timer.after(0, () => this.kbClaim());
+    }
     const h = Math.max(120 * U, this.size.height - 2 - SWITCH_H - KEYS_H);
     return this.sized(this.kbRoot(v_flex().id("ram-side").size_full().bg(t.chrome).rounded(2).border(1).border_color(t.border).overflow_hidden(), cx))
       .child(this.sideSwitch())

@@ -25,7 +25,7 @@ SRC = os.path.expanduser(os.environ.get("RAM_SRC", os.path.dirname(HERE)))
 TEST = os.environ.get("RAM_TEST", "verify.mjs")
 COPY = os.environ.get("RAM_MUT_DIR", "/tmp/ram-mut")
 PARTS = ["keys.json", ".gitignore", "RECIPE.md", "layouts", "themes", "mods/ram", "mods/prefix", "mods/text-bigger",
-         "mods/text-smaller", "mods/ram-menu", "mods/ram-prefix", "mods/ram-text-bigger", "mods/ram-text-smaller",
+         "mods/text-smaller", "mods/ram-menu", "mods/ram-toast", "mods/ram-prefix", "mods/ram-text-bigger", "mods/ram-text-smaller",
          "mods/night-city", "mods/traveler-spaces"]
 
 

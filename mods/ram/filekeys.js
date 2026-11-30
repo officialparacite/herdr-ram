@@ -2,10 +2,14 @@
 // RAM's own few and Finder's ⌘ keys beside them. One table says what each
 // key does (files.js run()), what the which-key box lists after a first key,
 // and what RAM's key list shows (keys.js). They only work while Files has
-// the keyboard (^b h). Each entry: [keys, action, words, group]. A key is
-// written as spell() spells an event: "j", "G" (shift-g), "?" (the character
-// typed), "ctrl-d", "cmd-c", "space", "enter", "escape", "f1"; two keys with
-// a space between ("g g").
+// the keyboard (a click in it, ^b F or ^b h). Each entry: [keys, action,
+// words, group]. A key is written as spell() spells an event: "j", "G"
+// (shift-g), "?" (the character typed), "ctrl-d", "cmd-c", "space", "enter",
+// "escape", "f1"; two keys with a space between ("g g"). LINUX_ONLY: keys
+// for Linux, where Omarchy sends Super-C, Super-V and Super-X to a terminal
+// app as Ctrl-Insert, Shift-Insert and Ctrl-X (its universal copy and paste);
+// the key list leaves them out on a Mac.
+export const LINUX_ONLY = new Set(["ctrl-insert", "shift-insert", "ctrl-x"]);
 export const FILE_KEYS = [
   [["j", "down"], "next", "down", "Move"],
   [["k", "up"], "prev", "up", "Move"],
@@ -28,9 +32,9 @@ export const FILE_KEYS = [
   [["o", "enter"], "open", "open", "Open"],
   [["O", "shift-enter"], "openwith", "open with…", "Open"],
   [["tab"], "preview", "preview", "Open"],
-  [["y", "cmd-c"], "yank", "copy", "Copy and paste"],
-  [["x", "cmd-x"], "cut", "cut", "Copy and paste"],
-  [["p", "cmd-v"], "paste", "paste (a taken name gets _1)", "Copy and paste"],
+  [["y", "cmd-c", "ctrl-insert"], "yank", "copy", "Copy and paste"],
+  [["x", "cmd-x", "ctrl-x"], "cut", "cut", "Copy and paste"],
+  [["p", "cmd-v", "shift-insert"], "paste", "paste (a taken name gets _1)", "Copy and paste"],
   [["P"], "pasteover", "paste over what's there (asks first)", "Copy and paste"],
   [["Y", "X"], "unyank", "forget what was copied", "Copy and paste"],
   [["-"], "link", "link to it here", "Copy and paste"],
@@ -67,6 +71,7 @@ export const FILE_KEYS = [
   [["z"], "fzf", "jump to a file or folder (fzf)", "Jump"],
   [["Z"], "zoxide", "jump to a folder you use (zoxide)", "Jump"],
   [["g h"], "go:home", "home", "Go"],
+  [["g s"], "go:space", "the space's folder (home with no space open)", "Go"],
   [["g c"], "go:config", "~/.config", "Go"],
   [["g d"], "go:downloads", "~/Downloads", "Go"],
   [["g t"], "go:trash", "the Trash", "Go"],
