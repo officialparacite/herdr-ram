@@ -437,10 +437,15 @@ replace, a ctrl-b key bar and a Neovim theme.
 - On a Mac, `y` and ⌘C (this computer's files only) also run `CLIP_FILES`
   (`fileops.js`) with `osascript -l JavaScript`: the files as file URLs, as
   Finder copies them, with their quoted paths as the text, after
-  `write_to_clipboard` has put the text there. One runs at a time; copies made
-  meanwhile wait, and only the newest of them goes. Another machine's files
-  stay text: Herdr pastes copied files into a terminal as if dropped, so a
-  copy fetched here would give a terminal there the copy's path.
+  `write_to_clipboard` has put the text there. The script clears the
+  clipboard, puts the files on and then the text, on the first file's item as
+  Finder does (set first, the text would be an item of its own ahead of the
+  files, which apps may paste as text), and puts the text on in a `finally`,
+  so a clipboard that takes no files still gets the text instead of being left
+  empty. One runs at a time; copies made meanwhile wait, and only the newest
+  of them goes. Another machine's files stay text: Herdr pastes copied files
+  into a terminal as if dropped, so a copy fetched here would give a terminal
+  there the copy's path.
 - Find, filter and the jumps, as you type: `/` and `?` open a line in the
   footer; each change finds from where the find started (down, or up for `?`;
   a capital makes it match case), lights every match in the names
@@ -730,12 +735,15 @@ not renamed. Everything replaced goes first to
   and the way back is `pane.focus` on the pane the shown tab has focused. A
   `pane.go` while a popup is open (the key bar's own keys, a right-click menu)
   takes effect when it closes.
-- The key bar runs its command before it closes. Closed first, Herdr would
-  hand the keyboard back to the side column if it had it, then run the
-  `pane.go` away from it, and the column's `"focus"` would arrive after and
-  take the keys back (`^b l` needed two presses from Files, `^b n` left the
-  keys there). `^b S` moves the keys away on purpose, so the column passes on
-  the one `"focus"` that comes within 500 ms of its `stack`.
+- The key bar runs its command before it closes, and closes in a `finally`:
+  Herdr's `run` throws at once on arguments it refuses (a pane given as a
+  number), and a bar left open would cover the window, taking every key and
+  click until Esc. Closed first, Herdr would hand the keyboard back to the
+  side column if it had it, then run the `pane.go` away from it, and the
+  column's `"focus"` would arrive after and take the keys back (`^b l` needed
+  two presses from Files, `^b n` left the keys there). `^b S` moves the keys
+  away on purpose, so the column passes on the one `"focus"` that comes within
+  500 ms of its `stack`.
 - Herdr sizes its own `toast` mod's cards to their text but a layout's own
   card at 340x72, so RAM's card shows a notice's first line and opens one
   that's cut short whole on a click.
