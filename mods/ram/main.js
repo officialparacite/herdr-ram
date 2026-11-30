@@ -1348,11 +1348,15 @@ export default class Ram extends View {
   grab(kind, id, group) { this.drag = { kind, id, group, over: id }; }
 
   // A space or tab others can be dropped on: MOVE(from) puts FROM at its spot.
+  // A drag needs the button still down: a press whose release this part never
+  // heard about (a plain click on a STACK row left the drag on, so moving the
+  // pointer drew the drop line) ends on the next move without it.
   droppable(el, kind, id, group, move) {
     return el
-      .on_mouse_move((_e, cx) => {
+      .on_mouse_move((e, cx) => {
         const d = this.drag;
         if (!d || d.kind !== kind) return;
+        if (e?.pressed_button !== "left") { this.drag = null; cx.notify(); return; }
         const over = d.group === group ? id : null;
         if (d.over !== over) { d.over = over; cx.notify(); }
       })
