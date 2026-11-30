@@ -24,17 +24,20 @@
 // from the SP view they stay there unless e (ctrl-b e, the settings window) is
 // on. Search (ctrl-b /, the BP view's / search) is a window over the window
 // (search.js), for the terminal you're in.
-// Roles "hunk-menu", "lang", "git-init", "search", "credits" and "settings"
-// are dialogs ("search" is also ram-search's tab). A click on the strip's space
+// Roles "hunk-menu", "lang", "git-init", "search", "credits", "settings" and
+// "file-preview" are dialogs ("search" is also ram-search's tab); "file-menu"
+// is Files' right-click menu (files.js). A click on the strip's space
 // name (top left) or ctrl-b R opens the credits (credits.js); the settings
-// button (top right) or ctrl-b o opens RAM's settings (settings.js).
+// button (top right) or ctrl-b o opens RAM's settings (settings.js). The side
+// column's top switches it between its stack and Files, a file manager
+// (files.js; ctrl-b F), in each view.
 // The model, exit history and git info are night-city's (model.js, git.js).
 import { View, div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { agents, spaces, panes, terminals, props, run, theme, setAgentOrder, window, exec, hc,
   settings, openOverlay, shared, setShared, notify, nextCommand, home, layout, focused } from "herdr";
 import { scene, remember, confirm, towers } from "./model.js";
-import { Git } from "./git.js";
+import { Git, place } from "./git.js";
 import { AllStick } from "./all.js";
 import { LangData, LangView, INCLUDE, summarize, langBar, shareText, filesText, visible } from "./langs.js";
 import { HUNK_LABEL, COMMANDS, labelOf, Sessions, entries, nameOf, HunkMenu, marker,
@@ -48,6 +51,8 @@ import { GitInit, TOOL_OPEN } from "./gitinit.js";
 import { SearchView, openSearch } from "./search.js";
 import { Credits, openCredits } from "./credits.js";
 import { Settings, openSettings } from "./settings.js";
+import { Files, FileMenu, FileAsk, FilePreview, FileJump, filesOn, setFilesOn, FILES_BAR } from "./files.js";
+import { KeysView, openKeys } from "./keys.js";
 
 // The hint bar's keys with the pointer on nothing: the view you're in's main
 // ones, [key, what], those keys.json has (filter(([k]) => k): no key, no hint).
@@ -55,9 +60,9 @@ function mainKeys(lvl) {
   const k = command => terse(shortcut(command));
   const list = lvl === "meta"
     ? [[k("ram.space"), "BP view"], [k("ram.follow"), "follow"], [k("ram.bp"), "BP here"], [k("ram.changes"), "diff"],
-      [k("rg"), "search"], [k("navigate"), "navigate"], [k("ram.settings"), "settings"], [k("app.help"), "all keys"]]
+      [k("rg"), "search"], [k("ram.files"), "files"], [k("navigate"), "navigate"], [k("ram.settings"), "settings"], [k("app.help"), "all keys"]]
     : [[k("ram.meta"), "SP view"], [k("pane.go:left"), "side column"], [k("navigate"), "navigate"], [k("rg"), "search"],
-      [k("lazygit"), "lazygit"], [k("ram.hunk"), "hunk"], [k("ram.settings"), "settings"], [k("app.help"), "all keys"]];
+      [k("ram.files"), "files"], [k("lazygit"), "lazygit"], [k("ram.hunk"), "hunk"], [k("ram.settings"), "settings"], [k("app.help"), "all keys"]];
   return list.filter(([key]) => key);
 }
 
@@ -119,6 +124,10 @@ const SLIDERS = "mods/ram/sliders.svg";
 // and the keys row. Each has a 1 px top border.
 const GIT_PAD = 7 * U, GIT_GAP = 3 * U, GIT_TOP = 19 * U, GIT_LINE = 17 * U;
 const KEY_H = 28 * U, KEY_PAD = 3 * U, KEYS_H = 1 + 2 * KEY_PAD + KEY_H;
+// The Stack | Files switch at the side column's top (its bottom border included).
+const SWITCH_H = 28 * U;
+// The side column's key context, where its Tab is bound (bindSide()).
+const SIDE_CONTEXT = "RamSide";
 const shownFiles = (g, max) => Math.min(g?.files?.length ?? 0, max);
 const moreFiles = (g, shown) => (g.files?.length ?? 0) > shown || g.dirty > shown;
 function gitHeight(g, max) {
@@ -296,9 +305,19 @@ export default class Ram extends View {
     if (role === "search") { this.searchView = new SearchView(cx); return; }
     if (role === "credits") { this.creditsView = new Credits(cx); return; }
     if (role === "settings") { this.settingsView = new Settings(cx, { level, sidebarHidden, sideHidden, keepHidden }); return; }
+    if (role === "file-menu") { this.fileMenu = new FileMenu(cx); return; }
+    if (role === "file-ask") { this.askView = new FileAsk(cx); return; }
+    if (role === "file-preview") { this.previewView = new FilePreview(cx); return; }
+    if (role === "file-jump") { this.jumpView = new FileJump(cx); return; }
+    if (role === "keys") { this.keysView = new KeysView(cx); return; }
     // The hint bar along the bottom (hintBar()): it only draws. Hints left
-    // from before (the list is kept with the shared state) go.
-    if (role === "hint") { if ((shared(HINT) ?? []).length) setShared(HINT, []); return; }
+    // from before (the list is kept with the shared state) go, and so does
+    // Files' key row (files.js shareBar()).
+    if (role === "hint") {
+      if ((shared(HINT) ?? []).length) setShared(HINT, []);
+      if (shared(FILES_BAR)) setShared(FILES_BAR, null);
+      return;
+    }
     // With "focusable" (mod.json), ctrl-b h j k l can give a copy the keyboard.
     // The side column takes it (its rows, keyboard()); the strip, the sticks and
     // the peek strip hand it straight back the way it came.
@@ -320,6 +339,8 @@ export default class Ram extends View {
         const s = activeSpace(), g = s ? this.gitInfo.info(s, panes()) : null;
         if (g?.top) this.langs.tick(s.machine, g.top, g.branch, cx);
       }
+      // Files (files.js): a change seen reloads, another machine's folder is read again.
+      if (role === "side") this.files?.tick(cx);
     });
     if (role === "side") {
       // Other machines, as Traveler lists them: `hc machine ls`, every 15 s.
@@ -329,6 +350,8 @@ export default class Ram extends View {
       // In meta this column is the main stick (all.js).
       this.all = new AllStick(this);
       this.langs = new LangData();
+      // Files: the column's other half (the switch at its top, ^b F), files.js.
+      this.files = new Files(this, { level });
       // The running commands' last lines, for its heap's rows (the space level's).
       this.tail = new Tail();
       cx.timer.every(2000, cx => {
@@ -337,11 +360,13 @@ export default class Ram extends View {
       // The keyboard, while ctrl-b h has given it to this column (keyboard()).
       this.handle = cx.focus_handle();
       this.kb = null;
+      this.bindSide(cx);
       cx.spawn(async cx => {
         for (;;) {
           const c = await nextCommand();
           if (c !== "focus") continue;
           this.kb = { at: this.kb?.at ?? 0, since: Date.now() };
+          this.bindSide(cx);
           this.handle.focus();
           cx.notify();
         }
@@ -402,8 +427,10 @@ export default class Ram extends View {
     // (search, search.js), ram.follow, ram.enter (the e square), ram.bp (BP moves to SP),
     // ram.peek (P: meta's sticks, or the space level's peek strip, on or off),
     // ram.changes (the main stick's view), ram.credits (credits.js),
-    // ram.settings (settings.js), ram.zoom, ram.back. "focus": the keyboard,
-    // handed straight back.
+    // ram.settings (settings.js), ram.files (the side column's Files, in the
+    // view you're in, files.js), ram.keys (RAM's key list, keys.js; ^b ? asks
+    // for it in RAM), ram.zoom, ram.back. "focus": the keyboard, handed
+    // straight back.
     cx.spawn(async cx => {
       for (;;) {
         const c = await nextCommand();
@@ -431,6 +458,8 @@ export default class Ram extends View {
         else if (c === "back") this.back(cx);
         else if (c === "credits") openCredits();
         else if (c === "settings") openSettings();
+        else if (c === "files") setFilesOn(lvl, !filesOn(lvl));
+        else if (c === "keys") openKeys();
         cx.notify();
       }
     });
@@ -734,6 +763,9 @@ export default class Ram extends View {
     if (g === undefined) return undefined;
     return g?.top || this.gitInfo?.folders(s, ps)[0] || s.folder || "";
   }
+  // Where Files starts in space S: its tools' folder, else where its first
+  // terminal is, else its own ("": its machine's home).
+  spaceFolder(s) { return this.toolFolder(s) || place(s, panes()) || s.folder || ""; }
 
   // A tool (TOOLS) in space S, at toolFolder(). lazygit in a folder that isn't
   // in a repo first asks what lazygit would ask (its dialog, gitinit.js), unless
@@ -1132,6 +1164,12 @@ export default class Ram extends View {
     this.kb = null;
     return false;
   }
+  // The keyboard comes here (a click in Files' list, a rename that ended).
+  kbTake() {
+    if (!this.handle) return;
+    this.kb = { at: this.kb?.at ?? 0, since: Date.now() };
+    this.handle.focus();
+  }
 
   // A clickable part, ACT its keys: { open, close, rename, fold(open), hint }.
   // The outlined one is drawn with a cyan outline over it.
@@ -1142,19 +1180,33 @@ export default class Ram extends View {
     return el.relative().child(div().absolute().top(0).left(0).right(0).bottom(0).rounded(2).border(1).border_color(CYAN));
   }
 
-  // The column's root takes the keys while it has the keyboard.
+  // The column's root takes the keys while it has the keyboard. Tab never
+  // comes as a key (the UI kit's root takes it to move between controls), so
+  // it is bound in the column's own key context (bindSide()), as the search
+  // window binds its own: Files' Tab is its preview.
   kbRoot(el, cx) {
     if (!this.handle) return el;
-    return el.track_focus(this.handle).on_key_down((e, cx) => this.kbKey(e, cx));
+    return el.key_context(SIDE_CONTEXT).track_focus(this.handle).on_key_down((e, cx) => this.kbKey(e, cx))
+      .on_action("ram_side.tab", (_e, cx) => this.kbKey({ key: "tab", keystroke: "tab", modifiers: {} }, cx));
+  }
+  // A keys.json reload drops a script's bindings, so this runs at each ^b h too.
+  bindSide(cx) {
+    try { cx.bind_keys?.([{ keystroke: "tab", action: "ram_side.tab", context: SIDE_CONTEXT }]); } catch (_) { /* Tab stays the UI kit's */ }
   }
 
   kbKey(e, cx) {
+    // In Files (files.js) the keys are its own (yazi's): it says which it
+    // used. A line being typed there takes its own keys too, so this runs
+    // even without the keyboard's grace period.
+    if (this.files && filesOn(level()) && (this.kbOn() || this.files.typing)) {
+      if (this.files.key(e, cx)) { cx.stop_propagation(); cx.notify(); }
+      return;
+    }
     if (!this.kbOn()) return;
     const list = this.kbList ?? [], k = e.key;
     if (k === "escape") {
-      this.kb = null;
+      this.kbLeave();
       cx.stop_propagation();
-      run("pane.go", { direction: "right" });
       cx.notify();
       return;
     }
@@ -1172,16 +1224,23 @@ export default class Ram extends View {
     cx.notify();
   }
 
-  // The bottom row: Settings / Keys / Commands / Find, or while the column has
-  // the keyboard the keys for the outlined part.
+  // The keyboard back to the terminal (Esc, or Files' q).
+  kbLeave() {
+    this.kb = null;
+    run("pane.go", { direction: "right" });
+  }
+
+  // The bottom row: Settings / Keys / Commands / Find. In Files the keys are
+  // in the window's hint bar instead (the user's ask), so this row stays.
   kbBottom(compact) {
-    if (!this.kbOn()) return this.keysRow(compact);
+    if (!this.kbOn() || (this.files && filesOn(level()))) return this.keysRow(compact);
     const t = theme(), it = (this.kbList ?? [])[Math.max(0, Math.min(this.kb.at, (this.kbList ?? []).length - 1))];
     const part = (k, what) => h_flex().gap(4 * U).flex_none().items_center()
       .child(div().text_size(10.5 * U).font_semibold().text_color(AMBER).child(k))
       .child(div().text_size(10.5 * U).text_color(t.muted).child(what));
-    return h_flex().id("ram-kb-keys").h(KEYS_H).flex_none().px(10 * U).gap(10 * U).items_center().overflow_hidden()
-      .border_t(1).border_color(CYAN)
+    const row = h_flex().id("ram-kb-keys").h(KEYS_H).flex_none().px(10 * U).gap(10 * U).items_center().overflow_hidden()
+      .border_t(1).border_color(CYAN);
+    return row
       .child(part("\u2191\u2193", "move"))
       .when(Boolean(it?.open), el => el.child(part("\u23ce", it.hint ?? "open")))
       .when(Boolean(it?.close), el => el.child(part("x", "close")))
@@ -1565,8 +1624,9 @@ export default class Ram extends View {
 
   // meta, under the terminal: every space as a stick of memory, side by side,
   // as tall as this block, all the same width (narrowing to 80% of the least
-  // before they scroll sideways); a scan line sweeps across. The main stick
-  // (0x00 @) is the side column in meta (metaSide()).
+  // before they scroll sideways). Nothing sweeps across them (the scan line
+  // went, the user's ask). The main stick (0x00 @) is the side column in meta
+  // (metaSide()).
   rams(cx) {
     const t = theme(), ps = panes(), data = readScene(this);
     // The exit history only shows here (agents that just ended, as "freed").
@@ -1596,11 +1656,8 @@ export default class Ram extends View {
       .when(!blocks.length, el => el.child(div().text_size(13 * U).text_color(t.muted).child("No regions yet: open a space to allocate one.")))
       // + (a new space): a square as wide as NEW_W. (follow and e are in the settings window.)
       .child(v_flex().id("ram-stick-buttons").flex_none().gap(6 * U).child(this.newSpace()));
-    const scan = div().id("ram-scan").absolute().top(0).bottom(0).left(0).w(2 * U).bg("#7dff9b1f");
-    if (this.motion()) scan.loop("left", { from: 0, to: Math.max(2, width - 2), period: 7000 });
     return this.sized(v_flex().id("ram-rams").relative().size_full().overflow_hidden())
-      .child(div().id("ram-rams-scroll").size_full().overflow_x_scrollbar().child(regions))
-      .child(scan);
+      .child(div().id("ram-rams-scroll").size_full().overflow_x_scrollbar().child(regions));
   }
 
   // meta's side column: the main stick (0x00 @, all.js) over .rodata and the
@@ -1610,11 +1667,42 @@ export default class Ram extends View {
   metaSide(cx) {
     const t = theme(), data = readScene(this);
     const pad = 6 * U, below = machinesHeight((this.machines ?? []).length) + KEYS_H;
-    const w = Math.max(160 * U, this.size.width - 2 - 2 * pad), h = Math.max(150 * U, this.size.height - 2 - below - 2 * pad);
+    const w = Math.max(160 * U, this.size.width - 2 - 2 * pad), h = Math.max(150 * U, this.size.height - 2 - SWITCH_H - below - 2 * pad);
     this.kbStart();
     return this.sized(this.kbRoot(v_flex().id("ram-side").size_full().bg(t.chrome).rounded(2).border(1).border_color(t.border).overflow_hidden(), cx))
+      .child(this.sideSwitch())
       .child(div().id("ram-side-all").flex_1().min_h(0).p(pad).overflow_hidden().child(this.all.render(data, w, h, cx)))
       .child(this.machinesRegion(false))
+      .child(this.kbBottom(false));
+  }
+
+  // The side column's top: Stack | Files (^b F), the view you're in's own.
+  // Stack is what the column always had (the main stick in the SP view);
+  // Files is the file manager (files.js).
+  sideSwitch() {
+    const t = theme(), lvl = level(), on = filesOn(lvl), key = terse(shortcut("ram.files"));
+    const seg = (id, label, mine) => hint(h_flex().id(id).flex_1().h_full().items_center().justify_center().rounded(2)
+      .text_size(11 * U).text_color(mine ? t.foreground : t.dim).when(mine, el => el.bg(t.raised).font_semibold())
+      .when(!mine, el => el.cursor_pointer().hover(st => st.bg(t.hover).text_color(t.muted))), id,
+      mine ? `${label}: shown` : `${label} \u00b7 Click: show ${label === "Files" ? "the files here" : "the stack again"}`, key)
+      .on_mouse_down("left", stop)
+      .on_click((_e, cx) => { cx.stop_propagation(); if (!mine) { setFilesOn(lvl, !on); cx.notify(); } })
+      .child(label);
+    return h_flex().id("ram-side-switch").h(SWITCH_H).flex_none().px(6 * U).py(4 * U).border_b(1).border_color(t.border)
+      .child(h_flex().flex_1().h_full().p(2).gap(2).rounded(3).border(1).border_color(t.border)
+        .child(seg("ram-side-stack", "Stack", !on))
+        .child(seg("ram-side-files", "Files", on)));
+  }
+
+  // The side column in Files (either view): the switch, the file manager
+  // (files.js) and the keys; while the column has the keyboard, the file keys.
+  filesSide(cx) {
+    const t = theme();
+    this.kbStart();
+    const h = Math.max(120 * U, this.size.height - 2 - SWITCH_H - KEYS_H);
+    return this.sized(this.kbRoot(v_flex().id("ram-side").size_full().bg(t.chrome).rounded(2).border(1).border_color(t.border).overflow_hidden(), cx))
+      .child(this.sideSwitch())
+      .child(this.files.render(this.size.width - 2, h, cx))
       .child(this.kbBottom(false));
   }
 
@@ -1693,6 +1781,10 @@ export default class Ram extends View {
   // rows when it isn't this column's level. Both labels count their rows, so a
   // short column (meta) can show fewer rows and still say how many there are.
   side(cx) {
+    // Files (files.js) in the view you're in, else the stack (or the main stick).
+    this.files?.take(cx);
+    if (this.files && filesOn(level())) return this.filesSide(cx);
+    this.files?.hide();
     if (level() === "meta") return this.metaSide(cx);
     const t = theme(), compact = false;
     const data = readScene(this), s = data.spaces.find(x => x.active);
@@ -1711,7 +1803,7 @@ export default class Ram extends View {
       ...(s ? [this.reach(this.searchButton(s), "ram-rg", { open: cx => this.search(cx, s), hint: "search" })] : []),
       this.reach(this.mini("ram-space-new", "+", "New space \u00b7 Click: push a new space onto the stack", () => run("space.new"), null,
         terse(shortcut("space.new"))), "ram-space-new", { open: () => run("space.new"), hint: "new space" })]);
-    if (!s) return this.sized(shell).child(stackLabel)
+    if (!s) return this.sized(shell).child(this.sideSwitch()).child(stackLabel)
       .child(div().flex_1().px(10 * U).py(6 * U).text_size(13 * U).text_color(t.muted).child("No space yet"))
       .child(this.machinesRegion(compact)).child(this.kbBottom(compact));
     const current = s.tabs.find(x => x.active);
@@ -1737,7 +1829,7 @@ export default class Ram extends View {
     const langList = langFiles ? summarize(langFiles, shared(INCLUDE) ?? []) : [];
     let langOn = Boolean(g), langRows = Math.min(LANG_ROWS, langList.length);
     const langH = () => langOn ? langHeight(langRows, langRows > 0 && langRows < langList.length, langList.length > 0) : 0;
-    const fixed = files => 2 + (20 + 20 + 6) * U + machinesHeight((this.machines ?? []).length) + gitHeight(g, files) + hunkH + langH() + KEYS_H;
+    const fixed = files => 2 + SWITCH_H + (20 + 20 + 6) * U + machinesHeight((this.machines ?? []).length) + gitHeight(g, files) + hunkH + langH() + KEYS_H;
     let gitFiles = 4;
     const enough = 3 * stackRow + 2 * heapRow;
     while (langOn && langRows > 0 && this.size.height - fixed(gitFiles) < enough) langRows--;
@@ -1819,7 +1911,7 @@ export default class Ram extends View {
       .child(heapList)
       .child(label(`HEAP \u2191${count(heap.length)}`));
     const detailsH = machinesHeight((this.machines ?? []).length) + gitHeight(g, gitFiles) + hunkH + langH();
-    const detailsRoom = Math.max(0, this.size.height - 2 - memoryMin - KEYS_H);
+    const detailsRoom = Math.max(0, this.size.height - 2 - SWITCH_H - memoryMin - KEYS_H);
     // The peek strip under the terminal is as tall as this column is from the line
     // over .rodata down (.rodata, GIT, HUNK, LANG, the keys, the bottom border), so
     // its top lines up with that line. With the column hidden it keeps its height.
@@ -1831,6 +1923,7 @@ export default class Ram extends View {
       .when(Boolean(g), el => el.child(this.hunkRegion(s, hunkList)))
       .when(langOn, el => el.child(this.langRegion(s, g, langList, langRows)));
     return this.sized(shell)
+      .child(this.sideSwitch())
       .child(memory)
       .child(details)
       .child(this.kbBottom(compact));
@@ -2021,7 +2114,7 @@ export default class Ram extends View {
       { id: "settings", icon: "mods/workspace-chrome/settings.svg", label: "Settings", tip: "Settings: Herdr's own \u00b7 Click: open them",
         key: terse(shortcut("app.settings")), act: () => run("app.settings") },
       { id: "keys", icon: "frame/settings/keyboard.svg", label: "Keys", tip: "Keys: every key \u00b7 Click: the list",
-        key: terse(shortcut("app.help")), act: () => run("app.help") },
+        key: terse(shortcut("app.help")), act: () => openKeys() },
       { id: "commands", icon: "mods/workspace-chrome/search.svg", label: "Commands", tip: "Commands: every command \u00b7 Click: the palette",
         key: terse(shortcut("app.palette")), act: () => run("app.palette") },
       { id: "find", icon: "mods/ram/find.svg", label: "Find", tip: "Find: search this terminal (its screen and scrollback) \u00b7 Click: the find bar",
@@ -2142,11 +2235,16 @@ export default class Ram extends View {
 
   // The thin bar along the bottom (role "hint"): what the part of RAM under the
   // pointer says (ui.js hint()) in a quiet gray, its key on the right; with the
-  // pointer on none, the main keys of the view you're in, as many as fit.
+  // pointer on none, the main keys of the view you're in. While the side
+  // column's Files has the keyboard, its own keys instead, after a FILES badge
+  // (the user's ask: one bar, not a second one in the column); what doesn't
+  // fit gives way to "…", with ^b ? (every key) kept at the end.
   hintBar() {
     const t = theme(), h = hintNow(null);
     const row = this.sized(h_flex().id("ram-hint").size_full().px(12 * U).gap(12 * U).items_center().overflow_hidden()
       .border_t(1).border_color(t.border));
+    const files = shared(FILES_BAR);
+    if (files && !h) return this.filesBar(row, files, t);
     if (h) return row.child(div().flex_1().min_w(0).truncate().text_size(HINT_TEXT).text_color(t.muted).child(h.text))
       .when(Boolean(h.key), el => el.child(div().flex_none().text_size(HINT_TEXT).font_semibold().text_color(AMBER).child(h.key)));
     const room = this.size.width - 2 * 12 * U;
@@ -2158,6 +2256,29 @@ export default class Ram extends View {
       return true;
     });
     return row.children(fit.map(([k, what]) => keyPart(k, what)));
+  }
+
+  // Files' keys on the bar: FILES (or VISUAL, or the first key of a two-key
+  // command), then its keys, then "…" and ^b ? where they don't all fit.
+  filesBar(row, files, t) {
+    const badge = div().id("ram-hint-mode").flex_none().px(4 * U).rounded(2).bg(AMBER).text_size(10 * U).font_semibold()
+      .text_color(t.accent_foreground ?? "#0a100d").child(files.badge);
+    const all = shortcut("app.help"), allKey = terse(all);
+    const tail = (allKey ? textW(allKey, HINT_TEXT) + 5 * U + textW("all keys", HINT_TEXT) + 12 * U : 0)
+      + textW("\u2026", HINT_TEXT) + 12 * U;
+    let used = textW(files.badge, 10 * U) + 8 * U + 12 * U;
+    const room = this.size.width - 2 * 12 * U - tail;
+    const fit = (files.keys ?? []).filter(([k, what]) => {
+      const w = textW(k, HINT_TEXT) + 5 * U + textW(what, HINT_TEXT) + 12 * U;
+      if (used + w > room) return false;
+      used += w;
+      return true;
+    });
+    return row.child(badge)
+      .children(fit.map(([k, what]) => keyPart(k, what)))
+      .when(fit.length < (files.keys ?? []).length, el => el.child(div().flex_none().text_size(HINT_TEXT).text_color(t.dim).child("\u2026")))
+      .child(div().flex_1())
+      .when(Boolean(allKey), el => el.child(keyPart(allKey, "all keys")));
   }
 
   // ---------------------------------------------------------------- render
@@ -2178,6 +2299,11 @@ export default class Ram extends View {
     if (role === "search") return this.searchView.render(cx);
     if (role === "credits") return this.creditsView.render();
     if (role === "settings") return this.settingsView.render(cx);
+    if (role === "file-menu") return this.fileMenu.render();
+    if (role === "file-ask") return this.askView.render();
+    if (role === "file-preview") return this.previewView.render();
+    if (role === "file-jump") return this.jumpView.render();
+    if (role === "keys") return this.keysView.render(cx);
     if (role === "hint") return this.hintBar();
     this.countReviews();
     if (role === "side") return this.side(cx);
@@ -2204,6 +2330,11 @@ export default class Ram extends View {
     const role = props()?.role;
     if (role === "rams") this.save();
     if (role === "search") await this.searchView?.close();
+    if (role === "file-preview") this.previewView?.close();
+    if (role === "file-jump") this.jumpView?.close();
+    if (role === "file-ask") this.askView?.close();
+    if (role === "keys") this.keysView?.close();
+    if (role === "side") { this.files?.hide(); }
   }
 }
 

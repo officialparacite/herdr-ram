@@ -29,11 +29,13 @@ and switching takes you back to it.
 For example: you work in api `&2` and watch an agent in testing `*1` from the
 SP view. `^b i` takes you back to api `&2`, and `^b m` to testing `*1`.
 
-lazygit and hunk open in tabs of their own, search and replace (`^b /`) in a
-window over the tab you're in, the `ctrl-b` key bar works in every layout, and
-an optional Neovim theme follows the layout. A settings button (or `^b o`)
-opens RAM's settings, and a thin bar along the bottom says what the part under
-the pointer does, and its key.
+lazygit and hunk open in tabs of their own, and search and replace (`^b /`) in
+a window over the tab you're in. Files (`^b F`) turns the side column into a
+file manager that shows the command each action runs. The `ctrl-b` key bar
+works in every layout, and an optional Neovim theme follows the layout. A
+settings button (or `^b o`) opens RAM's settings, a thin bar along the bottom
+says what the part under the pointer does and its key, and `^b ?` lists every
+key in words.
 
 ## What's in it
 
@@ -41,13 +43,13 @@ the pointer does, and its key.
 |---|---|
 | `layouts/ram.json`, `layouts/ram.svg` | the layout, and the picture Settings shows for it |
 | `themes/ram.json` | phosphor green on near-black, amber for the current thing |
-| `mods/ram/` | the layout's mod: the strip, the side column, the sticks, the peek strip, HUNK, LANG, GIT's dialog, the search window (and `ram-search`), the settings, the hint bar and the credits |
+| `mods/ram/` | the layout's mod: the strip, the side column, the sticks, the peek strip, HUNK, LANG, GIT's dialog, the search window (and `ram-search`), Files, the key list, the settings, the hint bar and the credits |
 | `mods/ram-menu/` | the terminals' right-click menu: Copy and Paste, then Herdr's own items |
 | `mods/ram-prefix/` | the `ctrl-b` key bar, in every layout (with `^b w` navigate mode, `^b g` lazygit and `^b /` search) |
 | `mods/ram-text-bigger/`, `mods/ram-text-smaller/` | ⌘+ and ⌘−: the terminals' text a size bigger or smaller |
 | `keys.json` | only the keys RAM needs; they go next to yours |
 | `nvim/` | optional: the `herdr-ram` colorscheme and the switch that follows the layout (LazyVim) |
-| `tests/` | `verify.mjs`, checks that need no Herdr window; `search-e2e.mjs`, the search window with real ripgrep, fzf and bat; and `mutate.py` |
+| `tests/` | `verify.mjs`, checks that need no Herdr window; `search-e2e.mjs`, the search window with real ripgrep, fzf and bat; `files-e2e.mjs`, Files' commands for real; and `mutate.py` |
 | `preview.png` | a picture of the SP view (the gallery shows it) |
 | `RECIPE.md` | the brief to build RAM from scratch; your agent reads it when it adds RAM |
 
@@ -62,6 +64,9 @@ it will install and asks once first.
 - [ripgrep](https://github.com/BurntSushi/ripgrep),
   [fzf](https://github.com/junegunn/fzf) and
   [bat](https://github.com/sharkdp/bat) for the search window (`^b /`).
+- [fd](https://github.com/sharkdp/fd) and
+  [zoxide](https://github.com/ajeetdsouza/zoxide) for Files' jumps (`z` and
+  `Z`); without fd, `z` lists with `find`, and `Z` needs zoxide.
 - An editor for the files LANG and search open, set as your `$EDITOR`. You
   pick it: Neovim, set up with LazyVim and RAM's theme, or
   [Fresh](https://github.com/sinelaw/fresh), which works like a desktop editor
@@ -79,12 +84,13 @@ In a Herdr terminal, ask your agent:
 
 > Read ~/.config/herdr-app/AGENTS.md, then add this layout: https://github.com/officialparacite/herdr-ram
 
-It reads every file first, tells you what RAM runs (git, hunk, `hc`, and
-ripgrep, fzf and bat for search), installs the tools above that you don't have
-yet, adds the layout and its mods next to yours, offers to put `ram-search` on
-your PATH, and merges RAM's keys into your `keys.json`, asking before it
-replaces a key you already use. Your own layout and keys stay as they are;
-`ctrl-shift-l`, or `ctrl-b` then `space`, switches between layouts.
+It reads every file first, tells you what RAM runs (git, hunk, `hc`, ripgrep,
+fzf and bat for search, and the commands Files runs), installs the tools above
+that you don't have yet, adds the layout and its mods next to yours, offers to
+put `ram-search` on your PATH, and merges RAM's keys into your `keys.json`,
+asking before it replaces a key you already use. Your own layout and keys stay
+as they are; `ctrl-shift-l`, or `ctrl-b` then `space`, switches between
+layouts.
 
 What the keys take over, so you can say no to any of them:
 
@@ -162,8 +168,8 @@ closes it.
 
 **The hint bar** along the bottom says what the part under the pointer is,
 what a click does and its key; RAM has no tooltips. With the pointer on
-nothing, it lists the main keys of the view you're in. RAM's dialogs end with
-a hint line of their own.
+nothing, it lists the main keys of the view you're in, and while Files has the
+keyboard, Files' keys. RAM's dialogs end with a hint line of their own.
 
 Click the space's name at the top left (or press `^b R`) for the credits: who
 made RAM, its license and its address. The side column ends with Settings,
@@ -208,6 +214,55 @@ you look at that tab. Click a command to peek at its output over the tab
 you're on. Editors, pagers, lazygit, top, ssh and REPLs wait for you rather
 than work, so they don't show.
 
+## Files: a file manager in the side column
+
+`^b F`, or the Stack | Files switch at the top of the side column, turns the
+column into a file manager; each view keeps its own. It starts at the space's
+repo (else its folder) in the BP view and at your home in the SP view, and
+each comes back where you left it. Every action runs the command you'd type,
+on the machine it shows, and the line under the list shows it
+(`$ mv notes.md docs/`, or `personal $ …` on another machine), so you pick up
+the shell as you go.
+
+Click a file to pick it (⌘-click adds one, shift-click a range), a folder to
+go in, a part of the path to go there; double-click a file to rename it, drag
+onto a folder or a part of the path to move, and right-click for a menu.
+`^b h` gives Files the keyboard, with [yazi](https://github.com/sxyazi/yazi)'s
+keys; the hint bar shows the main ones, and `~` lists them all. Esc takes back
+one thing at a time (a find, visual mode, a first key, the filter, the marks,
+what's copied), then gives the keyboard back to the terminal; `q` always does.
+
+| Area | Keys while Files has the keyboard |
+|---|---|
+| Move | `j` / `k` down / up · `h` out · `l` in · `H` / `L` back / forward · `g g` / `G` top / bottom · `^u` / `^d` half a page |
+| Mark | `Space` mark and move down · `v` mark as you move · `V` unmark as you move · `^a` all · `^r` flip the marks |
+| Copy | `y` copy · `x` cut · `p` paste (a taken name gets `_1`) · `P` paste over what's there (asks first) · `Y` forget · `-` link here (`_` by a relative path) · `c c` / `c d` / `c f` / `c n` copy the path, its folder's, the name, the name without its extension |
+| Change | `a` new file (end with `/` for a folder) · `r` rename · `d` to the Trash · `D` delete for good · `u` undo · `;` run a command here (`:` in a new tab) |
+| Find | `/` / `?` find as you type (`n` / `N` next / previous) · `f` filter as you type · `s` / `S` the search window by name / content · `z` jump to a file or folder (fzf) · `Z` jump to a folder you use (zoxide) |
+| Open | `o` or Enter open (text in `$EDITOR` in a new tab, the rest with its app) · `O` open with… · `Tab` preview |
+| Go | `g h` home · `g c` `~/.config` · `g d` `~/Downloads` · `g t` the Trash · `g space` a path you type · `g f` where a link points · `@` another machine |
+| More | `.` hidden files · `,` then `n` name, `m` date, `s` size, `e` extension or `a` letter by letter (a capital: the other way) · `t t` a terminal here · `t s` this folder as a space · `~` every key · `q` back to the terminal |
+
+Finder's ⌘C ⌘X ⌘V ⌘A ⌘Z and ⌘⌫ work too. After `g`, `c`, `,` or `t`, a box at
+the bottom lists the second keys.
+
+- Nothing goes by accident: `d` moves to the Trash (the Mac's own; on Linux
+  and other machines the standard Trash folder) and `D` deletes for good, both
+  after a question (`y` or Enter yes, `n` or Esc no). A name that's taken gets
+  `_1`, as in yazi; `P`, and a rename onto a taken name, ask first and send
+  what was there to the Trash. `u` undoes the last 20 actions, `D` aside.
+- Find and filter work as you type: `/` goes to the first match and lights
+  every match in amber, `f` narrows the list. Enter keeps it, Esc stops
+  typing, and Esc again clears it.
+- `z` lists every file and folder under the one you're in (fd, else find) and
+  lets fzf rank what you type; `Z` lists zoxide's folders, most used first.
+  Folders you open in Files go into zoxide.
+- On another machine (`@`, or a space on one) Files shows that machine's
+  files, and copying between machines works like any copy, with scp
+  underneath.
+- `^b ?`, or the side column's Keys, lists every key in words, Herdr's and
+  Files', with a filter.
+
 ## Keys
 
 Press `ctrl-b`, let go, then one key. A bar along the bottom of the window lists
@@ -221,8 +276,8 @@ them; Esc, any other key or a click closes it.
 | Agents | `a` / `A` next / previous |
 | Git | `g` lazygit at the repo you're in (a folder that isn't one: a dialog to make it one) |
 | Search | `/` the search window, at the repo you're in (else its folder) |
-| RAM | `m` SP view · `i` BP view · `I` BP here · `f` follow · `e` enter · `P` sticks (SP view) or peek strip (BP view) · `r` hunk (the space's review, else its menu) · `d` diff (the SP view's main stick) · `o` settings · `R` credits |
-| App | `:` palette · `?` all keys · `s` settings · `b` side column (each view keeps its own) · `space` next layout · `+` / `_` / `0` zoom in / out / reset · `ctrl-b` sends `ctrl-b` to the program |
+| RAM | `m` SP view · `i` BP view · `I` BP here · `f` follow · `e` enter · `P` sticks (SP view) or peek strip (BP view) · `r` hunk (the space's review, else its menu) · `d` diff (the SP view's main stick) · `F` Files (the side column) · `o` settings · `R` credits |
+| App | `:` palette · `?` all keys (in RAM, RAM's own list: every key in words, Files' too) · `s` settings · `b` side column (each view keeps its own) · `space` next layout · `+` / `_` / `0` zoom in / out / reset · `ctrl-b` sends `ctrl-b` to the program |
 
 `^b w` is navigate mode, and each move shows at once: `j` and `k` (or up and
 down) the next and previous space, `h` and `l` (or left and right) that space's
@@ -233,8 +288,9 @@ space at its BP and outlines the one it's on in cyan.
 `^b h` from the terminal gives RAM's side column the keyboard: ↑ ↓ (or `j`
 `k`) move an outline over everything a click reaches, Enter clicks it, `x`
 closes, `r` renames, ← → fold a space in the main stick, and Esc goes back to
-the terminal. The column's bottom row shows those keys meanwhile. Right-click
-a terminal for Copy and Paste, then Herdr's own menu.
+the terminal. The column's bottom row shows those keys meanwhile. With Files
+shown, `^b h` gives Files the keyboard instead, with its own keys (above).
+Right-click a terminal for Copy and Paste, then Herdr's own menu.
 
 Every key is in `keys.json` (`mod:ram-prefix` holds the keys after `ctrl-b`)
 and shows in Herdr's keybinds screen, where you can change them.
@@ -355,18 +411,24 @@ already have `herdr_theme.lua` from another Herdr layout, add
 ```sh
 node tests/verify.mjs       # Node 22+
 node tests/search-e2e.mjs   # the search window, for real
+node tests/files-e2e.mjs    # Files' commands, for real
 ```
 
 They load this repo's mods with a stand-in for Herdr and check what they draw
-and run; no window, terminal or network is touched. They read the keys from
-this repo's `keys.json`, so a home with keys of its own shows other hints than
-they expect. One part drives the search window at random (keys, clicks, typing
-and results coming in, in any order; seeded, so a failure repeats) and checks
-it after every step. `tests/mutate.py` breaks the code in a copy, one change
-at a time, to show the checks notice. `tests/search-e2e.mjs` runs the search
-window's code with real ripgrep, fzf, bat and `ram-search` on a folder it
-makes in `$TMPDIR` (and removes), and compares what it finds, and what each
-replace writes, with ripgrep's own.
+and run; no window, terminal or network is touched. The stand-in refuses what
+Herdr refuses (a redraw while it draws, a handler's state used once the
+handler is done), so code that would fail in the app fails here. They read the
+keys from this repo's `keys.json`, so a home with keys of its own shows other
+hints than they expect. One part drives the search window at random (keys,
+clicks, typing and results coming in, in any order; seeded, so a failure
+repeats) and checks it after every step. `tests/mutate.py` breaks the code in
+a copy, one change at a time, to show the checks notice.
+`tests/search-e2e.mjs` runs the search window's code with real ripgrep, fzf,
+bat and `ram-search` on a folder it makes in `$TMPDIR` (and removes), and
+compares what it finds, and what each replace writes, with ripgrep's own.
+`tests/files-e2e.mjs` runs Files' commands the same way, in a folder of its
+own (with its own Trash), with real fd and fzf for `z`, and checks what each
+did, undo included, and that nothing is left behind.
 
 ## Removing
 

@@ -46,6 +46,7 @@
     "d": "ram-prefix.ram.changes",
     "shift-r": "ram-prefix.ram.credits",
     "o": "ram-prefix.ram.settings",
+    "shift-f": "ram-prefix.ram.files",
     "h": "ram-prefix.pane.go:left",
     "shift-h": "ram-prefix.pane.swap:left",
     "j": "ram-prefix.pane.go:down",

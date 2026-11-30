@@ -177,6 +177,9 @@ function runCommand(text) {
   if (name === "worktree") return newWorktree();
   if (name === "lazygit") return shared("layout") === "ram" ? run("ram.git", {}) : lazygitHere();
   if (name === "rg") return shared("layout") === "ram" ? run("ram.rg", {}) : searchHere();
+  // In RAM the key list is RAM's own (it has Files' keys too, which keys.json
+  // doesn't know); elsewhere Herdr's.
+  if (name === "app.help" && shared("layout") === "ram") return run("ram.keys", {});
   if (at < 0) return run(name, {});
   const value = text.slice(at + 1);
   const first = commands().find((c) => c.name === name)?.args?.[0]?.name;
@@ -224,6 +227,7 @@ const LABELS = {
   "agent.next": "next", "agent.prev": "prev", "lazygit": "lazygit", "rg": "search",
   "ram.meta": "SP\u25b8", "ram.space": "BP\u25b8", "ram.hunk": "hunk", "ram.follow": "follow", "ram.enter": "enter",
   "ram.bp": "BP here", "ram.peek": "peek", "ram.changes": "diff", "ram.settings": "settings", "ram.credits": "credits",
+  "ram.files": "files",
   "app.palette": "palette", "app.help": "all keys", "app.settings": "settings",
   "layout.toggle:sidebar": "sidebar", "layout.switch": "layout", "app.zoom_in": "bigger",
   "app.zoom_out": "smaller", "app.zoom_reset": "normal size", "passthrough": "send ^b",

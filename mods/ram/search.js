@@ -908,7 +908,8 @@ async function repoTop(folder, machine) {
 // space S: its folder, and its repo's top when it's in one; what you pick goes
 // to its prompt. No terminal (a mod's pane has the keyboard): the FALLBACK
 // folder (RAM: the space's repo), else the space's, and picks are copied.
-export async function openSearch(s, from, fallback = "") {
+// MODE: "filename" opens it searching names (Files' s), else what you left it on.
+export async function openSearch(s, from, fallback = "", mode = null) {
   if (!s) return;
   const term = from?.terminal ?? null;
   const pane = from?.pane ? panes().find(p => p.pane === from.pane) : null;
@@ -922,7 +923,8 @@ export async function openSearch(s, from, fallback = "") {
   setShared(SEARCH_TOP, at);
   openOverlay({ mod: "ram", kind: "dialog", width: 0.9, height: 0.86,
     props: { role: "search", at, space: s.id, name: s.name, machine: s.machine ?? null,
-      target: term ? { pane: from.pane ?? null, terminal: term } : null, folder, repo } });
+      target: term ? { pane: from.pane ?? null, terminal: term } : null, folder, repo,
+      ...(mode ? { mode } : {}) } });
 }
 
 // ---------------------------------------------------------------- the window
@@ -946,7 +948,7 @@ export class SearchView {
     if (!p.space) p.space = focused()?.space ?? spaces().find(s => s.active)?.id ?? null;
     this.p = p;
     const last = shared(SEARCH_LAST) ?? {}, mine = p.list ? {} : last.spaces?.[p.space] ?? {}, look = last.look ?? {};
-    this.st = { q: str(mine.q), fq: str(mine.fq), mode: mine.mode === "filename" ? "filename" : "content",
+    this.st = { q: str(mine.q), fq: str(mine.fq), mode: (p.mode ?? mine.mode) === "filename" ? "filename" : "content",
       hidden: mine.hidden === true, invert: mine.invert === true, pcre2: mine.pcre2 === true, unique: mine.unique === true,
       scope: mine.scope === "folder" ? "folder" : "repo", case: mine.case === true, word: mine.word === true,
       literal: mine.literal === true, rep: str(mine.rep), keep: mine.keep === true };
