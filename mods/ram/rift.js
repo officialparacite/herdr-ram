@@ -772,11 +772,19 @@ export class Rift {
       if (path) { this.out = { key, machine, path, codePath }; cx.notify(); }
     });
   }
-  // Rift's own folder under /tmp on that machine (made once).
+  // Rift's own folder under /tmp on that machine (made once), readable by
+  // nobody else: in $TMPDIR (macOS gives each user one), else in /tmp under
+  // a name with the user's id; a link, or someone else's folder, is refused.
   async tmpDir(machine, cx) {
     const key = machine ?? "";
     if (this.tmp[key]) return this.tmp[key];
-    const r = await this.sh(['d="${TMPDIR:-/tmp}/rift-out"', 'mkdir -p "$d" || exit 1', 'printf %s "$d"'].join("\n"), [], machine);
+    const r = await this.sh([
+      'if [ -n "${TMPDIR:-}" ]; then d="${TMPDIR%/}/rift-out"; else d="/tmp/rift-out-$(id -u)"; fi',
+      '[ -L "$d" ] && { echo "$d is a link: Rift won\'t write there" >&2; exit 1; }',
+      'mkdir -p "$d" || exit 1',
+      '[ -d "$d" ] && [ -O "$d" ] || { echo "$d isn\'t a folder of yours: Rift won\'t write there" >&2; exit 1; }',
+      'chmod 700 "$d" || exit 1',
+      'printf %s "$d"'].join("\n"), [], machine);
     if (r?.code !== 0) {
       this.error = { code: "io", message: r?.stderr?.trim() || "can't make a folder in /tmp" };
       cx.notify();
