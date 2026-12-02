@@ -257,7 +257,8 @@ only draws.
 
 - **What it compares** (`b`, or the button at its top): everything since the
   last commit; since you last looked (only what changed after you marked it
-  reviewed with `m`, and `H` / `L` step to the review before and back); or one
+  reviewed with `m`, and `H` / `L` step to the review before and back, while a
+  repository with fewer reviews shows what changed since its first); or one
   commit's own change (`H` older, `L` newer).
 - **Out to an agent:** mark lines (`Space`, `v`, a click, ⌘-click,
   shift-click), then `y` (or ⌘C) copies their code and `c j` the JSON: the
@@ -267,15 +268,19 @@ only draws.
   `c y` copy those paths.
 - **Back in:** `p` pastes below the line you're on, `P` above, and onto marked
   lines over them: code from the chat waits there in its own color, at that
-  line's indent, `J` / `K` move it, Enter keeps it and Esc drops it. Pasted
-  anywhere, a diff or an agent's answer (the JSON with its slots filled) waits
-  as a change, with a tick box per file and per change, who it's from and what
-  it's for; Enter keeps the ticked ones (all or nothing, through `git apply`),
-  and a change that no longer fits says why before anything moves. The JSON
-  back with notes and no code is the agent's review: it opens as places, each
-  at its lines as they are now, the note under them. Text that names
-  `file:line` places (an agent's reply, a compiler's errors), pasted on the
-  list, opens those. Highlight lines in the agent's chat and drag the
+  line's indent; `J` / `K` (or a drag of its line) move it, Enter or its ✓
+  keeps it, and Esc or its ✕ drops it. While something waits, nothing takes it
+  off the screen (another file, `b`, `m`, `d`, a filter, another paste): Enter
+  or Esc first. If the diff is read again with other lines above, the waiting
+  code follows its line; if that line goes, it says so and can't be kept.
+  Pasted anywhere, a diff or an agent's answer (the JSON with its slots
+  filled) waits as a change, with a tick box per file and per change, who it's
+  from and what it's for; Enter keeps the ticked ones (all or nothing, through
+  `git apply`), and a change that no longer fits says why before anything
+  moves. The JSON back with notes and no code is the agent's review: it opens
+  as places, each at its lines as they are now, the note under them. Text that
+  names `file:line` places (an agent's reply, a compiler's errors), pasted on
+  the list, opens those. Highlight lines in the agent's chat and drag the
   highlight in: a bar shows where they'd land.
 - **Keep or throw away:** an agent's edits show as they happen, each file
   saying who made its change (the agent working in that space, you, or "not an
@@ -289,7 +294,9 @@ only draws.
 - **Find:** `/` and `?` find, `n` / `N` the next and previous, `f` keeps only
   the files whose path has it, and `S` then `t`, `p`, `u`, `s` or `l` looks
   through the lines the changes add for TODOs, debug prints, unwrap and
-  panics, skipped tests and lints turned off.
+  panics, skipped tests and lints turned off. Esc while typing keeps the find
+  or the filter, as Files does (Esc again clears it), and the find button at
+  Rift's top does all of this with the mouse.
 
 Its keys are Files' wherever they do the same thing; `~` lists them, and so
 does `^b ?`. A folder that isn't a repository takes changes too (`git apply`

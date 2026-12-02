@@ -17,7 +17,7 @@ import { h_flex, v_flex, InputState, Input } from "gpui-base";
 import { exec, home, theme, settings, shared, setShared, panes, spaces, window, props, openOverlay,
   closeOverlay, run, focused, terminals, agents } from "herdr";
 import { AMBER, CYAN, GREEN, RED, ROM, U, ADDR, textW, hint, hintLine, stop } from "./ui.js";
-import { riftSpell, riftEntry, riftChordKeys, riftKeyWord, riftBarKeys, RIFT_CHORDS } from "./riftkeys.js";
+import { riftSpell, riftEntry, riftChordKeys, riftKeyWord, riftBarKeys, RIFT_CHORDS, RIFT_KEYS } from "./riftkeys.js";
 import { openKeys } from "./keys.js";
 import { matcher } from "./fileops.js";
 
@@ -137,6 +137,10 @@ export class Rift {
     this.typing = null;       // the line being typed in the footer: { kind: "find" | "filter", state, back, origin }
     this.find = null;         // what / or ? looks for: { text, back }
     this.filter = "";         // f: only the files whose path has this
+    this.moving = null;       // the waiting code dragged to another line: { over, land }
+    this.loadFrom = 0;        // when the scan the list shows was started
+    this.outId = null;        // the pick the drag files were last worked out for
+    this.outShown = null;     // those files, when they are the pick's as it is now
   }
 
   // What Rift compares now: { kind, back } (back: how many commits before
@@ -153,11 +157,13 @@ export class Rift {
   // The source a root was read with (every root is read with the same one).
   srcArgsOf(r) { return this.sourceArgs(r?.src ?? this.source()); }
   setSource(next, cx) {
+    if (this.held(cx)) return false;
     setShared(RIFT_SOURCE, next);
     this.close(cx);
     this.marks = new Set();
     this.load(cx, "source");
     cx?.notify?.();
+    return true;
   }
 
   // ---------------------------------------------------------------- the program
@@ -222,6 +228,7 @@ export class Rift {
     const places = this.places();
     const seq = ++this.seq;
     const src = this.source();
+    const started = Date.now();
     this.srcSeen = JSON.stringify(src);
     this.loading = true;
     cx.spawn(async cx => {
@@ -231,14 +238,19 @@ export class Rift {
         if (!byMachine.has(key)) byMachine.set(key, { machine: p.machine, folders: new Set() });
         for (const f of p.folders) byMachine.get(key).folders.add(f);
       }
-      const found = new Map();   // "machine\0root" -> what the scan said
+      const found = new Map();   // "machine\0folder as Herdr spells it" -> what the scan said
       for (const { machine, folders } of byMachine.values()) {
         const list = [...folders];
         const args = ["scan", ...this.sourceArgs(src)];
         for (const f of list) args.push("--root", f);
         const out = await this.ask(machine, args, cx);
         if (seq !== this.seq) return;
-        for (const root of out?.roots ?? []) found.set(`${machine ?? ""}\u0000${root.root}`, { ...root, machine: machine ?? null, src });
+        // Each answer says which folder it is for as it was given (its root
+        // is the real path, which can be spelled otherwise: /private/tmp, a
+        // link, a name's case on the Mac's disk).
+        for (const root of out?.roots ?? []) {
+          found.set(`${machine ?? ""}\u0000${root.given ?? root.root}`, { ...root, machine: machine ?? null, src });
+        }
         // A folder the program never answered for (it died early) still has a row.
         for (const f of list) {
           const key = `${machine ?? ""}\u0000${f}`;
@@ -266,6 +278,7 @@ export class Rift {
       }).filter(x => x.roots.length);
       this.loading = false;
       this.loadedAt = Date.now();
+      this.loadFrom = started;
       if (this.error?.code === "exec" && this.roots.some(r => r.ok)) this.error = null;
       this.settle(cx);
       const again = this.want;
@@ -289,7 +302,16 @@ export class Rift {
       if (!open.show) args.push(...(open.src ?? []));
       const out = await this.ask(open.machine, args, cx);
       if (seq !== this.diffSeq || this.open !== open) return;
+      const prev = this.diff;
       this.diff = out;
+      // Read again with other lines in it (an agent's edit, an undo): the
+      // marks were rows of the old diff, so they go rather than land on
+      // other code; the code waiting to go in follows its lines.
+      if (prev && out && prev.patch !== out.patch) {
+        this.marks = new Set([...this.marks].filter(id => id.startsWith("rf:")));
+        this.visual = null;
+      }
+      if (out) this.findPending();
       if (out && open.show && !open.marked) this.markSpot(open, out, cx);
       // Its own diff comes with it, so sending that file's change on needs
       // no second look.
@@ -364,7 +386,7 @@ export class Rift {
       const many = repos.length > 1;
       for (const r of p.roots) {
         if (r.error) {
-          rows.push({ kind: "note", id: `re:${p.s.id}:${r.root}`, h: NOTE_ROW, depth: 1,
+          rows.push({ kind: "note", id: `re:${p.s.id}:${r.root}`, h: NOTE_ROW, depth: 1, p,
             text: `${baseName(r.root)}: ${r.error.message}`, bad: true });
           continue;
         }
@@ -372,22 +394,26 @@ export class Rift {
         if (many) rows.push({ kind: "repo", id: `rr:${p.s.id}:${r.root}`, h: NOTE_ROW, depth: 1, r, p });
         const depth = many ? 2 : 1;
         // A commit says which one it is.
-        if (r.commit) rows.push({ kind: "note", id: `rk:${p.s.id}:${r.root}`, h: NOTE_ROW, depth,
+        if (r.commit) rows.push({ kind: "note", id: `rk:${p.s.id}:${r.root}`, h: NOTE_ROW, depth, p,
           text: `${r.commit.short} ${r.commit.subject} \u00b7 ${r.commit.author}` });
+        // Further back than this repository's reviews go: since its first.
+        const want = r.src?.kind === "seen" ? r.src.back : 0;
+        if (want && typeof r.back === "number" && r.back < want) rows.push({ kind: "note", id: `rb:${p.s.id}:${r.root}`, h: NOTE_ROW,
+          depth, p, text: r.rounds ? `Since its first review: it has ${count(r.rounds, "round")}` : "Not reviewed yet: since the last commit" });
         const fm = this.filter ? matcher(this.filter) : null;
         for (const f of (r.files ?? []).filter(x => !fm || fm(x.path))) {
           const open = this.isOpen(p, r, f);
-          rows.push({ kind: "file", id: `rf:${r.root}\u0000${f.path}`, h: FILE_ROW, depth, p, r, f, open });
+          rows.push({ kind: "file", id: `rf:${p.s.id}\u0000${r.root}\u0000${f.path}`, h: FILE_ROW, depth, p, r, f, open });
           if (open) this.diffRows(rows, depth + 1);
         }
         if (this.filter && (r.files ?? []).length && !(r.files ?? []).some(x => fm(x.path))) rows.push({ kind: "note",
-          id: `rq0:${p.s.id}:${r.root}`, h: NOTE_ROW, depth, text: `No changed file here has \u201c${this.filter}\u201d` });
+          id: `rq0:${p.s.id}:${r.root}`, h: NOTE_ROW, depth, p, text: `No changed file here has \u201c${this.filter}\u201d` });
         if (!(r.files ?? []).length && !many) rows.push({ kind: "note", id: `rc:${p.s.id}:${r.root}`, h: NOTE_ROW,
-          depth: 1, text: r.source?.kind === "seen" ? (r.seen ? "Nothing changed since you last looked" : "Nothing changed here")
+          depth: 1, p, text: r.source?.kind === "seen" ? (r.seen ? "Nothing changed since you last looked" : "Nothing changed here")
             : r.source?.kind === "commit" ? "Nothing in this commit" : "Nothing changed here" });
       }
       if (!repos.length && !p.roots.some(r => r.error)) rows.push({ kind: "note", id: `rp:${p.s.id}`, h: NOTE_ROW,
-        depth: 1, text: "Not a repository: changes come in through Rift" });
+        depth: 1, p, text: "Not a repository: changes come in through Rift" });
     }
     this.rows = rows;
     return rows;
@@ -471,6 +497,11 @@ export class Rift {
       rows.push({ kind: "note", id: "rd:loading", h: NOTE_ROW, depth, text: "Reading the diff\u2026" });
       return;
     }
+    // The code waiting to go in, on this diff's lines. When those lines
+    // aren't in it any more it shows at the top, to be seen and dropped.
+    const o = this.open, p = this.pending;
+    const mine = p && o && p.root === o.root && p.path === o.path ? p : null;
+    if (mine?.lost) this.pendRows(rows, depth);
     if (d.file?.binary || (d.binary && !d.hunks.length)) {
       rows.push({ kind: "note", id: "rd:binary", h: NOTE_ROW, depth, text: "A binary file: nothing to show" });
       return;
@@ -487,19 +518,25 @@ export class Rift {
     const show = Boolean(this.open?.show);
     const split = this.split() && !show;
     const q = show ? this.spots?.items[this.open.spot] : null;
+    // Whether the waiting code goes beside LINE (a line of the new file).
+    const here = line => Boolean(mine && !mine.lost && line && line.kind !== "-" && line.new === mine.at);
     for (const [hi, h] of d.hunks.entries()) {
-      rows.push({ kind: "hunk", id: `rh:${hi}`, h: DIFF_ROW, depth, hunk: h, show, total: d.lines ?? null });
+      rows.push({ kind: "hunk", id: `rh:${hi}`, h: DIFF_ROW, depth, hunk: h, show, total: d.lines ?? null, hi });
       if (split) {
+        // Side by side, it goes under (or over) the pair whose new side is
+        // its line, the width of both.
         for (const [li, pair] of sideBySide(h.lines).entries()) {
+          const on = here(pair[1]);
+          if (on && mine.mode === "above") this.pendRows(rows, depth);
           rows.push({ kind: "pair", id: `rp:${hi}:${li}`, h: DIFF_ROW, depth, hi, pair });
+          if (on && mine.mode !== "above") this.pendRows(rows, depth);
         }
       } else {
-        const p = this.pending;
         for (const [li, line] of h.lines.entries()) {
-          const here = p && p.path === d.file?.path && line.new === p.at && line.kind !== "-";
-          if (here && p.mode === "above") this.pendRows(rows, depth);
+          const on = here(line);
+          if (on && mine.mode === "above") this.pendRows(rows, depth);
           rows.push({ kind: "line", id: `rl:${hi}:${li}`, h: DIFF_ROW, depth, hi, li, line });
-          if (here && p.mode !== "above") this.pendRows(rows, depth);
+          if (on && mine.mode !== "above") this.pendRows(rows, depth);
           // A place's note goes under its last line, as a review's would.
           if (q?.at && q.note && line.new === q.at[1]) this.saidRows(rows, `rqn:${this.open.spot}`, q.note, depth);
         }
@@ -520,6 +557,17 @@ export class Rift {
   markedFiles() {
     return this.rows.filter(r => r.kind === "file" && this.marks.has(r.id));
   }
+  // File rows, each file once: two spaces in one folder list the same
+  // files, and a file marked in both is still one file.
+  uniqueFiles(rows) {
+    const seen = new Set();
+    return rows.filter(r => {
+      const k = `${r.r.machine ?? ""}\u0000${r.r.root}\u0000${r.f.path}`;
+      if (seen.has(k)) return false;
+      seen.add(k);
+      return true;
+    });
+  }
   wrap() { return shared(RIFT_WRAP) === true; }
   split() { return shared(RIFT_SPLIT) === true && this.view.size.width >= SPLIT_FROM; }
 
@@ -527,6 +575,7 @@ export class Rift {
 
   // A click or Enter on a file: its diff opens under it, or closes.
   openFile(p, r, f, cx) {
+    if (this.held(cx)) return;
     if (this.isOpen(p, r, f)) { this.close(cx); return; }
     this.open = { space: p.s.id, root: r.root, path: f.path, machine: r.machine ?? null, src: this.srcArgsOf(r) };
     this.diff = null;
@@ -554,6 +603,7 @@ export class Rift {
   openSpot(i, cx) {
     const q = this.spots?.items[i];
     if (!q) return;
+    if (this.held(cx)) return;
     if (this.open?.spot === i) { this.close(cx); return; }
     if (q.state === "missing") { this.say(`${q.path} isn't in ${baseName(q.root)}`, cx); return; }
     const [a, b] = q.at ?? q.lines;
@@ -584,26 +634,47 @@ export class Rift {
 
   // Open the diff of ROOT/PATH as soon as Rift knows about it: a click on a
   // changed file in the main stick arrives before the first scan has landed.
+  // A file that isn't in what Rift compares (since you last looked, say)
+  // is said once a scan begun after the click has landed, and dropped.
   openPath(at, cx) {
-    this.waiting = at;
-    this.applyWaiting(cx);
+    this.waiting = { ...at, asked: Date.now() };
+    if (!this.applyWaiting(cx)) this.load(cx, "open");
   }
   applyWaiting(cx) {
     const a = this.waiting;
-    if (!a) return;
-    const p = this.spaces.find(x => x.s.id === a.space) ?? this.spaces.find(x => x.roots.some(r => r.root === a.root));
-    const r = p?.roots.find(x => x.root === a.root || x.repo?.top === a.root);
+    if (!a) return false;
+    const same = x => x && (x.root === a.root || x.repo?.top === a.root || x.given === a.root);
+    const p = this.spaces.find(x => x.s.id === a.space && x.roots.some(same)) ?? this.spaces.find(x => x.roots.some(same));
+    const r = p?.roots.find(same);
     const f = r?.files?.find(x => x.path === a.path);
-    if (!p || !r || !f) return;
+    if (!p || !r || !f) {
+      if (this.loadedAt && this.loadFrom >= (a.asked ?? 0)) {
+        this.waiting = null;
+        const src = this.source().kind;
+        this.say(`${baseName(a.path)} isn't in what Rift compares now (${src === "seen" ? "since you last looked"
+          : src === "commit" ? "one commit's change" : "since the last commit"})${src === "worktree" ? "" : ": b changes that"}`, cx);
+      }
+      return false;
+    }
     this.waiting = null;
+    if (this.held(cx)) return true;
     if (this.fold.has(p.s.id)) this.fold.delete(p.s.id);
     this.openFile(p, r, f, cx);
     this.build();
-    const i = this.rows.findIndex(x => x.kind === "file" && x.r.root === r.root && x.f.path === f.path);
+    const i = this.rows.findIndex(x => x.kind === "file" && x.p.s.id === p.s.id && x.r.root === r.root && x.f.path === f.path);
     if (i >= 0) { this.at = i; this.atId = this.rows[i].id; this.scrollTo(i); }
+    return true;
   }
 
   close(cx) {
+    // Code waiting on these lines can't wait off the screen: it goes, and
+    // says so (a key that would close the diff is held back instead; this is
+    // the file leaving the list, say, when its change was committed).
+    if (this.pending && this.open && this.open.root === this.pending.root && this.open.path === this.pending.path) {
+      this.pending = null;
+      this.moving = null;
+      this.say(`The code waiting for ${baseName(this.open.path)} went: its diff closed`, cx);
+    }
     this.open = null;
     this.diff = null;
     this.diffSeq++;
@@ -681,7 +752,7 @@ export class Rift {
   picks() {
     const lines = this.markedLines();
     if (lines.length) return { kind: "lines", lines, file: this.openRow() };
-    const files = this.markedFiles();
+    const files = this.uniqueFiles(this.markedFiles());
     if (files.length) return { kind: "files", files };
     const r = this.row();
     if (r?.kind === "line" || r?.kind === "pair") return { kind: "lines", lines: [r], file: this.openRow() };
@@ -696,17 +767,26 @@ export class Rift {
   patchKey(r) { return `${r.r.root}\u0000${r.f.path}`; }
   patchOf(r) { return this.patches[this.patchKey(r)] ?? null; }
 
+  // The picked rows' lines as the file has them now: a removed line isn't in
+  // it any more, so it is left out when any picked line is (an answer could
+  // never replace it); a pick of removed lines alone keeps them.
+  pickedLines(p) {
+    const lines = p.lines.map(r => this.lineOf(r)).filter(l => l && l.kind !== "\\");
+    const now = lines.filter(l => l.kind !== "-");
+    return now.length ? now : lines;
+  }
+
   // The code of what's picked, as it reads in the file: the lines' own text,
   // in the order the diff shows them.
   codeOf(p = this.picks()) {
     if (p.kind !== "lines") return "";
-    return p.lines.map(r => this.lineOf(r)?.text ?? "").join("\n");
+    return this.pickedLines(p).map(l => l.text ?? "").join("\n");
   }
 
   // Which lines the picked rows are, as a message counts them: the new file's
   // numbers where there are any, else the old file's.
   spanOf(p) {
-    const nums = p.lines.map(r => { const l = this.lineOf(r); return l?.new ?? l?.old; }).filter(n => typeof n === "number");
+    const nums = this.pickedLines(p).map(l => (l.kind === "-" ? l.old : l.new)).filter(n => typeof n === "number");
     if (!nums.length) return null;
     return { first: Math.min(...nums), last: Math.max(...nums) };
   }
@@ -751,17 +831,25 @@ export class Rift {
   // The files a drag carries, written as the picks change: one with the
   // message, one with just the code. They go in a folder of Rift's own under
   // /tmp, named after what's in them, so the same pick is the same file and a
-  // restart is allowed to forget them.
+  // restart is allowed to forget them. Worked out once per pick (the cursor
+  // passing a huge file costs one look, not one per frame); a pick too big
+  // to send is said when it is sent (a copy, a drag), not as the cursor
+  // passes it.
   outFiles(cx) {
     const p = this.picks();
     if (p.kind === "files" && p.files.some(r => !this.patchOf(r))) { this.readPatches(p.files, cx); return; }
+    const id = this.pickId(p);
+    if (!id) { this.out = null; this.outId = null; return; }
+    if (id === this.outId) return;
+    this.outId = id;
     const code = this.codeOf(p), msg = this.messageOf(p);
     if (!msg) { this.out = null; return; }
     const text = JSON.stringify(msg, null, 2) + "\n";
-    const key = `${hash(text)}:${hash(code)}`;
-    if (this.out?.key === key || this.writing === key) return;
-    this.writing = key;
     const machine = (p.kind === "lines" ? p.file?.r?.machine : p.files[0].r.machine) ?? null;
+    if (text.length > MAX_OUT || code.length > MAX_OUT) { this.out = { id, big: true, machine }; return; }
+    const key = `${hash(text)}:${hash(code)}`;
+    if (this.out?.key === key) { this.out = { ...this.out, id }; return; }
+    this.writing = key;
     cx.spawn(async cx => {
       const dir = await this.tmpDir(machine, cx);
       const path = dir ? await this.write(dir, `rift-${hash(text)}.json`, text, machine, cx) : null;
@@ -769,8 +857,23 @@ export class Rift {
         ? await this.write(dir, `rift-${hash(code)}${extOf(p)}`, code.endsWith("\n") ? code : `${code}\n`, machine, cx)
         : null;
       if (this.writing === key) this.writing = null;
-      if (path) { this.out = { key, machine, path, codePath }; cx.notify(); }
+      // Written for a pick that is still the one picked, or a later one has
+      // its own on the way.
+      if (path && this.outId === id) { this.out = { id, key, machine, path, codePath }; cx.notify(); }
     });
+  }
+  // What a pick is, as one string: the same pick (the same rows of the same
+  // read of a diff, the same files with the same diffs) is the same files.
+  pickId(p) {
+    if (p.kind === "lines") return `l:${this.diffSeq}:${p.file?.id ?? ""}:${p.lines.map(r => r.id).join(",")}`;
+    if (p.kind === "files") return `f:${p.files.map(r => `${r.id}:${this.patchOf(r)?.length ?? "-"}`).join(",")}`;
+    return null;
+  }
+  // The files written for the pick as it is now, or null (not yet, or too
+  // big to send).
+  outNow() {
+    const o = this.out;
+    return o && !o.big && o.path && o.id === this.pickId(this.picks()) ? o : null;
   }
   // Rift's own folder under /tmp on that machine (made once), readable by
   // nobody else: in $TMPDIR (macOS gives each user one), else in /tmp under
@@ -801,14 +904,29 @@ export class Rift {
       cx.notify();
       return null;
     }
-    const path = `${dir}/${name}`;
-    const r = await this.sh('printf %s "$1" > "$2"', [text, path], machine);
-    if (r?.code !== 0) {
-      this.error = { code: "io", message: r?.stderr?.trim() || `can't write ${path}` };
+    // Named after what's in it, so a file of that name already there is the
+    // same text, unless something changed it since (an agent answering in
+    // the file itself): then it is kept, and this text gets the name with
+    // -2 (-3...) on it. A file of Rift's is never written over.
+    const r = await this.sh([
+      'd=$2',
+      'name=$3',
+      'stem=${name%.*}',
+      'ext=""',
+      '[ "$stem" != "$name" ] && ext=".${name##*.}"',
+      'p="$d/$name"',
+      'n=1',
+      'while [ -e "$p" ] || [ -L "$p" ]; do',
+      '  [ -f "$p" ] && [ ! -L "$p" ] && [ "$(cat -- "$p"; printf x)" = "$1x" ] && { printf %s "$p"; exit 0; }',
+      '  n=$((n + 1)); p="$d/$stem-$n$ext"',
+      'done',
+      'printf %s "$1" > "$p" && printf %s "$p"'].join("\n"), [text, dir, name], machine);
+    if (r?.code !== 0 || !r.stdout) {
+      this.error = { code: "io", message: r?.stderr?.trim() || `can't write ${dir}/${name}` };
       cx.notify();
       return null;
     }
-    return path;
+    return r.stdout;
   }
   async sh(script, args, machine) {
     try { return await exec("sh", ["-c", script, "sh", ...args], { on: machine ?? null, timeout: 20000 }); }
@@ -828,10 +946,17 @@ export class Rift {
     // A file's path is from its repository's top (or the plain folder).
     const full = file ? `${topOf(file.r)}/${file.f.path}` : "";
     const msg = what === "json" ? this.messageOf(p) : null;
+    const out = this.outNow();
+    if ((what === "msgpath" || what === "codepath") && this.out?.big && this.out.id === this.pickId(p)) {
+      this.error = { code: "too_big", message: "that's too much to send at once",
+        help: "a few hundred lines at a time; a whole file's change goes out as its diff" };
+      cx.notify();
+      return;
+    }
     const text = what === "code" ? this.codeOf(p)
       : what === "json" ? (msg ? JSON.stringify(msg, null, 2) : "")
-      : what === "msgpath" ? this.out?.path ?? ""
-      : what === "codepath" ? this.out?.codePath ?? ""
+      : what === "msgpath" ? out?.path ?? ""
+      : what === "codepath" ? out?.codePath ?? ""
       : what === "path" ? full
       : what === "dir" ? full.replace(/\/[^/]*$/, "")
       : what === "name" ? full.split("/").pop()
@@ -851,11 +976,11 @@ export class Rift {
   // ⌘V, p and P. What's on the clipboard decides what happens, and where you
   // paste decides where it goes: on a file's lines it is code, on the list of
   // files it is a whole change (a diff, or a message).
-  paste(where, cx) {
+  paste(where, cx, exact = false) {
     let text = "";
     try { text = cx.read_from_clipboard() ?? ""; } catch (_) { text = ""; }
     if (!String(text).trim()) { this.say("Nothing on the clipboard", cx); return; }
-    this.takeText(String(text), where, cx);
+    this.takeText(String(text), where, cx, null, exact);
   }
   // The same for text that came another way (a drop, a menu item). What it
   // is decides, then where it was pasted:
@@ -864,26 +989,30 @@ export class Rift {
   //   the path of a code file Rift wrote, on a line: the code in it;
   //   anything else on a file's lines: code, to go in there;
   //   anything else on the list of files: the file:line places it names.
-  takeText(text, where, cx, from = null) {
+  // EXACT: the line itself, not the marked lines (the menu's below, above).
+  takeText(text, where, cx, from = null, exact = false) {
+    if (this.held(cx)) return;
     const trimmed = text.trim();
     const r = this.row();
     const onLine = r?.kind === "line" || r?.kind === "pair";
     if (trimmed.startsWith("{") && trimmed.includes('"rift"')) { this.takeMessage(trimmed, cx); return; }
     if (/^\S+$/.test(trimmed) && /\.(json|diff|patch)$/.test(trimmed)) { this.takeFile(trimmed, cx); return; }
-    if (/^\S*\/rift-out\/rift-[0-9a-f]+\.[\w]+$/.test(trimmed)) { this.takeCodeFile(trimmed, where, onLine, cx); return; }
+    // (Rift's folder is rift-out in $TMPDIR, or rift-out-<uid> in /tmp; a
+    // name taken by other content gets -2.)
+    if (/^\S*\/rift-out(-\d+)?\/rift-[0-9a-f]{8}(-\d+)?\.[^/\s]+$/.test(trimmed)) { this.takeCodeFile(trimmed, where, onLine, cx, exact); return; }
     if (/^(diff --git |--- |@@ )/m.test(trimmed) && /^[+-]/m.test(trimmed)) { this.takePatch(text, cx, from); return; }
-    if (onLine) { this.pasteCode(text, where, cx, from); return; }
+    if (onLine) { this.pasteCode(text, where, cx, from, exact); return; }
     this.takePlaces(text, cx);
   }
   // A code file Rift wrote (a drag with \u2325 carries one), maybe changed by
   // an agent since: what's in it goes in as code, on the lines it's for.
-  takeCodeFile(path, where, onLine, cx) {
+  takeCodeFile(path, where, onLine, cx, exact = false) {
     if (!onLine) { this.say("Paste a code file on the lines it's for", cx); return; }
     const machine = this.openRow()?.r?.machine ?? null;
     cx.spawn(async cx => {
       const r = await this.sh('cat -- "$1"', [path], machine);
       if (r?.code !== 0) { this.error = { code: "no_such_file", message: `can't read ${path}`, help: lastLine(r?.stderr) }; cx.notify(); return; }
-      this.pasteCode(r.stdout, where, cx);
+      this.pasteCode(r.stdout, where, cx, null, exact);
     });
   }
   // Text pasted on the list of files: the file:line places it names (an
@@ -942,7 +1071,11 @@ export class Rift {
   // since that is where changes usually are; a folder that isn't one takes
   // a change too).
   rootNow() {
-    const r = this.openRow() ?? this.row();
+    // Where the cursor is decides: its file's folder (a line is the open
+    // file's), else its space's.
+    const cur = this.row();
+    const onDiff = cur && !cur.r && (cur.kind === "line" || cur.kind === "pair" || cur.kind === "hunk" || (cur.kind === "note" && !cur.p));
+    const r = cur?.r?.root ? cur : onDiff ? (this.openRow() ?? cur) : cur;
     const mine = r?.r?.root ? r.r : null;
     const roots = p => (p?.roots ?? []).filter(x => !x.error);
     const space = r?.p ?? this.spaces.find(p => p.s.active);
@@ -967,6 +1100,7 @@ export class Rift {
       if (!(out.files ?? []).length) { this.say("That change touches no file here", cx); return; }
       this.spots = null;
       this.pending = null;
+      this.note = null;
       this.change = { root: root.root, machine: root.machine, path, files: out.files, patch: out.patch ?? "",
         lands: out.lands === true, why: out.why ?? null, ticked: new Set(out.files.map(f => f.path)), off: new Set(),
         // A message says who it's from; a plain diff is whoever's terminal it
@@ -981,10 +1115,13 @@ export class Rift {
 
   // Code pasted on a file's lines: it waits there in its own colour until you
   // say yes (Enter) or no (Esc), and J K move it a line at a time.
-  pasteCode(text, where, cx, from = null) {
+  pasteCode(text, where, cx, from = null, exact = false) {
+    if (this.held(cx)) return;
     const file = this.openRow(), r = this.row();
     if (!file || !r) { this.say("Open a file's diff first", cx); return; }
-    const marked = this.markedLines();
+    // The keys paste over the marked lines when there are some; the menu's
+    // "below" and "above" mean the line that was right-clicked.
+    const marked = exact ? [] : this.markedLines();
     const over = where === "over" || marked.length > 0;
     const rows = over ? (marked.length ? marked : [r]) : [r];
     const nums = rows.map(x => { const l = this.lineOf(x); return l?.new ?? null; }).filter(n => typeof n === "number");
@@ -993,23 +1130,93 @@ export class Rift {
       return;
     }
     const first = Math.min(...nums), last = Math.max(...nums);
+    const mode = over ? "replace" : where === "above" ? "above" : "below";
+    const at = mode === "above" ? first : last;
+    // What it goes beside (or over), as the file has it now: kept with it, so
+    // Enter puts it exactly there, and it can follow those lines if the diff
+    // is read again with others above them.
+    const anchor = this.textAt(at, at), code = this.textAt(first, last);
+    if (anchor === null || code === null) {
+      this.say("Those lines aren't in the file any more: paste onto a line that is", cx);
+      return;
+    }
     this.change = null;
-    this.pending = { path: file.f.path, root: file.r.root, machine: file.r.machine ?? null,
-      mode: over ? "replace" : where === "above" ? "above" : "below", from,
-      first, last, lines: dedent(String(text).replace(/\n$/, "").split("\n")),
-      at: where === "above" ? first : last };
+    // What it is says itself in the footer now, not what went before.
+    this.note = null;
+    this.pending = { path: file.f.path, root: file.r.root, machine: file.r.machine ?? null, mode, from,
+      first, last, lines: dedent(String(text).replace(/\n$/, "").split("\n")), at, anchor, code, lost: false };
     cx.notify();
   }
-  // J and K: the waiting code a line up or down (and no longer over the
-  // marked lines, since it moved off them).
+  // The new file's line numbers the open diff shows, in order.
+  shownLines() {
+    const nums = [];
+    for (const h of this.diff?.hunks ?? []) for (const l of h.lines) if (l.kind !== "-" && typeof l.new === "number") nums.push(l.new);
+    return nums;
+  }
+  // J and K: the waiting code onto the next line down or up that the diff
+  // shows (off the marked lines first, when it was going over them).
   movePending(by, cx) {
     const p = this.pending;
-    if (!p) return;
-    const ok = this.textAt(p.at + by, p.at + by);
-    if (!ok && by !== 0) { this.say("That's as far as the diff shows", cx); return; }
+    if (!p) { if (this.change) this.say("J and K move code waiting on a line: a whole change goes where its diff says", cx); return; }
+    if (p.lost) { this.say("Its lines aren't in the diff any more: Esc drops it", cx); return; }
+    if (p.mode === "replace") {
+      this.putPending(by > 0 ? p.last : p.first, by > 0 ? "below" : "above", cx);
+      return;
+    }
+    const nums = this.shownLines(), i = nums.indexOf(p.at);
+    const next = i < 0 ? null : nums[i + by];
+    if (typeof next !== "number") { this.say("That's as far as the diff shows", cx); return; }
+    this.putPending(next, p.mode, cx);
+  }
+  // The waiting code to go above or below line AT of the open diff (J and K,
+  // or a drag of its header there).
+  putPending(at, where, cx) {
+    const p = this.pending;
+    const anchor = this.textAt(at, at);
+    if (!p || anchor === null) return false;
+    p.at = at;
+    p.first = at;
+    p.last = at;
+    p.mode = where === "above" ? "above" : "below";
+    p.anchor = anchor;
+    p.code = anchor;
+    p.lost = false;
+    cx?.notify?.();
+    return true;
+  }
+  // The diff was read again (a change on disk, an undo, R): the waiting code
+  // follows the lines it goes beside, found by their text nearest to where
+  // they were, as the program finds a place; when they're gone it can't go
+  // in, and says so.
+  findPending() {
+    const p = this.pending, o = this.open;
+    if (!p || !o || o.root !== p.root || o.path !== p.path) return;
+    const lines = (this.diff?.hunks ?? []).flatMap(h => h.lines).filter(l => l.kind !== "-" && typeof l.new === "number");
+    const want = (p.mode === "replace" ? p.code : p.anchor).split("\n");
+    const from = p.mode === "replace" ? p.first : p.at;
+    let best = null;
+    for (let i = 0; i + want.length <= lines.length; i++) {
+      if (!want.every((text, k) => lines[i + k].text === text && lines[i + k].new === lines[i].new + k)) continue;
+      if (best === null || Math.abs(lines[i].new - from) < Math.abs(best - from)) best = lines[i].new;
+    }
+    if (best === null) { p.lost = true; return; }
+    const by = best - from;
+    p.first += by;
+    p.last += by;
     p.at += by;
-    if (p.mode === "replace") p.mode = by > 0 ? "below" : "above";
-    cx.notify();
+    p.lost = false;
+  }
+
+  // While code or a change waits to go in, whatever would take it off the
+  // screen (another file, what's compared, a review, a filter, a throw-away,
+  // another paste) waits too: Enter or Esc first, so nothing is kept or lost
+  // without you seeing it.
+  held(cx) {
+    if (!this.pending && !this.change) return false;
+    this.note = { text: this.change ? "A change is waiting: Enter keeps it, Esc drops it" : "Code is waiting: Enter keeps it, Esc drops it",
+      until: Date.now() + 3000, held: true };
+    cx?.notify?.();
+    return true;
   }
 
   // Enter: the waiting change is made, through the program (git apply, so all
@@ -1021,21 +1228,22 @@ export class Rift {
   }
   keepPaste(cx) {
     const p = this.pending;
-    const anchor = this.textAt(p.at, p.at);
+    const o = this.open;
+    if (p.lost || !o || o.root !== p.root || o.path !== p.path) {
+      this.say("The lines it goes beside aren't in the diff any more: Esc drops it, then paste it again", cx);
+      return;
+    }
+    const anchor = p.anchor;
     // The code takes the indent of the line it lands beside, so pasted code
     // sits where it belongs instead of at the left edge.
-    const beside = p.mode === "replace" ? this.textAt(p.first, p.first) : anchor;
+    const beside = p.mode === "replace" ? p.code.split("\n")[0] : anchor;
     const indent = (String(beside).match(/^[ \t]*/) ?? [""])[0];
     const lines = indent ? p.lines.map(l => (l.trim() ? indent + l : l)) : p.lines;
     const place = p.mode === "replace"
-      ? { first: p.first, last: p.last, code: this.textAt(p.first, p.last), replace_with: lines.join("\n") }
+      ? { first: p.first, last: p.last, code: p.code, replace_with: lines.join("\n") }
       : p.mode === "above"
         ? { first: p.at, last: p.at, code: anchor, replace_with: [...lines, anchor].join("\n") }
         : { first: p.at, last: p.at, code: anchor, replace_with: [anchor, ...lines].join("\n") };
-    if (p.mode !== "replace" && !anchor) {
-      this.say("That line isn't in the diff: move it onto one that is", cx);
-      return;
-    }
     const msg = { rift: 1, kind: "code", places: [{ file: p.path, lines: [place.first, place.last],
       code: place.code, replace_with: place.replace_with, note: null }] };
     const text = JSON.stringify(msg, null, 2) + "\n";
@@ -1089,6 +1297,7 @@ export class Rift {
     if (!this.pending && !this.change) return false;
     this.pending = null;
     this.change = null;
+    this.moving = null;
     this.error = null;
     cx?.notify?.();
     return true;
@@ -1119,16 +1328,17 @@ export class Rift {
     });
   }
   // The text of lines FIRST..LAST of the open diff, as the file has them
-  // (the removed lines aren't in it any more).
+  // (the removed lines aren't in it any more), or null when none of them is
+  // in the diff. One empty line is "": a line all the same.
   textAt(first, last) {
     const out = [];
     for (const h of this.diff?.hunks ?? []) {
       for (const l of h.lines) {
         const n = l.new ?? null;
-        if (n !== null && n >= first && n <= last && l.kind !== "-") out.push(l.text);
+        if (n !== null && n >= first && n <= last && l.kind !== "-" && l.kind !== "\\") out.push(l.text);
       }
     }
-    return out.join("\n");
+    return out.length ? out.join("\n") : null;
   }
 
 
@@ -1200,7 +1410,7 @@ export class Rift {
   // changed file of the space on a space's row.
   reviewFiles() {
     const marked = this.markedFiles();
-    if (marked.length) return marked;
+    if (marked.length) return this.uniqueFiles(marked);
     const r = this.row();
     if (r?.kind === "file") return [r];
     if (r?.kind === "space") return this.rows.filter(x => x.kind === "file" && x.p.s.id === r.p.s.id);
@@ -1210,6 +1420,7 @@ export class Rift {
   // m: reviewed. The files (as they are now) become what "since you last
   // looked" compares with. u puts the record back as it was.
   markSeen(cx) {
+    if (this.held(cx)) return;
     const files = this.reviewFiles();
     if (!files.length) { this.say("m marks a file reviewed: put the cursor on one", cx); return; }
     if (files.some(r => !r.r.repo)) { this.say("Only files in a repository can be marked reviewed", cx); return; }
@@ -1241,6 +1452,7 @@ export class Rift {
   // M: forget what was reviewed in the repository here, so since you last
   // looked starts again from the last commit (u brings the record back).
   forgetSeen(cx) {
+    if (this.held(cx)) return;
     const r = this.row(), root = r?.r?.repo ? r.r : (r?.p?.roots ?? []).find(x => x.repo) ?? this.openRow()?.r;
     if (!root?.repo) { this.say("M forgets what was reviewed in a repository: put the cursor in one", cx); return; }
     if (!root.seen) { this.say("Nothing was reviewed here yet", cx); return; }
@@ -1261,16 +1473,19 @@ export class Rift {
   // backwards, so u puts it back exactly (until the computer restarts:
   // the diff is kept in /tmp).
   discard(cx) {
+    if (this.held(cx)) return;
     if (this.source().kind === "commit") { this.say("A commit can't be thrown away here: that's for git", cx); return; }
     const open = this.openRow(), r = this.row();
     const lines = this.markedLines().length ? this.markedLines() : (r?.kind === "line" || r?.kind === "pair" || (r?.kind === "hunk" && !r.c)) ? [r] : [];
     if (open?.kind === "file" && lines.length && !this.open?.show) {
       const his = [...new Set(lines.map(x => x.hi).filter(x => x !== undefined))].sort((a, b) => a - b);
       if (!his.length) { this.say("Put the cursor on a change first", cx); return; }
-      this.askDiscard([{ row: open, hunks: his }], cx);
+      // The changes are numbered in the diff on screen, so that diff is what
+      // goes, even if the file is read again while you answer.
+      this.askDiscard([{ row: open, hunks: his, patch: this.diff?.patch ?? null }], cx);
       return;
     }
-    const files = this.markedFiles().length ? this.markedFiles() : r?.kind === "file" ? [r] : [];
+    const files = this.uniqueFiles(this.markedFiles().length ? this.markedFiles() : r?.kind === "file" ? [r] : []);
     if (!files.length) { this.say("d throws a change away: put the cursor on a file, or on a change in its diff", cx); return; }
     this.askDiscard(files.map(row => ({ row, hunks: null })), cx);
   }
@@ -1282,7 +1497,7 @@ export class Rift {
     }
     const names = items.map(x => x.hunks
       ? `${x.row.f.path}: ${x.hunks.length === 1 ? `change ${x.hunks[0] + 1}` : `${x.hunks.length} changes`}`
-      : `${x.row.f.path}${x.row.f.untracked ? " (new: the file goes)" : ""}`);
+      : `${x.row.f.path}${x.row.f.untracked || x.row.f.status === "A" ? " (new: the file goes)" : ""}`);
     const whole = items.length === 1 ? (items[0].hunks ? (items[0].hunks.length === 1 ? "that change" : "those changes") : `the change to ${items[0].row.f.path}`)
       : `the changes to ${items.length} files`;
     this.asking = { kind: "discard", items };
@@ -1297,16 +1512,16 @@ export class Rift {
   // asked for) applied backwards, one run per repository, all or nothing.
   doDiscard(items, cx) {
     this.busy = true;
-    // The changes asked about inside an open diff are the ones on screen:
-    // that diff, as it was read. A whole file's is read now, so all of its
-    // change goes, as asked. Either way git refuses a diff the file no
-    // longer matches, so nothing that changed since is touched by mistake.
-    const shown = this.open && !this.open.show ? this.diff?.patch ?? null : null;
+    // The changes asked about inside an open diff are the ones that were on
+    // screen: that diff, as it was when d was pressed (kept with the
+    // question). A whole file's is read now, so all of its change goes, as
+    // asked. Either way git refuses a diff the file no longer matches, so
+    // nothing that changed since is touched by mistake.
     cx.spawn(async cx => {
       const fresh = new Map();
       for (const x of items) {
         const r = x.row;
-        if (x.hunks && shown && this.open.path === r.f.path && this.open.root === r.r.root) { fresh.set(this.patchKey(r), shown); continue; }
+        if (x.hunks && x.patch) { fresh.set(this.patchKey(r), x.patch); continue; }
         const out = await this.ask(r.r.machine, ["diff", "--root", r.r.root, "--path", r.f.path, "--no-syntax", "--no-words",
           ...this.srcArgsOf(r.r)], cx);
         if (out?.patch) fresh.set(this.patchKey(r), out.patch);
@@ -1356,6 +1571,7 @@ export class Rift {
   // unwrap and panics, skipped tests, lints turned off. What it finds opens
   // as places, each with its line as the note.
   saved(name, cx) {
+    if (this.held(cx)) return;
     const byMachine = new Map();
     for (const p of this.spaces) {
       for (const r of p.roots) {
@@ -1394,6 +1610,8 @@ export class Rift {
   // place, a note) and lights every match; Enter keeps it for n and N. The
   // filter keeps only the changed files whose path has it; Esc clears it.
   startTyping(kind, back, cx) {
+    // A filter can take the file whose diff something waits in off the list.
+    if (kind === "filter" && this.held(cx)) return;
     this.endTyping(false, cx, true);
     const value = kind === "filter" ? this.filter : "";
     const state = InputState.new({ value, placeholder: kind === "filter" ? "show the files whose path has\u2026" : "find\u2026" });
@@ -1412,8 +1630,8 @@ export class Rift {
     state.focus();
     cx?.notify?.();
   }
-  // COMMIT keeps what was typed (a find for n and N, the filter); QUIET
-  // leaves the keyboard where it is.
+  // The line typed in the footer ends (Enter, Esc, or the keyboard going
+  // elsewhere); QUIET leaves the keyboard where it is.
   endTyping(commit, cx = null, quiet = false) {
     const row = this.typing;
     if (!row || row.done) return;
@@ -1422,18 +1640,11 @@ export class Rift {
     let text = "";
     try { text = row.state.value().trim(); } catch (_) { text = ""; }
     if (cx) cx.timer.after(0, () => { try { row.state.release(); } catch (_) { /* gone */ } });
-    if (row.kind === "find") {
-      if (commit && text) this.find = { text, back: row.back };
-      else if (!commit) {
-        // Esc: back where it started.
-        this.find = null;
-        const i = this.rows.findIndex(r => r.id === row.origin.id);
-        if (i >= 0) this.moveTo(i, cx);
-      }
-    } else if (!commit) {
-      this.filter = "";
-      this.settle(cx);
-    }
+    // Enter and Esc both keep what was typed, as Files does: n N go on from
+    // a find, the filter stays, and Esc again clears each.
+    if (row.kind === "find") this.find = text ? { text, back: row.back } : null;
+    else if (text !== this.filter) { this.filter = text; this.settle(cx); }
+    void commit;
     if (!quiet) this.view.kbTake?.();
     cx?.notify?.();
   }
@@ -1520,6 +1731,33 @@ export class Rift {
   pressOut(e) {
     if (e?.button === "left") this.outside = true;
   }
+  // The waiting code's header dragged onto another line (held left button):
+  // where it would go is drawn as RAM's drags draw it, an amber line above or
+  // below that line. Let go there and it goes there; anywhere else, nothing.
+  moveMove(e, cx) {
+    const m = this.moving;
+    if (!m) return;
+    if (e?.pressed_button !== "left" || !this.pending) { this.moving = null; cx.notify(); return; }
+    const l = e.local_position, b = e.bounds;
+    const zoom = Number(settings()?.zoom) || 1;
+    m.over = Boolean(l && b && l.x >= 0 && l.y >= 0 && l.x < b.width && l.y < b.height);
+    m.land = m.over ? this.landing((l?.y ?? 0) / zoom, true) : null;
+    cx.notify();
+  }
+  moveUp(e, cx) {
+    const m = this.moving;
+    if (!m) return;
+    this.moving = null;
+    cx.notify();
+    const land = m.over ? m.land : null;
+    if (!land || (land.where !== "above" && land.where !== "below")) return;
+    const r = this.rows.find(x => x.id === land.id);
+    const line = r ? this.lineOf(r) : null;
+    if (!line || line.kind === "-" || typeof line.new !== "number" || !this.putPending(line.new, land.where, cx)) {
+      this.say("Drop it on a line that's in the file (not a removed one)", cx);
+    }
+  }
+
   chatMove(e, cx) {
     if (e?.pressed_button !== "left") {
       // No button held: whatever was pressed is over (let go outside the
@@ -1561,6 +1799,8 @@ export class Rift {
     if (!c) { this.noteHigh(); return; }
     cx.notify();
     if (!c.over) { this.noteHigh(); return; }
+    // Something waiting goes in (or not) first.
+    if (this.held(cx)) { this.noteHigh(); return; }
     cx.spawn(async cx => {
       const text = await this.grabRows(c, cx);
       // Then the keyboard comes here, as with a click, so the Enter that
@@ -1589,8 +1829,9 @@ export class Rift {
     else this.highs.set(f.terminal, sel);
   }
   // Where text let go at Y (design px from Rift's top) would land: above,
-  // below or over a line of a diff, or on the list (a whole change).
-  landing(y) {
+  // below or over a line of a diff, or on the list (a whole change). PLAIN:
+  // above or below only (the waiting code moved: marked lines don't count).
+  landing(y, plain = false) {
     const at = y - TOP_H;
     if (at < 0 || at > this.room) return { id: null, where: "list" };
     let used = 0;
@@ -1598,7 +1839,7 @@ export class Rift {
       const r = this.rows[i], h = this.rowHeight(r);
       if (at < used + h) {
         if (r.kind !== "line" && r.kind !== "pair") return { id: r.id, where: "list" };
-        if (this.marks.has(r.id) && this.markedLines().length) return { id: r.id, where: "over" };
+        if (!plain && this.marks.has(r.id) && this.markedLines().length) return { id: r.id, where: "over" };
         return { id: r.id, where: at - used < h / 2 ? "above" : "below" };
       }
       used += h;
@@ -1613,9 +1854,10 @@ export class Rift {
     const cols = Math.max(8, Math.floor(room / (DIFF_SIZE * 0.6)));
     return Math.max(1, Math.ceil(String(r.line?.text ?? "").length / cols)) * DIFF_ROW;
   }
-  // What text let go now would do to row R: "above", "below", "over", or null.
+  // What text let go now would do to row R: "above", "below", "over", or null
+  // (the waiting code being moved: "above" or "below").
   landsOn(r) {
-    const land = this.chat?.over ? this.chat.land : null;
+    const land = this.chat?.over ? this.chat.land : this.moving?.over ? this.moving.land : null;
     if (!land) return null;
     if (land.where === "over") return this.marks.has(r.id) ? "over" : null;
     return land.id === r.id ? land.where : null;
@@ -1667,6 +1909,7 @@ export class Rift {
   // Files dropped from Finder: a diff or a patch is a change, a .json a
   // message. Only for a folder on this computer, where those files are.
   dropFiles(paths, cx) {
+    if (this.held(cx)) return;
     const path = paths.find(x => /\.(json|diff|patch)$/i.test(x));
     if (!path) { this.say(paths.length ? "Drop a .diff, a .patch or a Rift .json here" : "Nothing came with that drop", cx); return; }
     const root = this.rootNow();
@@ -1708,19 +1951,25 @@ export class Rift {
       halfup: i - half, halfdown: i + half, pageup: i - page, pagedown: i + page };
     if (action in moves) { this.moveTo(moves[action], cx); return; }
     switch (action) {
-      case "open":
-        // A change waiting to go in: Enter is the yes.
+      // Enter: a change waiting to go in is kept; else as l.
+      case "keep":
         if (this.pending || this.change) { this.keep(cx); break; }
+        // falls through
+      case "open":
+        // Something waiting stays on screen until Enter or Esc.
+        if ((r?.kind === "file" || r?.kind === "spot" || r?.kind === "space") && this.held(cx)) break;
         if (r?.kind === "file") this.openFile(r.p, r.r, r.f, cx);
         else if (r?.kind === "spot") this.openSpot(r.i, cx);
         else if (r?.kind === "space") { this.toggleFold(r.p.s.id); this.settle(cx); }
         break;
       case "leave": {
         // On a line of the open diff (or of a place): close it, and back to
-        // its file's row, as h goes up a folder in Files.
+        // its file's row, as h goes up a folder in Files. Not while code
+        // waits on it.
         const owner = this.openRow();
-        if ((r?.kind === "file" || r?.kind === "spot") && r.open) this.close(cx);
-        else if (owner && r && (r.kind === "line" || r.kind === "pair" || (r.kind === "hunk" && !r.c))) {
+        if ((r?.kind === "file" || r?.kind === "spot") && r.open) { if (!this.held(cx)) this.close(cx); }
+        else if (owner && r && (r.kind === "line" || r.kind === "pair" || (r.kind === "hunk" && !r.c) || r.kind === "pline" || r.kind === "pendhead")) {
+          if (this.held(cx)) break;
           const id = owner.id;
           this.close(cx);
           this.build();
@@ -1729,7 +1978,7 @@ export class Rift {
         }
         else if (r?.kind === "spot" || r?.kind === "spothead") this.moveTo(this.rows.findIndex(x => x.id === "rq:head"), cx);
         else if (r && r.kind !== "space") this.toSpace(cx);
-        else if (r?.kind === "space" && !this.fold.has(r.p.s.id)) { this.toggleFold(r.p.s.id); this.settle(cx); }
+        else if (r?.kind === "space" && !this.fold.has(r.p.s.id)) { if (!this.held(cx)) { this.toggleFold(r.p.s.id); this.settle(cx); } }
         break;
       }
       case "toggle":
@@ -1792,6 +2041,7 @@ export class Rift {
       case "unseen": this.forgetSeen(cx); break;
       case "discard": this.discard(cx); break;
       case "base": {
+        if (this.held(cx)) break;
         const now = this.source();
         const next = SOURCES[(SOURCES.indexOf(now.kind) + 1) % SOURCES.length];
         this.setSource({ kind: next, back: 0 }, cx);
@@ -1799,6 +2049,7 @@ export class Rift {
         break;
       }
       case "older": case "newer": {
+        if (this.held(cx)) break;
         const now = this.source();
         if (now.kind === "worktree") { this.say("H and L step through reviews or commits: b shows them first", cx); break; }
         const back = Math.max(0, now.back + (action === "older" ? 1 : -1));
@@ -1858,15 +2109,14 @@ export class Rift {
     // What Rift compares changed elsewhere (another copy, a menu): read
     // again. Quietly: a render may change nothing that asks for another.
     else if (this.srcSeen !== JSON.stringify(this.source()) && !this.loading) {
-      this.open = null;
-      this.diff = null;
-      this.diffSeq++;
+      this.close(null);
       this.load(cx, "source");
     }
     this.take(cx);
     const t = theme();
     this.build();
     this.outFiles(cx);
+    this.outShown = this.outNow();
     this.shareBar(cx);
     const whichH = this.chord ? 1 + 4 * U + this.whichRows(width).rows.length * WHICH_ROW : 0;
     const listH = Math.max(DIFF_ROW, height - TOP_H - FOOT_H - whichH - 2);
@@ -1885,8 +2135,8 @@ export class Rift {
       // \u2325 decides what a drag carries, so it is watched while the pointer
       // is anywhere in the window (a modifier never arrives as a key here),
       // and so is a terminal's text being dragged in.
-      .on_window_mouse_move((e, cx) => { this.watchAlt(e, cx); this.chatMove(e, cx); })
-      .on_window_mouse_up("left", (e, cx) => this.chatUp(e, cx))
+      .on_window_mouse_move((e, cx) => { this.watchAlt(e, cx); this.moveMove(e, cx); this.chatMove(e, cx); })
+      .on_window_mouse_up("left", (e, cx) => { this.moveUp(e, cx); this.chatUp(e, cx); })
       // Files from Finder: a diff, a patch, or a message.
       .on_drop((e, cx) => this.dropFiles(e?.paths ?? [], cx))
       .child(this.topRow(width, t))
@@ -1905,6 +2155,7 @@ export class Rift {
     cx.timer.after(0, cx => { this.act(r.action, cx, r.arg ?? null); cx.notify(); });
   }
   act(action, cx, arg = null) {
+    if (String(action).startsWith("saved:")) { this.saved(action.slice(6), cx); return; }
     const go = {
       reload: () => { this.load(cx, "asked"); this.loadDiff(cx); },
       code: () => this.copy("code", cx),
@@ -1912,9 +2163,12 @@ export class Rift {
       msgpath: () => this.copy("msgpath", cx),
       codepath: () => this.copy("codepath", cx),
       path: () => this.copy("path", cx),
-      below: () => this.paste("below", cx),
-      above: () => this.paste("above", cx),
+      // The menu's below and above are the line right-clicked, whatever is
+      // marked ("over" is the marked lines); on the list, a whole change.
+      below: () => this.paste("below", cx, true),
+      above: () => this.paste("above", cx, true),
       over: () => this.paste("over", cx),
+      paste: () => this.paste("below", cx),
       keep: () => this.keep(cx),
       drop: () => this.drop(cx),
       undo: () => this.undo(cx),
@@ -1927,6 +2181,11 @@ export class Rift {
       base: () => this.run("base", cx),
       older: () => this.run("older", cx),
       newer: () => this.run("newer", cx),
+      find: () => this.startTyping("find", false, cx),
+      findback: () => this.startTyping("find", true, cx),
+      filter: () => this.startTyping("filter", false, cx),
+      nofind: () => { this.find = null; },
+      nofilter: () => { this.filter = ""; this.settle(cx); },
       // A question answered (rift-ask): what it was about.
       yes: () => {
         const a = this.asking;
@@ -1934,10 +2193,10 @@ export class Rift {
         if (a?.kind === "discard") this.doDiscard(a.items, cx);
       },
       no: () => { this.asking = null; },
-      noplaces: () => { this.close(cx); this.spots = null; this.settle(cx); },
+      noplaces: () => { if (!this.held(cx)) { this.close(cx); this.spots = null; this.settle(cx); } },
       wrap: () => setShared(RIFT_WRAP, !this.wrap()),
       split: () => setShared(RIFT_SPLIT, shared(RIFT_SPLIT) !== true),
-      close: () => this.close(cx),
+      close: () => { if (!this.held(cx)) this.close(cx); },
       keys: () => openKeys("rift"),
     }[action];
     go?.();
@@ -1994,11 +2253,27 @@ export class Rift {
       .child(div().flex_1().min_w(0).truncate().text_size(11 * U).text_color(t.muted).child(said))
       .when(add > 0, el => el.child(div().flex_none().text_size(10.5 * U).text_color(GREEN).child(`+${add}`)))
       .when(del > 0, el => el.child(div().flex_none().text_size(10.5 * U).text_color(RED).child(minus(del))))
+      .child(this.findButton(t))
       .child(box("rift-wrap", "w", wrap, wrap ? "Long lines wrap \u00b7 Click: one row each, scrolling sideways"
         : "Long lines scroll sideways \u00b7 Click: wrap them", "w", () => setShared(RIFT_WRAP, !wrap)))
       .child(box("rift-split", "\u2016", split, wide || split ? (split ? "Side by side \u00b7 Click: one column"
         : "One column \u00b7 Click: side by side") : "Side by side needs a wider column \u00b7 Click: turn it on anyway",
         "|", () => setShared(RIFT_SPLIT, !split)));
+  }
+
+  // Find, filter and the saved searches, for the mouse (/ f S for keys): lit
+  // while a find or a filter is on.
+  findButton(t) {
+    const on = Boolean(this.find?.text || this.filter);
+    const what = [this.find?.text ? `finding \u201c${this.find.text}\u201d` : "", this.filter ? `filter \u201c${this.filter}\u201d` : ""]
+      .filter(Boolean).join(", ");
+    return hint(div().id("rift-find").size(15 * U).flex_none().flex().items_center().justify_center().rounded(2)
+      .border(1).border_color(on ? AMBER : t.input).when(on, el => el.bg(AMBER + "1f"))
+      .text_color(on ? AMBER : t.muted).cursor_pointer().hover(st => st.bg(t.hover)), "rift-find",
+      `Find${what ? ` (${what})` : ""} \u00b7 Click: find, filter the files, or a saved search (TODOs, debug prints\u2026)`, "/", 1)
+      .on_mouse_down("left", (e, cx) => this.grab(e, cx))
+      .on_click((_e, cx) => { cx.stop_propagation(); this.findMenu(cx); })
+      .child(svg("mods/ram/icons/search.svg").size(10 * U));
   }
 
   list(listH, width, t) {
@@ -2076,7 +2351,10 @@ export class Rift {
       `${p.s.name}${p.machine ? ` @${p.machine}` : ""}: ${count(files, "changed file")}`
       + ` \u00b7 Click: ${open ? "fold it" : "its files"}`)
       .on_mouse_down("left", (e, cx) => this.grab(e, cx))
-      .on_click((_e, cx) => { cx.stop_propagation(); this.toggleFold(p.s.id); this.settle(cx); cx.notify(); })
+      // A right-click is about this space (its menu pastes a change into it,
+      // or reviews its files), as one on a line or a file is about that.
+      .on_mouse_down("right", (e, cx) => { this.grab(e, cx); this.goTo(r, cx); this.menu(cx); })
+      .on_click((_e, cx) => { cx.stop_propagation(); if (!this.held(cx)) { this.toggleFold(p.s.id); this.settle(cx); } cx.notify(); })
       .child(arrow)
       .child(div().flex_none().text_size(10.5 * U).text_color(p.machine ? ROM : CYAN).child(ADDR(p.i)))
       .child(div().flex_1().min_w(0).truncate().text_size(11.5 * U).font_semibold()
@@ -2087,21 +2365,38 @@ export class Rift {
         .child(marks[0].short)));
   }
 
-  // A waiting change's own line: what it is, who it's from, and the keys.
+  // A waiting change's own line: what it is, who it's from, and its ✓ and ✕
+  // (Enter and Esc). Code waiting on a line is moved by dragging this line
+  // onto another (J and K step it).
   pendHead(r, t) {
     const c = r.c, p = r.p;
+    const many = this.roots.filter(x => !x.error && (x.repo || x.ok)).length > 1;
+    const repo = c && many ? (this.roots.find(x => x.root === c.root)?.repo?.name ?? baseName(c.root)) : null;
     const what = c
-      ? `${count(c.files.length, "file")}${c.from && c.from !== "you" ? ` from ${c.from}` : ""}`
-      : `${count(p.lines.length, "line")}${p.from ? ` from ${p.from}` : ""} to ${p.mode === "replace" ? `replace lines ${p.first}\u2013${p.last}` : p.mode === "above" ? `put above line ${p.at}` : `put below line ${p.at}`}`;
-    const bad = c && !c.lands;
+      ? `${count(c.files.length, "file")}${c.from && c.from !== "you" ? ` from ${c.from}` : ""}${repo ? ` in ${repo}` : ""}`
+      : `${count(p.lines.length, "line")}${p.from ? ` from ${p.from}` : ""} ${p.lost ? "waiting: what it goes beside isn't in the diff any more"
+        : `to ${p.mode === "replace" ? `replace lines ${p.first}\u2013${p.last}` : p.mode === "above" ? `put above line ${p.at}` : `put below line ${p.at}`}`}`;
+    const bad = c ? !c.lands : p.lost;
+    const movable = Boolean(p) && !p.lost;
+    const button = (id, label, tip, key, act, color, off = false) => hint(h_flex().id(id).flex_none().h(14 * U).px(5 * U).items_center()
+      .rounded(2).border(1).border_color(off ? t.border : color).text_size(9.5 * U).text_color(off ? t.dim : color)
+      .when(!off, el => el.cursor_pointer().hover(st => st.bg(color + "33"))), id, tip, key, 1)
+      .on_mouse_down("left", (e, cx) => this.grab(e, cx))
+      .on_click((_e, cx) => { cx.stop_propagation(); if (!off) act(cx); cx.notify(); })
+      .child(label);
     return hint(h_flex().id(`rift-${r.id}`).h(FILE_ROW).flex_none().pl(TREE_X).pr(6 * U).gap(6 * U).items_center()
-      .bg(AMBER + "1f").border_t(1).border_b(1).border_color(bad ? RED : AMBER), `rift-${r.id}`,
-      `${bad ? "This change doesn't fit the files as they are now" : "Waiting: nothing has changed yet"}`
-      + " \u00b7 Enter keeps it \u00b7 Esc drops it")
+      .bg(AMBER + (this.moving ? "33" : "1f")).border_t(1).border_b(1).border_color(bad ? RED : AMBER)
+      .when(movable, el => el.cursor_grab())
+      .when(movable, el => el.on_mouse_down("left", (e, cx) => { this.grab(e, cx); this.moving = { over: false, land: null }; cx.notify(); })),
+      `rift-${r.id}`,
+      `${bad ? (c ? "This change doesn't fit the files as they are now" : "The lines it goes beside changed: it can't go in")
+        : "Waiting: nothing has changed yet"} \u00b7 Enter keeps it \u00b7 Esc drops it${movable ? " \u00b7 Drag: onto another line (J K step it)" : ""}`)
       .child(div().flex_none().px(3 * U).rounded(2).bg(bad ? RED : AMBER).text_size(9.5 * U)
         .text_color(t.accent_foreground ?? "#0a100d").child(bad ? "WON'T FIT" : "WAITING"))
       .child(div().flex_1().min_w(0).truncate().text_size(11 * U).text_color(t.foreground).child(what))
-      .child(div().flex_none().text_size(10 * U).text_color(t.dim).child("\u23ce keep \u00b7 Esc drop"));
+      .child(button("rift-keep", "\u2713 keep", bad ? "It doesn't fit as things are: Esc drops it" : "Keep it: the change goes in",
+        "\u23ce", cx => this.keep(cx), GREEN, bad))
+      .child(button("rift-drop", "\u2715 drop", "Drop it: nothing changes", "Esc", cx => this.drop(cx), RED));
   }
 
   // One file of a waiting change, with its tick box.
@@ -2129,6 +2424,9 @@ export class Rift {
   noteRow(r, t) {
     const el = h_flex().id(`rift-${r.id}`).relative().h(NOTE_ROW).flex_none().pl(TREE_X + TREE_STEP * (r.depth ?? 1)).pr(6 * U)
       .items_center().text_size(10 * U).text_color(r.bad ? RED : r.said ? t.foreground : t.dim)
+      // A space's own note ("Nothing changed here"): a right-click is about
+      // that space, as on its row.
+      .when(Boolean(r.p), e2 => e2.on_mouse_down("right", (e, cx) => { this.grab(e, cx); this.goTo(r, cx); this.menu(cx); }))
       .child(div().min_w(0).truncate().child(r.text));
     // Words a message or a reply said, set off as a review's comment is: a
     // bar down their left, in the colour of things waiting on you.
@@ -2270,8 +2568,8 @@ export class Rift {
       .when(marked, el2 => el2.bg(t.selected))
       .when(!marked && !waiting, el2 => el2.hover(st => st.bg(kind === " " ? t.hover : (bg ?? t.hover))))
       .when(marked || waiting, el2 => el2.child(div().absolute().left(0).top(0).bottom(0).w(3 * U).bg(waiting ? CYAN : AMBER)))
-      .when(this.landsOn(r) === "above", el2 => el2.child(div().id(`rift-land-${r.id}`).absolute().left(0).right(0).top(0).h(2 * U).bg(CYAN)))
-      .when(this.landsOn(r) === "below", el2 => el2.child(div().id(`rift-land-${r.id}`).absolute().left(0).right(0).bottom(0).h(2 * U).bg(CYAN)))
+      .when(this.landsOn(r) === "above", el2 => el2.child(div().id(`rift-land-${r.id}`).absolute().left(0).right(0).top(0).h(2 * U).bg(this.moving ? AMBER : CYAN)))
+      .when(this.landsOn(r) === "below", el2 => el2.child(div().id(`rift-land-${r.id}`).absolute().left(0).right(0).bottom(0).h(2 * U).bg(this.moving ? AMBER : CYAN)))
       .when(this.landsOn(r) === "over", el2 => el2.bg(CYAN + "33")),
       `rift-${r.id}`, waiting ? "Waiting to go in \u00b7 Enter keeps it \u00b7 Esc drops it"
         : `${kind === "+" ? "added" : kind === "-" ? "removed" : "unchanged"} line ${number ?? ""}`
@@ -2305,21 +2603,30 @@ export class Rift {
               .text_color(p.color).child(p.text)) : []));
     };
     const marked = this.marks.has(r.id);
-    return h_flex().id(`rift-${r.id}`).relative().min_h(DIFF_ROW).flex_none().pl(TREE_X + TREE_STEP * r.depth)
+    const lit = this.landsOn(r), bar = this.moving ? AMBER : CYAN;
+    const say = [left?.kind === "-" ? `removed line ${left.old}` : null,
+      right ? `${right.kind === "+" ? "added" : "unchanged"} line ${right.new}` : null].filter(Boolean).join(", ")
+      || "git's note: no newline at the end";
+    const el = hint(h_flex().id(`rift-${r.id}`).relative().min_h(DIFF_ROW).flex_none().pl(TREE_X + TREE_STEP * r.depth)
       .gap(4 * U).items_start().cursor_pointer()
       .font_family(settings()?.font_family ?? "JetBrains Mono").text_size(DIFF_SIZE)
       .when(marked, el => el.bg(t.selected))
+      .when(lit === "above", el2 => el2.child(div().id(`rift-land-${r.id}`).absolute().left(0).right(0).top(0).h(2 * U).bg(bar)))
+      .when(lit === "below", el2 => el2.child(div().id(`rift-land-${r.id}`).absolute().left(0).right(0).bottom(0).h(2 * U).bg(bar)))
+      .when(lit === "over", el2 => el2.bg(CYAN + "33")),
+      `rift-${r.id}`, `${say} \u00b7 Click: mark it \u00b7 \u2318-click: one more \u00b7 Shift-click: a range`)
       .on_mouse_down("left", (e, cx) => this.pressLine(r, e, cx))
       .on_mouse_down("right", (e, cx) => { this.grab(e, cx); this.goTo(r, cx); this.menu(cx); })
       .child(side(left, "left"))
       .child(side(right, "right"));
+    return this.dragFrom(el, r);
   }
 
   // A row that is part of what's picked drags the file Rift wrote for it: the
   // message, or (with \u2325 held before the press) just the code. A terminal
   // it is dropped on types that path, which is how the chat gets it.
   dragFrom(el, r) {
-    const out = this.out;
+    const out = this.outShown;
     if (!out?.path) return el;
     const mine = r.kind === "file"
       ? this.markedFiles().some(x => x.id === r.id) || (!this.marks.size && this.row()?.id === r.id)
@@ -2468,7 +2775,10 @@ export class Rift {
       const n = this.change ? this.change.ticked.size : this.pending.lines.length;
       text = this.change ? `${count(n, "file")} ticked \u00b7 Enter keeps them` : `${count(n, "line")} waiting \u00b7 Enter keeps them`;
       color = AMBER;
-      said = `${text} \u00b7 Esc drops it \u00b7 J K move it \u00b7 Space ticks a file`;
+      said = this.change ? `${text} \u00b7 Esc drops it \u00b7 Space ticks a file or a change`
+        : `${text} \u00b7 Esc drops them \u00b7 J K or a drag of their header moves them`;
+      // A notice about it (held back, as far as it goes), for a moment.
+      if (this.note) text = this.note.text;
     } else if (this.note) { text = this.note.text; color = t.muted; said = this.note.text; }
     else if (lines || files) {
       const parts = [lines ? count(lines, "line") : "", files ? count(files, "file") : ""].filter(Boolean);
@@ -2506,10 +2816,17 @@ export class Rift {
     const p = this.picks();
     const props2 = { role: "rift-menu", picked: p.kind, lines: p.kind === "lines" ? p.lines.length : 0,
       files: p.kind === "files" ? p.files.length : 0, open: Boolean(this.open), waiting: Boolean(this.pending || this.change),
+      bad: Boolean(this.change ? !this.change.lands : this.pending?.lost),
       undos: this.undos.length, marked: this.marks.size, spot: this.row()?.kind === "spot",
       places: Boolean(this.spots), source: this.source().kind, review: this.reviewFiles().length,
       seen: Boolean((this.row()?.r ?? this.openRow()?.r)?.seen) };
     openOverlay({ mod: "ram", kind: "popup", width: 260, height: riftMenuHeight(riftMenuItems(props2)), props: props2 });
+  }
+  // The top row's find button: find, filter, and the saved searches.
+  findMenu(cx) {
+    cx?.stop_propagation?.();
+    const props2 = { role: "rift-menu", finding: true, find: Boolean(this.find?.text), filter: this.filter || "" };
+    openOverlay({ mod: "ram", kind: "popup", width: 300, height: riftMenuHeight(riftMenuItems(props2)), props: props2 });
   }
 
   // The whole error, in a window of its own with a Copy button: the line at
@@ -2795,43 +3112,65 @@ export class RiftError {
 // ---------------------------------------------------------------- the right-click menu
 
 // What the menu offers for props P (Rift.menu()): what to copy, where to
-// paste, and what to do with a change that's waiting. Each item is
-// { id, label, icon, key, keys (what picks it in the menu), line, off }.
+// paste, and what to do with a change that's waiting; as Files' menu does,
+// only what applies to what was right-clicked (a line, a file, a place, the
+// list), with what can't be done just now dimmed. The top row's find button
+// opens the same menu with P.finding: find, filter, the saved searches.
+// Each item is { id, label, icon, key, keys (what picks it in the menu: one
+// key, one item), line, off }.
 export function riftMenuItems(p) {
   const it = (id, label, name, key, keys, more = {}) => ({ id, label,
     icon: name.includes("/") ? name : `mods/ram/icons/${name}.svg`, key, keys, ...more });
-  const lines = p.picked === "lines", files = p.picked === "files";
   if (p.waiting) return [
-    it("keep", "Keep it", "frame/settings/check.svg", "\u23ce", ["enter"]),
-    it("drop", "Drop it", "mods/pane/close.svg", "Esc", ["escape"]),
+    it("keep", "Keep it", "frame/settings/check.svg", "\u23ce", [], { off: Boolean(p.bad) }),
+    it("drop", "Drop it", "mods/pane/close.svg", "Esc", []),
     it("undo", "Undo the last change", "frame/settings/refresh.svg", "u", ["u"], { line: true, off: !p.undos }),
   ];
-  return [
-    it("code", lines ? "Copy the code" : "Copy the code (mark some lines)", `${MENU_ICONS}copy.svg`, "y", ["y", "cmd-c"],
-      { off: !lines }),
-    it("json", "Copy the JSON", "file-code", "c j", ["j"], { off: !lines && !files }),
-    it("msgpath", "Copy the JSON's path", "link", "c m", ["m"], { off: !lines && !files }),
-    it("codepath", "Copy the code's path", "link", "c y", [], { off: !lines }),
-    it("path", "Copy the file's path", "link", "c c", ["c"], { line: true, off: !lines && !files && !p.spot }),
-    it("below", "Paste below this line", `${MENU_ICONS}paste.svg`, "p", ["p", "cmd-v"], { line: true, off: !p.open }),
-    it("above", "Paste above this line", `${MENU_ICONS}paste.svg`, "P", ["P"], { off: !p.open }),
-    it("over", p.marked > 1 ? `Paste over the ${p.marked} marked lines` : "Paste over this line", `${MENU_ICONS}paste.svg`, "",
-      [], { off: !lines }),
-    it("diff", "Open its diff", "external", "l", ["l"], { line: true, off: !files }),
-    ...(p.places ? [it("place", "Show its lines", "external", "l", ["l"], { off: !p.spot }),
-      it("noplaces", "Put the places away", "mods/pane/close.svg", "Esc", ["escape"])] : []),
-    it("why", "Why Kiro wrote this line", "search", "W", ["W"], { off: !lines || p.lines !== 1 }),
-    it("seen", "Reviewed: keep it", "frame/settings/check.svg", "m", ["m"], { line: true, off: !p.review || p.source === "commit" }),
-    it("discard", "Throw the change away\u2026", "trash", "d", ["d"], { off: (!lines && !files) || p.source === "commit" }),
-    it("unseen", "Forget what was reviewed here", "mods/pane/close.svg", "M", ["M"], { off: !p.seen }),
-    it("base", p.source === "worktree" ? "Since you last looked" : p.source === "seen" ? "One commit's own change" : "Since the last commit",
+  if (p.finding) return [
+    it("find", "Find\u2026", "search", "/", ["/"]),
+    it("filter", "Filter the files\u2026", "eye", "f", ["f"]),
+    ...(p.find ? [it("nofind", "Stop finding", "mods/pane/close.svg", "Esc", [])] : []),
+    ...(p.filter ? [it("nofilter", `Clear the filter \u201c${p.filter}\u201d`, "mods/pane/close.svg", "Esc", [])] : []),
+    ...RIFT_KEYS.filter(x => x[1].startsWith("saved:")).map(([keys, action, words], i) =>
+      it(action, words[0].toUpperCase() + words.slice(1), "search", keys[0], [keys[0].split(" ").pop()], { line: i === 0 })),
+  ];
+  const lines = p.picked === "lines", files = p.picked === "files", commit = p.source === "commit";
+  const paste = `${MENU_ICONS}paste.svg`;
+  const items = [];
+  if (lines) items.push(
+    it("code", "Copy the code", `${MENU_ICONS}copy.svg`, "y", ["y", "cmd-c"]),
+    it("json", "Copy the JSON", "file-code", "c j", []),
+    it("msgpath", "Copy the JSON's path", "link", "c m", []),
+    it("codepath", "Copy the code's path", "link", "c y", []),
+    it("path", "Copy the file's path", "link", "c c", ["c"]),
+    it("below", "Paste below this line", paste, "p", ["p", "cmd-v"], { line: true }),
+    it("above", "Paste above this line", paste, "P", ["P"]),
+    it("over", p.marked > 1 ? `Paste over the ${p.marked} marked lines` : "Paste over this line", paste, "", []),
+    it("why", "Why Kiro wrote this line", "search", "W", ["W"], { line: true, off: p.lines !== 1 }));
+  else if (files) items.push(
+    ...(p.files === 1 ? [it("diff", "Open its diff", "external", "l", ["l"])] : []),
+    it("json", "Copy the JSON", "file-code", "c j", [], { line: p.files === 1 }),
+    it("msgpath", "Copy the JSON's path", "link", "c m", []),
+    it("path", p.files > 1 ? "Copy the first file's path" : "Copy the file's path", "link", "c c", ["c"]),
+    it("paste", "Paste a change", paste, "p", ["p", "cmd-v"], { line: true }));
+  else if (p.spot) items.push(
+    it("place", "Show its lines", "external", "l", ["l"]),
+    it("path", "Copy the file's path", "link", "c c", ["c"]));
+  else items.push(it("paste", "Paste a change (a diff, a message, file:line places)", paste, "p", ["p", "cmd-v"]));
+  if (p.places) items.push(it("noplaces", "Put the places away", "mods/pane/close.svg", "Esc", [], { line: !p.spot }));
+  if (!commit && (lines || files || p.review)) items.push(
+    it("seen", "Reviewed: keep it", "frame/settings/check.svg", "m", ["m"], { line: true, off: !p.review }),
+    ...(lines || files ? [it("discard", "Throw the change away\u2026", "trash", "d", ["d"])] : []));
+  if (p.seen) items.push(it("unseen", "Forget what was reviewed here", "mods/pane/close.svg", "M", ["M"], { line: commit || !(lines || files || p.review) }));
+  items.push(
+    it("base", p.source === "worktree" ? "Compare: since you last looked" : p.source === "seen" ? "Compare: one commit's own change" : "Compare: since the last commit",
       "frame/settings/refresh.svg", "b", ["b"], { line: true }),
     ...(p.source !== "worktree" ? [it("older", p.source === "seen" ? "An older review" : "An older commit", "external", "H", ["H"]),
       it("newer", p.source === "seen" ? "A newer review" : "A newer commit", "external", "L", ["L"])] : []),
     it("undo", "Undo the last thing Rift did", "frame/settings/refresh.svg", "u", ["u"], { line: true, off: !p.undos }),
-    it("reload", "Read the repositories again", "frame/settings/refresh.svg", "R", ["R"], { line: true }),
-    it("keys", "Every key", "frame/settings/keyboard.svg", "~", ["~"]),
-  ];
+    it("reload", "Read the repositories again", "frame/settings/refresh.svg", "R", ["R"]),
+    it("keys", "Every key", "frame/settings/keyboard.svg", "~", ["~"]));
+  return items;
 }
 // A menu's height, as Herdr's are measured: rows of 31, dividers of 9, 10 of padding.
 export const riftMenuHeight = items => 10 + items.length * 31 + items.filter((x, i) => i > 0 && x.line).length * 9;

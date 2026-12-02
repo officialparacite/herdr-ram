@@ -94,8 +94,9 @@ replace, a ctrl-b key bar and a Neovim theme.
 - **Rift** (`^b d`, or the switch's Rift, in the SP view): a top row (24x1.25:
   `RIFT` in cyan, what it compares as a small button (`since commit`,
   `since you looked`, `n reviews back`, `last commit`, `HEAD~n`; cyan when it
-  isn't the first), the file count, `+added −removed`, the `w` and `‖` boxes),
-  the rows, and a 20x1.25 footer. Rows: a space (20x1.25: address, name,
+  isn't the first), the file count, `+added −removed`, a find button (Find…,
+  Filter the files…, the saved searches), the `w` and `‖` boxes), the rows,
+  and a 20x1.25 footer. Rows: a space (20x1.25: address, name,
   `+added −removed`), a repository's name and branch when a space has several,
   a file (17x1.25: its letter in the letter's color, dim folder, name, a green
   `✓` when reviewed as it is, `+n` green, `−n` red, who made the change, dim),
@@ -105,17 +106,19 @@ replace, a ctrl-b key bar and a Neovim theme.
   removed ones on `#3a1016`, `#ffd7dc` and `#8b1e2b`; a change's header
   `@@ start,count` and its section, raised). A marked line has an amber bar on
   its left; the keyboard's row a cyan outline. A change waiting to go in comes
-  first, under an amber `WAITING` head (red `WON'T FIT` when it doesn't), its
-  files and each change with a tick box, and pasted code waits at its line
-  with a cyan bar. Places come under a cyan `PLACES` head, each `path:lines`
-  with its note, the open one's lines under it as the file is now. A note from
-  a message is set off with an amber bar and wraps to the column. The footer
-  says what's marked, waiting or found, a passing notice for 3 s, or what went
-  wrong in red (a click opens the whole error, with Copy). After a first key
-  (`g`, `c`, `S`) a which-key box lists the second keys. Text dragged in from
-  a terminal: a cyan bar at the line's top or bottom (or the marked lines lit,
-  or the list outlined) and a card by the pointer (`3 lines from Kiro`,
-  `Let go: below line 12`).
+  first, under an amber `WAITING` head (red `WON'T FIT` when it doesn't) with
+  `✓ keep` and `✕ drop` on it, its files and each change with a tick box, and
+  pasted code waits at its line with a cyan bar (side by side too, the width
+  of both sides); its head dragged onto another line moves it there, an amber
+  line showing where. Places come under a cyan `PLACES` head, each
+  `path:lines` with its note, the open one's lines under it as the file is
+  now. A note from a message is set off with an amber bar and wraps to the
+  column. The footer says what's marked, waiting or found, a passing notice
+  for 3 s, or what went wrong in red (a click opens the whole error, with
+  Copy). After a first key (`g`, `c`, `S`) a which-key box lists the second
+  keys. Text dragged in from a terminal: a cyan bar at the line's top or
+  bottom (or the marked lines lit, or the list outlined) and a card by the
+  pointer (`3 lines from Kiro`, `Let go: below line 12`).
 - **Files' windows:** the right-click menu, a 250px popup drawn as Herdr's
   menu, each item with its key (for what's marked: Open, Open with…, Preview,
   Rename, Copy, Cut, Paste, Copy path, Show in Finder, Open a terminal here,
@@ -499,7 +502,12 @@ replace, a ctrl-b key bar and a Neovim theme.
   goes first. It shows the key keys.json gives `terminal.search` as the
   terminal menu writes keys (`^⇧F`; on a Mac a `cmd-` key first).
 - Rift changes files only when you say so: Enter keeps a waiting change, `d`
-  throws one away after asking, `u` undoes. `m` and `M` write one ref of the
+  throws one away after asking, `u` undoes. While something waits, what would
+  take it off the screen (another file, `b`, `H` / `L`, `m`, `M`, `d`, `f`,
+  `S`, another paste or drop) is held back, with a word in the footer; `l`
+  opens and Enter keeps, so `l` never keeps by mistake. Waiting code keeps the
+  text of the lines it goes beside and follows them when the diff is read
+  again; when they're gone it can't be kept. `m` and `M` write one ref of the
   repository's own (`refs/worktree/rift/seen`, a tree, with a reflog for its
   rounds).
 - **Rift:** everything it reads and changes goes through the `rift` program
@@ -509,22 +517,26 @@ replace, a ctrl-b key bar and a Neovim theme.
   `file:line` text, `rift patch` for what a change would do, `rift apply` to
   make it (and backwards to throw one away or undo), `rift seen` for reviews,
   `rift why` for `W`, `rift grep` for the saved searches. It answers in JSON;
-  a refusal has a code, a sentence and a line of help. It reads again when
-  RAM's git watch sees a change (and every 5 s for another machine's folders).
-  A drag out writes the message and the code to `$TMPDIR/rift-out` (named
-  after what's in them) as the pick changes, since Herdr bakes a drag's files
-  when it draws; ⌥ is watched in the window, so it must be down before the
-  press. A terminal's highlight dragged in: the column's window observers see
-  the moves of a press that began outside it and the focused terminal's
-  selection; Rift remembers each terminal's highlight at every release, takes
-  it when the press began inside it (else the selection as the pointer came
-  in), then selects those rows whole (`terminal.select`,
-  `terminal.adjust_selection`), runs `terminal.copy`, reads the clipboard and
-  puts the old text back, and only then takes the keyboard. Who made a change:
-  the agents Herdr shows working (or waiting on you) in that space in the 15 s
-  before RAM's git watch saw the file change, else Rift itself (its own
-  change, for the one update after it), else not an agent; a file changed
-  before Rift started has no name. Nothing of it is written down.
+  a refusal has a code, a sentence and a line of help. Each folder's answer
+  says which folder it is for, as given (`given`), since its real path can be
+  spelled otherwise (`/private/tmp`, a link, a name's case on a Mac's disk).
+  It reads again when RAM's git watch sees a change (and every 5 s for another
+  machine's folders). A drag out writes the message and the code to
+  `$TMPDIR/rift-out` (else `/tmp/rift-out-<uid>`; named after what's in them,
+  and never written over: a file an agent changed keeps its text, and the new
+  one gets `-2`) as the pick changes, since Herdr bakes a drag's files when it
+  draws; ⌥ is watched in the window, so it must be down before the press. A
+  terminal's highlight dragged in: the column's window observers see the moves
+  of a press that began outside it and the focused terminal's selection; Rift
+  remembers each terminal's highlight at every release, takes it when the
+  press began inside it (else the selection as the pointer came in), then
+  selects those rows whole (`terminal.select`, `terminal.adjust_selection`),
+  runs `terminal.copy`, reads the clipboard and puts the old text back, and
+  only then takes the keyboard. Who made a change: the agents Herdr shows
+  working (or waiting on you) in that space in the 15 s before RAM's git watch
+  saw the file change, else Rift itself (its own change, for the one update
+  after it), else not an agent; a file changed before Rift started has no
+  name. Nothing of it is written down.
 - ⌘+ / ⌘− change the terminals' text size in settings.json (`font_size`, 1 a
   step, 8 to 32, as Settings does); RAM's panels keep their size.
 
