@@ -52,17 +52,20 @@ import { SearchView, openSearch } from "./search.js";
 import { Credits, openCredits } from "./credits.js";
 import { Settings, openSettings } from "./settings.js";
 import { Files, FileMenu, FileAsk, FilePreview, FileJump, filesOn, setFilesOn, FILES_BAR } from "./files.js";
+import { Rift, RiftError, RiftMenu, RiftAsk, RiftWhy, riftOn, setRiftOn, RIFT_BAR } from "./rift.js";
 import { KeysView, openKeys } from "./keys.js";
 
 // The hint bar's keys with the pointer on nothing: the view you're in's main
 // ones, [key, what], those keys.json has (filter(([k]) => k): no key, no hint).
 function mainKeys(lvl) {
   const k = command => terse(shortcut(command));
-  // ^b F or ^b S: whichever changes the side column (Files shown: the stack).
-  const side = filesOn(lvl) ? [k("ram.stack"), "stack"] : [k("ram.files"), "files"];
+  // Whichever key changes the side column: the SP view's own panel is Rift
+  // (^b d), the BP view's is Files (^b F); ^b S brings the stack back.
+  const side = sidePanel(lvl) !== "stack" ? [k("ram.stack"), "stack"]
+    : lvl === "meta" ? [k("ram.changes"), "rift"] : [k("ram.files"), "files"];
   const list = lvl === "meta"
-    ? [[k("ram.space"), "BP view"], [k("ram.follow"), "follow"], [k("ram.bp"), "BP here"], [k("ram.changes"), "diff"],
-      [k("rg"), "search"], side, [k("navigate"), "navigate"], [k("ram.settings"), "settings"], [k("app.help"), "all keys"]]
+    ? [[k("ram.space"), "BP view"], [k("ram.follow"), "follow"], [k("ram.bp"), "BP here"], side,
+      [k("rg"), "search"], [k("navigate"), "navigate"], [k("ram.settings"), "settings"], [k("app.help"), "all keys"]]
     : [[k("ram.meta"), "SP view"], [k("pane.go:left"), "side column"], [k("navigate"), "navigate"], [k("rg"), "search"],
       side, [k("lazygit"), "lazygit"], [k("ram.hunk"), "hunk"], [k("ram.settings"), "settings"], [k("app.help"), "all keys"]];
   return list.filter(([key]) => key);
@@ -182,8 +185,13 @@ export const LEVELS = {
   space: { map: { px: 74 }, side: 340, rams: false },
 };
 const SIDE_HIDDEN = "ram.side.hidden", STICKS = "ram.sticks";
-// When ^b F last asked for Files with the keyboard (sideShow(), a time).
-const FILES_CLAIM = "ram.files.claim";
+// When ^b F or ^b d last asked for Files or Rift with the keyboard
+// (sideShow(), a time).
+const FILES_CLAIM = "ram.files.claim", RIFT_CLAIM = "ram.rift.claim";
+// What the side column shows in view LVL: the stack it always had, Files (the
+// BP view's, files.js) or Rift (the SP view's, rift.js). Each view keeps its
+// own, and the keys take you to the view a panel belongs to.
+export const sidePanel = lvl => lvl === "meta" ? (riftOn(lvl) ? "rift" : "stack") : (filesOn(lvl) ? "files" : "stack");
 // Whether level LVL keeps its side column hidden.
 export const sideHidden = lvl => shared(SIDE_HIDDEN)?.[lvl] === true;
 // Whether the space sticks show: in meta, unless P hid them.
@@ -314,12 +322,17 @@ export default class Ram extends View {
     if (role === "file-preview") { this.previewView = new FilePreview(cx); return; }
     if (role === "file-jump") { this.jumpView = new FileJump(cx); return; }
     if (role === "keys") { this.keysView = new KeysView(cx); return; }
+    if (role === "rift-error") { this.riftError = new RiftError(cx); return; }
+    if (role === "rift-menu") { this.riftMenu = new RiftMenu(cx); return; }
+    if (role === "rift-ask") { this.riftAsk = new RiftAsk(cx); return; }
+    if (role === "rift-why") { this.riftWhy = new RiftWhy(cx); return; }
     // The hint bar along the bottom (hintBar()): it only draws. Hints left
     // from before (the list is kept with the shared state) go, and so does
     // Files' key row (files.js shareBar()).
     if (role === "hint") {
       if ((shared(HINT) ?? []).length) setShared(HINT, []);
       if (shared(FILES_BAR)) setShared(FILES_BAR, null);
+      if (shared(RIFT_BAR)) setShared(RIFT_BAR, null);
       // ctrl-b j from the side column (or from a terminal with nothing under
       // it) lands here: hand the keyboard straight back.
       this.bounce("up", cx);
@@ -348,6 +361,8 @@ export default class Ram extends View {
       }
       // Files (files.js): a change seen reloads, another machine's folder is read again.
       if (role === "side") this.files?.tick(cx);
+      // Rift (rift.js): a change git saw reloads its tree and the open diff.
+      if (role === "side") this.rift?.tick(cx);
     });
     if (role === "side") {
       // Other machines, as Traveler lists them: `hc machine ls`, every 15 s.
@@ -357,8 +372,10 @@ export default class Ram extends View {
       // In meta this column is the main stick (all.js).
       this.all = new AllStick(this);
       this.langs = new LangData();
-      // Files: the column's other half (the switch at its top, ^b F), files.js.
+      // Files: the column's other half in the BP view (the switch at its
+      // top, ^b F), files.js; Rift is the SP view's (^b d), rift.js.
       this.files = new Files(this, { level });
+      this.rift = new Rift(this, { level });
       // The running commands' last lines, for its heap's rows (the space level's).
       this.tail = new Tail();
       cx.timer.every(2000, cx => {
@@ -373,6 +390,7 @@ export default class Ram extends View {
       // just after one (the column was hidden since Herdr opened: ^b F shows
       // it, and only then does Herdr start its copy) still acts on it.
       this.claimSeen = 0;
+      this.riftSeen = 0;
       this.bindSide(cx);
       cx.spawn(async cx => {
         for (;;) {
@@ -466,17 +484,13 @@ export default class Ram extends View {
           if (lvl === "meta") setShared(STICKS, shared(STICKS) === false);
           else setShared("ram.peek", shared("ram.peek") === false);
         }
-        else if (c === "changes") {
-          // The main stick's changes view; outside meta, meta with it. The main
-          // stick is meta's side column: hidden, it shows again, and meta keeps it.
-          if (lvl !== "meta") { setShared("ram.all.mode", "changes"); keepHidden("meta", false); setShared("ram.zoom", "meta"); }
-          else if (sidebarHidden()) { setShared("ram.all.mode", "changes"); keepHidden("meta", false); run("layout.show", { id: "sidebar" }); }
-          else setShared("ram.all.mode", shared("ram.all.mode") === "changes" ? "memory" : "changes");
-        }
+        // ^b d: Rift in the SP view's side column (again: the main stick
+        // back). From the BP view it goes to the SP view and shows Rift.
+        else if (c === "changes") this.sideShow(lvl === "meta" && riftOn("meta") && !sidebarHidden() ? "stack" : "rift");
         else if (c === "back") this.back(cx);
         else if (c === "credits") openCredits();
         else if (c === "settings") openSettings();
-        else if (c === "files" || c === "stack") this.sideShow(c === "files");
+        else if (c === "files" || c === "stack") this.sideShow(c);
         else if (c === "keys") openKeys();
         cx.notify();
       }
@@ -493,18 +507,25 @@ export default class Ram extends View {
     });
   }
 
-  // ^b F and ^b S: the side column's Files or its stack, in the view you're
-  // in (the column shown too, if this view had it hidden). Files comes with
-  // the keyboard, as a click in it does: the side column's copy claims it the
-  // next time it draws Files (FILES_CLAIM), when the column is on screen for
-  // Herdr's pane.go to find. The stack leaves the keyboard with the terminal
-  // (the side copy's "stack": if the column had it, it passes it on).
-  sideShow(files) {
-    const lvl = level();
-    if (filesOn(lvl) !== files) setFilesOn(lvl, files);
+  // ^b F, ^b d and ^b S: the side column's Files, Rift or its stack (the
+  // column shown too, if this view had it hidden). Each panel belongs to one
+  // view, so its key takes you there: Files to the BP view, Rift to the SP
+  // view. They come with the keyboard, as a click in them does: the side
+  // column's copy claims it the next time it draws the panel (FILES_CLAIM,
+  // RIFT_CLAIM), when the column is on screen for Herdr's pane.go to find.
+  // The stack leaves the keyboard with the terminal (the side copy's
+  // "stack": if the column had it, it passes it on).
+  sideShow(what) {
+    let lvl = level();
+    if (what === "files" && lvl === "meta") { keepHidden("space", false); setShared("ram.zoom", "space"); lvl = "space"; }
+    if (what === "rift" && lvl !== "meta") { keepHidden("meta", false); setShared("ram.zoom", "meta"); lvl = "meta"; }
+    if (lvl === "meta") setRiftOn(lvl, what === "rift");
+    else setFilesOn(lvl, what === "files");
     if (sidebarHidden()) { keepHidden(lvl, false); run("layout.show", { id: "sidebar" }); }
     // A new time each press (two in one millisecond would read as one).
-    if (files) setShared(FILES_CLAIM, Math.max(Date.now(), (Number(shared(FILES_CLAIM)) || 0) + 1));
+    const claim = key => setShared(key, Math.max(Date.now(), (Number(shared(key)) || 0) + 1));
+    if (what === "files") claim(FILES_CLAIM);
+    if (what === "rift") claim(RIFT_CLAIM);
   }
 
   refreshMachines(cx) {
@@ -1242,8 +1263,15 @@ export default class Ram extends View {
     // In Files (files.js) the keys are its own (yazi's): it says which it
     // used. A line being typed there takes its own keys too, so this runs
     // even without the keyboard's grace period.
-    if (this.files && filesOn(level()) && (this.kbOn() || this.files.typing)) {
+    const panel = sidePanel(level());
+    if (this.files && panel === "files" && (this.kbOn() || this.files.typing)) {
       if (this.files.key(e, cx)) { cx.stop_propagation(); cx.notify(); }
+      return;
+    }
+    // In Rift (rift.js) likewise: its keys follow Files' wherever they do
+    // the same thing.
+    if (this.rift && panel === "rift" && (this.kbOn() || this.rift.typing)) {
+      if (this.rift.key(e, cx)) { cx.stop_propagation(); cx.notify(); }
       return;
     }
     if (!this.kbOn()) return;
@@ -1282,7 +1310,9 @@ export default class Ram extends View {
   // The bottom row: Settings / Keys / Commands / Find. In Files the keys are
   // in the window's hint bar instead (the user's ask), so this row stays.
   kbBottom(compact) {
-    if (!this.kbOn() || (this.files && filesOn(level()))) return this.keysRow(compact);
+    // A panel's own keys go on the window's hint bar, so this row stays as
+    // it is; the stack's rows put theirs here instead.
+    if (!this.kbOn() || sidePanel(level()) !== "stack") return this.keysRow(compact);
     const t = theme(), it = (this.kbList ?? [])[Math.max(0, Math.min(this.kb.at, (this.kbList ?? []).length - 1))];
     const part = (k, what) => h_flex().gap(4 * U).flex_none().items_center()
       .child(div().text_size(10.5 * U).font_semibold().text_color(AMBER).child(k))
@@ -1736,24 +1766,66 @@ export default class Ram extends View {
   // view); Files is the file manager (files.js). Files comes with the
   // keyboard, as a click in it does; the stack leaves it with the terminal.
   sideSwitch() {
-    const t = theme(), lvl = level(), on = filesOn(lvl);
-    const seg = (id, label, mine, files) => hint(h_flex().id(id).flex_1().h_full().items_center().justify_center().rounded(2)
-      .text_size(11 * U).text_color(mine ? t.foreground : t.dim).when(mine, el => el.bg(t.raised).font_semibold())
-      .when(!mine, el => el.cursor_pointer().hover(st => st.bg(t.hover).text_color(t.muted))), id,
-      mine ? `${label}: shown` : `${label} \u00b7 Click: show ${files ? "the files here, with the keys" : "the stack again"}`,
-      terse(shortcut(files ? "ram.files" : "ram.stack")))
-      .on_mouse_down("left", stop)
-      .on_click((_e, cx) => {
-        cx.stop_propagation();
-        if (!mine) setFilesOn(lvl, files);
-        if (files) this.kbClaim(); else if (this.kbOn()) this.kbLeave();
-        cx.notify();
-      })
-      .child(label);
+    const t = theme(), lvl = level(), panel = sidePanel(lvl);
+    // The SP view's own panel is Rift (the diffs), the BP view's is Files.
+    const mine = lvl === "meta" ? "rift" : "files";
+    const WORDS = { rift: "the diffs here, with the keys", files: "the files here, with the keys", stack: "the stack again" };
+    const seg = (id, label, what) => {
+      const here = panel === what;
+      return hint(h_flex().id(id).flex_1().h_full().items_center().justify_center().rounded(2)
+        .text_size(11 * U).text_color(here ? t.foreground : t.dim).when(here, el => el.bg(t.raised).font_semibold())
+        .when(!here, el => el.cursor_pointer().hover(st => st.bg(t.hover).text_color(t.muted))), id,
+        here ? `${label}: shown` : `${label} \u00b7 Click: show ${WORDS[what]}`,
+        terse(shortcut(what === "stack" ? "ram.stack" : what === "rift" ? "ram.changes" : "ram.files")))
+        .on_mouse_down("left", stop)
+        .on_click((_e, cx) => {
+          cx.stop_propagation();
+          // A click on the panel already shown still asks for the keyboard
+          // (the user's ask, as a click inside Files does).
+          if (!here) {
+            if (lvl === "meta") setRiftOn(lvl, what === "rift"); else setFilesOn(lvl, what === "files");
+          }
+          if (what === "stack") { if (this.kbOn()) this.kbLeave(); } else this.kbClaim();
+          cx.notify();
+        })
+        .child(label);
+    };
     return h_flex().id("ram-side-switch").h(SWITCH_H).flex_none().px(6 * U).py(4 * U).border_b(1).border_color(t.border)
       .child(h_flex().flex_1().h_full().p(2).gap(2).rounded(3).border(1).border_color(t.border)
-        .child(seg("ram-side-stack", "Stack", !on, false))
-        .child(seg("ram-side-files", "Files", on, true)));
+        .child(seg("ram-side-stack", "Stack", "stack"))
+        .child(mine === "rift" ? seg("ram-side-rift", "Rift", "rift") : seg("ram-side-files", "Files", "files")));
+  }
+
+  // The side column in Rift (the SP view): the switch, the panel (rift.js)
+  // and the keys. ^b d asks for it with the keyboard, as ^b F does for Files.
+  riftSide(cx) {
+    const t = theme();
+    this.kbStart();
+    const claim = Number(shared(RIFT_CLAIM)) || 0;
+    if (claim > this.riftSeen && Date.now() - claim < 3000) {
+      this.riftSeen = claim;
+      cx.timer.after(0, () => this.kbClaim());
+    }
+    const h = Math.max(120 * U, this.size.height - 2 - SWITCH_H - KEYS_H);
+    return this.sized(this.kbRoot(v_flex().id("ram-side").size_full().bg(t.chrome).rounded(2).border(1).border_color(t.border).overflow_hidden(), cx))
+      .child(this.sideSwitch())
+      .child(this.rift.render(this.size.width - 2, h, cx))
+      .child(this.kbBottom(false));
+  }
+
+  // Rift takes the column (the main stick's rift button, ^b d).
+  openRift(cx) {
+    setRiftOn("meta", true);
+    this.kbClaim();
+    cx?.notify?.();
+  }
+  // A changed file clicked in the main stick: Rift takes the column and
+  // opens that file's diff, wherever its space and repo are.
+  openInRift(at, cx) {
+    setRiftOn("meta", true);
+    this.rift?.openPath(at, cx);
+    this.kbClaim();
+    cx?.notify?.();
   }
 
   // The side column in Files (either view): the switch, the file manager
@@ -1850,10 +1922,14 @@ export default class Ram extends View {
   // rows when it isn't this column's level. Both labels count their rows, so a
   // short column (meta) can show fewer rows and still say how many there are.
   side(cx) {
-    // Files (files.js) in the view you're in, else the stack (or the main stick).
+    // The panel the view you're in shows (sidePanel()), else the stack (or,
+    // in the SP view, the main stick).
+    const panel = sidePanel(level());
     this.files?.take(cx);
-    if (this.files && filesOn(level())) return this.filesSide(cx);
+    if (this.files && panel === "files") { this.rift?.hide(); return this.filesSide(cx); }
     this.files?.hide();
+    if (this.rift && panel === "rift") return this.riftSide(cx);
+    this.rift?.hide();
     if (level() === "meta") return this.metaSide(cx);
     const t = theme(), compact = false;
     const data = readScene(this), s = data.spaces.find(x => x.active);
@@ -2312,8 +2388,9 @@ export default class Ram extends View {
     const t = theme(), h = hintNow(null);
     const row = this.sized(h_flex().id("ram-hint").size_full().px(12 * U).gap(12 * U).items_center().overflow_hidden()
       .border_t(1).border_color(t.border));
-    const files = shared(FILES_BAR);
-    if (files && !h) return this.filesBar(row, files, t);
+    // The panel that has the keyboard puts its own keys here (Files, Rift).
+    const panel = shared(FILES_BAR) ?? shared(RIFT_BAR);
+    if (panel && !h) return this.filesBar(row, panel, t);
     if (h) return row.child(div().flex_1().min_w(0).truncate().text_size(HINT_TEXT).text_color(t.muted).child(h.text))
       .when(Boolean(h.key), el => el.child(div().flex_none().text_size(HINT_TEXT).font_semibold().text_color(AMBER).child(h.key)));
     const room = this.size.width - 2 * 12 * U;
@@ -2373,6 +2450,10 @@ export default class Ram extends View {
     if (role === "file-preview") return this.previewView.render();
     if (role === "file-jump") return this.jumpView.render();
     if (role === "keys") return this.keysView.render(cx);
+    if (role === "rift-error") return this.riftError.render();
+    if (role === "rift-menu") return this.riftMenu.render();
+    if (role === "rift-ask") return this.riftAsk.render();
+    if (role === "rift-why") return this.riftWhy.render();
     if (role === "hint") return this.hintBar();
     this.countReviews();
     if (role === "side") return this.side(cx);
@@ -2402,8 +2483,9 @@ export default class Ram extends View {
     if (role === "file-preview") this.previewView?.close();
     if (role === "file-jump") this.jumpView?.close();
     if (role === "file-ask") this.askView?.close();
+    if (role === "rift-ask") this.riftAsk?.close();
     if (role === "keys") this.keysView?.close();
-    if (role === "side") { this.files?.hide(); }
+    if (role === "side") { this.files?.hide(); this.rift?.hide(); }
   }
 }
 

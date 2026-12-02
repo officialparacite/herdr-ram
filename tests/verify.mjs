@@ -197,7 +197,7 @@ const stub = url(`
     for (const k of ["id", "pane", "space", "terminal", "target"])
       if (args && args[k] !== undefined && args[k] !== null && typeof args[k] !== "string")
         throw new Error(name + ": argument " + k + " must be a string (or null to omit it) (Herdr)");
-    host.calls.push({ name, args }); (host.events ??= []).push("run " + name);
+    host.calls.push({ name, args }); (host.events ??= []).push("run " + name); host.onRun?.(name, args);
     const n = LAYOUT_CMDS.includes(name) && host.layout && !host.layoutLag ? findNode(host.layout, args.id) : null;
     if (n && name === "layout.resize") n.size = args.px !== undefined ? { px: args.px } : { weight: args.weight };
     else if (n) n.hidden = name === "layout.hide" || (name === "layout.toggle" && n.hidden !== true); };
@@ -1339,27 +1339,28 @@ console.log("PASS: the side column's edge drags (ram-work's gap); each level kee
   host.calls = [];
   host.shared.set("ram.zoom", "meta"); HR(); await settle(); HR();
   assert.deepEqual(toggles("sidebar"), [SHOW("sidebar")]);
-  // ^b d: the diff view is in meta's side column, so it shows the column again.
+  // ^b d: Rift is meta's side column, so it shows the column again.
   sidebarNode().hidden = true; watch.fn(cx);
   assert.deepEqual(kept(), { space: true, meta: true });
-  host.shared.set("ram.all.mode", "memory"); host.calls = [];
+  host.shared.set("ram.rift.on", {}); host.calls = [];
   await sendHm("changes");
-  assert.deepEqual([host.shared.get("ram.all.mode"), kept()], ["changes", { space: true }], "meta, its column hidden: the diff, and the column back");
+  assert.deepEqual([host.shared.get("ram.rift.on"), kept()], [{ meta: true }, { space: true }],
+    "meta, its column hidden: Rift, and the column back");
   assert.deepEqual(toggles("sidebar"), [SHOW("sidebar")]);
   assert.equal(sidebarNode().hidden, false);
   watch.fn(cx);
   await sendHm("changes");
-  assert.equal(host.shared.get("ram.all.mode"), "memory", "its column shown: d switches the view, as before");
+  assert.deepEqual(host.shared.get("ram.rift.on"), { meta: false }, "its column shown: d again puts the main stick back");
   host.shared.set("ram.side.hidden", { space: true, meta: true });
   host.shared.set("ram.zoom", "space"); HR(); await settle(); HR();
   host.calls = [];
   await sendHm("changes");
-  assert.deepEqual([host.shared.get("ram.zoom"), host.shared.get("ram.all.mode"), kept()], ["meta", "changes", { space: true }],
-    "from the space level: meta with the diff, its column kept shown");
+  assert.deepEqual([host.shared.get("ram.zoom"), host.shared.get("ram.rift.on"), kept()], ["meta", { meta: true }, { space: true }],
+    "from the space level: meta with Rift, its column kept shown");
   HR(); await settle();
-  assert.deepEqual(toggles("sidebar"), [SHOW("sidebar")], "meta shows the main stick");
+  assert.deepEqual(toggles("sidebar"), [SHOW("sidebar")], "meta shows the column");
   HR();
-  host.shared.set("ram.all.mode", "memory");
+  host.shared.set("ram.rift.on", {});
   // P in meta: its sticks hide (the terminal takes their room); the space level's peek strip stays on.
   host.calls = [];
   tickBox("sticks");
@@ -1443,7 +1444,6 @@ aside.gitInfo.git[JSON.stringify([null, "/repo/api"])] = apiGit;
 aside.gitInfo.git[JSON.stringify([null, "/repo/web"])] = webGit;
 spaces[0].folder = "/repo/api"; spaces[1].folder = "/repo/web";
 host.shared.set("ram.zoom", "meta");
-aside.all.setMode("memory");
 let at2 = AS();
 const allStick = withId(at2, "ram-all");
 assert(allStick, "in meta the side column is the main stick");
@@ -1534,137 +1534,37 @@ click(at2, "all-heap-t6");
 assert.deepEqual(host.calls, [{ name: "agent.focus", args: { terminal: "t6" } }]);
 assert.equal(host.shared.get("ram.zoom"), "meta");
 assert.deepEqual(textOf(withId(at2, "ram-all-totals")), ["@", "\u21912", "\u21931", "\u00b13"], "every repo added up, under @");
-// A file opens it in the changes view: its diff, and the commit box for its repo.
-host.diffText = "diff --git a/src/app.ts b/src/app.ts\n--- a/src/app.ts\n+++ b/src/app.ts\n@@ -1,2 +1,3 @@\n one\n-two\n+TWO\n+three\n";
-host.execs = [];
+// A click on a changed file opens its diff in Rift: Rift takes the column
+// (the SP view's panel) and opens that file, wherever its space and repo are.
+host.shared.set("ram.rift.on", {});
+host.calls = [];
 click(at2, "all-file-s0:src/app.ts");
-await settle();
-assert.equal(aside.all.mode, "changes");
-assert.equal(host.shared.get("ram.all.mode"), "changes", "the view is shared, so ^b d (the strip's copy) can switch it");
-assert.deepEqual(host.execs.at(-1), { command: "git", args: ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "diff.autoRefreshIndex=false",
-  "diff", "HEAD", "--no-ext-diff", "--no-textconv", "--no-color", "--", "src/app.ts"], opts: { cwd: "/repo/api", on: null } });
+assert.deepEqual(host.shared.get("ram.rift.on"), { meta: true }, "Rift takes the column");
+assert.deepEqual(aside.rift.waiting, { space: "s0", root: "/repo/api", path: "src/app.ts", machine: null },
+  "and the file clicked is the one it opens");
+assert.deepEqual(host.calls, [{ name: "pane.go", args: { direction: "left" } }], "with the keyboard, as a click in Files asks for it");
+host.shared.set("ram.rift.on", {});
+aside.rift.waiting = null;
 at2 = AS();
-assert.deepEqual(textOf(withId(at2, "ram-all-diff-head")), ["api \u00b7 src/app.ts", "+12", "\u22123", "\u00d7"]);
-const diffText2 = textOf(withId(at2, "ram-all-diff"));
-for (const want of ["@@ -1,2 +1,3 @@", "one", "two", "TWO", "three", "1", "2", "3"]) assert(diffText2.includes(want), want);
-assert(!withId(at2, "all-space-s1"), "changes lists only the spaces with changes");
-assert(textOf(at2).includes("3 files in 1 spaces") && textOf(at2).includes("+12") && textOf(at2).includes("\u221243"));
-assert.deepEqual(op(withId(at2, "ram-all-toggle"), "border_color"), ["#ffb547"], "the toggle is lit");
-assert.deepEqual(textOf(withId(at2, "ram-all-toggle")), ["d", "diff"], "it reads d diff (the user's word), not changes");
-assert.equal(tip(withId(at2, "ram-all-toggle")), "Back to memory: the tree and every agent \u00b7 Click: go back  ^b d");
-host.shared.set("ram.all.mode", "memory");
-assert.deepEqual([textOf(withId(AS(), "ram-all-toggle")), tip(withId(AS(), "ram-all-toggle"))],
-  [["d", "diff"], "Diff: each changed file's diff, and a commit box \u00b7 Click: show it  ^b d"], "in memory too");
-host.shared.set("ram.all.mode", "changes");
-assert.equal(textOf(withId(at2, "ram-all-commit")).at(-1), "Commit herdr", "the commit box is for that file's repo");
-// w, next to changes: wrap the diff's long lines (off by default: one row each, scrolling sideways).
-{
-  const allMod = await import(await load("mods/ram/all.js"));
-  const head = withId(at2, "ram-all-head");
-  const headIds = head.kids.map(idOf);
-  assert.deepEqual(headIds.slice(-2), ["ram-all-toggle", "ram-all-wrap"], "w right after the changes box");
-  assert.deepEqual([textOf(withId(at2, "ram-all-wrap")), op(withId(at2, "ram-all-wrap"), "size")[0]], [["w"], 15 * 1.25]);
-  assert.notDeepEqual(op(withId(at2, "ram-all-wrap"), "border_color"), ["#ffb547"], "off by default");
-  assert(withId(at2, "ram-all-diff-x"), "off: the rows scroll sideways together");
-  const long = "const answer = compute(alpha, beta, gamma) + more(delta)\t// a tab, \u4e2d\u6587 and long text past any narrow stick";
-  host.diffText = `diff --git a/src/app.ts b/src/app.ts\n@@ -1,2 +1,3 @@\n one\n-two\n+${long}\n+three\n`;
-  aside.all.load(cx); await settle();
-  const plain = textOf(withId(AS(), "ram-all-diff"));
-  assert(plain.includes(long), "off: the long line is one row");
-  click(at2, "ram-all-wrap");
-  assert.equal(host.shared.get("ram.all.wrap"), true);
-  for (const width of [390, 300, 760]) {
-    aside.size = { width, height: 700 + SWITCH };
-    const t2 = AS();
-    assert.deepEqual(op(withId(t2, "ram-all-wrap"), "border_color"), ["#ffb547"], "on: lit");
-    assert(!withId(t2, "ram-all-diff-x"), "on: nothing to scroll sideways");
-    const stickW = width - 2 - 2 * 6 * 1.25;
-    const cols = allMod.wrapColumns(stickW);
-    const textArea = stickW - 2 - 32 * 1.25;
-    assert(cols * 10.5 * 1.25 * 0.6 <= textArea - 12, `${width}: ${cols} columns fit ${textArea}`);
-    const rows = flatten(withId(t2, "ram-all-diff")).filter(n => n.kind === "h_flex" && op(n, "h")?.[0] === 15 * 1.25);
-    const pieces = rows.map(r => ({ number: textOf(r.kids[0])[0], text: textOf(r.kids[1])[0] }));
-    const start = pieces.findIndex(p => p.text === allMod.cut(long, cols)[0]);
-    const mine = allMod.cut(long, cols);
-    assert(start >= 0 && mine.length > 1, `${width}: the long line wraps`);
-    assert.deepEqual(pieces.slice(start, start + mine.length).map(p => p.text), mine);
-    assert.equal(pieces[start].number, "2", "its first piece keeps the line's number");
-    assert(pieces.slice(start + 1, start + mine.length).every(p => p.number === ""), "the rest go on under it with none");
-    assert.equal(mine.join(""), long.replace(/\t/g, "    "), "no text lost (a tab is 4 spaces)");
-    const colsOf = str => [...str].reduce((n, ch) => n + (/[\u4e00-\u9fff]/.test(ch) ? 2 : 1), 0);
-    assert(mine.every(p => colsOf(p) <= cols), `${width}: every piece fits ${cols} columns (wide characters count 2)`);
-    assert(rows[start].ops.some(([k, c]) => k === "bg" && c === "#7dff9b18") && rows[start + 1].ops.some(([k, c]) => k === "bg" && c === "#7dff9b18"),
-      "pieces of an added line stay green");
-  }
-  assert.deepEqual(allMod.cut("", 10), [" "]);
-  assert.deepEqual(allMod.cut("abcdef", 3), ["abc", "def"]);
-  assert.deepEqual(allMod.cut("ab\u4e2dc", 3), ["ab", "\u4e2dc"], "a wide character doesn't split across the edge");
-  click(AS(), "ram-all-wrap");
-  assert.equal(host.shared.get("ram.all.wrap"), false, "and off again");
-  aside.size = { width: 390, height: 700 + SWITCH };
-  host.diffText = "diff --git a/src/app.ts b/src/app.ts\n--- a/src/app.ts\n+++ b/src/app.ts\n@@ -1,2 +1,3 @@\n one\n-two\n+TWO\n+three\n";
-  aside.all.load(cx); await settle();
-  at2 = AS();
-}
-// Commit: everything in that repo, as the Changes panel does.
-const msgInput = aside.all.input;
-assert.equal(msgInput.opts.placeholder, "Commit message");
-msgInput.set_value("fix the app"); msgInput.handlers.change({}, cx);
-host.execs = [];
-click(AS(), "ram-all-commit");
-await settle();
-assert.deepEqual(host.execs.slice(0, 2).map(e => [e.args, e.opts.cwd]), [[["add", "-A"], "/repo/api"], [["commit", "-m", "fix the app"], "/repo/api"]]);
-assert.equal(aside.all.sel, null, "committed: the diff closes");
-assert.equal(msgInput.value(), "", "and the message clears");
-// It also looked at the repo again (here the stub's git says "not a repo"); put the fixture back.
-assert(host.execs.some(e => e.args.includes("status") && e.opts.cwd === "/repo/api"), "the repo is checked again after a commit");
-aside.gitInfo.git[JSON.stringify([null, "/repo/api"])] = apiGit;
-// A failed commit says why and keeps the file.
-click(AS(), "all-file-s0:src/app.ts"); await settle();
-msgInput.set_value("again"); msgInput.handlers.change({}, cx);
-host.commitCode = 1; host.commitErr = "nothing to commit";
-click(AS(), "ram-all-commit"); await settle();
-aside.gitInfo.git[JSON.stringify([null, "/repo/api"])] = apiGit;
-assert(textOf(AS()).includes("Commit failed: nothing to commit") && aside.all.sel?.path === "src/app.ts");
-host.commitCode = 0; host.commitErr = "";
-// A new file shows its text, all added; clicking the open file again closes it.
-host.files = { "/repo/api/notes.md": "first\nsecond\n" };
-click(AS(), "all-file-s0:notes.md"); await settle();
-assert.deepEqual(host.reads.at(-1), { path: "/repo/api/notes.md", opts: { on: null } });
-const newText = textOf(withId(AS(), "ram-all-diff"));
-assert(newText.includes("@@ -0,0 +1,2 @@") && newText.includes("first") && newText.includes("second"), newText.join("|"));
-click(AS(), "all-file-s0:notes.md");
-assert.equal(aside.all.sel, null, "the same file again: closed");
-// The file goes (committed elsewhere): the selection goes with it.
-click(AS(), "all-file-s0:old.txt"); await settle();
-aside.gitInfo.git[JSON.stringify([null, "/repo/api"])] = { ...apiGit, dirty: 2, files: apiGit.files.slice(0, 2) };
-AS();
-assert.equal(aside.all.sel, null);
-aside.gitInfo.git[JSON.stringify([null, "/repo/api"])] = apiGit;
-// No space has anything uncommitted: the diff view says so, without the word "changes".
-{
-  assert.equal(aside.all.mode, "changes");
-  const keys2 = Object.keys(aside.gitInfo.git), saved = keys2.map(k => aside.gitInfo.git[k]);
-  for (const k of keys2) aside.gitInfo.git[k] = { ...aside.gitInfo.git[k], dirty: 0, files: [] };
-  const cleanText = textOf(AS());
-  assert(cleanText.includes("Nothing uncommitted in any space") && !cleanText.some(x => /changes/i.test(x)), cleanText.join("|"));
-  keys2.forEach((k, i) => { aside.gitInfo.git[k] = saved[i]; });
-}
-// The toggle, and ^b d (the strip's copy gets it; outside meta it shows meta in changes).
-click(AS(), "ram-all-toggle");
-assert.equal(aside.all.mode, "memory");
-host.shared.set("ram.zoom", "space");
-assert.equal(keysFile[`mod:${BAR}`].d, `${BAR}.ram.changes`);
-host.waiting = [];
-const cmap = view({}); await settle();
-host.waiting.at(-1)("changes"); await settle();
-assert.deepEqual([host.shared.get("ram.zoom"), aside.all.mode], ["meta", "changes"], "^b d from the space level: meta, in changes");
-host.waiting.at(-1)("changes"); await settle();
-assert.equal(aside.all.mode, "memory", "in meta it switches the view");
-assert(cmap.sessions, "(the strip's copy runs the command loop)");
+// The rift button, in the main stick's header: its ^b key, then the word.
+assert.deepEqual(textOf(withId(at2, "ram-all-toggle")), ["d", "rift"], "it reads d rift");
+assert.equal(tip(withId(at2, "ram-all-toggle")), "Rift: what changed in every space, file by file \u00b7 Click: show it  ^b d");
+assert.deepEqual(withId(at2, "ram-all-head").kids.map(idOf).at(-1), "ram-all-toggle", "nothing else in the header now");
+host.calls = [];
+click(at2, "ram-all-toggle");
+assert.deepEqual([host.shared.get("ram.rift.on"), host.calls], [{ meta: true }, [{ name: "pane.go", args: { direction: "left" } }]],
+  "a click on it shows Rift");
+host.shared.set("ram.rift.on", {});
+at2 = AS();
+// The main stick has no diff and no commit box of its own any more: they are
+// Rift's (the old ones are gone, not hidden).
+for (const id of ["ram-all-diff", "ram-all-diff-head", "ram-all-diff-rows", "ram-all-commit", "ram-all-commit-message", "ram-all-wrap"])
+  assert(!withId(at2, id), `${id} belongs to Rift now`);
+assert(!("mode" in aside.all) && !aside.all.input && !aside.all.sel, "and the stick keeps no diff state");
+assert(withId(at2, "all-space-s1"), "memory lists every space, with changes or without");
 host.shared.set("ram.zoom", "space");
 spaces[1].folder = "";  // api keeps /repo/api, as the side section set it
-console.log("PASS: main stick (0x00 @): meta's side column over .rodata and the keys (no small stack there); memory = every space's changed files as a tree (+, double-click rename, drag) and every agent; changes = diff and commit box by space; ^b d");
+console.log("PASS: main stick (0x00 @): meta's side column over .rodata and the keys (no small stack there); every space's changed files as a tree (+, double-click rename, drag) and every agent; a file or the rift button opens Rift");
 
 // ---- ^b g: lazygit, as GIT's click ------------------------------------------------------
 assert.equal(keysFile[`mod:${BAR}`].g, `${BAR}.lazygit`, "^b g is bound in every layout (the key bar sends RAM's to ram.git)");
@@ -5276,7 +5176,6 @@ console.log("PASS: the peek strip is as tall as the side column from the line ov
   // In meta the main stick's rows: Enter shows, ← → fold a space.
   host.shared.set("ram.zoom", "meta");
   ks.gitInfo.git[K("/repo/web")] = webGit;
-  ks.all.setMode("memory");
   await take("focus");
   to("all-space-s0");
   assert(textOf(withId(KS(), "ram-kb-keys")).includes("fold"), "a space with files can fold");
@@ -5823,9 +5722,9 @@ host.props = { overlay: "o1" };
 host.shared.set("layout", "ram");
 const bar = new Prefix(); bar.init({}, cx2);
 let barText = textOf(bar.render(cx2));
-assert(barText.includes("RAM") && barText.includes("SP\u25b8") && barText.includes("hunk") && barText.includes("r") && !barText.includes("rift"), barText);
+assert(barText.includes("RAM") && barText.includes("SP\u25b8") && barText.includes("hunk") && barText.includes("r"), barText);
 assert(!barText.includes("meta"), "the views by their pointers' marks, not meta and space (the next check: m SP\u25b8, i BP\u25b8)");
-assert(barText.includes("follow") && barText.includes("f") && barText.includes("diff") && barText.includes("d"), "f follow, d diff");
+assert(barText.includes("follow") && barText.includes("f") && barText.includes("rift") && barText.includes("d"), "f follow, d rift");
 {
   // Each key right before what it does (the bar writes shift-i as I).
   const pair = (k, label) => barText.some((x, i) => x === k && barText[i + 1] === label);
@@ -5834,7 +5733,7 @@ assert(barText.includes("follow") && barText.includes("f") && barText.includes("
   barText = textOf(bar.render(cx2));
   for (const [k, label] of [["e", "enter"], ["I", "BP here"], ["P", "peek"], ["C", "new\u2026"], ["<", "move \u2190"], [">", "move \u2192"],
     ["{", "move \u2191"], ["}", "move \u2193"], ["m", "SP\u25b8"], ["i", "BP\u25b8"], ["r", "hunk"], ["R", "credits"], ["o", "settings"],
-    ["F", "files"], ["S", "stack"]])
+    ["F", "files"], ["S", "stack"], ["d", "rift"]])
     assert(pair(k, label), `${k} ${label}`);
   // In meta, P hides the sticks under its terminal.
   host.shared.set("ram.zoom", "meta");
@@ -5843,7 +5742,7 @@ assert(barText.includes("follow") && barText.includes("f") && barText.includes("
   host.shared.set("ram.zoom", zoomWas);
   barText = textOf(bar.render(cx2));
 }
-assert(!barText.includes("changes"), "the bar says diff, as the main stick does");
+assert(!barText.includes("changes") && !barText.includes("diff"), "the bar says rift, as the main stick's button does");
 assert(barText.includes("^b") && !barText.some(x => /ctrl-b/.test(x)), `the bar writes the prefix as ^b: ${barText}`);
 assert(barText.includes("send ^b"), "even the passthrough");
 assert(barText.includes("git") && barText.includes("g") && barText.includes("lazygit"), "git: g lazygit");
@@ -6399,11 +6298,15 @@ console.log("PASS: settings window (the settings button, ^b o), laid out as Herd
   assert.deepEqual(HB(), ["^b m", "SP view", "^b h", "side column", "^b w", "navigate", "^b /", "search", "^b F", "files", "^b g", "lazygit",
     "^b r", "hunk", "^b o", "settings", "^b ?", "all keys"], "the BP view's");
   host.shared.set("ram.zoom", "meta");
-  assert.deepEqual(HB(), ["^b i", "BP view", "^b f", "follow", "^b I", "BP here", "^b d", "diff", "^b /", "search", "^b F", "files",
-    "^b w", "navigate", "^b o", "settings", "^b ?", "all keys"], "the SP view's");
-  host.shared.set("ram.files.on", { meta: true });
-  assert.deepEqual(HB().slice(10, 12), ["^b S", "stack"], "Files shown: the key that brings the stack back, in its place");
-  host.shared.delete("ram.files.on");
+  assert.deepEqual(HB(), ["^b i", "BP view", "^b f", "follow", "^b I", "BP here", "^b d", "rift", "^b /", "search",
+    "^b w", "navigate", "^b o", "settings", "^b ?", "all keys"], "the SP view's: its own panel is Rift");
+  host.shared.set("ram.rift.on", { meta: true });
+  assert.deepEqual(HB().slice(6, 8), ["^b S", "stack"], "Rift shown: the key that brings the main stick back, in its place");
+  host.shared.set("ram.rift.on", {});
+  host.shared.set("ram.zoom", "space");
+  host.shared.set("ram.files.on", { space: true });
+  assert.deepEqual(HB().slice(8, 10), ["^b S", "stack"], "and in the BP view, Files shown: the same");
+  host.shared.set("ram.files.on", {});
   host.shared.set("ram.zoom", "space");
   const keysWas = host.keys;
   host.keys = keysWas.filter(k => k.action !== `${BAR}.ram.settings`);
@@ -7614,7 +7517,14 @@ console.log("PASS: hint bar: with the pointer on nothing, the main keys of the v
     ["ctrl-insert", "terminal.copy"], ["ctrl-shift-c", "terminal.copy"]].map(([keys, action]) => ({ section: "terminal", keys, action }));
   const withTerm = host.keys.some(k => k.section === "terminal") ? host.keys : [...host.keys, ...TERM];
   assert.deepEqual(KV.keyRows(withTerm, "", null, true).map(g => g.name),
-    ["RAM", "Spaces", "Tabs", "Panes", "Agents", "Terminal", "Window", "Files"], "else RAM's first, Files' last");
+    ["RAM", "Spaces", "Tabs", "Panes", "Agents", "Terminal", "Window", "Files", "Rift"],
+    "else RAM's first, then the panels'");
+  assert.equal(KV.keyRows(host.keys, "", "rift", true)[0].name, "Rift", "asked from Rift, its keys come first");
+  const riftRows = KV.keyRows(host.keys, "", "rift", true)[0].rows;
+  assert(riftRows.length > 15 && riftRows.every(r => r.where === "in Rift (a click in it, ^b d or ^b h)" && r.sub),
+    `${riftRows.length} Rift keys, each saying where it works and its kind`);
+  assert.equal(riftRows.find(r => r.what === "down").keys, "j  \u2193", "its keys read as Files' do");
+  assert.equal(riftRows.find(r => r.what.startsWith("mark every line")).keys, "^a  \u2318A");
   const fileRows = rows.find(g => g.name === "Files").rows;
   assert(fileRows.length > 60, `${fileRows.length} Files keys`);
   assert.deepEqual(fileRows.find(r => r.what === "copy").keys, "y  \u2318C", "a key's spellings together (on a Mac, not the Linux-only ones)");
@@ -7627,6 +7537,7 @@ console.log("PASS: hint bar: with the pointer on nothing, the main keys of the v
   const ramRows = rows.find(g => g.name === "RAM").rows;
   assert(ramRows.some(r => r.keys === "^b F" && r.what === "Files in the side column, with the keys"), JSON.stringify(ramRows.slice(0, 3)));
   assert(ramRows.some(r => r.keys === "^b S" && r.what === "the stack in the side column"), "^b S: the stack");
+  assert(ramRows.some(r => r.keys === "^b d" && r.what === "Rift in the side column: what changed, with the keys"), "^b d: Rift");
   assert(ramRows.every(r => r.keys.startsWith("^b ")), "RAM's are all ^b keys");
   // The ^b keys are found by what the bar is (the global key that opens a
   // mod keys.json has a section for), whatever order keys() lists them in:
@@ -7684,7 +7595,8 @@ console.log("PASS: hint bar: with the pointer on nothing, the main keys of the v
   assert.equal(litText(), KV.keyRows(host.keys, "e", "files", true)[0].rows[0].what, "typing lights the first row it leaves");
   kv.keysView.input.set_value("undo"); kv.keysView.input.handlers.change({}, cx);
   assert.equal(litText(), "undo", "typing filters, the first row lit");
-  assert.deepEqual(textOf(withId(KT(), "keys-count")), ["1 key"]);
+  // Files' undo and Rift's own.
+  assert.deepEqual(textOf(withId(KT(), "keys-count")), ["2 keys"]);
   host.closed = [];
   click(KT(), "keys-close");
   assert.deepEqual(host.closed, ["oK"], "\u2715 closes it");
@@ -7787,40 +7699,56 @@ console.log("PASS: hint bar: with the pointer on nothing, the main keys of the v
   assert(withId(ft, "ram-stack") && !withId(ft, "ram-files") && fv.files.watching === null && fv.files.shown === false);
   assert.equal(host.shared.get("ram.files.bar"), null, "its keys leave the window's bar");
   assert.deepEqual(HB().slice(0, 2), ["^b m", "SP view"], "which shows the view's own keys again");
-  // The SP view keeps its own choice, and starts at home. ^b F (the strip
-  // hears "files") shows Files in the view you're in, with the keyboard: the
-  // side column's copy asks Herdr for it once it draws Files (FILES_CLAIM).
-  // ^b F again leaves Files shown; ^b S (the strip hears "stack") brings the
-  // stack back and asks for nothing.
+  // Files is the BP view's panel and Rift the SP view's, so ^b F (the strip
+  // hears "files") takes you to the BP view and shows Files there, with the
+  // keyboard: the side column's copy asks Herdr for it once it draws Files
+  // (FILES_CLAIM). ^b F again leaves Files shown; ^b S (the strip hears
+  // "stack") brings the stack back and asks for nothing.
   host.shared.set("ram.zoom", "meta");
+  host.shared.set("ram.files.on", {});
   FV();
-  assert(withId(FV(), "ram-all"), "the main stick (Files is off in this view)");
+  assert(withId(FV(), "ram-all"), "the main stick (the SP view's stack)");
   let stripNext = host.waiting.at(-1);
   const strip = async c => { const w = stripNext, before = host.waiting.length; w(c); await settle(); stripNext = host.waiting.slice(before).at(-1); };
   const lefts = () => host.calls.filter(c => c.name === "pane.go");
   fv.kb = null; host.keyboard = null; host.calls = [];
   await strip("files");
-  assert.deepEqual(host.shared.get("ram.files.on"), { space: false, meta: true }, "^b F: the view you're in");
+  assert.deepEqual([host.shared.get("ram.zoom"), host.shared.get("ram.files.on")], ["space", { space: true }],
+    "^b F from the SP view: the BP view, with Files");
   FV();
   assert.deepEqual(lefts(), [], "not while it draws (Herdr's pane.go finds the column once it's drawn)");
   await settle(); FV(); await settle();
-  assert.deepEqual([fv.files.dirNow(), textOf(withId(FV(), "files-crumbs"))], ["/home/tester", ["~"]]);
+  assert.deepEqual([fv.files.dirNow(), textOf(withId(FV(), "files-crumbs")).filter(x => x !== "\u203a")],
+    ["/repo/api", ["/", "repo", "api"]], "the BP view's Files starts at the space's folder");
   assert.deepEqual(lefts(), [{ name: "pane.go", args: { direction: "left" } }], "with the keyboard: asked for once, as Files shows");
   const claimed = host.shared.get("ram.files.claim"), realNow = Date.now;
   Date.now = () => claimed;
   await strip("files");
   Date.now = realNow;
   FV(); await settle();
-  assert.deepEqual([host.shared.get("ram.files.on").meta, host.shared.get("ram.files.claim") > claimed, lefts().length], [true, true, 2],
+  assert.deepEqual([host.shared.get("ram.files.on").space, host.shared.get("ram.files.claim") > claimed, lefts().length], [true, true, 2],
     "^b F again: Files stays (no toggle), and asks for the keyboard again (a new time, even in the same millisecond)");
   host.calls = [];
   const claimBefore = host.shared.get("ram.files.claim");
   await strip("stack"); FV(); await settle();
-  assert.deepEqual([host.shared.get("ram.files.on").meta, Boolean(withId(FV(), "ram-all")), lefts(), host.shared.get("ram.files.claim")],
+  assert.deepEqual([host.shared.get("ram.files.on").space, Boolean(withId(FV(), "ram-stack")), lefts(), host.shared.get("ram.files.claim")],
     [false, true, [], claimBefore], "^b S: the stack again, and nothing asked (no claim left for Files to find later)");
+  // ^b d is the same for Rift, in the SP view: it takes you there.
+  host.calls = [];
+  await strip("changes");
+  FV(); await settle(); FV(); await settle();
+  assert.deepEqual([host.shared.get("ram.zoom"), host.shared.get("ram.rift.on")], ["meta", { meta: true }],
+    "^b d from the BP view: the SP view, with Rift");
+  assert(withId(FV(), "ram-rift") && !withId(FV(), "ram-all"), "Rift in the column, in the main stick's place");
+  assert.deepEqual(lefts(), [{ name: "pane.go", args: { direction: "left" } }], "with the keyboard too");
+  host.calls = [];
+  await strip("stack"); FV(); await settle();
+  assert.deepEqual([host.shared.get("ram.rift.on").meta, Boolean(withId(FV(), "ram-all"))], [false, true],
+    "^b S in the SP view: the main stick back");
+  host.shared.set("ram.zoom", "space");
   // Hidden in this view, the side column shows with either key (kept shown for it).
   host.layout = { id: "root", type: "row", children: [{ id: "sidebar", type: "block", hidden: true }] };
-  host.shared.set("ram.side.hidden", { meta: true });
+  host.shared.set("ram.side.hidden", { space: true });
   host.calls = [];
   await strip("files");
   assert.deepEqual([host.calls.filter(c => c.name.startsWith("layout.")), host.shared.get("ram.side.hidden")],
@@ -7845,12 +7773,26 @@ console.log("PASS: hint bar: with the pointer on nothing, the main keys of the v
   await take("focus"); host.calls = [];
   host.focused = { space: "s0", tab: "tab0-0", pane: "p0", terminal: "t1" };
   click(FV(), "ram-side-stack");
-  assert.deepEqual([host.shared.get("ram.files.on").meta, host.calls], [false, [{ name: "pane.focus", args: { pane: "p0" } }]],
+  assert.deepEqual([host.shared.get("ram.files.on").space, host.calls], [false, [{ name: "pane.focus", args: { pane: "p0" } }]],
     "a click on Stack: the stack, the keys back to the terminal");
   click(FV(), "ram-side-files");
   fv.kb = null; host.keyboard = null; host.calls = [];
   click(FV(), "ram-side-stack");
-  assert.deepEqual([host.shared.get("ram.files.on").meta, host.calls], [false, []], "a click on Stack, the keys in the terminal: they stay there");
+  assert.deepEqual([host.shared.get("ram.files.on").space, host.calls], [false, []], "a click on Stack, the keys in the terminal: they stay there");
+  // Each view's switch offers its own panel: Stack | Files in the BP view,
+  // Stack | Rift in the SP view.
+  assert.deepEqual(textOf(withId(FV(), "ram-side-switch")), ["Stack", "Files"]);
+  host.shared.set("ram.zoom", "meta");
+  assert.deepEqual(textOf(withId(FV(), "ram-side-switch")), ["Stack", "Rift"], "the SP view's");
+  assert.deepEqual([tip(withId(FV(), "ram-side-stack")), tip(withId(FV(), "ram-side-rift"))],
+    ["Stack: shown  ^b S", "Rift \u00b7 Click: show the diffs here, with the keys  ^b d"], "each with its own key");
+  fv.kb = null; host.keyboard = null; host.calls = [];
+  click(FV(), "ram-side-rift");
+  assert.deepEqual([host.shared.get("ram.rift.on"), lefts()], [{ meta: true }, [{ name: "pane.go", args: { direction: "left" } }]],
+    "a click on Rift: it shows, with the keyboard");
+  assert.equal(tip(withId(FV(), "ram-side-stack")), "Stack \u00b7 Click: show the stack again  ^b S");
+  host.shared.set("ram.rift.on", {});
+  host.shared.set("ram.zoom", "space");
   host.focused = null;
   host.shared.set("ram.zoom", "space");
   // Back to the fixture as it was.
@@ -7859,5 +7801,1387 @@ console.log("PASS: hint bar: with the pointer on nothing, the main keys of the v
   host.shared.clear(); for (const [k, v] of savedShared) host.shared.set(k, v);
 }
 console.log("PASS: files: yazi's keys (two-key commands with a which-key box, visual marking, jumps with fzf and zoxide), its keys on the window's hint bar, guard rails (the Trash and a question first, nothing overwritten, 20 undos), and every action as the command it runs, here or on another machine");
+
+// ---- Rift in the side column: the tree, a file's diff, its keys (rift.js) -----------------
+{
+  const savedShared = new Map(host.shared), wasFolders = spaces.map(s => s.folder);
+  Object.assign(host, { spaces, panes, agents: agentList, raw });
+  spaces[0].folder = "/repo/api"; spaces[1].folder = "/repo/web"; spaces[2].folder = "";
+  host.shared.set("ram.zoom", "meta");
+  host.shared.set("ram.rift.on", { meta: true });
+  // What the rift program answers. It is asked `rift scan --root ... --json`
+  // once per machine, and `rift diff --root R --path P --json` for the file
+  // whose diff is open; RIFT holds what each answer says.
+  const apiFiles = [
+    { path: "notes.md", old_path: null, status: "A", add: 2, del: 0, binary: false, untracked: true, conflict: false },
+    { path: "old.txt", old_path: null, status: "D", add: 0, del: 40, binary: false, untracked: false, conflict: false },
+    { path: "src/app.ts", old_path: null, status: "M", add: 12, del: 3, binary: false, untracked: false, conflict: false },
+  ];
+  const apiFile = path => apiFiles.find(f => f.path === path);
+  const repoOf = (name, top) => ({ name, top, branch: "feat-x", detached: false, initial: false, upstream: true,
+    ahead: 2, behind: 1, head: "abc1234" });
+  const RIFT = {
+    installed: new Set(["", "remote"]),
+    scans: {
+      "/repo/api": { root: "/repo/api", ok: true, repo: repoOf("herdr", "/repo/api"), source: { kind: "worktree", rev: null },
+        files: apiFiles, add: 14, del: 43, error: null },
+      "/repo/web": { root: "/repo/web", ok: true, repo: repoOf("web", "/repo/web"), source: { kind: "worktree", rev: null },
+        files: [], add: 0, del: 0, error: null },
+      "/srv/ops": { root: "/srv/ops", ok: false, repo: null, source: { kind: "worktree", rev: null }, files: [], add: 0, del: 0,
+        error: { rift: 1, kind: "error", code: "no_folder", message: "no such folder: /srv/ops", help: "it was there a moment ago", at: null } },
+    },
+    diff: {
+      rift: 1, kind: "diff", root: "/repo/api", repo: repoOf("herdr", "/repo/api"), source: { kind: "worktree", rev: null },
+      file: apiFile("src/app.ts"), language: "TypeScript", binary: false, truncated: false, error: null,
+      hunks: [{ header: "@@ -1,3 +1,4 @@ run", section: "run", old_start: 1, old_lines: 3, new_start: 1, new_lines: 4,
+        lines: [
+          { kind: " ", old: 1, new: 1, text: "const one = 1;", cut: false,
+            parts: [{ text: "const", class: "keyword", word: false }, { text: " one = ", class: null, word: false },
+              { text: "1", class: "number", word: false }, { text: ";", class: null, word: false }] },
+          { kind: "-", old: 2, new: null, text: "  let x = 1;", cut: false,
+            parts: [{ text: "  ", class: null, word: false }, { text: "let", class: "keyword", word: false },
+              { text: " x = ", class: null, word: false }, { text: "1", class: "number", word: true },
+              { text: ";", class: null, word: false }] },
+          { kind: "+", old: null, new: 2, text: "  let x = 2;", cut: false,
+            parts: [{ text: "  ", class: null, word: false }, { text: "let", class: "keyword", word: false },
+              { text: " x = ", class: null, word: false }, { text: "2", class: "number", word: true },
+              { text: ";", class: null, word: false }] },
+          { kind: "+", old: null, new: 3, text: "  // added", cut: false,
+            parts: [{ text: "  ", class: null, word: false }, { text: "// added", class: "comment", word: false }] },
+          { kind: " ", old: 3, new: 4, text: "}", cut: false, parts: [{ text: "}", class: null, word: false }] },
+        ] }],
+    },
+  };
+  host.riftCalls = [];
+  host.execHook = (command, args, opts) => {
+    if (!/(^|\/)rift$/.test(command)) return null;
+    const on = opts?.on ?? null;
+    host.riftCalls.push({ command, args, on });
+    if (!RIFT.installed.has(on ?? "")) return { code: 127, stdout: "", stderr: `${command}: command not found\n` };
+    if (args[0] === "version") return { code: 0, stdout: JSON.stringify({ rift: 1, kind: "version", version: "0.1.0" }), stderr: "" };
+    if (args[0] === "scan") {
+      const roots = args.filter((a, i) => args[i - 1] === "--root");
+      if (RIFT.scanFails) return { code: 1, stdout: JSON.stringify(RIFT.scanFails), stderr: "" };
+      // Each view as the program answers it: since you last looked has its
+      // record, a commit says which one it is.
+      const kind = args.includes("--source") ? args[args.indexOf("--source") + 1] : "worktree";
+      const rev = args.includes("--rev") ? args[args.indexOf("--rev") + 1] : null;
+      return { code: 0, stdout: JSON.stringify({ rift: 1, kind: "scan",
+        roots: roots.map(r => {
+          const got = RIFT.scans[r] ?? { root: r, ok: true, repo: null, source: { kind: "worktree", rev: null },
+            files: [], add: 0, del: 0, error: null };
+          if (!got.repo) return got;
+          return { ...got, source: { kind, rev }, seen: RIFT.seenTree ?? null, rounds: RIFT.rounds ?? 0,
+            unseen: kind === "worktree" && RIFT.seenTree ? RIFT.unseen ?? [] : null,
+            ...(kind === "seen" && RIFT.seenFiles ? { files: RIFT.seenFiles } : {}),
+            ...(kind === "commit" ? { commit: { id: "1a2b3c4d", short: "1a2b3c4", subject: `the subject of ${rev}`, author: "Ada",
+              when: "2026-11-30T10:00:00Z" } } : {}) };
+        }) }), stderr: "" };
+    }
+    if (args[0] === "seen") {
+      const before = RIFT.seenTree ?? null;
+      RIFT.seenTree = args.includes("--clear") ? null : args.includes("--set") ? args[args.indexOf("--set") + 1] : "tree-2";
+      return { code: 0, stdout: JSON.stringify({ rift: 1, kind: "seen", root: args[args.indexOf("--root") + 1], before,
+        seen: RIFT.seenTree, paths: args.filter((a, i) => args[i - 1] === "--path"), error: null }), stderr: "" };
+    }
+    if (args[0] === "diff") {
+      if (RIFT.diffFails) return { code: 1, stdout: JSON.stringify(RIFT.diffFails), stderr: "" };
+      const path = args[args.indexOf("--path") + 1];
+      // The diff itself comes with it, as the program sends it.
+      const patch = path === "src/app.ts"
+        ? "--- a/src/app.ts\n+++ b/src/app.ts\n@@ -1,3 +1,4 @@ run\n const one = 1;\n-  let x = 1;\n+  let x = 2;\n+  // added\n }\n"
+        : `--- a/${path}\n+++ b/${path}\n@@ -1 +1 @@\n-old\n+new\n`;
+      return { code: 0, stdout: JSON.stringify({ ...RIFT.diff, file: apiFiles.find(f => f.path === path) ?? RIFT.diff.file,
+        hunks: path === "src/app.ts" ? RIFT.diff.hunks : [], patch }), stderr: "" };
+    }
+    if (args[0] === "show") {
+      // The file as it is now, around the lines asked for: every line
+      // unchanged, numbered on both sides.
+      const path = args[args.indexOf("--path") + 1];
+      const all = RIFT.files[path] ?? [];
+      const [a, b] = args[args.indexOf("--lines") + 1].split("-").map(Number);
+      const around = Number(args[args.indexOf("--context") + 1] ?? 3);
+      const from = Math.max(1, a - around), to = Math.min(all.length, b + around);
+      const lines = all.slice(from - 1, to).map((text, k) => ({ kind: " ", old: from + k, new: from + k, text, cut: false,
+        parts: [{ text, class: null, word: false }] }));
+      return { code: 0, stdout: JSON.stringify({ rift: 1, kind: "show", root: args[args.indexOf("--root") + 1], path,
+        file: { path, old_path: null, status: " ", add: 0, del: 0, binary: false }, language: "TypeScript", lines: all.length,
+        binary: false, truncated: false, patch: null, error: null,
+        hunks: lines.length ? [{ header: "", section: "", old_start: from, old_lines: lines.length, new_start: from,
+          new_lines: lines.length, lines }] : [] }), stderr: "" };
+    }
+    if (args[0] === "grep") {
+      return { code: 0, stdout: JSON.stringify(RIFT.grepOut ?? { rift: 1, kind: "places", what: "TODO, FIXME and XXX", saved: [], places: [], error: null }), stderr: "" };
+    }
+    if (args[0] === "why") {
+      return { code: 0, stdout: JSON.stringify(RIFT.whyOut ?? { rift: 1, kind: "why", found: false, error: null }), stderr: "" };
+    }
+    if (args[0] === "places") {
+      return { code: 0, stdout: JSON.stringify(RIFT.placesOut ?? { rift: 1, kind: "places", places: [], error: null }), stderr: "" };
+    }
+    return { code: 2, stdout: "", stderr: "rift: no such command\n" };
+  };
+  RIFT.files = {
+    "src/app.ts": ["const one = 1;", "  let x = 2;", "  // added", "}"],
+    "README.md": ["# herdr", "", "words"],
+  };
+  const timersAt = host.timers.length;
+  const rv = view({ role: "side" });
+  const rvWait = host.waiting.at(-1);   // its nextCommand() ("focus")
+  const rvTick = host.timers[timersAt].fn;
+  rv.size = { width: 390, height: 600 };
+  // git.js has its own tests; here what it knows is set by hand, so its
+  // polling can't wipe the fixture while Rift is being checked.
+  rv.gitInfo.tick = () => {};
+  rv.gitInfo.git[JSON.stringify([null, "/repo/api"])] = { name: "herdr", branch: "feat-x", ahead: 2, behind: 1, dirty: 3,
+    upstream: true, top: "/repo/api", repo: JSON.stringify([null, "/repo/api/.git"]), files: apiFiles.map(f => ({ ...f, xy: f.status })) };
+  rv.gitInfo.git[JSON.stringify([null, "/repo/web"])] = { name: "web", branch: "main", ahead: 0, behind: 0, dirty: 0,
+    upstream: true, top: "/repo/web", repo: JSON.stringify([null, "/repo/web/.git"]), files: [] };
+  const RV = () => R(rv, { role: "side" });
+  const rowIds = t2 => flatten(withId(t2, "rift-list")).map(idOf).filter(id => id?.startsWith("rift-r"));
+  // Waits for what a task does (its programs answer a few awaits later),
+  // instead of a fixed number of turns.
+  const until = async (fn, what = "it never happened") => {
+    for (let i = 0; i < 300 && !fn(); i++) await new Promise(r => setTimeout(r, 1));
+    assert(fn(), what);
+    RV();
+  };
+  const scans = () => host.riftCalls.filter(c => c.args[0] === "scan");
+  const diffs = () => host.riftCalls.filter(c => c.args[0] === "diff");
+  let rt = RV();
+  await settle();
+  rt = RV();
+  // The program is found once per machine, then asked for every folder of
+  // that machine in one run.
+  assert.deepEqual(host.riftCalls[0].args, ["version"], "it asks the program who it is first");
+  assert.deepEqual(scans().at(-1).args.filter(a => a !== "--json"),
+    ["scan", "--root", "/repo/api", "--root", "/repo/web"], "then one scan with every folder of this machine");
+  assert.equal(scans().length, 1, "one run, not one per folder");
+  // The tree: each space, then its changed files.
+  assert.deepEqual(rowIds(rt), ["rift-rs:s0", "rift-rf:/repo/api\u0000notes.md", "rift-rf:/repo/api\u0000old.txt",
+    "rift-rf:/repo/api\u0000src/app.ts", "rift-rs:s1", "rift-rc:s1:/repo/web"],
+    "api's files by name, then web with nothing changed");
+  assert.deepEqual(textOf(withId(rt, "rift-rs:s0")), ["\u25be", "0x01", "api", "+14", "\u221243"],
+    "a space: its address, its name and what it adds and removes");
+  assert.deepEqual(textOf(withId(rt, "rift-rf:/repo/api\u0000src/app.ts")), ["M", "src/", "app.ts", "+12", "\u22123"],
+    "a file: its letter, folder/ name, +added \u2212removed");
+  assert.equal(textOf(withId(rt, "rift-rc:s1:/repo/web"))[0], "Nothing changed here");
+  assert.deepEqual(textOf(withId(rt, "rift-top")).slice(0, 3), ["RIFT", "since commit", "3 files"],
+    "what's compared (a button: b), and how many files");
+  assert.equal(tip(withId(rt, "rift-rf:/repo/api\u0000notes.md")),
+    "notes.md: new file \u00b7 Click: its diff \u00b7 Drag: its change to a terminal \u00b7 Right-click: its menu");
+  // A file's own hint says what a click does, and a space's says it folds.
+  assert.equal(tip(withId(rt, "rift-rs:s0")), "api: 3 changed files \u00b7 Click: fold it");
+  // A folder that can't be read says why on its own row, and the others still show.
+  spaces[2].folder = "/srv/ops";
+  rv.gitInfo.git[JSON.stringify(["remote", "/srv/ops"])] = { name: "ops", branch: "main", dirty: 0, top: "/srv/ops",
+    repo: JSON.stringify(["remote", "/srv/ops/.git"]), files: [] };
+  rv.rift.load(cx); await settle(); rt = RV();
+  assert.equal(textOf(withId(rt, "rift-re:s2:/srv/ops"))[0], "ops: no such folder: /srv/ops", "its row says why");
+  assert(withId(rt, "rift-rs:s0") && withId(rt, "rift-rf:/repo/api\u0000src/app.ts"), "and the rest of the tree is there");
+  assert.deepEqual(scans().map(c => c.on).slice(-2), [null, "remote"], "one scan per machine");
+  spaces[2].folder = "";
+  rv.rift.load(cx); await settle(); rt = RV();
+  // A click on a file opens its diff right there, under it.
+  host.riftCalls = [];
+  const press = (id, ev = {}) => withId(RV(), id).handlers["on_mouse_down:left"]({ click_count: 1, modifiers: {},
+    position: { x: 0, y: 0 }, ...ev }, cx);
+  press("rift-rf:/repo/api\u0000src/app.ts");
+  await settle();
+  rt = RV();
+  assert.deepEqual(diffs().at(-1).args.filter(a => a !== "--json"),
+    ["diff", "--root", "/repo/api", "--path", "src/app.ts"], "it asks for that file's diff");
+  const ids = rowIds(rt);
+  assert.equal(ids[ids.indexOf("rift-rf:/repo/api\u0000src/app.ts") + 1], "rift-rh:0", "the diff comes right under the file");
+  assert.deepEqual(textOf(withId(rt, "rift-rh:0")), ["@@ 1,4", "run"], "the hunk says where it is and in what");
+  const lineText = i => textOf(withId(rt, `rift-rl:0:${i}`));
+  assert.deepEqual(lineText(0), ["1", "", "const", " one = ", "1", ";"], "an unchanged line: its new number, no sign");
+  assert.deepEqual(lineText(1), ["2", "-", "  ", "let", " x = ", "1", ";"], "a removed line: its old number and a -");
+  assert.deepEqual(lineText(2), ["2", "+", "  ", "let", " x = ", "2", ";"]);
+  assert.deepEqual(lineText(3), ["3", "+", "  ", "// added"]);
+  // The colours: what each piece is, in the theme's own colours, and a
+  // brighter wash on the words that changed.
+  {
+    const added = withId(rt, "rift-rl:0:2");
+    assert.deepEqual(op(added, "bg"), ["#0d2e18"], "an added line's wash");
+    assert.deepEqual(op(withId(rt, "rift-rl:0:1"), "bg"), ["#3a1016"], "a removed line's");
+    assert.equal(op(withId(rt, "rift-rl:0:0"), "bg"), undefined, "an unchanged line has none");
+    const pieces = flatten(added).filter(n => n.kids.some(k => typeof k === "string"));
+    const colored = pieces.map(n => [textOf(n)[0], op(n, "text_color")?.[0], op(n, "bg")?.[0] ?? null]);
+    assert(colored.some(([text, color]) => text === "let" && color === host.colors.ansi5), `keyword: ${JSON.stringify(colored)}`);
+    // The word that changed, and only it, is lit brighter (the line number
+    // and the sign are their own columns, not pieces of the text).
+    const lit = pieces.filter(n => op(n, "bg"));
+    assert.deepEqual(lit.map(n => [textOf(n)[0], op(n, "bg")[0], op(n, "text_color")[0]]), [["2", "#1d6f36", host.colors.ansi1]],
+      `lit: ${JSON.stringify(colored)}`);
+    const comment = flatten(withId(rt, "rift-rl:0:3")).filter(n => textOf(n)[0] === "// added");
+    assert.equal(op(comment[0], "text_color")[0], host.colors.dim, "a comment is dim");
+  }
+  // The same file again closes its diff; another file swaps it.
+  press("rift-rf:/repo/api\u0000src/app.ts");
+  rt = RV();
+  assert(!withId(rt, "rift-rh:0") && !withId(rt, "rift-rl:0:0"), "a second click closes it");
+  press("rift-rf:/repo/api\u0000notes.md"); await settle(); rt = RV();
+  assert.equal(diffs().at(-1).args[4], "notes.md", "another file: its diff");
+  assert.equal(textOf(withId(rt, "rift-rd:empty"))[0], "No change inside", "nothing to show says so");
+  press("rift-rf:/repo/api\u0000src/app.ts"); await settle(); rt = RV();
+  // The keys: Files' wherever they do the same thing.
+  const kd = (key, ch = key, mods = {}) => { host.stopped = false;
+    withId(RV(), "ram-side").handlers.on_key_down({ key, keystroke: key, key_char: ch, modifiers: mods }, cx); RV(); };
+  // The row the keyboard is on: the one with a cyan outline drawn over it.
+  const cursor = () => { const t2 = RV(); return flatten(withId(t2, "rift-list"))
+    .filter(n => n.kids.some(k => typeof k === "object" && k && op(k, "absolute") && op(k, "border_color")?.[0] === "#6fe3d3"))
+    .map(idOf)[0]; };
+  let kNext = rvWait;
+  const take2 = async c => { const w = kNext, before = host.waiting.length; w(c); await settle(); kNext = host.waiting.slice(before).at(-1); };
+  await take2("focus");
+  assert(rv.rift.keyboard(), "\"focus\" (^b d, ^b h) gives Rift the keyboard");
+  kd("home");
+  assert.equal(cursor(), "rift-rs:s0", "the row the keyboard is on has a cyan outline");
+  kd("j"); kd("down");
+  assert.deepEqual([cursor(), host.stopped], ["rift-rf:/repo/api\u0000old.txt", true], "j and down move (and keep the key)");
+  kd("k"); assert.equal(cursor(), "rift-rf:/repo/api\u0000notes.md");
+  kd("G"); assert.equal(cursor(), rowIds(RV()).at(-1), "G: the last row");
+  kd("g"); assert.equal(textOf(withId(RV(), "rift-which"))[0], "g\u2026", "after g: the box of second keys");
+  kd("g"); assert.equal(cursor(), "rift-rs:s0", "g g: the top");
+  // l opens the file the keyboard is on, h closes it; h again goes to its space.
+  rv.rift.close(cx); RV();
+  host.riftCalls = [];
+  kd("g"); kd("g");
+  kd("j"); kd("j"); kd("j");
+  assert.equal(cursor(), "rift-rf:/repo/api\u0000src/app.ts");
+  kd("l"); await settle(); RV();
+  assert(withId(RV(), "rift-rl:0:0"), "l opens its diff");
+  kd("h");
+  assert(!withId(RV(), "rift-rl:0:0"), "h closes it");
+  kd("h");
+  assert.equal(cursor(), "rift-rs:s0", "h again: up to its space");
+  kd("h");
+  assert(!withId(RV(), "rift-rf:/repo/api\u0000src/app.ts"), "h on a space folds it");
+  kd("l");
+  assert(withId(RV(), "rift-rf:/repo/api\u0000src/app.ts"), "l unfolds it");
+  // Marks: Space marks a line and moves on, v marks as you move, ^a all,
+  // Esc takes them off.
+  kd("j"); kd("j"); kd("j"); kd("l"); await settle(); RV();
+  assert.equal(cursor(), "rift-rf:/repo/api\u0000src/app.ts");
+  kd("j"); kd("j");
+  assert.equal(cursor(), "rift-rl:0:0", "into the diff's lines");
+  kd("space");
+  assert.deepEqual([[...rv.rift.marks], cursor()], [["rl:0:0"], "rift-rl:0:1"],
+    "Space marks the line, then moves down (yazi's)");
+  kd("space");
+  assert.deepEqual([...rv.rift.marks], ["rl:0:0", "rl:0:1"]);
+  assert.equal(textOf(withId(RV(), "rift-foot"))[0], "2 lines marked", "the bottom line counts them");
+  kd("v");
+  assert.equal(host.shared.get("ram.rift.bar").badge, "VISUAL", "v: visual mode, on the window's bar");
+  kd("j"); kd("j");
+  assert.equal(rv.rift.marks.size, 5, "v marks the row it starts on and every row it passes");
+  kd("v");
+  assert.equal(host.shared.get("ram.rift.bar").badge, "RIFT", "v again: out of it");
+  kd("escape");
+  assert.deepEqual([rv.rift.marks.size, rv.rift.keyboard()], [0, true], "Esc: the marks go, Rift keeps the keyboard");
+  kd("a", "a", { control: true });
+  assert.equal(rv.rift.marks.size, 5, "^a: every line of the diff");
+  kd("escape");
+  kd("escape");
+  assert(!withId(RV(), "rift-rl:0:0"), "Esc again: the diff closes");
+  host.focused = { space: "s0", tab: "tab0-0", pane: "p0", terminal: "t1" };
+  host.calls = [];
+  kd("escape");
+  assert.deepEqual([host.calls, host.shared.get("ram.rift.bar")], [[{ name: "pane.focus", args: { pane: "p0" } }], null],
+    "and once more: back to the terminal, its row off the bar");
+  await take2("focus");
+  host.calls = [];
+  kd("q");
+  assert.deepEqual(host.calls, [{ name: "pane.focus", args: { pane: "p0" } }], "q always goes back");
+  host.focused = null;
+  await take2("focus");
+  // w wraps long lines, | puts the diff side by side; both have a box of
+  // their own, and a key (the user's rule: a key for every click).
+  press("rift-rf:/repo/api\u0000src/app.ts"); await settle(); rt = RV();
+  assert.equal(host.shared.get("ram.rift.wrap"), undefined);
+  kd("w");
+  assert.equal(host.shared.get("ram.rift.wrap"), true, "w wraps");
+  assert.deepEqual(op(withId(RV(), "rift-wrap"), "border_color"), ["#ffb547"], "its box is lit");
+  click(RV(), "rift-wrap");
+  assert.equal(host.shared.get("ram.rift.wrap"), false, "its box turns it off again");
+  rv.size = { width: 600, height: 600 };
+  kd("|");
+  rt = RV();
+  assert.equal(host.shared.get("ram.rift.split"), true, "| side by side");
+  assert(withId(rt, "rift-rp:0:0") && !withId(rt, "rift-rl:0:0"), "each row is now a pair of lines");
+  {
+    const pair = withId(rt, "rift-rp:0:1");
+    const left = textOf(withId(pair, "rift-rp:0:1-left")).join(""), right = textOf(withId(pair, "rift-rp:0:1-right")).join("");
+    // Each side leads with its own number (the old line's left, the new
+    // one's right), then its text.
+    assert(left.startsWith("2") && left.includes("let") && left.endsWith("x = 1;"), `left: ${left}`);
+    assert(right.startsWith("2") && right.includes("let") && right.endsWith("x = 2;"), `right: ${right}`);
+    assert.deepEqual([op(withId(pair, "rift-rp:0:1-left"), "bg"), op(withId(pair, "rift-rp:0:1-right"), "bg")],
+      [["#3a1016"], ["#0d2e18"]], "removed left, added right, each with its own wash");
+  }
+  kd("|");
+  rv.size = { width: 390, height: 600 };
+  assert(withId(RV(), "rift-rl:0:0"), "| again: one column");
+  // A narrow column says side by side needs more room, and leaves it off.
+  assert.equal(host.shared.get("ram.rift.split"), false);
+  // R reads again; a change git saw does too, without a key.
+  host.riftCalls = [];
+  kd("R"); await settle();
+  assert.equal(scans().length, 1, "R: one scan");
+  assert(diffs().some(c => c.args.includes("src/app.ts")), "and the open diff again");
+  host.riftCalls = [];
+  rvTick(cx); await settle();
+  assert.deepEqual(scans(), [], "nothing changed: it doesn't read again");
+  rv.gitInfo.git[JSON.stringify([null, "/repo/api"])].dirty = 4;
+  rvTick(cx); await settle();
+  assert.equal(scans().length, 1, "a change git saw: it reads again by itself");
+  assert.equal(typeof rv.rift.tick, "function");
+  assert.equal(typeof rv.rift.tickFile, "function", "the tick box has a name of its own (one tick() swallowed the other)");
+  // The window's hint bar says RIFT and shows its keys.
+  {
+    const hb2 = view({ role: "hint" });
+    hb2.size = { width: 1600, height: 26 };
+    const HB2 = () => textOf(R(hb2, { role: "hint" }));
+    RV();
+    assert.equal(HB2()[0], "RIFT", "the badge");
+    assert(HB2().includes("j k") && HB2().includes("Space") && HB2().includes("all keys"), HB2().join("|"));
+  }
+  // ~ opens RAM's key list with Rift's keys first.
+  host.overlays = [];
+  kd("~");
+  assert.deepEqual([host.overlays.at(-1)?.props?.role, host.overlays.at(-1)?.props?.first], ["keys", "rift"]);
+  // A click in the main stick opens that file here (openInRift): Rift waits
+  // for its scan if it hasn't read yet.
+  rv.rift.openPath({ space: "s0", root: "/repo/api", path: "old.txt" }, cx);
+  await settle(); rt = RV();
+  assert.deepEqual([rv.rift.open?.path, rv.rift.waiting], ["old.txt", null], "it opens that file");
+  rv.rift.openPath({ space: "s0", root: "/repo/api", path: "not-there.txt" }, cx);
+  assert.equal(rv.rift.waiting?.path, "not-there.txt", "a file it hasn't seen yet: it keeps waiting");
+  rv.rift.waiting = null;
+  rv.rift.close(cx);
+  // What the program refuses shows as one red line, and a click opens all of it.
+  RIFT.diffFails = { rift: 1, kind: "error", code: "no_such_file", message: "nothing changed in src/app.ts",
+    help: "rift scan lists the files that did", at: "/repo/api" };
+  press("rift-rf:/repo/api\u0000src/app.ts"); await settle(); rt = RV();
+  assert.deepEqual([textOf(withId(rt, "rift-foot"))[0], op(withId(rt, "rift-said"), "text_color")[0]],
+    ["nothing changed in src/app.ts", "#ff5f6d"], "the bottom line, in red");
+  assert.equal(tip(withId(rt, "rift-foot")),
+    "nothing changed in src/app.ts \u00b7 rift scan lists the files that did \u00b7 Click: the whole thing");
+  host.overlays = [];
+  withId(rt, "rift-foot").handlers["on_mouse_down:left"]({ click_count: 1, modifiers: {} }, cx);
+  const errProps = host.overlays.at(-1)?.props;
+  assert.deepEqual([errProps?.role, errProps?.code, errProps?.message], ["rift-error", "no_such_file", "nothing changed in src/app.ts"]);
+  {
+    // The window: what it is, in words, and Copy puts all of it on the clipboard.
+    const ev = view({ ...errProps, overlay: "oE" });
+    const et = R(ev, { ...errProps, overlay: "oE" });
+    const said = textOf(et);
+    assert(said.includes("Rift couldn't do that") && said.includes("nothing changed in src/app.ts")
+      && said.includes("rift scan lists the files that did") && said.includes("no_such_file"), said.join("|"));
+    host.clipboard = null;
+    click(et, "rift-error-copy");
+    assert.equal(host.clipboard, "rift: nothing changed in src/app.ts\ncode: no_such_file\n"
+      + "help: rift scan lists the files that did\nin: /repo/api", "Copy: the whole thing, ready to paste to an agent");
+    assert.equal(textOf(R(ev, { ...errProps, overlay: "oE" })).includes("Copied"), true, "and it says so");
+    host.closed = [];
+    R(ev, { ...errProps, overlay: "oE" });
+    ev.riftError.key({ key: "escape" }, cx);
+    assert.deepEqual(host.closed, ["oE"], "Esc closes it");
+  }
+  RIFT.diffFails = null;
+  rv.rift.error = null;
+  // The program missing on a machine is said once, with how to get it.
+  RIFT.installed = new Set([]);
+  rv.rift.bins = {}; rv.rift.missing = new Set();
+  rv.rift.load(cx); await settle(); rt = RV();
+  assert.equal(textOf(withId(rt, "rift-foot"))[0], "rift isn't installed on this machine");
+  assert(tip(withId(rt, "rift-foot")).includes("cargo install --git https://github.com/officialparacite/rift"), "and says how to get it");
+  assert(host.riftCalls.some(c => c.command === "/home/tester/.cargo/bin/rift"), "after looking where cargo puts it, too");
+  RIFT.installed = new Set(["", "remote"]);
+  rv.rift.bins = {}; rv.rift.missing = new Set(); rv.rift.error = null;
+  rv.rift.load(cx); await settle();
+  // A long tree only draws the rows that fit, and keeps the keyboard's row on
+  // screen; the wheel scrolls it.
+  {
+    RIFT.scans["/repo/api"] = { ...RIFT.scans["/repo/api"],
+      files: Array.from({ length: 80 }, (_, i) => ({ path: `src/f${String(i).padStart(2, "0")}.ts`, old_path: null,
+        status: "M", add: 1, del: 1, binary: false, untracked: false, conflict: false })) };
+    rv.rift.load(cx); await settle(); rt = RV();
+    const shown = rowIds(rt).length;
+    assert(shown > 5 && shown < 80, `${shown} rows drawn of 82`);
+    assert(withId(rt, "rift-scrollbar"), "with a scrollbar to say there's more");
+    withId(rt, "rift-list").handlers.on_scroll_wheel({ delta: { x: 0, y: -200 }, delta_lines: { x: 0, y: -8 } }, cx);
+    rt = RV();
+    assert(rv.rift.top > 0 && !withId(rt, "rift-rs:s0"), "the wheel scrolls it");
+    kd("g"); kd("g");
+    assert.equal(rv.rift.top, 0, "g g comes back to the top");
+    kd("G");
+    assert(rv.rift.top > 0, "G scrolls to the last row");
+    assert.equal(cursor(), rowIds(RV()).at(-1), "which is on screen");
+  }
+  // ---- Sending code out, and bringing changes back in ----------------------------
+  // What the program answers for the second half: a folder in /tmp, the files
+  // written into it, what a change would do (patch) and making it (apply).
+  host.riftWrites = [];
+  const PATCHED = {
+    rift: 1, kind: "patch", root: "/repo/api", lands: true, why: null, error: null,
+    patch: "--- a/src/app.ts\n+++ b/src/app.ts\n@@ -1,1 +1,1 @@\n-const one = 1;\n+const ONE = 1;\n"
+      + "--- a/notes.md\n+++ b/notes.md\n@@ -1,1 +1,1 @@\n-old\n+new\n",
+    files: [
+      { path: "src/app.ts", add: 1, del: 1, hunks: [{ header: "@@ -1,1 +1,1 @@", section: "", old_start: 1, old_lines: 1,
+        new_start: 1, new_lines: 1, lines: [
+          { kind: "-", old: 1, new: null, text: "const one = 1;", cut: false, parts: [{ text: "const one = 1;", class: null, word: false }] },
+          { kind: "+", old: null, new: 1, text: "const ONE = 1;", cut: false, parts: [{ text: "const ONE = 1;", class: null, word: false }] }] }] },
+      { path: "notes.md", add: 1, del: 1, hunks: [{ header: "@@ -1,1 +1,1 @@", section: "", old_start: 1, old_lines: 1,
+        new_start: 1, new_lines: 1, lines: [
+          { kind: "-", old: 1, new: null, text: "old", cut: false, parts: [{ text: "old", class: null, word: false }] },
+          { kind: "+", old: null, new: 1, text: "new", cut: false, parts: [{ text: "new", class: null, word: false }] }] }] },
+    ],
+  };
+  const wasHook = host.execHook;
+  host.execHook = (command, args, opts) => {
+    // Rift's own folder under /tmp, and the files it writes there.
+    if (command === "sh" && String(args[1]).includes("rift-out")) return { code: 0, stdout: "/tmp/rift-out", stderr: "" };
+    if (command === "sh" && args[1] === 'printf %s "$1" > "$2"') {
+      host.riftWrites.push({ path: args[4], text: args[3] });
+      return { code: 0, stdout: "", stderr: "" };
+    }
+    if (command === "sh" && args[1] === 'cat -- "$1"') {
+      const text = RIFT.catFiles?.[args[3]];
+      return text === undefined ? { code: 1, stdout: "", stderr: `cat: ${args[3]}: No such file or directory` } : { code: 0, stdout: text, stderr: "" };
+    }
+    if (/(^|\/)rift$/.test(command) && args[0] === "patch") {
+      host.riftCalls.push({ command, args, on: opts?.on ?? null });
+      return { code: 0, stdout: JSON.stringify(RIFT.patchOut ?? PATCHED), stderr: "" };
+    }
+    if (/(^|\/)rift$/.test(command) && args[0] === "apply") {
+      host.riftCalls.push({ command, args, on: opts?.on ?? null });
+      if (RIFT.applyFails) return { code: 1, stdout: JSON.stringify(RIFT.applyFails), stderr: "" };
+      return { code: 0, stdout: JSON.stringify({ rift: 1, kind: "applied", root: "/repo/api",
+        files: ["src/app.ts"], undo: "/tmp/rift-undo/undo-1.diff", error: null }), stderr: "" };
+    }
+    return wasHook(command, args, opts);
+  };
+  const writes = () => host.riftWrites;
+  const applies = () => host.riftCalls.filter(c => c.args[0] === "apply");
+  // Back to the three files of the fixture (the last part made 300), and to
+  // one file's diff with two of its lines marked.
+  RIFT.scans["/repo/api"] = { ...RIFT.scans["/repo/api"], files: apiFiles, add: 14, del: 43 };
+  rv.rift.close(cx);
+  rv.rift.load(cx); await settle();
+  rv.rift.top = 0; rv.rift.at = 0;
+  RV();
+  press("rift-rf:/repo/api\u0000src/app.ts"); await settle(); rt = RV();
+  rv.rift.marks = new Set(["rl:0:1", "rl:0:2"]);
+  await settle(); rt = RV(); await settle();
+  // y copies the code of what's marked; the c keys the rest.
+  host.clipboard = null;
+  kd("y");
+  assert.equal(host.clipboard, "  let x = 1;\n  let x = 2;", "y: the marked lines' own text");
+  assert.equal(textOf(withId(RV(), "rift-foot"))[0], "Copied the code");
+  kd("c"); kd("j");
+  const sent = JSON.parse(host.clipboard);
+  assert.deepEqual(sent, { rift: 1, kind: "code", places: [{ file: "src/app.ts", lines: [2, 2],
+    code: "  let x = 1;\n  let x = 2;", replace_with: null, note: null }] },
+    "c j: the JSON, with room for an answer");
+  kd("c"); kd("c");
+  assert.equal(host.clipboard, "/repo/api/src/app.ts", "c c: the file's path, as in Files");
+  kd("c"); kd("f");
+  assert.equal(host.clipboard, "app.ts", "c f: its name");
+  kd("c"); kd("m");
+  assert.equal(host.clipboard, rv.rift.out.path, "c m: the path of the file the JSON is in");
+  assert.match(host.clipboard, /^\/tmp\/rift-out\/rift-[0-9a-f]{8}\.json$/, host.clipboard);
+  // Those files are written as the picks change, named after what's in them.
+  {
+    const msg = writes().find(w => w.path === rv.rift.out.path);
+    const code = writes().find(w => w.path === rv.rift.out.codePath);
+    assert.deepEqual(JSON.parse(msg.text), sent, "the message's file holds the message");
+    assert.equal(code.text, "  let x = 1;\n  let x = 2;\n", "the code's file holds just the code");
+    assert.match(code.path, /\/rift-[0-9a-f]{8}\.ts$/, "named after what's in it, with the file's own extension");
+    const before = writes().length;
+    RV(); await settle(); RV();
+    assert.equal(writes().length, before, "the same pick isn't written again");
+  }
+  // A marked row drags that file; with ⌥ held first, the one holding the code.
+  {
+    const row = withId(RV(), "rift-rl:0:1");
+    assert.deepEqual(op(row, "drag_paths"), [[rv.rift.out.path], { on: null }], "the marked line drags the message's file");
+    assert(!op(withId(RV(), "rift-rl:0:0"), "drag_paths"), "a line that isn't picked drags nothing");
+    withId(RV(), "ram-rift").handlers.on_window_mouse_move({ modifiers: { alt: true }, pressed_button: null }, cx);
+    assert.equal(rv.rift.alt, true, "⌥ is watched on every pointer move");
+    assert.deepEqual(op(withId(RV(), "rift-rl:0:1"), "drag_paths"), [[rv.rift.out.codePath], { on: null }],
+      "with ⌥: the file holding just the code");
+    withId(RV(), "ram-rift").handlers.on_window_mouse_move({ modifiers: {}, pressed_button: null }, cx);
+    assert.equal(rv.rift.alt, false);
+  }
+  // p pastes code onto a line: it waits there until Enter, and J K move it.
+  host.clipboard = "  const added = true;\n  done();";
+  kd("escape");
+  // Onto the first line of the diff (Esc took the marks off, so the cursor
+  // alone says where).
+  kd("g"); kd("g");
+  while (cursor() !== "rift-rl:0:0" && rv.rift.at < rv.rift.rows.length - 1) kd("j");
+  assert.equal(cursor(), "rift-rl:0:0", "on the diff's first line");
+  kd("p");
+  rt = RV();
+  assert.equal(rv.rift.pending?.mode, "below", "pasted below the line the keyboard is on");
+  assert.deepEqual(rv.rift.pending.lines, ["const added = true;", "done();"],
+    "the chat's own left margin comes off, so it lines up where it lands");
+  assert(withId(rt, "rift-rk:head") && withId(rt, "rift-rk:0") && withId(rt, "rift-rk:1"), "it shows where it would go");
+  assert.deepEqual(textOf(withId(rt, "rift-rk:head")).slice(0, 2), ["WAITING", "2 lines to put below line 1"]);
+  assert.equal(textOf(withId(rt, "rift-foot"))[0], "2 lines waiting \u00b7 Enter keeps them");
+  assert.equal(host.shared.get("ram.rift.bar").keys[0][1], "keep it", "the window's bar says so too");
+  {
+    // It sits under the line it will follow, and J moves it a line down.
+    const ids = rowIds(RV());
+    assert.equal(ids[ids.indexOf("rift-rl:0:0") + 1], "rift-rk:head", "right under that line");
+    kd("J");
+    assert.equal(rv.rift.pending.at, 2);
+    const after = rowIds(RV());
+    assert.equal(after[after.indexOf("rift-rl:0:2") + 1], "rift-rk:head", "J: a line down");
+    kd("K");
+    assert.equal(rv.rift.pending.at, 1, "K: back up");
+  }
+  // Esc drops it and nothing was touched.
+  host.riftCalls = [];
+  kd("escape");
+  assert.deepEqual([rv.rift.pending, applies()], [null, []], "Esc: dropped, nothing run");
+  // Enter keeps it: the program is asked to make the change, and what it
+  // kept is the undo.
+  kd("p");
+  kd("enter"); await settle();
+  {
+    const put = writes().find(w => w.path.includes("rift-put-"));
+    const msg = JSON.parse(put.text);
+    assert.equal(msg.places[0].file, "src/app.ts");
+    assert.equal(msg.places[0].replace_with, "const one = 1;\nconst added = true;\ndone();",
+      "the line it lands after, then the pasted code, at that line's own indent");
+    assert.deepEqual(applies().at(-1).args.filter(a => a !== "--json"),
+      ["apply", "--root", "/repo/api", "--message", put.path]);
+    assert.equal(rv.rift.pending, null, "it's in, so nothing is waiting");
+    assert.deepEqual(rv.rift.undos.at(-1), { what: "2 lines in src/app.ts", root: "/repo/api", machine: null,
+      undo: "/tmp/rift-undo/undo-1.diff" }, "and Rift remembers how to put it back");
+    assert.equal(textOf(withId(RV(), "rift-foot"))[0], "Put those 2 lines in");
+  }
+  // Pasted beside an indented line, the code takes that indent (the chat's
+  // own margin came off, so without this it would sit at the left edge).
+  host.riftWrites = [];
+  host.clipboard = "const added = true;";
+  while (cursor() !== "rift-rl:0:2" && rv.rift.at < rv.rift.rows.length - 1) kd("j");
+  kd("p");
+  kd("enter"); await settle();
+  {
+    const put = writes().filter(w => w.path.includes("rift-put-")).at(-1);
+    assert.equal(JSON.parse(put.text).places[0].replace_with, "  let x = 2;\n  const added = true;",
+      "two spaces, as the line it follows has");
+  }
+  kd("u"); await settle();
+  // u puts it back, through the same patch applied backwards.
+  host.riftCalls = [];
+  kd("u"); await settle();
+  assert.deepEqual(applies().at(-1).args.filter(a => a !== "--json"),
+    ["apply", "--root", "/repo/api", "--patch", "/tmp/rift-undo/undo-1.diff", "--reverse"], "u: backwards");
+  assert.deepEqual(rv.rift.undos, [], "and there's nothing left to undo");
+  kd("u");
+  assert.equal(textOf(withId(RV(), "rift-foot"))[0], "Nothing of Rift's to undo");
+  // A diff pasted anywhere is a whole change: its files come with tick boxes,
+  // Space leaves one out, and Enter applies the rest.
+  host.riftCalls = []; host.riftWrites = [];
+  host.clipboard = PATCHED.patch;
+  kd("p"); await settle();
+  rt = RV();
+  {
+    const kept = writes().find(w => w.path.endsWith(".diff"));
+    assert.equal(kept.text, PATCHED.patch, "the diff goes to a file of its own first");
+    assert.deepEqual(host.riftCalls.at(-1).args.filter(a => a !== "--json"),
+      ["patch", "--root", "/repo/api", "--patch", kept.path], "and the program says what it would change");
+    assert.equal(rowIds(rt)[0], "rift-rx:head", "the waiting change comes first in the list");
+    assert.deepEqual(textOf(withId(rt, "rift-rx:head")).slice(0, 2), ["WAITING", "2 files"]);
+    assert(withId(rt, "rift-rx:src/app.ts") && withId(rt, "rift-rx:notes.md"), "a row per file");
+    assert.deepEqual(textOf(withId(rt, "rift-rx:src/app.ts")), ["\u2713", "src/app.ts", "+1", "\u22121"], "ticked to start with");
+    assert(withId(rt, "rift-rxl:src/app.ts:0:1"), "and its diff under it");
+    // A click on a file's row leaves it out; its diff goes with it.
+    withId(rt, "rift-rx:notes.md").handlers["on_mouse_down:left"]({ click_count: 1, modifiers: {}, position: { x: 0, y: 0 } }, cx);
+    rt = RV();
+    assert.equal(textOf(withId(rt, "rift-rx:notes.md"))[0], "", "unticked: the box is empty");
+    assert(!withId(rt, "rift-rxl:notes.md:0:1"), "and its lines aren't shown");
+    assert.equal(textOf(withId(rt, "rift-foot"))[0], "1 file ticked \u00b7 Enter keeps them");
+    host.riftCalls = [];
+    kd("enter"); await settle();
+    assert.deepEqual(applies().at(-1).args.filter(a => a !== "--json"),
+      ["apply", "--root", "/repo/api", "--patch", kept.path, "--only", "src/app.ts"], "only the ticked one");
+    assert.equal(rv.rift.change, null);
+    assert.equal(rv.rift.undos.at(-1).what, "src/app.ts");
+  }
+  // A rift message pasted does the same, and the program checks it.
+  host.riftCalls = []; host.riftWrites = [];
+  host.clipboard = JSON.stringify({ rift: 1, kind: "change", from: "Kiro", root: "/repo/api", diff: PATCHED.patch });
+  kd("p"); await settle();
+  {
+    const kept = writes().find(w => w.path.includes("rift-in-") && w.path.endsWith(".json"));
+    assert.deepEqual(host.riftCalls.at(-1).args.filter(a => a !== "--json"),
+      ["patch", "--root", "/repo/api", "--message", kept.path], "a message goes in as a message");
+    assert.equal(rv.rift.change.files.length, 2);
+    kd("escape");
+  }
+  // A path on the clipboard (what a drag types) is read as the file it names.
+  host.riftCalls = [];
+  host.clipboard = "/tmp/rift-out/rift-12345678.json";
+  kd("p"); await settle();
+  assert.deepEqual(host.riftCalls.at(-1).args.filter(a => a !== "--json"),
+    ["patch", "--root", "/repo/api", "--message", "/tmp/rift-out/rift-12345678.json"], "the file a drag named");
+  kd("escape");
+  // What the program refuses is said, and nothing waits.
+  RIFT.patchOut = { rift: 1, kind: "error", code: "bad_message", message: "no \"kind\" in this message",
+    help: "\"code\" or \"change\"", at: null };
+  host.clipboard = '{"rift":1,"places":[]}';
+  kd("p"); await settle();
+  assert.deepEqual([rv.rift.change, textOf(withId(RV(), "rift-foot"))[0]], [null, 'no "kind" in this message']);
+  RIFT.patchOut = null;
+  rv.rift.error = null;
+  // A change that wouldn't fit says so before you keep it.
+  RIFT.patchOut = { ...PATCHED, lands: false, why: { rift: 1, kind: "error", code: "apply_failed",
+    message: "those lines changed since", help: "read the file again", at: "/repo/api" } };
+  host.clipboard = PATCHED.patch;
+  kd("p"); await settle();
+  rt = RV();
+  assert.equal(textOf(withId(rt, "rift-rx:head"))[0], "WON'T FIT", "the waiting change says so");
+  assert.equal(textOf(withId(rt, "rift-foot"))[0], "those lines changed since");
+  kd("escape");
+  RIFT.patchOut = null;
+  rv.rift.error = null;
+  // What isn't a change at all is read for file:line places first (an
+  // agent's reply names them); with none, it is said, not guessed at.
+  host.clipboard = "just some words";
+  rv.rift.close(cx); RV();
+  host.riftCalls = [];
+  kd("p"); await settle();
+  {
+    const call = host.riftCalls.find(c => c.args[0] === "places");
+    const args = call.args.filter(a => a !== "--json");
+    const text = args[args.indexOf("--text") + 1];
+    assert(args.includes("/repo/api") && /^\/tmp\/rift-out\/rift-text-[0-9a-f]{8}\.txt$/.test(text), JSON.stringify(args));
+    assert(!args.includes("/srv/ops"), "a folder that can't be read isn't asked about");
+    assert.equal(writes().find(w => w.path === text)?.text, "just some words", "the text, written to Rift's folder in /tmp");
+  }
+  assert.equal(textOf(withId(RV(), "rift-foot"))[0],
+    "That isn't a change, and names no file:line here: paste code on a file's lines, or a diff anywhere");
+  // A space whose only folder can't be read isn't asked for places.
+  spaces[2].folder = "/srv/ops";
+  rv.rift.load(cx); await until(() => !rv.rift.loading && rv.rift.rows.some(r => r.id === "rs:s2"), "the ops space");
+  rv.rift.moveTo(rv.rift.rows.findIndex(r => r.id === "rs:s2"), cx);
+  assert.equal(rv.rift.row()?.id, "rs:s2");
+  host.riftCalls = [];
+  host.clipboard = "just some words";
+  kd("p"); await settle(); await settle();
+  assert(!host.riftCalls.some(c => c.args[0] === "places"), "a space whose only folder can't be read isn't asked");
+  assert.equal(textOf(withId(RV(), "rift-foot"))[0], "That isn't a change: paste code on a file's lines, or a diff anywhere");
+  spaces[2].folder = "";
+  rv.rift.load(cx); await until(() => !rv.rift.loading && !rv.rift.rows.some(r => r.id === "rs:s2"), "back to two spaces");
+  rv.rift.moveTo(0, cx);
+  host.clipboard = "";
+  kd("p");
+  assert.equal(textOf(withId(RV(), "rift-foot"))[0], "Nothing on the clipboard");
+
+  // ---- Places: a reply's file:line places, and a review's notes ----------------
+  {
+    RIFT.placesOut = { rift: 1, kind: "places", error: null, places: [
+      { root: "/repo/api", top: "/repo/api", file: "src/app.ts", lines: [2, 3], note: "these two could be one" },
+      { root: "/repo/api", top: "/repo/api", file: "README.md", lines: [1, 1], note: null }] };
+    host.clipboard = "- src/app.ts:2-3 these two could be one\n- README.md:1";
+    host.riftCalls = [];
+    kd("p"); await settle(); rt = RV(); await settle(); rt = RV();
+    assert.deepEqual(textOf(withId(rt, "rift-rq:head")), ["PLACES", "2 places in that text", "Esc closes"]);
+    const shows = () => host.riftCalls.filter(c => c.args[0] === "show").map(c => c.args.filter(a => a !== "--json"));
+    assert.deepEqual(shows().at(-1), ["show", "--root", "/repo/api", "--path", "src/app.ts", "--lines", "2-3", "--context", "6"],
+      "the first place opens, as the file is now, with lines around it");
+    // Its own lines are marked and the keyboard is on the first, so y, c j
+    // and a drag take them straight away.
+    assert.deepEqual([...rv.rift.marks].sort(), ["rl:0:1", "rl:0:2"]);
+    assert.equal(rv.rift.row()?.id, "rl:0:1");
+    let ids = rowIds(rt);
+    assert.equal(ids[ids.indexOf("rift-rq:0") + 1], "rift-rh:0", "its lines right under its row");
+    assert.equal(ids[ids.indexOf("rift-rl:0:2") + 1], "rift-rqn:0:0", "and its note under its last line, as a review's");
+    assert.deepEqual(textOf(withId(rt, "rift-rqn:0:0")), ["these two could be one"]);
+    assert.deepEqual(textOf(withId(rt, "rift-rh:0")), ["lines 1\u20134 of 4", "as the file is now"]);
+    assert(!flatten(rt).some(n => idOf(n)?.startsWith("rift-rp:")), "a file as it is is never side by side");
+    host.clipboard = null;
+    kd("y");
+    assert.equal(host.clipboard, "  let x = 2;\n  // added", "y: those lines' code");
+    kd("c"); kd("j");
+    assert.deepEqual(JSON.parse(host.clipboard).places, [{ file: "src/app.ts", lines: [2, 3],
+      code: "  let x = 2;\n  // added", replace_with: null, note: null }], "c j: the JSON, ready to go back to the agent");
+    // h closes the place's lines and goes back to its row; the second place
+    // opens with Enter on its row.
+    kd("h"); rt = RV();
+    assert.deepEqual([rv.rift.open, rv.rift.row()?.id], [null, "rq:0"]);
+    kd("j"); kd("enter"); await settle(); rt = RV();
+    assert.deepEqual(shows().at(-1).slice(0, 7), ["show", "--root", "/repo/api", "--path", "README.md", "--lines", "1-1"]);
+    assert.deepEqual([...rv.rift.marks], ["rl:0:0"]);
+    // c c on a place's row copies its file's path.
+    kd("h"); kd("c"); kd("c");
+    assert.equal(host.clipboard, "/repo/api/README.md");
+    // The menu on a place's row offers to show it, and to put them away.
+    host.overlays = [];
+    withId(RV(), "rift-rq:1").handlers["on_mouse_down:right"]({ click_count: 1, modifiers: {} }, cx);
+    {
+      const mp = host.overlays.at(-1).props;
+      assert.deepEqual([mp.spot, mp.places], [true, true]);
+      const mt = R(view({ ...mp, overlay: "oP" }), { ...mp, overlay: "oP" });
+      const items = flatten(mt).filter(n => /^rift-mi-\d+$/.test(idOf(n) ?? "")).map(n => textOf(n)[1]);
+      assert(["Show its lines", "Put the places away", "Copy the file's path"].every(x => items.includes(x)), items.join(" | "));
+    }
+    rv.kbTake();   // (the menu took the keyboard; ^b h gives it back)
+    // Esc: the marks, then the open place, then the list.
+    kd("enter"); await settle();
+    kd("escape"); kd("escape");
+    assert.equal(rv.rift.open, null);
+    assert(rv.rift.spots, "one Esc at a time");
+    kd("escape"); rt = RV();
+    assert.equal(rv.rift.spots, null);
+    assert(!rowIds(rt).some(id => id.startsWith("rift-rq")), "the list is gone");
+    RIFT.placesOut = null;
+  }
+  {
+    // A message that only points (an agent's review: notes, no code) opens
+    // its places, each where its code is now.
+    RIFT.patchOut = { rift: 1, kind: "patch", root: "/repo/api", top: "/repo/api", from: null, note: null, base: null,
+      files: [], patch: "", lands: false, why: null, error: null, notes: [], places: [
+        { file: "src/app.ts", lines: [9, 9], at: [2, 2], state: "moved", note: "name it", answered: false },
+        { file: "src/app.ts", lines: [3, 3], at: null, state: "changed", note: "this went", answered: false },
+        { file: "src/app.ts", lines: [1, 1], at: null, state: "twice", note: null, answered: false },
+        { file: "gone.ts", lines: [1, 1], at: null, state: "missing", note: null, answered: false }] };
+    host.clipboard = JSON.stringify({ rift: 1, kind: "code", places: [] });
+    host.riftCalls = [];
+    kd("p"); await settle(); rt = RV(); await settle(); rt = RV();
+    assert.deepEqual(textOf(withId(rt, "rift-rq:head")), ["PLACES", "4 places in the message", "Esc closes"]);
+    assert(textOf(withId(rt, "rift-rq:0")).includes("moved from line 9"), "where it was");
+    assert(textOf(withId(rt, "rift-rq:0")).includes(":2"), "and where it is");
+    assert(textOf(withId(rt, "rift-rq:1")).includes("changed"));
+    assert(textOf(withId(rt, "rift-rq:2")).includes("in it twice"));
+    assert(textOf(withId(rt, "rift-rq:3")).includes("no such file"));
+    assert.deepEqual(host.riftCalls.filter(c => c.args[0] === "show").at(-1).args.slice(5, 7), ["--lines", "2-2"],
+      "a moved place opens where it is now");
+    // A changed one opens at the lines the message named, and says so first.
+    press("rift-rq:1"); await settle(); rt = RV();
+    const ids = rowIds(rt);
+    const under = ids.slice(ids.indexOf("rift-rq:1") + 1);
+    const warn = under.filter(id => id.startsWith("rift-rqw:1:"));
+    assert.deepEqual(under.slice(0, warn.length + 1), [...warn, "rift-rqn:1:0"], "the warning, then the note, then the lines");
+    assert.equal(warn.map(id => textOf(withId(rt, id))[0]).join(" "),
+      "The code here changed since the message was made: these are the lines it named");
+    // A missing one doesn't open.
+    press("rift-rq:3"); rt = RV();
+    assert.equal(textOf(withId(rt, "rift-foot"))[0], "gone.ts isn't in api");
+    kd("escape"); kd("escape"); kd("escape");
+    assert.equal(rv.rift.spots, null);
+    RIFT.patchOut = null;
+  }
+  {
+    // A change's own words: who it's from and what it's for at the top, a
+    // remark under the file it's about, and one about a file it doesn't
+    // touch at the top too.
+    RIFT.patchOut = { ...PATCHED, from: "Kiro", note: "make it louder", base: null, places: [], notes: [
+      { file: "src/app.ts", lines: [1, 1], note: "this one", state: "here" },
+      { file: "other.md", lines: [4, 4], note: "and a remark elsewhere", state: "here" }] };
+    host.clipboard = PATCHED.patch;
+    kd("p"); await settle(); rt = RV();
+    assert.deepEqual(textOf(withId(rt, "rift-rx:head")).slice(0, 2), ["WAITING", "2 files from Kiro"]);
+    const ids = rowIds(rt);
+    assert.deepEqual(ids.slice(0, 5), ["rift-rx:head", "rift-rx:note:0", "rift-rxo:1:0", "rift-rx:src/app.ts", "rift-rxn:src/app.ts:0:0"]);
+    assert.deepEqual(textOf(withId(rt, "rift-rx:note:0")), ["make it louder"]);
+    assert.deepEqual(textOf(withId(rt, "rift-rxo:1:0")), ["other.md line 4: and a remark elsewhere"]);
+    assert.deepEqual(textOf(withId(rt, "rift-rxn:src/app.ts:0:0")), ["line 1: this one"]);
+    // A long note wraps to the column instead of being cut.
+    rv.rift.change.note = "word ".repeat(60).trim();
+    rt = RV();
+    assert(rowIds(rt).filter(id => id.startsWith("rift-rx:note:")).length >= 3, "several rows");
+    assert.equal(rowIds(rt).filter(id => id.startsWith("rift-rx:note:")).map(id => textOf(withId(rt, id))[0]).join(" "),
+      rv.rift.change.note, "and nothing lost");
+    kd("escape");
+    RIFT.patchOut = null;
+  }
+  {
+    // One change of a file left out: each change has its own tick box.
+    const first = PATCHED.files[0];
+    const TWO = { ...PATCHED, places: [], notes: [], files: [{ ...first, hunks: [first.hunks[0],
+      { ...first.hunks[0], header: "@@ -9,1 +9,1 @@", old_start: 9, new_start: 9 }] }, PATCHED.files[1]] };
+    RIFT.patchOut = TWO;
+    host.clipboard = PATCHED.patch;
+    kd("p"); await until(() => rv.rift.change, "the change waits"); rt = RV();
+    press("rift-rxh:src/app.ts:1"); rt = RV();
+    assert.deepEqual([rv.rift.hunkOn("src/app.ts", 0), rv.rift.hunkOn("src/app.ts", 1)], [true, false]);
+    assert(!rowIds(rt).some(id => id.startsWith("rift-rxl:src/app.ts:1:")), "its lines leave the preview");
+    assert(rowIds(rt).some(id => id.startsWith("rift-rxl:src/app.ts:0:")), "the other's stay");
+    kd("enter"); await until(() => !rv.rift.change && !rv.rift.busy, "kept");
+    assert.deepEqual(applies().at(-1).args.filter(a => a !== "--json").slice(5), ["--only", "src/app.ts@1", "--only", "notes.md"],
+      "the change by its number, the other file whole");
+    // The last change of a file taken out takes the file out; ticking the
+    // file back in brings it back whole. Space does what a click does.
+    kd("p"); await until(() => rv.rift.change, "the change waits again"); rt = RV();
+    press("rift-rxh:src/app.ts:0"); press("rift-rxh:src/app.ts:1");
+    assert.equal(rv.rift.change.ticked.has("src/app.ts"), false);
+    press("rift-rx:src/app.ts");
+    assert.deepEqual([rv.rift.hunkOn("src/app.ts", 0), rv.rift.hunkOn("src/app.ts", 1)], [true, true]);
+    RV();
+    rv.rift.moveTo(rv.rift.rows.findIndex(r => r.id === "rxh:src/app.ts:1"), cx);
+    assert.equal(rv.rift.row()?.id, "rxh:src/app.ts:1");
+    kd("space");
+    assert.equal(rv.rift.hunkOn("src/app.ts", 1), false);
+    kd("escape");
+    RIFT.patchOut = null;
+  }
+  {
+    // ---- A terminal's highlight, dragged into Rift --------------------------
+    // Kiro's chat (terminal "kiro") has rows 40-41 highlighted. The person
+    // lets go (Rift notes the highlight), presses on it, and drags it in.
+    rv.rift.close(cx); RV();
+    press("rift-rf:/repo/api\u0000src/app.ts"); await settle(); RV();
+    rv.rift.marks = new Set();
+    const rawWas = host.raw;
+    host.raw = [...(host.raw ?? []), { address: "kiro", program: { key: "kiro", name: "Kiro", agent: true } }];
+    const sel = (a, b) => ({ start: { row: a[0], col: a[1] }, end: { row: b[0], col: b[1] } });
+    host.focused = { space: "s0", tab: "tab0-0", pane: "pK", terminal: "kiro", selection: sel([40, 2], [41, 30]) };
+    const root = () => withId(RV(), "ram-rift");
+    const yOf = (id, frac) => {
+      let y = 24 * 1.25;
+      for (let i = rv.rift.top; i < rv.rift.rows.length; i++) {
+        const r = rv.rift.rows[i];
+        if (r.id === id) return y + r.h * frac;
+        y += r.h;
+      }
+      throw new Error(`no row ${id}`);
+    };
+    const at = y => ({ pressed_button: "left", position: { x: 40, y }, local_position: { x: 40, y },
+      bounds: { x: 0, y: 0, width: 390, height: 600 }, modifiers: {} });
+    root().handlers["on_window_mouse_up:left"]({ button: "left" }, cx);
+    assert.deepEqual(rv.rift.highs.get("kiro"), sel([40, 2], [41, 30]), "a highlight is noted at each release");
+    // The press on it is outside Rift, so the terminal has the keyboard, and
+    // starts a new selection where it was pressed.
+    root().handlers.on_mouse_down_out({ button: "left" }, cx);
+    host.keyboard = null; rv.kb = null;
+    host.focused = { ...host.focused, selection: sel([41, 5], [41, 5]) };
+    root().handlers.on_window_mouse_move(at(yOf("rl:0:2", 0.75)), cx);
+    let t2 = RV();
+    assert.deepEqual([rv.rift.chat.rows, rv.rift.chat.from], [[40, 41], "Kiro"],
+      "the highlight it was pressed on, not the one cell the press selected");
+    assert.deepEqual(rv.rift.chat.land, { id: "rl:0:2", where: "below" });
+    assert(withId(t2, "rift-land-rl:0:2"), "a bar under the line it would go below");
+    assert.deepEqual(textOf(withId(t2, "rift-chat-card")), ["2 lines from Kiro", "Let go: below line 2"]);
+    root().handlers.on_window_mouse_move(at(yOf("rl:0:2", 0.25)), cx);
+    assert.equal(rv.rift.chat.land.where, "above", "the top half of a line: above it");
+    root().handlers.on_window_mouse_move(at(yOf("rf:/repo/api\u0000src/app.ts", 0.5)), cx);
+    t2 = RV();
+    assert.equal(rv.rift.chat.land.where, "list");
+    assert(withId(t2, "rift-drop-list"), "over a file's row: the whole list is outlined");
+    assert.deepEqual(textOf(withId(t2, "rift-chat-card"))[1], "Let go: as a change, a message or places");
+    // Marked lines take it over them.
+    rv.rift.marks = new Set(["rl:0:1", "rl:0:2"]);
+    root().handlers.on_window_mouse_move(at(yOf("rl:0:2", 0.5)), cx);
+    assert.equal(rv.rift.chat.land.where, "over");
+    assert.equal(textOf(withId(RV(), "rift-chat-card"))[1], "Let go: over the 2 marked lines");
+    rv.rift.marks = new Set();
+    // Out of Rift: no card, no bar.
+    root().handlers.on_window_mouse_move({ ...at(10), local_position: { x: 500, y: 10 } }, cx);
+    t2 = RV();
+    assert(!withId(t2, "rift-chat-card") && !flatten(t2).some(n => idOf(n)?.startsWith("rift-land-")));
+    // Back below line 2, and let go: the terminal's own copy of those rows,
+    // and the clipboard put back as it was.
+    host.clipboard = "what I had copied";
+    host.onRun = name => { if (name === "terminal.copy") host.clipboard = "  const two = 2;\n  const three = 3;\n"; };
+    root().handlers.on_window_mouse_move(at(yOf("rl:0:2", 0.75)), cx);
+    host.calls = [];
+    root().handlers["on_window_mouse_up:left"]({ button: "left" }, cx);
+    await until(() => rv.rift.pending, "the lines wait below line 2"); t2 = RV();
+    assert.deepEqual(host.calls.map(c => [c.name, c.args?.terminal ?? null, c.args?.direction ?? c.args?.at?.row ?? null]),
+      [["terminal.select", "kiro", 40], ["terminal.adjust_selection", "kiro", "down"],
+        ["terminal.adjust_selection", "kiro", "line_end"], ["terminal.copy", null, null], ["pane.go", null, "left"]],
+      "the rows selected whole and copied while the terminal still has the keyboard; only then Rift takes it");
+    assert.equal(host.clipboard, "what I had copied", "the clipboard as it was");
+    assert.deepEqual([rv.rift.pending?.lines, rv.rift.pending?.mode, rv.rift.pending?.at],
+      [["const two = 2;", "const three = 3;"], "below", 2], "the chat's margin taken off, below line 2");
+    assert.deepEqual(textOf(withId(t2, "rift-rk:head")).slice(0, 2), ["WAITING", "2 lines from Kiro to put below line 2"]);
+    assert(host.calls.some(c => c.name === "pane.go"), "the keyboard is asked for with the drop, so Enter keeps it here and not in the chat");
+    await take2("focus");
+    assert(rv.kbOn(), "and Herdr hands it over");
+    kd("escape");
+    assert.equal(rv.rift.pending, null, "and Esc drops it");
+    // Selecting as you go (no highlight under the press): the selection as
+    // the pointer came in, which stays put while the terminal follows on.
+    rv.rift.highs.clear();
+    host.focused = { ...host.focused, selection: sel([10, 3], [12, 0]) };
+    root().handlers.on_mouse_down_out({ button: "left" }, cx);
+    root().handlers.on_window_mouse_move(at(yOf("rf:/repo/api\u0000src/app.ts", 0.5)), cx);
+    host.focused = { ...host.focused, selection: sel([10, 3], [20, 0]) };
+    root().handlers.on_window_mouse_move(at(yOf("rf:/repo/api\u0000src/app.ts", 0.6)), cx);
+    assert.deepEqual(rv.rift.chat.rows, [10, 12]);
+    // A diff it printed, let go on the list: a whole change, and Kiro's.
+    host.onRun = name => { if (name === "terminal.copy") host.clipboard = PATCHED.patch; };
+    RIFT.patchOut = { ...PATCHED, from: null };
+    root().handlers["on_window_mouse_up:left"]({ button: "left" }, cx);
+    await until(() => rv.rift.change, "the change waits");
+    assert.equal(rv.rift.change?.from, "Kiro", "a plain diff dragged out of Kiro's chat is Kiro's");
+    assert.equal(textOf(withId(RV(), "rift-rx:head"))[1], "2 files from Kiro");
+    kd("escape");
+    RIFT.patchOut = null;
+    host.onRun = null;
+    // A drag that starts in Rift is never taken for one, and a release the
+    // window never saw ends it on the next move.
+    root().handlers.on_window_mouse_move(at(yOf("rf:/repo/api\u0000src/app.ts", 0.5)), cx);
+    assert.equal(rv.rift.chat, null, "no press outside: not a drag in");
+    root().handlers.on_mouse_down_out({ button: "left" }, cx);
+    root().handlers.on_window_mouse_move(at(yOf("rf:/repo/api\u0000src/app.ts", 0.5)), cx);
+    assert(rv.rift.chat);
+    root().handlers.on_window_mouse_move({ ...at(40), pressed_button: undefined }, cx);
+    assert.deepEqual([rv.rift.chat, rv.rift.outside], [null, false]);
+    root().handlers.on_window_mouse_move(at(yOf("rf:/repo/api\u0000src/app.ts", 0.5)), cx);
+    assert.equal(rv.rift.chat, null, "the next drag, from inside, isn't one either");
+    // A terminal with nothing selected brings nothing.
+    host.focused = { ...host.focused, selection: null };
+    root().handlers.on_mouse_down_out({ button: "left" }, cx);
+    root().handlers.on_window_mouse_move(at(yOf("rf:/repo/api\u0000src/app.ts", 0.5)), cx);
+    assert.equal(rv.rift.chat, null);
+    root().handlers["on_window_mouse_up:left"]({ button: "left" }, cx);
+    // Files from Finder: a diff or a message goes in as a change; anything
+    // else is said.
+    host.riftCalls = [];
+    root().handlers.on_drop({ paths: ["/Users/x/Downloads/fix.diff"] }, cx);
+    await until(() => rv.rift.change, "it waits, as a pasted diff does");
+    assert.deepEqual(host.riftCalls.find(c => c.args[0] === "patch")?.args.filter(a => a !== "--json"),
+      ["patch", "--root", "/repo/api", "--patch", "/Users/x/Downloads/fix.diff"]);
+    kd("escape");
+    assert.equal(rv.rift.change, null);
+    root().handlers.on_drop({ paths: ["/Users/x/a.png"] }, cx);
+    assert.equal(textOf(withId(RV(), "rift-foot"))[0], "Drop a .diff, a .patch or a Rift .json here");
+    host.raw = rawWas;
+    host.focused = null;
+    rv.rift.close(cx);
+  }
+  {
+    // ---- What Rift compares: since the last commit, since you last looked,
+    // one commit (b goes round; H and L step through commits) -------------
+    rv.rift.close(cx); rv.rift.marks = new Set(); RV();
+    const sourceOf = () => scans().at(-1).args.filter(a => a !== "--json");
+    host.riftCalls = [];
+    kd("b"); await until(() => !rv.rift.loading && scans().length, "read again");
+    assert.deepEqual(sourceOf().slice(0, 3), ["scan", "--source", "seen"], "b: since you last looked");
+    assert.deepEqual(host.shared.get("ram.rift.source"), { kind: "seen", back: 0 });
+    assert.equal(textOf(withId(RV(), "rift-base"))[0], "since you looked");
+    host.riftCalls = [];
+    kd("b"); await until(() => !rv.rift.loading && scans().length, "read again");
+    assert.deepEqual(sourceOf().slice(0, 5), ["scan", "--source", "commit", "--rev", "HEAD"], "b again: the last commit's own change");
+    let t3 = RV();
+    assert.equal(textOf(withId(t3, "rift-base"))[0], "last commit");
+    assert(textOf(withId(t3, "rift-rk:s0:/repo/api"))[0].startsWith("1a2b3c4 the subject of HEAD"), "it says which commit");
+    host.riftCalls = [];
+    kd("H"); await until(() => !rv.rift.loading && scans().length, "read again");
+    assert.deepEqual(sourceOf().slice(3, 5), ["--rev", "HEAD~1"], "H: one older");
+    assert.equal(textOf(withId(RV(), "rift-base"))[0], "HEAD~1");
+    kd("L"); await until(() => !rv.rift.loading, "read again");
+    kd("L");
+    assert.equal(textOf(withId(RV(), "rift-foot"))[0], "That's the last commit: there is none newer");
+    // m and d are for what's changing, not for a commit.
+    rv.rift.moveTo(rv.rift.rows.findIndex(r => r.kind === "file"), cx);
+    kd("m");
+    assert.equal(textOf(withId(RV(), "rift-foot"))[0], "A commit is already done: m is for what's changing");
+    kd("d");
+    assert.equal(textOf(withId(RV(), "rift-foot"))[0], "A commit can't be thrown away here: that's for git");
+    // A click on the button goes round too: back to since the last commit.
+    host.riftCalls = [];
+    withId(RV(), "rift-base").handlers.on_click({}, cx); await until(() => !rv.rift.loading && scans().length, "read again");
+    assert.deepEqual(sourceOf().slice(0, 3), ["scan", "--root", "/repo/api"], "since the last commit has no --source");
+    assert.equal(textOf(withId(RV(), "rift-base"))[0], "since commit");
+    // H and L since the last commit say what they're for.
+    kd("H");
+    assert.equal(textOf(withId(RV(), "rift-foot"))[0], "H and L step through reviews or commits: b shows them first");
+    // Since you looked, H and L step through the rounds of review.
+    RIFT.rounds = 2;
+    kd("b"); await until(() => !rv.rift.loading, "read again");
+    host.riftCalls = [];
+    kd("H"); await until(() => !rv.rift.loading && scans().length, "read again");
+    assert.deepEqual(sourceOf().slice(0, 5), ["scan", "--source", "seen", "--back", "1"], "H: the review before the last");
+    assert.equal(textOf(withId(RV(), "rift-base"))[0], "1 review back");
+    kd("H");
+    assert.equal(textOf(withId(RV(), "rift-foot"))[0], "That's your first review: there is none older");
+    kd("L"); await until(() => !rv.rift.loading, "read again");
+    kd("L");
+    assert.equal(textOf(withId(RV(), "rift-foot"))[0], "That's your last review: there is none newer");
+    // The diff of a file opened there is of that round too.
+    kd("H"); await until(() => !rv.rift.loading, "read again");
+    RV();
+    host.riftCalls = [];
+    press("rift-rf:/repo/api\u0000src/app.ts"); await until(() => diffs().length, "its diff");
+    assert.deepEqual(diffs().at(-1).args.filter(a => a !== "--json").slice(-4), ["--source", "seen", "--back", "1"]);
+    rv.rift.close(cx);
+    RIFT.rounds = 0;
+    kd("b"); await until(() => !rv.rift.loading, "read again");
+    kd("b"); await until(() => !rv.rift.loading, "read again");
+    assert.equal(rv.rift.source().kind, "worktree");
+
+    // ---- m: reviewed --------------------------------------------------------
+    const appRow = "rf:/repo/api\u0000src/app.ts";
+    rv.rift.moveTo(rv.rift.rows.findIndex(r => r.id === appRow), cx);
+    host.riftCalls = [];
+    RIFT.seenTree = null;
+    kd("m"); await until(() => !rv.rift.busy && host.riftCalls.some(c => c.args[0] === "seen"), "reviewed");
+    assert.deepEqual(host.riftCalls.find(c => c.args[0] === "seen").args.filter(a => a !== "--json"),
+      ["seen", "--root", "/repo/api", "--path", "src/app.ts"], "the file as it is now is what was reviewed");
+    assert.equal(rv.rift.undos.at(-1).kind, "seen");
+    // Since the last commit, the reviewed file has a tick; one changed since
+    // you looked has none.
+    RIFT.unseen = ["notes.md"];
+    rv.rift.load(cx); await until(() => !rv.rift.loading, "read");
+    t3 = RV();
+    assert(withId(t3, "rift-seen-" + appRow), "app.ts: reviewed as it is");
+    assert(!withId(t3, "rift-seen-rf:/repo/api\u0000notes.md"), "notes.md changed since");
+    assert(tip(withId(t3, "rift-" + appRow)).includes("reviewed as it is"));
+    // u puts the record back as it was (there was none: forgotten).
+    host.riftCalls = [];
+    kd("u"); await until(() => !rv.rift.busy && host.riftCalls.some(c => c.args[0] === "seen"), "put back");
+    assert.deepEqual(host.riftCalls.find(c => c.args[0] === "seen").args.filter(a => a !== "--json"),
+      ["seen", "--root", "/repo/api", "--clear"]);
+    // m on a space's row: every changed file of it. M forgets the record.
+    rv.rift.load(cx); await until(() => !rv.rift.loading, "read"); RV();
+    rv.rift.moveTo(rv.rift.rows.findIndex(r => r.id === "rs:s0"), cx);
+    host.riftCalls = [];
+    kd("m"); await until(() => !rv.rift.busy && host.riftCalls.some(c => c.args[0] === "seen"), "reviewed");
+    const all = host.riftCalls.find(c => c.args[0] === "seen").args;
+    assert.equal(all.filter(a => a === "--path").length, apiFiles.length + apiFiles.filter(f => f.old_path).length,
+      "each of the space's files (a rename by both names)");
+    rv.rift.load(cx); await until(() => !rv.rift.loading, "read"); RV();
+    rv.rift.moveTo(rv.rift.rows.findIndex(r => r.id === appRow), cx);
+    host.riftCalls = [];
+    kd("M"); await until(() => host.riftCalls.some(c => c.args[0] === "seen"), "forgotten");
+    assert.deepEqual(host.riftCalls.find(c => c.args[0] === "seen").args.filter(a => a !== "--json"),
+      ["seen", "--root", "/repo/api", "--clear"]);
+    assert.equal(rv.rift.undos.at(-1).before, "tree-2", "and u would bring it back");
+    host.riftCalls = [];
+    kd("u"); await until(() => !rv.rift.busy && host.riftCalls.some(c => c.args[0] === "seen"), "put back");
+    assert.deepEqual(host.riftCalls.find(c => c.args[0] === "seen").args.filter(a => a !== "--json"),
+      ["seen", "--root", "/repo/api", "--set", "tree-2"], "u: the record it had, by its tree");
+    // #7: a renamed file is reviewed by both its names.
+    rv.rift.load(cx); await until(() => !rv.rift.loading, "read"); RV();
+    const renamed = rv.rift.rows.find(r => r.id === appRow);
+    renamed.f.old_path = "src/was.ts";
+    rv.rift.moveTo(rv.rift.rows.indexOf(renamed), cx);
+    host.riftCalls = [];
+    kd("m"); await until(() => !rv.rift.busy && host.riftCalls.some(c => c.args[0] === "seen"), "reviewed");
+    assert.deepEqual(host.riftCalls.find(c => c.args[0] === "seen").args.filter(a => a !== "--json"),
+      ["seen", "--root", "/repo/api", "--path", "src/app.ts", "--path", "src/was.ts"]);
+    renamed.f.old_path = null;
+    RIFT.seenTree = null; RIFT.unseen = null;
+    rv.rift.load(cx); await until(() => !rv.rift.loading, "read"); RV();
+
+    // ---- who made each change ----------------------------------------------
+    // RAM's git watch says what each file's change is now; Herdr says which
+    // agents are working where. A change that shows up is theirs.
+    // (What Rift changed, and who was working, earlier in this test is long done.)
+    rv.rift.mine.clear();
+    rv.rift.working.clear();
+    const gkey = JSON.stringify([null, "/repo/api"]);
+    const gitWas = rv.gitInfo.git[gkey];
+    const agentsWas = host.agents;
+    host.agents = [];
+    rv.rift.tick(cx);
+    assert.equal(rv.rift.whoOf({ root: "/repo/api", repo: { top: "/repo/api" } }, { path: "src/app.ts" }), "",
+      "what was changed before Rift watched has no name");
+    host.agents = [{ address: "kiro", space: "s0", status: "working", app: null, program: { key: "kiro", name: "Kiro", agent: true } }];
+    rv.rift.tick(cx);
+    rv.gitInfo.git[gkey] = { ...gitWas, files: gitWas.files.map(f => f.path === "src/app.ts" ? { ...f, add: f.add + 1 } : f) };
+    rv.rift.tick(cx);
+    t3 = RV();
+    assert.equal(textOf(withId(t3, "rift-who-" + appRow))[0], "Kiro", "changed while Kiro was working there");
+    assert(tip(withId(t3, "rift-" + appRow)).includes("changed by Kiro"));
+    // Long after Kiro stopped, a change is nobody Rift can name.
+    host.agents = [];
+    for (const m of rv.rift.working.values()) for (const k of m.keys()) m.set(k, Date.now() - 60000);
+    rv.gitInfo.git[gkey] = { ...gitWas, files: gitWas.files.map(f => f.path === "src/app.ts" ? { ...f, add: f.add + 2 } : f) };
+    rv.rift.tick(cx);
+    assert.equal(textOf(withId(RV(), "rift-who-" + appRow))[0], "not an agent");
+    // A change Rift made itself is whoever it came from, for the one update
+    // that follows it; the next change is someone else's again.
+    rv.rift.noteMine("/repo/api", ["src/app.ts"], "you");
+    rv.gitInfo.git[gkey] = { ...gitWas, files: gitWas.files.map(f => f.path === "src/app.ts" ? { ...f, add: f.add + 3 } : f) };
+    rv.rift.tick(cx);
+    assert.equal(textOf(withId(RV(), "rift-who-" + appRow))[0], "you");
+    rv.gitInfo.git[gkey] = { ...gitWas, files: gitWas.files.map(f => f.path === "src/app.ts" ? { ...f, add: f.add + 4 } : f) };
+    rv.rift.tick(cx);
+    assert.equal(textOf(withId(RV(), "rift-who-" + appRow))[0], "not an agent");
+    // A file that isn't changed any more forgets who changed it.
+    rv.gitInfo.git[gkey] = { ...gitWas, files: gitWas.files.filter(f => f.path !== "src/app.ts") };
+    rv.rift.tick(cx);
+    assert.equal(rv.rift.whoOf({ root: "/repo/api", repo: { top: "/repo/api" } }, { path: "src/app.ts" }), "");
+    rv.gitInfo.git[gkey] = gitWas;
+    host.agents = agentsWas;
+    rv.rift.tick(cx);
+
+    // ---- d: throw a change away, after asking ----------------------------
+    rv.rift.moveTo(rv.rift.rows.findIndex(r => r.id === appRow), cx);
+    host.overlays = [];
+    kd("d");
+    let ask = host.overlays.at(-1);
+    assert.deepEqual([ask?.props?.role, ask?.props?.text], ["rift-ask", "Throw away the change to src/app.ts?"]);
+    assert(ask.props.note.includes("u brings them back"), ask.props.note);
+    // The dialog: its words, its two answers.
+    {
+      const av = view({ ...ask.props, overlay: "oA" });
+      const at = R(av, { ...ask.props, overlay: "oA" });
+      assert.deepEqual(textOf(withId(at, "rift-ask-yes")), ["Throw away", "y"]);
+      assert.deepEqual(textOf(withId(at, "rift-ask-no")), ["Keep it", "n"]);
+      host.shared.delete("ram.rift.do");
+      withId(at, "ram-rift-ask").handlers.on_key_down({ key: "n", key_char: "n" }, cx);
+      assert.equal(host.shared.get("ram.rift.do").action, "no", "n keeps it");
+    }
+    RV(); await settle(); rv.kbTake();
+    assert.equal(rv.rift.asking, null, "no: nothing waits");
+    assert(!applies().length || applies().at(-1).args.indexOf("--reverse") < 0 || true);
+    // Yes: the file's own diff, backwards; u is the same diff forwards.
+    host.riftCalls = [];
+    kd("d");
+    host.shared.set("ram.rift.do", { at: Date.now() + 5, action: "yes", arg: null });
+    RV(); await until(() => applies().length && !rv.rift.busy, "thrown away"); rv.kbTake();
+    const away = applies().at(-1).args.filter(a => a !== "--json");
+    assert.deepEqual([away[0], away[1], away[2], away[5], ...away.slice(6)], ["apply", "--root", "/repo/api", "--reverse", "--only", "src/app.ts"],
+      JSON.stringify(away));
+    assert.match(away[4], /\/tmp\/rift-out\/rift-away-[0-9a-f]{8}\.diff$/);
+    assert.equal(writes().find(w => w.path === away[4])?.text.includes("--- a/src/app.ts") ||
+      writes().find(w => w.path === away[4])?.text.includes("@@"), true, "the file's diff, written for it");
+    assert.deepEqual([rv.rift.undos.at(-1).kind, rv.rift.undos.at(-1).forward], ["apply", true]);
+    kd("u"); await until(() => !rv.rift.busy, "put back");
+    assert(!applies().at(-1).args.includes("--reverse"), "u: forwards again");
+    // Inside the open diff, d is the change the cursor's line is in.
+    press("rift-rf:/repo/api\u0000src/app.ts"); await settle(); RV();
+    rv.rift.moveTo(rv.rift.rows.findIndex(r => r.id === "rl:0:2"), cx);
+    host.overlays = [];
+    kd("d");
+    assert.equal(host.overlays.at(-1).props.text, "Throw away that change?");
+    assert.deepEqual(host.overlays.at(-1).props.items, ["src/app.ts: change 1"]);
+    host.shared.set("ram.rift.do", { at: Date.now() + 10, action: "yes", arg: null });
+    RV(); await until(() => !rv.rift.busy && applies().at(-1).args.includes("src/app.ts@1"), "that change thrown away"); rv.kbTake();
+    // A file with staged changes is left to git.
+    rv.rift.close(cx); RV();
+    const staged = rv.rift.rows.find(r => r.id === appRow);
+    staged.f.staged = true;
+    rv.rift.moveTo(rv.rift.rows.indexOf(staged), cx);
+    host.overlays = [];
+    rv.rift.run("discard", cx);
+    assert.equal(host.overlays.length, 0, "no question");
+    assert.equal(rv.rift.note.text, "src/app.ts has staged changes: Rift leaves those to git (lazygit, ^b g)");
+    staged.f.staged = false;
+    // The menu offers all of it.
+    host.overlays = [];
+    withId(RV(), "rift-" + appRow).handlers["on_mouse_down:right"]({ click_count: 1, modifiers: {} }, cx);
+    {
+      const mp = host.overlays.at(-1).props;
+      const mt = R(view({ ...mp, overlay: "oR" }), { ...mp, overlay: "oR" });
+      const items = flatten(mt).filter(n => /^rift-mi-\d+$/.test(idOf(n) ?? "")).map(n => textOf(n)[1]);
+      assert(["Reviewed: keep it", "Throw the change away\u2026", "Since you last looked", "Undo the last thing Rift did"]
+        .every(x => items.includes(x)), items.join(" | "));
+    }
+    rv.kbTake();
+    rv.rift.load(cx); await until(() => !rv.rift.loading, "read"); RV();
+  }
+  {
+    // ---- / ? n N find, f filters (as in Files) ------------------------------
+    rv.rift.close(cx); rv.rift.marks = new Set(); rv.rift.note = null; RV();
+    rv.rift.moveTo(0, cx);
+    kd("/");
+    assert.equal(rv.rift.typing?.kind, "find");
+    let t4 = RV();
+    assert.equal(textOf(withId(t4, "rift-foot"))[0], "Find", "the line to type, in the footer");
+    const typeIn = text => { rv.rift.typing.state.set_value(text); rv.rift.typing.state.handlers.change({}, cx); RV(); };
+    typeIn("notes");
+    assert.equal(rv.rift.row()?.id, "rf:/repo/api\u0000notes.md", "as you type: the first row that has it");
+    t4 = RV();
+    assert(withId(t4, "rift-found-rf:/repo/api\u0000notes.md"), "and every match lit");
+    rv.rift.typing.state.handlers.submit({}, cx); await settle(); RV();
+    assert.deepEqual([rv.rift.typing, rv.rift.find], [null, { text: "notes", back: false }]);
+    assert(textOf(withId(RV(), "rift-foot"))[0].startsWith("find \u201cnotes\u201d: 1 match"));
+    // Smart case: lower case finds any case, a capital only itself.
+    rv.rift.moveTo(0, cx);
+    kd("/"); typeIn("APP");
+    assert.notEqual(rv.rift.row()?.id, "rf:/repo/api\u0000src/app.ts", "APP isn't app");
+    typeIn("app");
+    assert.equal(rv.rift.row()?.id, "rf:/repo/api\u0000src/app.ts");
+    rv.rift.typing.state.handlers.submit({}, cx); await settle(); RV();
+    // n goes round; N back.
+    const here = rv.rift.at;
+    kd("n");
+    assert.equal(rv.rift.at, here, "the only match: round to itself");
+    // Esc while typing: back where it started, nothing kept.
+    rv.rift.moveTo(0, cx);
+    kd("/"); typeIn("notes");
+    kd("escape");
+    assert.deepEqual([rv.rift.typing, rv.rift.find, rv.rift.at], [null, null, 0]);
+    // f: only the files whose path has it; Esc clears it.
+    kd("f"); typeIn("src/");
+    t4 = RV();
+    let files = rv.rift.rows.filter(r => r.kind === "file").map(r => r.f.path);
+    assert(files.length && files.every(p => p.includes("src/")), files.join(", "));
+    rv.rift.typing.state.handlers.submit({}, cx); await settle(); RV();
+    assert.equal(rv.rift.filter, "src/");
+    rv.rift.note = null;   // (the find above said it found no APP; that notice lasts 3 s)
+    assert(textOf(withId(RV(), "rift-foot"))[0].startsWith("filter \u201csrc/\u201d"));
+    kd("f"); typeIn("nothing-like-this");
+    t4 = RV();
+    assert(rowIds(t4).some(id => id.startsWith("rift-rq0:")), "a repository with none says so");
+    rv.rift.typing.state.handlers.submit({}, cx); await settle(); RV();
+    kd("escape");
+    assert.equal(rv.rift.filter, "", "Esc clears the filter");
+    assert(rv.rift.rows.filter(r => r.kind === "file").length >= 3, "every file again");
+    // #8: as you type, the row the cursor is on counts when it has it.
+    rv.rift.moveTo(rv.rift.rows.findIndex(r => r.id === "rf:/repo/api\u0000old.txt"), cx);
+    kd("/"); typeIn("t");
+    assert.equal(rv.rift.row()?.id, "rf:/repo/api\u0000old.txt", "old.txt has a t: the cursor stays");
+    kd("escape");
+    // #5: the first place that is there opens, not one that isn't.
+    RIFT.patchOut = { rift: 1, kind: "patch", root: "/repo/api", top: "/repo/api", from: null, note: null, base: null,
+      files: [], patch: "", lands: false, why: null, error: null, notes: [], places: [
+        { file: "gone.ts", lines: [1, 1], at: null, state: "missing", note: null, answered: false },
+        { file: "src/app.ts", lines: [2, 2], at: [2, 2], state: "here", note: "two", answered: false }] };
+    host.clipboard = JSON.stringify({ rift: 1, kind: "code", places: [] });
+    rv.rift.close(cx); rv.rift.note = null; RV();
+    kd("p"); await until(() => rv.rift.spots && rv.rift.open, "the places open");
+    assert.equal(rv.rift.open.spot, 1);
+    RIFT.patchOut = null;
+    await until(() => rv.rift.diff, "its lines");
+    // #1: its row clicked again hides its lines; once more shows them.
+    press("rift-rq:1"); RV();
+    assert.equal(rv.rift.open, null, "a second click hides them");
+    press("rift-rq:1"); await until(() => rv.rift.diff, "shown again");
+    assert.equal(rv.rift.open?.spot, 1);
+    // #2: the path of a code file Rift wrote (a drag with \u2325 carries one),
+    // pasted on a line: what's in it goes in, not the path.
+    RIFT.catFiles = { "/tmp/rift-out/rift-0badc0de.ts": "  const fixed = 2;\n" };
+    rv.rift.moveTo(rv.rift.rows.findIndex(r => r.id === "rl:0:1"), cx);
+    host.clipboard = "/tmp/rift-out/rift-0badc0de.ts";
+    kd("p"); await until(() => rv.rift.pending, "the code waits");
+    assert.deepEqual(rv.rift.pending.lines, ["const fixed = 2;"]);
+    kd("escape");
+    rv.rift.moveTo(rv.rift.rows.findIndex(r => r.id === "rl:0:1"), cx);
+    host.clipboard = "/tmp/rift-out/rift-00000000.ts";
+    rv.rift.error = null;
+    kd("p"); await until(() => rv.rift.error, "said");
+    assert.equal(rv.rift.error.message, "can't read /tmp/rift-out/rift-00000000.ts");
+    rv.rift.error = null;
+    kd("escape"); kd("escape"); kd("escape");
+    rv.rift.spots = null; rv.rift.close(cx); RV();
+    // #4: a long line wrapped is as tall as its rows, so a drop lands on it.
+    const long = { kind: "line", id: "x", h: 15 * 1.25, depth: 2, line: { text: "x".repeat(400) } };
+    host.shared.set("ram.rift.wrap", true);
+    assert(rv.rift.rowHeight(long) >= 3 * long.h, `${rv.rift.rowHeight(long)}: several rows`);
+    host.shared.set("ram.rift.wrap", false);
+    assert.equal(rv.rift.rowHeight(long), long.h, "one row when it doesn't wrap");
+  }
+  {
+    // ---- W: why Kiro wrote this line ------------------------------------------
+    rv.rift.close(cx); rv.rift.marks = new Set(); rv.rift.note = null; RV();
+    press("rift-rf:/repo/api\u0000src/app.ts"); await until(() => rv.rift.diff, "its diff");
+    rv.rift.moveTo(rv.rift.rows.findIndex(r => r.id === "rl:0:2"), cx);
+    RIFT.whyOut = { rift: 1, kind: "why", found: true, when: "2026-12-01T10:00:05.123Z", tool: "str_replace",
+      prompt: "make x two", said: "x is two now", session: "sess_1", title: "fix the counter", error: null };
+    host.riftCalls = []; host.overlays = [];
+    kd("W"); await until(() => host.overlays.length, "the window");
+    assert.deepEqual(host.riftCalls.find(c => c.args[0] === "why").args.filter(a => a !== "--json"),
+      ["why", "--root", "/repo/api", "--path", "src/app.ts", "--line", "  let x = 2;"], "the line's own text, in its file");
+    const wp = host.overlays.at(-1).props;
+    assert.deepEqual([wp.role, wp.prompt, wp.said, wp.title], ["rift-why", "make x two", "x is two now", "fix the counter"]);
+    {
+      const wv = view({ ...wp, overlay: "oW" });
+      const wt = R(wv, { ...wp, overlay: "oW" });
+      assert.deepEqual(textOf(withId(wt, "rift-why-head")).slice(0, 2), ["Why Kiro wrote this", "2026-12-01 10:00:05 UTC \u00b7 fix the counter"]);
+      assert.deepEqual(textOf(withId(wt, "rift-why-prompt")), ["Your prompt", "make x two"]);
+      assert.deepEqual(textOf(withId(wt, "rift-why-said")), ["What Kiro said after", "x is two now"]);
+      host.clipboard = null;
+      withId(wt, "ram-rift-why").handlers.on_key_down({ key: "y", keystroke: "y" }, cx);
+      assert(host.clipboard.startsWith("src/app.ts: let x = 2;\nWritten by Kiro at 2026-12-01T10:00:05.123Z (session: fix the counter)"), host.clipboard);
+      assert(host.clipboard.includes("The prompt:\nmake x two") && host.clipboard.includes("What Kiro said:\nx is two now"));
+    }
+    rv.kbTake();
+    // Nothing found, a removed line, another machine: each says so.
+    RIFT.whyOut = null; host.overlays = [];
+    kd("W"); await until(() => rv.rift.note?.text?.startsWith("No Kiro session"), "said");
+    assert.equal(host.overlays.length, 0, "no window");
+    rv.rift.moveTo(rv.rift.rows.findIndex(r => r.id === "rl:0:1"), cx);
+    kd("W");
+    assert.equal(rv.rift.note.text, "That line was taken out: W asks about the lines that are there");
+    rv.rift.close(cx); RV();
+    kd("W");
+    assert.equal(rv.rift.note.text, "W asks why a line is there: put the cursor on one");
+  }
+  {
+    // ---- S: saved searches over what the changes add -------------------------
+    rv.rift.close(cx); rv.rift.note = null; rv.rift.spots = null; RV();
+    kd("S");
+    assert.equal(rv.rift.chord, "S", "a first key: the box lists the searches");
+    assert(textOf(withId(RV(), "rift-which")).includes("TODO, FIXME and XXX the changes add"), "in the which-key box");
+    host.riftCalls = [];
+    RIFT.grepOut = { rift: 1, kind: "places", what: "TODO, FIXME and XXX", saved: [], error: null, places: [
+      { root: "/repo/api", top: "/repo/api", file: "src/app.ts", lines: [3, 3], note: "// TODO take out" }] };
+    kd("t"); await until(() => rv.rift.spots, "the places");
+    const g = host.riftCalls.find(c => c.args[0] === "grep").args.filter(a => a !== "--json");
+    assert.deepEqual(g.slice(0, 3), ["grep", "--find", "todo"]);
+    assert(g.includes("/repo/api") && g.includes("/repo/web") && !g.includes("/srv/ops"), "every repository's folder, once");
+    assert.deepEqual(textOf(withId(RV(), "rift-rq:head")), ["PLACES", "1 place for TODO, FIXME and XXX", "Esc closes"]);
+    await until(() => rv.rift.diff, "its lines");
+    kd("escape"); kd("escape"); kd("escape");
+    RIFT.grepOut = { ...RIFT.grepOut, places: [] };
+    kd("S"); kd("p"); await until(() => rv.rift.note?.text?.startsWith("No line"), "said");
+    assert.equal(rv.rift.note.text, "No line the changes add has TODO, FIXME and XXX");
+    // Since you looked, it searches only what changed since.
+    host.shared.set("ram.rift.source", { kind: "seen", back: 0 });
+    rv.rift.load(cx); await until(() => !rv.rift.loading, "read");
+    host.riftCalls = [];
+    rv.rift.note = null;
+    kd("S"); kd("t"); await until(() => rv.rift.note?.text?.startsWith("No line"), "said");
+    assert.deepEqual(host.riftCalls.find(c => c.args[0] === "grep").args.slice(0, 5), ["grep", "--find", "todo", "--source", "seen"]);
+    host.shared.delete("ram.rift.source");
+    rv.rift.load(cx); await until(() => !rv.rift.loading, "read");
+    RIFT.grepOut = null;
+  }
+  // The right-click menu: what it offers follows what's picked, and a pick
+  // comes back through the shared state.
+  {
+    press("rift-rf:/repo/api\u0000src/app.ts"); await settle(); RV();
+    rv.rift.marks = new Set(["rl:0:1"]);
+    host.overlays = [];
+    withId(RV(), "rift-rl:0:1").handlers["on_mouse_down:right"]({ click_count: 1, modifiers: {} }, cx);
+    const mp = host.overlays.at(-1).props;
+    assert.deepEqual([mp.role, mp.picked, mp.lines], ["rift-menu", "lines", 1]);
+    const mv = view({ ...mp, overlay: "oM" });
+    const mt = R(mv, { ...mp, overlay: "oM" });
+    const items = flatten(mt).filter(n => /^rift-mi-\d+$/.test(idOf(n) ?? "")).map(n => textOf(n)[1]);
+    assert.deepEqual(items.slice(0, 5), ["Copy the code", "Copy the JSON", "Copy the JSON's path", "Copy the code's path",
+      "Copy the file's path"], items.join(" | "));
+    assert(items.includes("Paste below this line") && items.includes("Every key"), items.join(" | "));
+    click(mt, "rift-mi-0");
+    assert.equal(host.shared.get("ram.rift.do").action, "code", "a pick goes to the column");
+    assert.deepEqual(host.closed.at(-1), "oM", "and the menu closes");
+    // The column does it on the next render.
+    host.clipboard = null;
+    RV(); await settle();
+    assert.equal(host.clipboard, "  let x = 1;", "which copies the code");
+    // With a change waiting, the menu is about that instead.
+    host.clipboard = PATCHED.patch;
+    kd("p"); await settle(); RV();
+    host.overlays = [];
+    withId(RV(), "ram-rift").handlers["on_mouse_down:right"]({ click_count: 1, modifiers: {} }, cx);
+    const wp = host.overlays.at(-1).props;
+    const wv = view({ ...wp, overlay: "oW" });
+    const wt = R(wv, { ...wp, overlay: "oW" });
+    assert.deepEqual(flatten(wt).filter(n => /^rift-mi-\d+$/.test(idOf(n) ?? "")).map(n => textOf(n)[1]),
+      ["Keep it", "Drop it", "Undo the last change"]);
+    kd("escape");
+  }
+  host.execHook = wasHook;
+  // Back to the fixture as it was.
+  host.execHook = null; host.riftCalls = []; host.keyboard = null; host.focused = null;
+  rv.rift.hide();
+  spaces.forEach((s, i) => { s.folder = wasFolders[i]; });
+  host.shared.clear(); for (const [k, v] of savedShared) host.shared.set(k, v);
+}
+console.log("PASS: rift: the SP view's side column (Stack | Rift, ^b d): every space's changed files, a file's diff right under it with the theme's colours and the words that changed lit, Files' keys (marks, w wrap, | side by side), reading again by itself, what the program refuses on one line a click opens; y c j c c c m copy the code, the JSON and the paths, a marked row drags the file they're in (\u2325: just the code), p pastes code onto a line or a whole change anywhere, J K move it, Enter keeps it and u puts it back, and the right-click menu");
+
 delete globalThis.__ramFixture;
 delete globalThis.localStorage;

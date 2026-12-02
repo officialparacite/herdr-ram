@@ -10,6 +10,7 @@ import { h_flex, v_flex, InputState, Input, v_virtual_list, VirtualListScrollHan
 import { keys, props, closeOverlay, openOverlay, setShared, shared, theme, window } from "herdr";
 import { AMBER, CYAN, U, stop, hint, hintLine } from "./ui.js";
 import { FILE_KEYS, LINUX_ONLY } from "./filekeys.js";
+import { RIFT_KEYS } from "./riftkeys.js";
 
 export const KEYS_TOP = "ram.keys.top";
 // FIRST: the section to put first ("files" when Files had the keyboard).
@@ -42,7 +43,7 @@ const WORDS = {
   "ram.meta": "the SP view", "ram.space": "the BP view", "ram.hunk": "hunk: review the changes", lazygit: "lazygit", rg: "search",
   "ram.follow": "follow: go to each agent that needs you (SP view)", "ram.enter": "open tools in the BP view (on or off)",
   "ram.bp": "BP here: this tab becomes the space's work tab", "ram.peek": "the sticks (SP view) or the peek strip (BP view)",
-  "ram.changes": "the diff of what changed", "ram.credits": "credits", "ram.settings": "RAM's settings",
+  "ram.changes": "Rift in the side column: what changed, with the keys", "ram.credits": "credits", "ram.settings": "RAM's settings",
   "ram.files": "Files in the side column, with the keys", "ram.stack": "the stack in the side column",
   "ram.git": "lazygit", "ram.rg": "search", "ram.keys": "every key (this list)",
   "pane.go": d => d === "left" ? "the pane to the left (in RAM: the side column)" : `the pane ${DIRS[d] ?? d}`,
@@ -134,8 +135,14 @@ export function keyRows(all, filter = "", first = null, mac = window()?.platform
   const files = FILE_KEYS.map(([ks, , what, sub]) => ({ group: "Files",
     keys: [ks.filter(k => !mac || !LINUX_ONLY.has(k)).map(spellFile).join("  ")], what,
     where: "in Files (a click in it, ^b F or ^b h)", sub }));
-  const all2 = [...rows.values(), ...files];
-  const names = first === "files" ? ["Files", ...GROUPS.map(([n]) => n)] : [...GROUPS.map(([n]) => n), "Files"];
+  // Rift's own, the same way (they follow Files' wherever they do the same).
+  const rift = RIFT_KEYS.map(([ks, , what, sub]) => ({ group: "Rift",
+    keys: [ks.filter(k => !mac || !LINUX_ONLY.has(k)).map(spellFile).join("  ")], what,
+    where: "in Rift (a click in it, ^b d or ^b h)", sub }));
+  const all2 = [...rows.values(), ...files, ...rift];
+  const extra = first === "rift" ? ["Rift", "Files"] : ["Files", "Rift"];
+  const names = first === "files" || first === "rift" ? [...extra, ...GROUPS.map(([n]) => n)]
+    : [...GROUPS.map(([n]) => n), ...extra];
   const out = [];
   for (const name of names) {
     const mine = all2.filter(r => r.group === name).map(r => ({ keys: r.keys.join("  "), what: r.what, where: r.where, sub: r.sub ?? null }))

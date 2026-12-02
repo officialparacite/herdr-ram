@@ -34,6 +34,8 @@ const host = globalThis.__files = {
     // A board with a name (the tests' own) runs for real.
     if (command === "osascript" && args[4] === "") return Promise.resolve({ code: 0, stdout: "ok\n", stderr: "" });
     inflight++;
+    let done = false;
+    const over = () => { if (!done) { done = true; inflight--; } };
     return new Promise((resolve, reject) => {
       // RAM_TRASH points the scripts' Trash inside this test's own folder.
       const env = { ...process.env, ...(host.trash ? { RAM_TRASH: host.trash } : {}) };
@@ -41,8 +43,8 @@ const host = globalThis.__files = {
       const out = [], err = [];
       p.stdout.on("data", d => out.push(d));
       p.stderr.on("data", d => err.push(d));
-      p.on("error", e => { inflight--; reject(new Error(`cannot run ${command}: ${e.message}`)); });
-      p.on("close", code => { inflight--; resolve({ code: code ?? -1, stdout: Buffer.concat(out).toString("utf8"), stderr: Buffer.concat(err).toString("utf8") }); });
+      p.on("error", e => { over(); reject(new Error(`cannot run ${command}: ${e.message}`)); });
+      p.on("close", code => { over(); resolve({ code: code ?? -1, stdout: Buffer.concat(out).toString("utf8"), stderr: Buffer.concat(err).toString("utf8") }); });
     });
   },
 };
