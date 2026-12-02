@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="320" height="200" viewBox="0 0 320 200">
-  <!-- RAM in its SP view: the strip on top, the main stick (0x00 @) on the left,
+  <!-- RAM in its SP view: the strip on top, the main stick (0x00 @, its d rift toggle) on the left,
        the terminal, every space as a stick of memory under it, and the hint bar
        along the bottom. -->
   <rect width="320" height="200" fill="#060a08"/>
@@ -39,14 +39,12 @@
   <!-- The main stick: every space's changed files (STACK) over every agent (HEAP). -->
   <rect x="6" y="24" width="80" height="128" rx="1.2" fill="#0b1311" stroke="#6fe3d3" stroke-opacity="0.35" stroke-width="0.6"/>
   <line x1="6" y1="32" x2="86" y2="32" stroke="#24402f" stroke-width="0.5"/>
-  <rect x="61" y="25.5" width="16" height="5.5" rx="0.6" fill="none" stroke="#2c4a38" stroke-width="0.5"/>
-  <rect x="79" y="25.5" width="5.5" height="5.5" rx="0.6" fill="none" stroke="#2c4a38" stroke-width="0.5"/>
+  <rect x="68.5" y="25.5" width="16" height="5.5" rx="0.6" fill="none" stroke="#2c4a38" stroke-width="0.5"/>
   <rect x="79" y="34.2" width="5" height="5" rx="0.6" fill="none" stroke="#2c4a38" stroke-width="0.5"/>
   <rect x="6.3" y="49" width="79.4" height="6" fill="#ffb547" fill-opacity="0.08"/>
   <g font-family="monospace" font-size="3.8">
     <text x="9" y="30" fill="#6fe3d3">0x00</text><text x="21" y="30" fill="#c8f7d3" font-weight="bold">@</text>
-    <text x="62.5" y="29.6" fill="#ffb547" font-size="3.2">d</text><text x="66" y="29.6" fill="#5f8a70" font-size="3.2">diff</text>
-    <text x="80.6" y="29.6" fill="#5f8a70" font-size="3.2">w</text>
+    <text x="70" y="29.6" fill="#ffb547" font-size="3.2">d</text><text x="73.5" y="29.6" fill="#5f8a70" font-size="3.2">rift</text>
     <text x="9" y="38.3" fill="#6f9a7e" font-size="3.2">STACK ↓  4</text><text x="80.4" y="38.6" fill="#c8f7d3" font-size="3.6">+</text>
     <text x="9" y="46" fill="#6fe3d3">0x01</text><text x="21" y="46" fill="#c8f7d3">api</text><text x="80" y="46" fill="#7dff9b">✓</text>
     <text x="6.8" y="53" fill="#6f9a7e" font-size="3">▾</text><text x="9.5" y="53" fill="#ffb547">0x02</text><text x="21.5" y="53" fill="#ffb547">web</text><text x="77" y="53" fill="#ffb547">±2</text>
@@ -197,6 +195,6 @@
        part, what it is, what a click does and its key. -->
   <line x1="0" y1="194.7" x2="320" y2="194.7" stroke="#24402f" stroke-width="0.5"/>
   <g font-family="monospace" font-size="3">
-    <text x="4" y="198.6"><tspan fill="#ffb547" font-weight="bold">^b i</tspan><tspan dx="1.5" fill="#6f9a7e">BP view</tspan><tspan dx="3.6" fill="#ffb547" font-weight="bold">^b f</tspan><tspan dx="1.5" fill="#6f9a7e">follow</tspan><tspan dx="3.6" fill="#ffb547" font-weight="bold">^b I</tspan><tspan dx="1.5" fill="#6f9a7e">BP here</tspan><tspan dx="3.6" fill="#ffb547" font-weight="bold">^b d</tspan><tspan dx="1.5" fill="#6f9a7e">diff</tspan><tspan dx="3.6" fill="#ffb547" font-weight="bold">^b /</tspan><tspan dx="1.5" fill="#6f9a7e">search</tspan><tspan dx="3.6" fill="#ffb547" font-weight="bold">^b w</tspan><tspan dx="1.5" fill="#6f9a7e">navigate</tspan><tspan dx="3.6" fill="#ffb547" font-weight="bold">^b o</tspan><tspan dx="1.5" fill="#6f9a7e">settings</tspan><tspan dx="3.6" fill="#ffb547" font-weight="bold">^b ?</tspan><tspan dx="1.5" fill="#6f9a7e">all keys</tspan></text>
+    <text x="4" y="198.6"><tspan fill="#ffb547" font-weight="bold">^b i</tspan><tspan dx="1.5" fill="#6f9a7e">BP view</tspan><tspan dx="3.6" fill="#ffb547" font-weight="bold">^b f</tspan><tspan dx="1.5" fill="#6f9a7e">follow</tspan><tspan dx="3.6" fill="#ffb547" font-weight="bold">^b I</tspan><tspan dx="1.5" fill="#6f9a7e">BP here</tspan><tspan dx="3.6" fill="#ffb547" font-weight="bold">^b d</tspan><tspan dx="1.5" fill="#6f9a7e">rift</tspan><tspan dx="3.6" fill="#ffb547" font-weight="bold">^b /</tspan><tspan dx="1.5" fill="#6f9a7e">search</tspan><tspan dx="3.6" fill="#ffb547" font-weight="bold">^b w</tspan><tspan dx="1.5" fill="#6f9a7e">navigate</tspan><tspan dx="3.6" fill="#ffb547" font-weight="bold">^b o</tspan><tspan dx="1.5" fill="#6f9a7e">settings</tspan><tspan dx="3.6" fill="#ffb547" font-weight="bold">^b ?</tspan><tspan dx="1.5" fill="#6f9a7e">all keys</tspan></text>
   </g>
 </svg>

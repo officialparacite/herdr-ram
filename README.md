@@ -36,11 +36,13 @@ SP view. `^b i` takes you back to api `&2`, and `^b m` to testing `*1`.
 
 lazygit and hunk open in tabs of their own, and search and replace (`^b /`) in
 a window over the tab you're in. Files (`^b F`) turns the side column into a
-file manager that shows the command each action runs. The `ctrl-b` key bar
-works in every layout, and an optional Neovim theme follows the layout. A
-settings button (or `^b o`) opens RAM's settings, a thin bar along the bottom
-says what the part under the pointer does and its key, and `^b ?` lists every
-key in words.
+file manager that shows the command each action runs, and Rift (`^b d`) turns
+the SP view's side column into a review of what changed in every space: lines
+to send an agent, and its answers back as changes you keep or throw away. The
+`ctrl-b` key bar works in every layout, and an optional Neovim theme follows
+the layout. A settings button (or `^b o`) opens RAM's settings, a thin bar
+along the bottom says what the part under the pointer does and its key, and
+`^b ?` lists every key in words.
 
 ## What's in it
 
@@ -48,14 +50,14 @@ key in words.
 |---|---|
 | `layouts/ram.json`, `layouts/ram.svg` | the layout, and the picture Settings shows for it |
 | `themes/ram.json` | phosphor green on near-black, amber for the current thing |
-| `mods/ram/` | the layout's mod: the strip, the side column, the sticks, the peek strip, HUNK, LANG, GIT's dialog, the search window (and `ram-search`), Files, the key list, the settings, the hint bar and the credits |
+| `mods/ram/` | the layout's mod: the strip, the side column, the sticks, the peek strip, HUNK, LANG, GIT's dialog, the search window (and `ram-search`), Files, Rift, the key list, the settings, the hint bar and the credits |
 | `mods/ram-menu/` | the terminals' right-click menu: Copy and Paste, then Herdr's own items |
 | `mods/ram-toast/` | the notification cards: Herdr's own, with a switch in RAM's settings for agents' cards |
 | `mods/prefix/` | the `ctrl-b` key bar, in every layout (with `^b w` navigate mode, `^b g` lazygit and `^b /` search) |
 | `mods/text-bigger/`, `mods/text-smaller/` | ⌘+ and ⌘−: the terminals' text a size bigger or smaller |
 | `keys.json` | my whole keymap: the `ctrl-b` keys, ⌘+/⌘−, and my terminal keys |
 | `nvim/` | my Herdr colorschemes (`herdr`, `herdr-ram`, `herdr-traveler`, `herdr-night-city`) and the switch that follows the layout (LazyVim) |
-| `tests/` | `verify.mjs`, checks that need no Herdr window; `search-e2e.mjs`, the search window with real ripgrep, fzf and bat; `files-e2e.mjs`, Files' commands for real; and `mutate.py` |
+| `tests/` | `verify.mjs`, checks that need no Herdr window; `search-e2e.mjs`, the search window with real ripgrep, fzf and bat; `files-e2e.mjs`, Files' commands for real; `rift-e2e.mjs`, Rift with the real `rift` program and git; and `mutate.py` |
 | `preview.png` | a picture of the SP view (the gallery shows it) |
 | `RECIPE.md` | the brief to build RAM from scratch; an agent installs from it |
 
@@ -73,6 +75,10 @@ it will install and asks once first.
 - [fd](https://github.com/sharkdp/fd) and
   [zoxide](https://github.com/ajeetdsouza/zoxide) for Files' jumps (`z` and
   `Z`); without fd, `z` lists with `find`, and `Z` needs zoxide.
+- [rift](https://github.com/officialparacite/rift), the program behind Rift
+  (`^b d`), built with Rust's `cargo`
+  (`cargo install --git https://github.com/officialparacite/rift`) and linked
+  into `~/.local/bin`.
 - An editor for the files LANG and search open, set as your `$EDITOR`. You
   pick it: Neovim, set up with LazyVim and RAM's theme, or
   [Fresh](https://github.com/sinelaw/fresh), which works like a desktop editor
@@ -106,7 +112,7 @@ to Herdr's `main` layout and default keys.
 
 | View | The terminal | The side column | Under the terminal |
 |---|---|---|---|
-| the SP view (`^b m`) | on top, at SP | the main stick `0x00 @`: every space's changed files and every agent and command, `d diff` for diffs and a commit box | every space as a stick: its tabs (frames, with the pointers' marks), agents and commands (heap), git line |
+| the SP view (`^b m`) | on top, at SP | a Stack \| Rift switch: the main stick `0x00 @` (every space's changed files, every agent and command), or Rift (`^b d`): what changed, and what agents send back | every space as a stick: its tabs (frames, with the pointers' marks), agents and commands (heap), git line |
 | the BP view (`^b i`) | the most room, at the bright BP | STACK (every space), HEAP (this space's agents and commands), `.rodata` (other machines), GIT, HUNK (its reviews), LANG | the peek strip: SP's tab, and under a review where you came from |
 
 The strip on top shows the space you're in, its tabs, the views' buttons
@@ -115,8 +121,8 @@ column, and `^b P` what's under the terminal (the sticks in the SP view, the
 peek strip in the BP view), in the view you're in. Each view remembers both,
 so you can hide the side column in the BP view and still have the main stick
 in the SP view. In the SP view, clicks only select (the terminal shows it, you
-stay in the SP view), and `^b d` switches the main stick between memory and
-diff (and shows it if you hid it).
+stay in the SP view), and `^b d` switches the side column between the main
+stick and Rift (and shows it if you hid it).
 
 **Settings** (the sliders button at the top right, or `^b o`) sets both for
 either view, follow and `e` (below), and whether agents' notification cards
@@ -239,6 +245,59 @@ box at the bottom lists the second keys.
 - `^b ?`, or the side column's Keys, lists every key in words, Herdr's and
   Files', with a filter.
 
+## Rift: what changed, and what comes back
+
+`^b d`, or Rift in the Stack | Rift switch at the top of the SP view's side
+column, shows what changed in every space and gives Rift the keyboard: each
+space, its repos' changed files (letter, path, `+added −removed`), and under a
+file you open its diff, in the code's own colors with the changed words lit
+(`|` side by side when the column is wide, `w` wraps long lines). The `rift`
+program does the reading and the changing and answers in JSON, so Rift itself
+only draws.
+
+- **What it compares** (`b`, or the button at its top): everything since the
+  last commit; since you last looked (only what changed after you marked it
+  reviewed with `m`, and `H` / `L` step to the review before and back); or one
+  commit's own change (`H` older, `L` newer).
+- **Out to an agent:** mark lines (`Space`, `v`, a click, ⌘-click,
+  shift-click), then `y` (or ⌘C) copies their code and `c j` the JSON: the
+  file, the lines, the code, and empty `replace_with` and `note` slots where
+  an answer goes. Drag them onto the agent's terminal and the path of a file
+  holding the JSON is typed there (⌥-drag: a file of just the code); `c m` and
+  `c y` copy those paths.
+- **Back in:** `p` pastes below the line you're on, `P` above, and onto marked
+  lines over them: code from the chat waits there in its own color, at that
+  line's indent, `J` / `K` move it, Enter keeps it and Esc drops it. Pasted
+  anywhere, a diff or an agent's answer (the JSON with its slots filled) waits
+  as a change, with a tick box per file and per change, who it's from and what
+  it's for; Enter keeps the ticked ones (all or nothing, through `git apply`),
+  and a change that no longer fits says why before anything moves. The JSON
+  back with notes and no code is the agent's review: it opens as places, each
+  at its lines as they are now, the note under them. Text that names
+  `file:line` places (an agent's reply, a compiler's errors), pasted on the
+  list, opens those. Highlight lines in the agent's chat and drag the
+  highlight in: a bar shows where they'd land.
+- **Keep or throw away:** an agent's edits show as they happen, each file
+  saying who made its change (the agent working in that space, you, or "not an
+  agent"). `m` keeps a file (or the marked ones, or a space's): reviewed, it
+  gets a tick and leaves since you last looked until it changes again. `d`
+  throws a change away after asking: the file's, or the one the cursor is in.
+  `u` undoes the last thing Rift did, every kind, until the computer restarts
+  (the undo is kept in `$TMPDIR`).
+- **Why:** `W` on a line finds the prompt that made Kiro write it, and what
+  Kiro said after, in Kiro's session logs.
+- **Find:** `/` and `?` find, `n` / `N` the next and previous, `f` keeps only
+  the files whose path has it, and `S` then `t`, `p`, `u`, `s` or `l` looks
+  through the lines the changes add for TODOs, debug prints, unwrap and
+  panics, skipped tests and lints turned off.
+
+Its keys are Files' wherever they do the same thing; `~` lists them, and so
+does `^b ?`. A folder that isn't a repository takes changes too (`git apply`
+works there), and Rift keeps no record of it. What you reviewed is one ref in
+the repository, `refs/worktree/rift/seen`, which `git log --all` doesn't list.
+The program and its messages are in
+[rift](https://github.com/officialparacite/rift).
+
 ## Keys
 
 Press `ctrl-b`, let go, then one key. A bar along the bottom of the window lists
@@ -252,7 +311,7 @@ them; Esc, any other key or a click closes it.
 | Agents | `a` / `A` next / previous |
 | Git | `g` lazygit at the repo you're in (a folder that isn't one: a dialog to make it one) |
 | Search | `/` the search window, at the repo you're in (else its folder) |
-| RAM | `m` SP view · `i` BP view · `I` BP here · `f` follow · `e` enter · `P` sticks (SP view) or peek strip (BP view) · `r` hunk (the space's review, else its menu) · `d` diff (the SP view's main stick) · `F` Files (the side column, with the keyboard) · `S` the stack (the side column) · `o` settings · `R` credits |
+| RAM | `m` SP view · `i` BP view · `I` BP here · `f` follow · `e` enter · `P` sticks (SP view) or peek strip (BP view) · `r` hunk (the space's review, else its menu) · `d` Rift (the SP view's side column, with the keyboard) · `F` Files (the side column, with the keyboard) · `S` the stack (the side column) · `o` settings · `R` credits |
 | App | `:` palette · `?` all keys (in RAM, RAM's own list: every key in words, Files' too) · `s` settings · `b` side column (each view keeps its own) · `space` next layout · `+` / `_` / `0` zoom in / out / reset · `ctrl-b` sends `ctrl-b` to the program |
 
 `^b w` is navigate mode, and each move shows at once: `j` and `k` (or up and
@@ -317,7 +376,8 @@ From the SP view they show in its terminal unless `e` is on.
   it opened): click one to show it, hover for its `✕`, `+` for the menu. A
   plain diff loads the repo's `.hunk/notes.json`. `^b r` on a review takes you
   back and leaves it open, so an agent can read your notes with
-  `hunk session`.
+  `hunk session`. Rift (`^b d`) is RAM's own review, with nothing stored; hunk
+  stays beside it.
 
 ## Search
 
@@ -397,6 +457,7 @@ node tests/verify.mjs                                 # this repo's files (Node 
 RAM_HOME=~/.config/herdr-app node tests/verify.mjs    # an installed copy
 node tests/search-e2e.mjs                             # the search window, for real
 node tests/files-e2e.mjs                              # Files' commands, for real
+node tests/rift-e2e.mjs                               # Rift, with the real rift program and git
 ```
 
 They load the mods with a stand-in for Herdr and check what they draw and run;
@@ -412,6 +473,10 @@ removes), and compares what it finds, and what each replace writes, with
 ripgrep's own. `tests/files-e2e.mjs` runs Files' commands the same way, in a
 folder of its own (with its own Trash), with real fd and fzf for `z`, and
 checks what each did, undo included, and that nothing is left behind.
+`tests/rift-e2e.mjs` drives Rift with the real `rift` program (on PATH, or
+`RIFT_BIN`) over repositories it makes in `$TMPDIR`: it pastes, keeps, undoes
+and throws away changes, marks them reviewed, and checks the files and git
+each time.
 
 ## Removing
 
@@ -421,6 +486,7 @@ herdr-app do layout.switch '{"name":"main"}'
 rm -rf "$H"/mods/ram "$H"/mods/ram-menu "$H"/mods/ram-toast "$H"/data/ram "$H"/data/ram-menu "$H"/data/ram-toast
 rm -f "$H"/layouts/ram.json "$H"/layouts/ram.svg "$H"/layouts/.state/ram.json "$H"/themes/ram.json
 rm -f ~/.local/bin/ram-search
+rm -f ~/.local/bin/rift; cargo uninstall rift   # the rift program, if nothing else uses it
 ```
 
 Keep `mods/prefix`, `mods/text-bigger`, `mods/text-smaller` and `keys.json`

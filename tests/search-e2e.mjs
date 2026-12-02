@@ -50,13 +50,15 @@ const host = globalThis.__e2e = {
   exec(command, args = [], opts = {}) {
     host.execs.push({ command, args, opts });
     inflight++;
+    let done = false;
+    const over = () => { if (!done) { done = true; inflight--; } };
     return new Promise((resolve, reject) => {
       const p = spawn(command, args, { cwd: opts.cwd || process.env.HOME, detached: true, stdio: ["ignore", "pipe", "pipe"] });
       const out = [], err = [];
       p.stdout.on("data", d => out.push(d));
       p.stderr.on("data", d => err.push(d));
-      p.on("error", e => { inflight--; reject(new Error(`cannot run ${command}: ${e.message}`)); });
-      p.on("close", code => { inflight--; resolve({ code: code ?? -1, stdout: Buffer.concat(out).toString("utf8"), stderr: Buffer.concat(err).toString("utf8") }); });
+      p.on("error", e => { over(); reject(new Error(`cannot run ${command}: ${e.message}`)); });
+      p.on("close", code => { over(); resolve({ code: code ?? -1, stdout: Buffer.concat(out).toString("utf8"), stderr: Buffer.concat(err).toString("utf8") }); });
     });
   },
   // As Herdr's (src/mod_files.rs): UTF-8 up to 1 MiB (a BOM kept), null when it isn't there.
