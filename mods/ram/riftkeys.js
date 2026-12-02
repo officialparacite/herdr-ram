@@ -38,7 +38,7 @@ export const RIFT_KEYS = [
   [["P", "shift-cmd-v"], "pasteabove", "paste above this line", "Send and bring back"],
   [["J"], "movedown", "the waiting code a line down", "Send and bring back"],
   [["K"], "moveup", "the waiting code a line up", "Send and bring back"],
-  [["enter"], "open", "keep what's waiting (Esc drops it)", "Send and bring back"],
+  [["enter"], "keep", "keep what's waiting (Esc drops it); with nothing waiting, open as l does", "Send and bring back"],
   [["u", "cmd-z"], "undo", "undo the last thing Rift did (a change, a throw-away, a review)", "Send and bring back"],
   [["m"], "seen", "keep it: reviewed, it leaves since you last looked (the file, the marked ones, or a space's)", "Review"],
   [["d"], "discard", "throw the change away, after asking (the file's, or the changes the marked lines are in)", "Review"],
@@ -68,7 +68,13 @@ export const RIFT_KEYS = [
 // at the bottom lists the second keys.
 export const RIFT_CHORDS = { g: "go", c: "copy", S: "saved search" };
 
-export const riftSpell = spell;
+// A key as the table spells it. Files' spelling, except that ⇧ with ⌘ and a
+// letter is kept (GPUI sends ⇧⌘V as v with both held, which Files' spelling
+// reads as ⌘V): ⇧⌘V pastes above, as P does.
+export const riftSpell = e => {
+  const m = e?.modifiers ?? {}, k = String(e?.key ?? "");
+  return m.platform && m.shift && !m.control && !m.alt && /^[a-z]$/.test(k) ? `shift-cmd-${k}` : spell(e);
+};
 export const riftKeyWord = keyWord;
 /// The entry KEY (one spelling, or "g g") runs, or null.
 export const riftEntry = key => RIFT_KEYS.find(x => x[0].includes(key)) ?? null;
@@ -83,8 +89,9 @@ export function riftBarKeys(state) {
   if (state.chord) return [[riftKeyWord(state.chord), "a second key (the box lists them)"], ["Esc", "cancel"]];
   if (state.visual) return [["j k", state.visual === "unset" ? "unmark as you move" : "mark as you move"],
     ["Esc", "done"]];
-  if (state.waiting) return [["\u23ce", "keep it"], ["Esc", "drop it"], ["J K", "move it"],
-    ["Space", state.files ? "tick a file or a change" : "mark"], ["u", "undo the last one"]];
+  if (state.waiting) return state.files
+    ? [["\u23ce", "keep it"], ["Esc", "drop it"], ["Space", "tick a file or a change"], ["u", "undo the last one"]]
+    : [["\u23ce", "keep it"], ["Esc", "drop it"], ["J K", "move it"], ["Space", "mark"], ["u", "undo the last one"]];
   if (state.places && !state.open) return [["j k", "move"], ["\u23ce", "show its lines"], ["Esc", "put the places away"],
     ["c c", "copy its path"], ["~", "every key"], ["q", "back"]];
   if (state.open) return [["j k", "move"], ["Space", "mark"], ["y", "copy the code"], ["c j", "the JSON"], ["p", "paste"],

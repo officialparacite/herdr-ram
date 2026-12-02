@@ -155,7 +155,7 @@ try {
   if (RIFT) rift.bins[""] = RIFT;
   const draw = () => rift.render(view.size.width, view.size.height, cx);
   const rows = () => { const t = draw(); return flatten(withId(t, "rift-list")).map(idOf).filter(id => id?.startsWith("rift-r")); };
-  const fileRow = path => `rift-rf:${realpathSync(api)}\u0000${path}`;
+  const fileRow = path => `rift-rf:s0\u0000${realpathSync(api)}\u0000${path}`;
   const press = (id, ev = {}) => { const n = withId(draw(), id); assert(n, `no ${id}`);
     n.handlers["on_mouse_down:left"]({ click_count: 1, modifiers: {}, position: { x: 0, y: 0 }, ...ev }, cx); };
 
@@ -175,7 +175,7 @@ try {
     // Not trim(): a line's first two characters are its status, and the
     // first line's can be a space (" M app.ts").
     const changed = porcelain.split("\n").filter(Boolean).map(l => l.slice(3));
-    const shown = rows().filter(id => id.startsWith("rift-rf:")).map(id => id.split("\u0000")[1]);
+    const shown = rows().filter(id => id.startsWith("rift-rf:")).map(id => id.split("\u0000")[2]);
     assert.deepEqual(shown.sort(), changed.sort(), `${shown} vs ${changed}`);
     const t = draw();
     assert.deepEqual(textOf(withId(t, fileRow("app.ts"))), ["M", "", "app.ts", "+2", "\u22121"]);
@@ -358,7 +358,7 @@ try {
   const rift2 = new R.Rift(view2, { level: () => "meta" });
   if (RIFT) rift2.bins[""] = RIFT;
   const draw2 = () => rift2.render(view2.size.width, view2.size.height, cx);
-  const row2 = path => `rift-rf:${realpathSync(api2)}\u0000${path}`;
+  const row2 = path => `rift-rf:s0\u0000${realpathSync(api2)}\u0000${path}`;
   const read = () => require$.fs.readFileSync(join(api2, "app.ts"), "utf8");
   draw2();
   await settle();
@@ -872,6 +872,47 @@ try {
     rift2.load(cx);
     await settle();
     draw2();
+  });
+
+  await ok("a drag file an agent changed in place is kept: the same pick again gets a file of its own", async () => {
+    const was = read(), line = `const agentNote = ${Date.now()};`;
+    writeFileSync(join(api2, "app.ts"), `${was}${line}\n`);
+    rift2.close(cx); rift2.marks = new Set();
+    rift2.load(cx); await settle(); draw2();
+    withId(draw2(), row2("app.ts")).handlers["on_mouse_down:left"]({ click_count: 1, modifiers: {}, position: { x: 0, y: 0 } }, cx);
+    await settle(); draw2();
+    const added = rift2.rows.find(r => r.kind === "line" && r.line.kind === "+" && r.line.text === line);
+    assert(added, "the added line");
+    rift2.marks = new Set([added.id]); draw2(); await settle(); draw2();
+    const first = rift2.out?.codePath;
+    assert(first && require$.fs.readFileSync(first, "utf8") === `${line}\n`, String(first));
+    // The same text again is the same file.
+    rift2.marks = new Set(); draw2(); await settle();
+    rift2.marks = new Set([added.id]); draw2(); await settle(); draw2();
+    assert.equal(rift2.out?.codePath, first, "the same text again: the same file");
+    // The agent answers in the file itself; the same lines picked again.
+    writeFileSync(first, `${line} // answered\n`);
+    rift2.marks = new Set(); draw2(); await settle();
+    rift2.marks = new Set([added.id]); draw2(); await settle(); draw2();
+    const again = rift2.out?.codePath;
+    assert.equal(again, first.replace(/\.ts$/, "-2.ts"), "a file of its own");
+    assert.equal(require$.fs.readFileSync(first, "utf8"), `${line} // answered\n`, "the agent's answer is still there");
+    assert.equal(require$.fs.readFileSync(again, "utf8"), `${line}\n`);
+    unlinkSync(first); unlinkSync(again);
+    writeFileSync(join(api2, "app.ts"), was);
+    rift2.close(cx); rift2.marks = new Set(); rift2.load(cx); await settle(); draw2();
+  });
+
+  await ok("a space whose folder is spelled otherwise (a link to it) still gets its own answer", async () => {
+    const link = join(TMP2, "api-link");
+    require$.fs.symlinkSync(api2, link);
+    const was = host.spaces;
+    host.spaces = [{ id: "s0", name: "api", index: 1, active: true, machine: null, folder: link, tabs: [] }];
+    rift2.close(cx); rift2.load(cx); await settle(); draw2();
+    const roots = rift2.spaces[0]?.roots ?? [];
+    assert.deepEqual([roots.length, roots[0]?.root, roots[0]?.error ?? null, roots[0]?.given], [1, realpathSync(api2), null, link]);
+    host.spaces = was;
+    rift2.load(cx); await settle(); draw2();
   });
 
 } finally {
