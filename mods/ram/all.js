@@ -190,8 +190,9 @@ export class AllStick {
   }
 
   fileRow({ s, r, f, depth }, t) {
+    // Rift has its diff open (several can be).
     const open = shared("ram.rift.open");
-    const here = Boolean(open && open.root === r.top && open.path === f.path);
+    const here = Array.isArray(open) && open.some(o => o.root === r.top && o.path === f.path);
     const gi = this.group, scroll = () => this.treeScroll?.scroll_to_item(gi);
     const parts = f.path.split("/"), name = parts.pop(), dir = parts.length ? parts.join("/") + "/" : "";
     const lines = f.binary ? "binary" : `+${f.add ?? 0} ${minus(f.del ?? 0)}`;

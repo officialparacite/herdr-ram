@@ -71,6 +71,7 @@ const stub = url(`
   export const div = () => node("div"), svg = x => node("svg").child(x), h_flex = () => node("h_flex"), v_flex = () => node("v_flex");
   export const v_virtual_list = (id, count, sizes, key, render) => { const n = node("v_flex"); n.kids.push(...render({ start: 0, end: count }, null)); return n; };
   export const VirtualListScrollHandle = { new: () => ({ scroll_to_item() {}, release: () => true }) };
+  export const ScrollHandle = { new: () => ({ scroll_to_item() {}, release: () => true }) };
   export const InputState = { new: (opts = {}) => {
     const s = { opts, handlers: {}, on(ev, fn) { s.handlers[ev] = fn; return true; }, value: () => s.v ?? opts.value ?? "",
       set_value(v) { s.v = v; }, set_selected_range(r) { s.range = r; }, focus() {}, blur() {}, release() { s.released = true; return true; } };

@@ -35,7 +35,7 @@
 import { View, div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { agents, spaces, panes, terminals, props, run, theme, setAgentOrder, window, exec, hc,
-  settings, openOverlay, shared, setShared, notify, nextCommand, home, layout, focused } from "herdr";
+  settings, openOverlay, shared, setShared, notify, nextCommand, home, layout, focused, readTextFile } from "herdr";
 import { scene, remember, confirm, towers } from "./model.js";
 import { Git, place } from "./git.js";
 import { AllStick } from "./all.js";
@@ -44,7 +44,7 @@ import { HUNK_LABEL, COMMANDS, labelOf, Sessions, entries, nameOf, HunkMenu, mar
   HUNK_PAD, HUNK_TOP, HUNK_GAP, hunkHeight, reviewsIn, forRepo, hunkLine } from "./hunk.js";
 import { AMBER, CYAN, GOLD, GREEN, RED, ROM, ROM_LINE, ROM_BG, ROM_HOVER, U, CELL, LED, STATUS, RANK, ADDR, REF,
   stop, textW, terse, tipOf, shortcut, terminalKey, led, fault, finished, finishedW, DONE_BG, BP_ON, RET_DIM, marks, headGroup,
-  navigating, sameDir, ago, hint, hintNow, keyPart, HINT, HINT_TEXT, beginHints, endHints } from "./ui.js";
+  navigating, sameDir, ago, hint, hintNow, keyPart, HINT, HINT_TEXT, MENU_HINT, beginHints, endHints } from "./ui.js";
 import { SP, BP, FRAME, CAME, GOTO, RET, live, spPlace, bpTab, frameSpace, bpPlace, show, goTo } from "./pointers.js";
 import { PROCS, Tail, track, sameProcs, procRows } from "./procs.js";
 import { GitInit, TOOL_OPEN } from "./gitinit.js";
@@ -52,7 +52,7 @@ import { SearchView, openSearch } from "./search.js";
 import { Credits, openCredits } from "./credits.js";
 import { Settings, openSettings } from "./settings.js";
 import { Files, FileMenu, FileAsk, FilePreview, FileJump, filesOn, setFilesOn, FILES_BAR } from "./files.js";
-import { Rift, RiftError, RiftMenu, RiftAsk, RiftWhy, riftOn, setRiftOn, RIFT_BAR } from "./rift.js";
+import { Rift, RiftError, RiftMenu, RiftAsk, riftOn, setRiftOn, RIFT_BAR, CLIP_DRAG, outDir, writeOut, hash } from "./rift.js";
 import { KeysView, openKeys } from "./keys.js";
 
 // The hint bar's keys with the pointer on nothing: the view you're in's main
@@ -188,6 +188,11 @@ const SIDE_HIDDEN = "ram.side.hidden", STICKS = "ram.sticks";
 // When ^b F or ^b d last asked for Files or Rift with the keyboard
 // (sideShow(), a time).
 const FILES_CLAIM = "ram.files.claim", RIFT_CLAIM = "ram.rift.claim";
+// The clipboard's button (left of SP▸ and BP▸): its editor tabs are labelled
+// with the file they edit (CLIP_LABEL), and each file being edited is kept
+// (CLIP_EDITS: path -> { at, nl, seen }) until its editor quits, when what's
+// in it goes back on the clipboard.
+const CLIP_LABEL = "ram.clip", CLIP_EDITS = "ram.clip.edits", CLIP_ICON = "mods/ram/icons/clipboard.svg";
 // What the side column shows in view LVL: the stack it always had, Files (the
 // BP view's, files.js) or Rift (the SP view's, rift.js). Each view keeps its
 // own, and the keys take you to the view a panel belongs to.
@@ -265,8 +270,9 @@ const labelled = label => new Set(terminals().filter(t => t.labels?.[label]).map
 const runsIn = (tabId, addresses) => panes().some(p => p.tab === tabId && p.terminal && addresses.has(p.terminal));
 const isLazygitTab = (tabId, lazygit = labelled(TOOLS.lazygit.label)) => runsIn(tabId, lazygit);
 const isHunkTab = (tabId, reviews = labelled(HUNK_LABEL)) => runsIn(tabId, reviews);
+const isClipTab = (tabId, clips = labelled(CLIP_LABEL)) => runsIn(tabId, clips);
 // A tool's tab: never a BP, and quitting it goes back where you came from.
-const isToolTab = tabId => isLazygitTab(tabId) || isHunkTab(tabId);
+const isToolTab = tabId => isLazygitTab(tabId) || isHunkTab(tabId) || isClipTab(tabId);
 // The folder a tool's tab is for: its label's (an old "1": where it runs), or null.
 function toolFolderOf(tabId, label) {
   for (const p of panes()) {
@@ -325,7 +331,6 @@ export default class Ram extends View {
     if (role === "rift-error") { this.riftError = new RiftError(cx); return; }
     if (role === "rift-menu") { this.riftMenu = new RiftMenu(cx); return; }
     if (role === "rift-ask") { this.riftAsk = new RiftAsk(cx); return; }
-    if (role === "rift-why") { this.riftWhy = new RiftWhy(cx); return; }
     // The hint bar along the bottom (hintBar()): it only draws. Hints left
     // from before (the list is kept with the shared state) go, and so does
     // Files' key row (files.js shareBar()).
@@ -333,6 +338,7 @@ export default class Ram extends View {
       if ((shared(HINT) ?? []).length) setShared(HINT, []);
       if (shared(FILES_BAR)) setShared(FILES_BAR, null);
       if (shared(RIFT_BAR)) setShared(RIFT_BAR, null);
+      if (shared(MENU_HINT)) setShared(MENU_HINT, null);
       // ctrl-b j from the side column (or from a terminal with nothing under
       // it) lands here: hand the keyboard straight back.
       this.bounce("up", cx);
@@ -401,6 +407,12 @@ export default class Ram extends View {
           if (c === "stack") { this.leaveAt = Date.now(); continue; }
           if (c !== "focus") continue;
           if (Date.now() - this.leaveAt < 500) { this.leaveAt = 0; this.kbLeave(); cx.notify(); continue; }
+          // Handed back as ^b's bar closed after a view change: the column had
+          // the keyboard in the view left (kbView()). kbFrom lives until
+          // kbBack, 400 ms after the change; the 1 s here is only a bound.
+          this.kbHanded = Date.now();
+          // (One that answers a click's claim since the change isn't that.)
+          if (this.kbFrom && Date.now() - this.kbFrom.at < 1000 && !((this.kbClaimed ?? 0) >= this.kbFrom.at)) this.kbIn[this.kbFrom.was] = true;
           this.kb = { at: this.kb?.at ?? 0, since: Date.now() };
           this.bindSide(cx);
           this.handle.focus();
@@ -448,8 +460,10 @@ export default class Ram extends View {
     // every second), shared with the other copies as "ram.procs"; their last
     // lines are read here too, so a command that ends keeps its last one.
     this.tail = new Tail();
-    cx.timer.every(1000, () => this.trackProcs());
+    cx.timer.every(1000, cx => { this.trackProcs(); this.watchClip(cx); this.clipBack(cx); });
     cx.timer.every(2000, cx => { if (window()?.active) this.readTails(cx); });
+    // A drag of the clipboard left over from before.
+    if (shared(CLIP_DRAG)) setShared(CLIP_DRAG, null);
     // The open hunk reviews: polled here, shared with the other copies as
     // "ram.hunk.sessions".
     this.sessions = new Sessions();
@@ -465,7 +479,8 @@ export default class Ram extends View {
     // ram.changes (the main stick's view), ram.credits (credits.js),
     // ram.settings (settings.js), ram.files and ram.stack (the side column's
     // Files or its stack, in the view you're in: sideShow(); files.js),
-    // ram.keys (RAM's key list, keys.js; ^b ? asks for it in RAM), ram.zoom,
+    // ram.keys (RAM's key list, keys.js; ^b ? asks for it in RAM), ram.clip
+    // (the clipboard in $EDITOR, ^b y), ram.zoom,
     // ram.back. "focus": the keyboard, handed straight back.
     cx.spawn(async cx => {
       for (;;) {
@@ -492,6 +507,7 @@ export default class Ram extends View {
         else if (c === "settings") openSettings();
         else if (c === "files" || c === "stack") this.sideShow(c);
         else if (c === "keys") openKeys();
+        else if (c === "clip") this.editClip(cx);
         cx.notify();
       }
     });
@@ -1187,6 +1203,7 @@ export default class Ram extends View {
     const bpSays = s ? `${s.name}, at its BP (your work tab)` : "no space yet";
     const inIt = here => here ? " (you're in it)" : "";
     return h_flex().id("ram-levels").flex_none().gap(6 * U).items_center()
+      .child(this.clipButton(t))
       .child(button("ram-level-meta", "SP\u25b8", lvl === "meta", AMBER, () => this.goMeta(),
         `SP view${inIt(lvl === "meta")}: ${spSays} \u00b7 Click: ${lvl === "meta" ? "the BP view" : "go there"}`, shortcut("ram.meta"), asking > 0))
       .child(button("ram-level-space", "BP\u25b8", lvl === "space", BP_ON, () => this.enter(),
@@ -1198,6 +1215,136 @@ export default class Ram extends View {
         .on_mouse_down("left", stop)
         .on_click((_e, cx) => { cx.stop_propagation(); openSettings(); })
         .child(svg(SLIDERS).size(14 * U).flex_none().text_color(t.muted)));
+  }
+
+  // ---------------------------------------------------------------- the clipboard
+
+  // The clipboard's button: lit while it has text. Drag it onto a Rift line
+  // and that text goes there, waiting, as a paste does (Rift sees the drag
+  // through CLIP_DRAG); onto a terminal, Herdr types the path of a file
+  // holding it (written as the pointer reaches the button). A click (^b y)
+  // opens it in $EDITOR, in a tab of its own; when the editor quits, what's
+  // in the file goes back on the clipboard. A selection in a terminal copies
+  // itself (Herdr's copy_on_select), so the button needs no copy of its own.
+  clipButton(t) {
+    const has = this.clipHas === true;
+    const file = has && this.clipFile?.text === this.clipText ? this.clipFile.path : null;
+    const n = has ? this.clipText.split("\n").length : 0;
+    const el = hint(div().id("ram-clip").size(26 * U).flex_none().flex().items_center().justify_center().rounded(2)
+      .border(1).border_color(has ? AMBER : t.input).when(has, b => b.bg(AMBER + "1f"))
+      .cursor_pointer().hover(st => st.bg(t.hover)), "ram-clip",
+      has ? `The clipboard: ${n} ${n === 1 ? "line" : "lines"} \u00b7 Click: edit it in your editor (it goes back on the clipboard when you quit)`
+        + " \u00b7 Drag: onto a Rift line to paste it there, onto a terminal to type the path of a file holding it"
+        : "The clipboard is empty \u00b7 A selection in a terminal copies itself", terse(shortcut("ram.clip")), 0,
+      (on, cx) => { if (on) this.prepClip(cx); })
+      .on_mouse_down("left", (_e, cx) => { cx.stop_propagation(); if (has) setShared(CLIP_DRAG, { at: Date.now() }); })
+      .on_click((_e, cx) => { cx.stop_propagation(); if (shared(CLIP_DRAG)) setShared(CLIP_DRAG, null); this.editClip(cx); })
+      .child(svg(CLIP_ICON).size(14 * U).flex_none().text_color(has ? AMBER : t.muted));
+    return file ? el.drag_paths([file], { on: null }) : el;
+  }
+  // Every second while the window is active: whether the clipboard has text.
+  watchClip(cx) {
+    if (!window()?.active) return;
+    let text = "";
+    try { text = cx.read_from_clipboard() ?? ""; } catch (_) { text = ""; }
+    text = String(text);
+    const has = text.length > 0;
+    if (has === this.clipHas && (!has || text === this.clipText)) return;
+    this.clipHas = has;
+    this.clipText = has ? text : "";
+    cx.notify();
+  }
+  // The pointer reached the button: the file a drag carries, written now
+  // (named after what's in it, so the same text is the same file).
+  prepClip(cx) {
+    let text = "";
+    try { text = cx.read_from_clipboard() ?? ""; } catch (_) { text = ""; }
+    text = String(text);
+    if (text !== this.clipText || (text.length > 0) !== this.clipHas) { this.clipHas = text.length > 0; this.clipText = text; cx.notify(); }
+    if (!this.clipHas || this.clipFile?.text === text || this.clipWriting === text) return;
+    this.clipWriting = text;
+    cx.spawn(async cx => {
+      const d = await outDir(null);
+      const w = d.dir ? await writeOut(d.dir, `clip-${hash(text)}.txt`, text, null) : null;
+      if (this.clipWriting === text) this.clipWriting = null;
+      if (w?.path && this.clipText === text) { this.clipFile = { text, path: w.path }; cx.notify(); }
+    });
+  }
+  // A click (^b y): the clipboard in $EDITOR, in the space you work in, as a
+  // tool's tab (quitting it goes back where you were).
+  editClip(cx) {
+    let text = "";
+    try { text = cx.read_from_clipboard() ?? ""; } catch (_) { text = ""; }
+    text = String(text);
+    if (!text.length) { notify({ title: "The clipboard is empty", body: "Copy something first.", level: "info", timeout: 3000 }); return; }
+    cx.spawn(async cx => {
+      const d = await outDir(null);
+      const w = d.dir ? await writeOut(d.dir, `clip-${hash(text)}.txt`, text, null) : null;
+      if (!w?.path) { notify({ title: "Couldn't open the clipboard", body: d.error ?? w?.error ?? "", level: "error" }); return; }
+      this.openClip(w.path, text, cx);
+    });
+  }
+  openClip(path, text, cx) {
+    const s = frameSpace();
+    if (!s) return;
+    const open = s.tabs.find(t => toolFolderOf(t.id, CLIP_LABEL) === path);
+    if (open) { this.showTool(open.id); return; }
+    if (opening()) return;
+    // What it was, so quitting without a change puts nothing back (what you
+    // copied meanwhile stays on the clipboard).
+    setShared(CLIP_EDITS, { ...(shared(CLIP_EDITS) ?? {}), [path]: { at: Date.now(), nl: text.endsWith("\n"), seen: false, hash: hash(text) } });
+    const into = this.toolLevel(), dir = path.replace(/\/[^/]*$/, "") || "/";
+    setShared("ram.opening", { space: s.id, at: Date.now() });
+    if (into !== level()) setShared("ram.zoom", into);
+    cx.spawn(async cx => {
+      const fail = body => notify({ title: "Couldn't open the clipboard", body, level: "error" });
+      try {
+        const r = await exec("herdr-app", ["do", "tab.new", "--space", s.id, "--name", "clipboard", "--folder", dir,
+          "--argv", JSON.stringify(["exec", "sh", "-c", 'exec "${EDITOR:-vi}" "$1"', "sh", path])]);
+        let made = {};
+        try { made = JSON.parse(r.stdout || "{}"); } catch (_) { made = {}; }
+        if (r.code !== 0 || made.error || !made.terminal) fail(made.error || r.stderr.trim() || "herdr-app do tab.new failed");
+        else await hc(["label", made.terminal, `${CLIP_LABEL}=${path}`]);
+      } catch (e) { fail(String(e?.message ?? e)); }
+      setShared("ram.opening", null);
+      cx.notify();
+    });
+  }
+  // Each clipboard being edited: once its editor's terminal is gone, what's
+  // in the file goes back on the clipboard (without a last newline the
+  // editor added when the clipboard had none), unless it's what was opened:
+  // then nothing changed, and what you copied since stays. One that never
+  // opened is let go after 20 s.
+  clipBack(cx) {
+    const edits = shared(CLIP_EDITS) ?? {}, paths = Object.keys(edits);
+    if (!paths.length) return;
+    const live = new Set(terminals().filter(t => t.labels?.[CLIP_LABEL]).map(t => t.labels[CLIP_LABEL]));
+    let next = null;
+    for (const path of paths) {
+      const e = edits[path];
+      if (live.has(path)) { if (!e.seen) { next ??= { ...edits }; next[path] = { ...e, seen: true }; } continue; }
+      if (!e.seen && Date.now() - (e.at ?? 0) < 20000) continue;
+      next ??= { ...edits };
+      delete next[path];
+      if (e.seen) this.saveClip(path, e, cx);
+    }
+    if (next) setShared(CLIP_EDITS, next);
+  }
+  saveClip(path, e, cx) {
+    cx.spawn(async cx => {
+      let text = null;
+      try { text = await readTextFile(path); } catch (_) { text = null; }
+      if (text === null) {
+        try { const r = await exec("cat", ["--", path]); text = r.code === 0 ? r.stdout : null; } catch (_) { text = null; }
+      }
+      if (text === null) return;
+      if (!e.nl && text.endsWith("\n")) text = text.slice(0, -1);
+      if (e.hash && hash(text) === e.hash) return;
+      cx.write_to_clipboard(text);
+      this.clipHas = text.length > 0;
+      this.clipText = text;
+      cx.notify();
+    });
   }
 
   // ---------------------------------------------------------------- the keyboard in the side column
@@ -1230,10 +1377,48 @@ export default class Ram extends View {
   // close, and ^b l and Esc take them back to the terminal. A zoomed tab's
   // panes would change instead: there the column takes the keys itself.
   kbClaim() {
+    // When (a click in the column, a key that takes it there): a claim made
+    // after a view change wins over what that view's column had (kbBack).
+    this.kbClaimed = Date.now();
     if (!this.handle || this.kbOn()) return;
     const tab = activeSpace()?.tabs.find(t => t.active);
     if (tab?.zoomed) { this.kbTake(); return; }
     for (let i = 0; i < Math.max(1, Number(tab?.panes) || 1); i++) run("pane.go", { direction: "left" });
+  }
+
+  // Each view keeps whether its side column had the keyboard (the user's
+  // ask: Rift had it in the SP view, a trip to the BP view and back left it
+  // with the terminal, since showing a view's place focuses its pane). When
+  // the view changes: the column had it in the view left if it has it now
+  // (a click on SP▸ or BP▸) or Herdr hands it back as ^b's bar closes
+  // ("focus", just before or after). Once the new view's place shows, its
+  // column gets the keyboard back if it had it there, else the terminal
+  // keeps it. A claim since (^b d, ^b F, a click in the column) wins, and so
+  // does follow taking SP to an agent that needs you.
+  kbView(cx) {
+    const lvl = level();
+    if (this.kbLvl === undefined) { this.kbLvl = lvl; this.kbIn = {}; return; }
+    if (this.kbLvl === lvl) return;
+    const was = this.kbLvl;
+    this.kbLvl = lvl;
+    this.kbIn[was] = this.kbOn() || Date.now() - (this.kbHanded ?? 0) < 600;
+    this.kbFrom = { was, at: Date.now() };
+    cx.timer.after(400, cx => this.kbBack(lvl, cx));
+  }
+  kbBack(lvl, cx) {
+    if (level() !== lvl) return;
+    // The change is settled: a "focus" from now on answers a claim (this
+    // one's, ^b d's), not ^b's bar closing after the change.
+    const from = this.kbFrom;
+    this.kbFrom = null;
+    const claimed = Math.max(Number(shared(RIFT_CLAIM)) || 0, Number(shared(FILES_CLAIM)) || 0);
+    if (claimed >= (from?.at ?? 0) - 1000) return;
+    // A click in the column since the change: the keyboard stays where it put it.
+    if ((this.kbClaimed ?? 0) >= (from?.at ?? Infinity)) return;
+    if (lvl === "meta" && shared("ram.follow") === true && agents().some(a => a.status === "blocked")) return;
+    if (this.kbIn[lvl] === true && !sidebarHidden()) { if (!this.kbOn()) this.kbClaim(); }
+    else if (this.kbOn()) this.kbLeave();
+    cx.notify();
   }
 
   // A clickable part, ACT its keys: { open, close, rename, fold(open), hint }.
@@ -1910,6 +2095,11 @@ export default class Ram extends View {
           .child(this.pushTab(s, CHIP_H)));
     } else row.child(div().flex_1());
     return this.sized(v_flex().id("ram-strip").relative().size_full().overflow_hidden().border_b(1).border_color(t.border))
+      // A drag of the clipboard ends with any release in the window: just
+      // after, so a Rift line it was let go on takes it first.
+      .on_window_mouse_up("left", (_e, cx) => {
+        if (shared(CLIP_DRAG)) cx.timer.after(60, () => { if (shared(CLIP_DRAG)) setShared(CLIP_DRAG, null); });
+      })
       .child(ruler)
       .child(row.child(this.levelButtons(data)).children(this.windowButtons()));
   }
@@ -1922,6 +2112,7 @@ export default class Ram extends View {
   // rows when it isn't this column's level. Both labels count their rows, so a
   // short column (meta) can show fewer rows and still say how many there are.
   side(cx) {
+    this.kbView(cx);
     // The panel the view you're in shows (sidePanel()), else the stack (or,
     // in the SP view, the main stick).
     const panel = sidePanel(level());
@@ -2385,9 +2576,12 @@ export default class Ram extends View {
   // (the user's ask: one bar, not a second one in the column); what doesn't
   // fit gives way to "…", with ^b ? (every key) kept at the end.
   hintBar() {
-    const t = theme(), h = hintNow(null);
+    const t = theme(), h = hintNow(null), m = shared(MENU_HINT);
     const row = this.sized(h_flex().id("ram-hint").size_full().px(12 * U).gap(12 * U).items_center().overflow_hidden()
       .border_t(1).border_color(t.border));
+    // A menu open over the window: the item it has lit, all its words.
+    if (m?.text) return row.child(div().flex_1().min_w(0).truncate().text_size(HINT_TEXT).text_color(t.muted).child(m.text))
+      .when(Boolean(m.key), el => el.child(div().flex_none().text_size(HINT_TEXT).font_semibold().text_color(AMBER).child(m.key)));
     // The panel that has the keyboard puts its own keys here (Files, Rift).
     const panel = shared(FILES_BAR) ?? shared(RIFT_BAR);
     if (panel && !h) return this.filesBar(row, panel, t);
@@ -2453,7 +2647,6 @@ export default class Ram extends View {
     if (role === "rift-error") return this.riftError.render();
     if (role === "rift-menu") return this.riftMenu.render();
     if (role === "rift-ask") return this.riftAsk.render();
-    if (role === "rift-why") return this.riftWhy.render();
     if (role === "hint") return this.hintBar();
     this.countReviews();
     if (role === "side") return this.side(cx);
@@ -2484,6 +2677,7 @@ export default class Ram extends View {
     if (role === "file-jump") this.jumpView?.close();
     if (role === "file-ask") this.askView?.close();
     if (role === "rift-ask") this.riftAsk?.close();
+    if ((role === "rift-menu" || role === "file-menu") && shared(MENU_HINT)) setShared(MENU_HINT, null);
     if (role === "keys") this.keysView?.close();
     if (role === "side") { this.files?.hide(); this.rift?.hide(); }
   }

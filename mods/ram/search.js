@@ -1681,7 +1681,7 @@ export class SearchView {
       .child(this.help ? this.keyList(t) : this.body(t))
       .when(Boolean(this.busy || this.note), el => el.child(this.noteRow(t)))
       .child(this.foot(t))
-      .child(hintLine([["enter", "files at the prompt"], ["tab", "pick"], ["ctrl-r", "replace"], ["alt-/", "every key"], ["escape", "close"]]
+      .child(hintLine([["enter", "files at the prompt"], ["tab", "pick"], ["ctrl-r", "replace"], ["alt-/", "its keys"], ["escape", "close"]]
         .map(([k, what]) => [keyText(k), what])));
   }
 
@@ -1721,7 +1721,7 @@ export class SearchView {
         this.canScope() ? `Search the ${scope === "repo" ? "folder you're in" : "repo"} instead` : "Where it searches"))
       .child(div().flex_1().min_w(0).truncate().text_size(11 * U).text_color(t.dim).child(this.where(this.cwd())))
       .child(div().id("search-count").flex_none().text_size(11 * U).text_color(this.error ? RED : t.muted).child(this.countText()))
-      .child(this.button("search-keys", "keys", "keys", this.help))
+      .child(this.button("search-keys", "keys", "?", this.help, true, "The search window's keys \u00b7 Click: the list"))
       .child(this.button("search-close", "close", "close"));
   }
 
