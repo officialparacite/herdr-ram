@@ -227,7 +227,7 @@ const LABELS = {
   "agent.next": "next", "agent.prev": "prev", "lazygit": "lazygit", "rg": "search",
   "ram.meta": "SP\u25b8", "ram.space": "BP\u25b8", "ram.hunk": "hunk", "ram.follow": "follow", "ram.enter": "enter",
   "ram.bp": "BP here", "ram.peek": "peek", "ram.changes": "rift", "ram.settings": "settings", "ram.credits": "credits",
-  "ram.files": "files", "ram.stack": "stack",
+  "ram.files": "files", "ram.stack": "stack", "ram.clip": "clipboard",
   "app.palette": "palette", "app.help": "all keys", "app.settings": "settings",
   "layout.toggle:sidebar": "sidebar", "layout.switch": "layout", "app.zoom_in": "bigger",
   "app.zoom_out": "smaller", "app.zoom_reset": "normal size", "passthrough": "send ^b",

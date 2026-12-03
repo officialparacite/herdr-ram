@@ -14,10 +14,11 @@ import { RIFT_KEYS } from "./riftkeys.js";
 
 export const KEYS_TOP = "ram.keys.top";
 // FIRST: the section to put first ("files" when Files had the keyboard).
-export function openKeys(first = null) {
+// ONLY: just that tool's keys ("files", "rift": their ? buttons, ~ and F1).
+export function openKeys(first = null, only = null) {
   const at = Date.now();
   setShared(KEYS_TOP, at);
-  openOverlay({ mod: "ram", kind: "dialog", width: 0.72, height: 0.82, props: { role: "keys", at, first } });
+  openOverlay({ mod: "ram", kind: "dialog", width: 0.72, height: 0.82, props: { role: "keys", at, first, only } });
 }
 
 // The sections, in this order; an action goes in the first whose test it passes.
@@ -46,6 +47,7 @@ const WORDS = {
   "ram.changes": "Rift in the side column: what changed, with the keys", "ram.credits": "credits", "ram.settings": "RAM's settings",
   "ram.files": "Files in the side column, with the keys", "ram.stack": "the stack in the side column",
   "ram.git": "lazygit", "ram.rg": "search", "ram.keys": "every key (this list)",
+  "ram.clip": "the clipboard in $EDITOR (saved, it goes back on the clipboard)",
   "pane.go": d => d === "left" ? "the pane to the left (in RAM: the side column)" : `the pane ${DIRS[d] ?? d}`,
   "pane.swap": d => `swap with the pane ${DIRS[d] ?? d}`,
   "pane.split": d => d === "right" ? "split: a new pane to the right" : d === "down" ? "split: a new pane below" : `split ${d}`,
@@ -98,7 +100,7 @@ export function keyText(k, mac = window()?.platform === "macos") {
 // action once with all its keys) and Files' own, by section. FILTER: only
 // rows whose keys or words (or section) have it. FIRST "files": Files'
 // section first (else last). MAC: how keys are written.
-export function keyRows(all, filter = "", first = null, mac = window()?.platform === "macos") {
+export function keyRows(all, filter = "", first = null, mac = window()?.platform === "macos", only = null) {
   const f = filter.trim().toLowerCase();
   // The key bar: the global key that opens a mod keys.json has a section for.
   const sections = new Set(all.map(k => k.section));
@@ -144,7 +146,8 @@ export function keyRows(all, filter = "", first = null, mac = window()?.platform
   const names = first === "files" || first === "rift" ? [...extra, ...GROUPS.map(([n]) => n)]
     : [...GROUPS.map(([n]) => n), ...extra];
   const out = [];
-  for (const name of names) {
+  const ONLY = { files: "Files", rift: "Rift" };
+  for (const name of only ? [ONLY[only] ?? only] : names) {
     const mine = all2.filter(r => r.group === name).map(r => ({ keys: r.keys.join("  "), what: r.what, where: r.where, sub: r.sub ?? null }))
       .filter(r => !f || r.keys.toLowerCase().includes(f) || r.what.toLowerCase().includes(f) || name.toLowerCase().includes(f)
         || (r.sub ?? "").toLowerCase().includes(f));
@@ -158,6 +161,7 @@ const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
 export class KeysView {
   constructor(cx) {
     this.first = props()?.first ?? null;
+    this.only = props()?.only ?? null;
     this.at = props()?.at ?? 0;
     this.leaving = false;
     this.filter = "";
@@ -180,7 +184,7 @@ export class KeysView {
     const all = keys(), n = all.length;
     if (this.cache?.filter === this.filter && this.cache.n === n) return this.cache.items;
     const items = [];
-    for (const g of keyRows(all, this.filter, this.first)) {
+    for (const g of keyRows(all, this.filter, this.first, window()?.platform === "macos", this.only)) {
       items.push({ kind: "group", text: g.name, key: `g:${g.name}` });
       let sub = null;
       g.rows.forEach((r, i) => {
@@ -251,7 +255,8 @@ export class KeysView {
       .child(svg("mods/pane/close.svg").size(14 * U));
     const head = h_flex().id("keys-head").h(40 * U).flex_none().px(16 * U).gap(10 * U).items_center().border_b(1).border_color(t.border)
       .child(svg("frame/settings/keyboard.svg").size(15 * U).flex_none().text_color(AMBER))
-      .child(div().flex_none().text_size(13 * U).font_semibold().text_color(t.foreground).child("Keys"))
+      .child(div().flex_none().text_size(13 * U).font_semibold().text_color(t.foreground)
+        .child(this.only === "rift" ? "Rift's keys" : this.only === "files" ? "Files' keys" : "Keys"))
       .child(div().id("keys-field").flex_1().min_w(0).h(24 * U).px(8 * U).flex().items_center().rounded(3)
         .border(1).border_color(t.input).bg(t.background ?? t.chrome).cursor_text()
         .child(Input.new(this.input).h_full().text_size(11.5 * U).text_color(t.foreground)))

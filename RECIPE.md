@@ -24,11 +24,12 @@ replace, a ctrl-b key bar and a Neovim theme.
   small addresses (`0x0000`, `0x0400`, ...), then `0x05 name` for the space
   you're in (cyan address; a click opens the credits), its tabs as fixed
   118x23 chips (`*1` the shown tab, `&2` the rest, `!n` when an agent there
-  needs you; long names truncate), one square `+`, and on the right two fixed
-  40x26 view buttons with the views' pointers, `SP▸` (amber) and `BP▸`
-  (white), the view you're in lit (`SP▸` red and pulsing while SP is on an
-  agent that needs you), then a 26x26 settings button (`sliders.svg`). The
-  left 100 points stay clear of the macOS window buttons.
+  needs you; long names truncate), one square `+`, and on the right a 26x26
+  clipboard button (`icons/clipboard.svg`, amber while the clipboard has
+  text), two fixed 40x26 view buttons with the views' pointers, `SP▸` (amber)
+  and `BP▸` (white), the view you're in lit (`SP▸` red and pulsing while SP is
+  on an agent that needs you), then a 26x26 settings button (`sliders.svg`).
+  The left 100 points stay clear of the macOS window buttons.
 - **The side column** (block `sidebar`) is 390px in the SP view and 340px in
   the BP view. Its edge drags (down to 240px), and each view keeps the width
   you leave it at and whether it shows (`^b b`, Settings).
@@ -51,7 +52,8 @@ replace, a ctrl-b key bar and a Neovim theme.
   the space you're in has an amber outline, another machine's a dashed one.
   The side column is the **main stick** `0x00 @`: its STACK is every space
   with its changed files as a tree (letter, folder/name, `+added −removed`, an
-  arrow folds a space, `+` makes a space), its HEAP every agent and command of
+  arrow folds a space, `+` makes a space; a click on a file opens its diff in
+  Rift, and the files open there are lit), its HEAP every agent and command of
   every space (space name first), and its last line `@` with every repo's
   marks added up. Its header's `d rift` box (and `^b d`) puts Rift in its
   place; above it the column's top is a `Stack | Rift` switch (28x1.25), as
@@ -71,15 +73,15 @@ replace, a ctrl-b key bar and a Neovim theme.
   raised), counted in the column's height. Files has a top row (30x1.25: the
   machine, `This Mac` or its name in purple, with a `▾`; then icon buttons for
   up, home, the space's folder (dim when you're there), a new file and hidden
-  files, each with its key), the path as crumbs (24x1.25,
-  `~ › projects › api`, each a click and a drop target; past the room the
-  parts after the first give way to `…`), column heads (20x1.25: Name, Size
-  from a 250px-wide column, Modified from 300px; a click sorts by it, again
-  the other way, an amber `▴` or `▾` on the sorted one) and rows of 22x1.25: a
-  3x1.25 bar (amber marked, green copied, red cut), a 15x1.25 line icon by
-  kind (`icons/`; folders cyan), the name (a dim `@` for a link; while a find
-  is on, its matches lit amber), size and date in dim. Marked rows and the
-  keyboard's row are on the theme's selection color, the keyboard's row
+  files, each with its key, and a `?` for Files' keys), the path as crumbs
+  (24x1.25, `~ › projects › api`, each a click and a drop target; past the
+  room the parts after the first give way to `…`), column heads (20x1.25:
+  Name, Size from a 250px-wide column, Modified from 300px; a click sorts by
+  it, again the other way, an amber `▴` or `▾` on the sorted one) and rows of
+  22x1.25: a 3x1.25 bar (amber marked, green copied, red cut), a 15x1.25 line
+  icon by kind (`icons/`; folders cyan), the name (a dim `@` for a link; while
+  a find is on, its matches lit amber), size and date in dim. Marked rows and
+  the keyboard's row are on the theme's selection color, the keyboard's row
   outlined in cyan with a `↗` that opens it; a cut row is dimmed, a folder you
   can drop on amber, and a 3px scrollbar shows when they don't all fit. After
   a first key a which-key box (amber top border) lists the second keys on up
@@ -91,33 +93,44 @@ replace, a ctrl-b key bar and a Neovim theme.
   (`$ rm notes.md`, `personal $ …`; red for what went wrong; amber with its
   seconds while it runs).
 - **Rift** (`^b d`, or the switch's Rift, in the SP view): a top row (24x1.25:
-  `RIFT` in cyan, what it compares as a small button (`since commit`,
-  `since you looked`, `n reviews back`, `last commit`, `HEAD~n`; cyan when it
-  isn't the first), the file count, `+added −removed`, a find button (Find…,
-  Filter the files…, the saved searches), the `w` and `‖` boxes), the rows,
-  and a 20x1.25 footer. Rows: a space (20x1.25: address, name,
-  `+added −removed`), a repository's name and branch when a space has several,
-  a file (17x1.25: its letter in the letter's color, dim folder, name, a green
-  `✓` when reviewed as it is, `+n` green, `−n` red, who made the change, dim),
-  and under the open file its diff (15x1.25 rows in the terminal font at
-  10.5x1.25: the number, `+`/`-`, the code in its syntax colors; added lines
-  on `#0d2e18` with `#d6ffe0` text and `#1d6f36` behind the changed words,
-  removed ones on `#3a1016`, `#ffd7dc` and `#8b1e2b`; a change's header
-  `@@ start,count` and its section, raised). A marked line has an amber bar on
-  its left; the keyboard's row a cyan outline. A change waiting to go in comes
-  first, under an amber `WAITING` head (red `WON'T FIT` when it doesn't) with
-  `✓ keep` and `✕ drop` on it, its files and each change with a tick box, and
-  pasted code waits at its line with a cyan bar (side by side too, the width
-  of both sides); its head dragged onto another line moves it there, an amber
-  line showing where. Places come under a cyan `PLACES` head, each
-  `path:lines` with its note, the open one's lines under it as the file is
-  now. A note from a message is set off with an amber bar and wraps to the
-  column. The footer says what's marked, waiting or found, a passing notice
-  for 3 s, or what went wrong in red (a click opens the whole error, with
-  Copy). After a first key (`g`, `c`, `S`) a which-key box lists the second
-  keys. Text dragged in from a terminal: a cyan bar at the line's top or
-  bottom (or the marked lines lit, or the list outlined) and a card by the
-  pointer (`3 lines from Kiro`, `Let go: below line 12`).
+  `RIFT` in cyan, what it compares as a small button (`diff`, `todo`, `show`,
+  `show~n`; cyan when it isn't `diff`), a link button (`icons/link.svg`, with
+  how many spaces are linked, amber when any are), the file count,
+  `+added −removed`, a find button (Find…, Filter the files…, Search the lines
+  the changes add…), a `?` for Rift's keys, the `w` and `‖` boxes), the rows,
+  and a 20x1.25 footer. Rows: a space (20x1.25, drawn as the main stick's: a
+  fold arrow when it has files, address, a link icon when it's linked, name,
+  git marks), a repository's name and branch when a space has several, a file
+  (17x1.25: `▸`, or `▾` in amber while its diff is open, its letter in the
+  letter's color, dim folder, name (amber while open), a green `✓` when all of
+  it is reviewed or `NN%` when some is, `+n` green, `−n` red, and when agents
+  made it `icons/bot.svg` with their names in the muted color), and under each
+  open file its diff (15x1.25 rows in the terminal font at 10.5x1.25: the
+  number, `+`/`-`, the code in its syntax colors; added lines on `#0d2e18`
+  with `#d6ffe0` text and `#1d6f36` behind the changed words, removed ones on
+  `#3a1016`, `#ffd7dc` and `#8b1e2b`; reviewed (staged) ones darker, `#0a1c11`
+  and `#15442a`, `#210c10` and `#531720`, their text at 0.62 opacity; a
+  change's header `@@ start,count` and its section, raised, with a green `✓`
+  when all its lines are reviewed). A space with nothing changed is only its
+  row; a folder that can't be read gets a red line saying why, and a commit
+  (`show`) a line with its subject and author. The cursor's row and marked
+  rows are on the theme's `selected` color, a marked one with a 3x1.25 amber
+  bar down its left edge, as Files draws them; nothing is outlined. A change
+  waiting to go in comes first, under an amber `WAITING` head (red `WON'T FIT`
+  when it doesn't) with `✓ keep` and `✕ drop` on it, its files and each change
+  with a tick box, and pasted code waits at its line with a cyan bar (side by
+  side too, the width of both sides; over marked lines, one copy after each
+  run of them); its head dragged onto another line moves it there, an amber
+  line showing where. Places come under a cyan `PLACES` head (`FOUND` for a
+  search), each `path:lines` with its note, the open one's lines under it as
+  the file is now. A note from a message is set off with an amber bar and
+  wraps to the column. The footer says what's marked, waiting, found or
+  filtered, a passing notice for 3 s, or what went wrong in red (a click opens
+  the whole error, with Copy). After a first key (`g`, `c`) a which-key box
+  lists the second keys. A right-click on a row opens Rift's menu there, drawn
+  as Files' with a key per item, above the hint bar (scrolling when it's
+  taller than the room). The clipboard button dragged over Rift: an amber line
+  where it would land, or an amber outline round the list.
 - **Files' windows:** the right-click menu, a 250px popup drawn as Herdr's
   menu, each item with its key (for what's marked: Open, Open with…, Preview,
   Rename, Copy, Cut, Paste, Copy path, Show in Finder, Open a terminal here,
@@ -221,18 +234,20 @@ replace, a ctrl-b key bar and a Neovim theme.
   `^b w navigate`, `^b o settings`, `^b ? all keys` in the SP view;
   `^b m SP view`, `^b h side column`, `^b w`, `^b /`, `^b F files` (or
   `^b S stack`), `^b g lazygit`, `^b r hunk`, `^b o`, `^b ?` in the BP view);
-  while Files has the keyboard, `FILES` (or `VISUAL`, a first key, or what
-  you're typing) and Files' main keys instead, cut with `…`, `^b ?` last.
+  while Files or Rift has the keyboard, `FILES` or `RIFT` (or `VISUAL`, a
+  first key, or what you're typing) and its main keys instead, cut with `…`,
+  `^b ?` last. While Rift's or Files' menu is open, the lit item's words.
   There are no tooltips. Every RAM dialog ends with a hint line of its own:
   its keys, or what's under the pointer.
-- **The key list** (`^b ?` in RAM, the side column's Keys, `~` or F1 in
-  Files): a dialog 0.72 x 0.82 of the window: a keyboard icon, `Keys`, a
-  filter field, the count (`144 keys`) and a `✕`; then every key in words, one
-  row per action (its keys in cyan, what it does, where it works in dim) under
+- **The key list** (`^b ?` in RAM, the side column's Keys; `~`, F1 or the `?`
+  button in Files and Rift for theirs only): a dialog 0.72 x 0.82 of the
+  window: a keyboard icon, `Keys` (`Files' keys`, `Rift's keys`), a filter
+  field, the count (`144 keys`) and a `✕`; then every key in words, one row
+  per action (its keys in cyan, what it does, where it works in dim) under
   each group's name (RAM, Spaces, Tabs, Panes, Agents, Terminal, Window, then
-  Files, its kinds of key in amber; Files first when it's opened from Files),
-  keys written `^b /`, `⌘C`, `^⇧F` (`Super-` and `Alt-` off a Mac); no row lit
-  until ↓; a hint line at the bottom.
+  Files and Rift, their kinds of key in amber), keys written `^b /`, `⌘C`,
+  `^⇧F` (`Super-` and `Alt-` off a Mac); no row lit until ↓; a hint line at
+  the bottom.
 - **The terminal menu** (right-click on a terminal, mod `ram-menu`): Copy and
   Paste, then Herdr's own items (split right and down, zoom, where
   right-clicks go, back to the parent, close pane), each with its key.
@@ -299,8 +314,9 @@ replace, a ctrl-b key bar and a Neovim theme.
   the SP view's side column if you hid it), `^b g` lazygit, `^b /` search,
   `^b P` what's under the terminal off or on (the sticks in the SP view, the
   peek strip in the BP view), `^b b` the side column (each view keeps its
-  own), `^b o` settings, `^b C` the new-tab menu, `^b <` `>` move the tab,
-  `^b {` `}` move the space, `^b R` the credits.
+  own), `^b o` settings, `^b y` the clipboard in `$EDITOR` (as the clipboard
+  button's click), `^b C` the new-tab menu, `^b <` `>` move the tab, `^b {`
+  `}` move the space, `^b R` the credits.
 - `^b w` navigate mode, each move shown at once: the bar shows one row
   (`navigate`, the space's name, `@machine`, `i of n`, `tab n` and its name,
   `i of n`); `j`/down and `k`/up the next and previous space, `h`/left and
@@ -485,11 +501,12 @@ replace, a ctrl-b key bar and a Neovim theme.
   goes there (a file: its folder, the cursor on it); the file is removed when
   the window closes. A folder opened in Files runs `zoxide add`.
 - The key list: `^b ?` in RAM runs `ram.keys` (the key bar sends `app.help`
-  there), and so do the side column's Keys and Files' `~` and F1. It lists
-  `keys()` in words (`keys.js`; the key bar's section is the global
-  `mod.open:<name>` whose `mod:<name>` section exists; one row per action, a
-  shift twin like `shift-,` for `<` dropped) and Files' keys (`FILE_KEYS`), in
-  a `v_virtual_list` whose rows have ids, so their hover light follows the
+  there), and so does the side column's Keys; Files' and Rift's `~`, F1 and
+  `?` button open it with only their own keys (`only`). It lists `keys()` in
+  words (`keys.js`; the key bar's section is the global `mod.open:<name>`
+  whose `mod:<name>` section exists; one row per action, a shift twin like
+  `shift-,` for `<` dropped) and Files' and Rift's (`FILE_KEYS`, `RIFT_KEYS`),
+  in a `v_virtual_list` whose rows have ids, so their hover light follows the
   pointer. Typing filters and lights the first row; ↑↓, `^p` `^n`, PgUp and
   PgDn move the lit row. A newer list closes an older one (`ram.keys.top`);
   Esc closes it.
@@ -501,42 +518,50 @@ replace, a ctrl-b key bar and a Neovim theme.
   goes first. It shows the key keys.json gives `terminal.search` as the
   terminal menu writes keys (`⌘F` for Herdr's own on a Mac, `^⇧F` for
   `ctrl-shift-f`; on a Mac a `cmd-` key first).
-- Rift changes files only when you say so: Enter keeps a waiting change, `d`
-  throws one away after asking, `u` undoes. While something waits, what would
-  take it off the screen (another file, `b`, `H` / `L`, `m`, `M`, `d`, `f`,
-  `S`, another paste or drop) is held back, with a word in the footer; `l`
-  opens and Enter keeps, so `l` never keeps by mistake. Waiting code keeps the
-  text of the lines it goes beside and follows them when the diff is read
-  again; when they're gone it can't be kept. `m` and `M` write one ref of the
-  repository's own (`refs/worktree/rift/seen`, a tree, with a reflog for its
-  rounds).
+- Rift changes files only when you say so: Enter keeps a waiting change, `m`
+  stages (reviewed is staged: `rift stage` with the lines as `+N` / `-N` runs,
+  or whole files; again, `--unstage`), `d` throws away what isn't reviewed
+  after asking (`rift discard`; staged lines never go), and `u` undoes the
+  last of them (`rift undo` with the file each one left). While something
+  waits, what would take it off the screen (closing its file, folding its
+  space, `b`, `H` / `L`, `m`, `d`, `f`, `S`, another paste or drop) is held
+  back, with a word in the footer; `l` opens and Enter keeps, so `l` never
+  keeps by mistake. Waiting code keeps the text of the lines it goes beside
+  and follows them when the diff is read again; when they're gone it can't be
+  kept. Its space stays shown until Enter or Esc, wherever the SP view goes.
+  `d` remembers the file as it was when it asked: if it changed before yes,
+  nothing is thrown away.
 - **Rift:** everything it reads and changes goes through the `rift` program
   (on PATH, else `~/.local/bin` or `~/.cargo/bin`), one run per machine for
-  every folder of its spaces (git.js's folders): `rift scan` for the files,
-  `rift diff` for the open one, `rift show` for a place, `rift places` for
-  `file:line` text, `rift patch` for what a change would do, `rift apply` to
-  make it (and backwards to throw one away or undo), `rift seen` for reviews,
-  `rift why` for `W`, `rift grep` for the saved searches. It answers in JSON;
-  a refusal has a code, a sentence and a line of help. Each folder's answer
-  says which folder it is for, as given (`given`), since its real path can be
-  spelled otherwise (`/private/tmp`, a link, a name's case on a Mac's disk).
-  It reads again when RAM's git watch sees a change (and every 5 s for another
-  machine's folders). A drag out writes the message and the code to
-  `$TMPDIR/rift-out` (else `/tmp/rift-out-<uid>`; named after what's in them,
-  and never written over: a file an agent changed keeps its text, and the new
-  one gets `-2`) as the pick changes, since Herdr bakes a drag's files when it
-  draws; ⌥ is watched in the window, so it must be down before the press. A
-  terminal's highlight dragged in: the column's window observers see the moves
-  of a press that began outside it and the focused terminal's selection; Rift
-  remembers each terminal's highlight at every release, takes it when the
-  press began inside it (else the selection as the pointer came in), then
-  selects those rows whole (`terminal.select`, `terminal.adjust_selection`),
-  runs `terminal.copy`, reads the clipboard and puts the old text back, and
-  only then takes the keyboard. Who made a change: the agents Herdr shows
-  working (or waiting on you) in that space in the 15 s before RAM's git watch
-  saw the file change, else Rift itself (its own change, for the one update
-  after it), else not an agent; a file changed before Rift started has no
-  name. Nothing of it is written down.
+  every folder of the spaces it shows (git.js's folders): `rift scan` for the
+  files (with how many of each one's changed lines are staged), `rift diff`
+  for each open file (every changed line says whether it's staged),
+  `rift show` for a place, `rift places` for `file:line` text, `rift patch`
+  for what a change would do, `rift apply` to make it, `rift stage` for `m`,
+  `rift discard` for `d`, `rift undo` for `u` and `rift grep` for `S`. It
+  answers in JSON; a refusal has a code, a sentence and a line of help, and
+  stays on the footer until the next key. Each folder's answer says which
+  folder it is for, as given (`given`), since its real path can be spelled
+  otherwise (`/private/tmp`, a link, a name's case on a Mac's disk). It reads
+  again when RAM's git watch sees a change (and every 5 s for another
+  machine's folders). The spaces it shows are SP's (`ram.sp`) and the ones
+  linked to it (`ram.rift.links`, one list per space); a diff that closed only
+  because its space left opens again when the space is back. A drag out writes
+  the message and the code to `$TMPDIR/rift-out` (else `/tmp/rift-out-<uid>`;
+  named after what's in them, and never written over: a file an agent changed
+  keeps its text, and the new one gets `-2`) as the pick changes, since Herdr
+  bakes a drag's files when it draws; ⇧ is watched in the window, so it must
+  be down before the press. A press on a row that isn't picked picks it (the
+  cursor there, the marks gone), so a drag carries it; a press on a marked row
+  keeps every mark; the click, on release, does the rest. Who made a change:
+  the agents Herdr shows working (or waiting on you) in that space in the 15 s
+  before RAM's git watch saw the file change, or the agent whose answer Rift
+  kept (its `from`); a file changed before Rift started, or by you, has no
+  name. Nothing of it is written down. The clipboard button writes the
+  clipboard to `$TMPDIR/rift-out` (`clip-<hash>.txt`) when the pointer reaches
+  it, so its drag carries that file; a click opens it in `$EDITOR` in a tab of
+  the space you work in (labelled `ram.clip=<path>`), and when that tab's
+  terminal is gone, the file goes back on the clipboard if it changed.
 - ⌘+ / ⌘− change the terminals' text size in settings.json (`font_size`, 1 a
   step, 8 to 32, as Settings does); RAM's panels keep their size.
 
@@ -559,27 +584,27 @@ replace, a ctrl-b key bar and a Neovim theme.
   running commands (`ram.procs`) and follow's return address (`ram.ret`), and
   is the only copy with the command loop (`ram.<command>` from
   `nextCommand()`: meta, space, hunk, git, rg, follow, enter, bp, peek,
-  changes, credits, settings, files, stack, keys, zoom and back); `side`;
-  `rams`; `peek`; `hint` (the hint bar); and the dialogs `hunk-menu`, `lang`,
-  `git-init`, `search` (also `ram-search`'s tab), `credits`, `settings`,
-  `keys` (the key list) and Files' `file-menu`, `file-ask`, `file-preview` and
-  `file-jump`. Its mod.json is `{"place": "none", "focusable": true}`, so
-  `pane.go` can give a copy the keyboard (it gets `"focus"` from
-  `nextCommand()`; the side column keeps it, the others hand it back).
-  `main.js` draws the views; `pointers.js` keeps SP, BP and the other places
-  (shared state, since Herdr shows one tab per space); `procs.js` the running
-  commands (`terminals()`: a shell whose foreground program isn't the shell;
-  their last lines from `hc read`); `gitinit.js` GIT's dialog; `credits.js`
-  the credits; `settings.js` the settings window; `files.js` Files and its
-  windows; `fileops.js` Files' scripts, the listing's parser, sorting and
-  paths; `filekeys.js` Files' keys (`FILE_KEYS`); `keys.js` the key list;
-  `search.js` the search window (its run script, the preview, the keys, the
-  replace and its two scripts; Tab, Shift-Tab and Esc bound with
-  `cx.bind_keys` in its own key context); `ram-search` the shell entry for a
-  file list; `all.js` the main stick; `rift.js` Rift (the panel, and its error
-  window, question, why window and right-click menu: roles `rift-error`,
-  `rift-ask`, `rift-why`, `rift-menu`); `riftkeys.js` its keys (`RIFT_KEYS`,
-  Files' wherever they do the same); `hunk.js` the reviews (it runs
+  changes, credits, settings, files, stack, keys, clip, zoom and back);
+  `side`; `rams`; `peek`; `hint` (the hint bar); and the dialogs `hunk-menu`,
+  `lang`, `git-init`, `search` (also `ram-search`'s tab), `credits`,
+  `settings`, `keys` (the key list) and Files' `file-menu`, `file-ask`,
+  `file-preview` and `file-jump`. Its mod.json is
+  `{"place": "none", "focusable": true}`, so `pane.go` can give a copy the
+  keyboard (it gets `"focus"` from `nextCommand()`; the side column keeps it,
+  the others hand it back). `main.js` draws the views; `pointers.js` keeps SP,
+  BP and the other places (shared state, since Herdr shows one tab per space);
+  `procs.js` the running commands (`terminals()`: a shell whose foreground
+  program isn't the shell; their last lines from `hc read`); `gitinit.js`
+  GIT's dialog; `credits.js` the credits; `settings.js` the settings window;
+  `files.js` Files and its windows; `fileops.js` Files' scripts, the listing's
+  parser, sorting and paths; `filekeys.js` Files' keys (`FILE_KEYS`);
+  `keys.js` the key list; `search.js` the search window (its run script, the
+  preview, the keys, the replace and its two scripts; Tab, Shift-Tab and Esc
+  bound with `cx.bind_keys` in its own key context); `ram-search` the shell
+  entry for a file list; `all.js` the main stick; `rift.js` Rift (the panel,
+  and its error window, question and right-click menus: roles `rift-error`,
+  `rift-ask`, `rift-menu`); `riftkeys.js` its keys (`RIFT_KEYS`, Files'
+  wherever they do the same); `hunk.js` the reviews (it runs
   `hunk session list --json` every 3 s while a review is open, else every
   15 s); `git.js` branch and counts per space (`git status`, `git rev-parse`,
   `git diff --numstat`, again on `watchFolder` changes and every minute);
@@ -592,12 +617,13 @@ replace, a ctrl-b key bar and a Neovim theme.
   (role `lang`, modes `list`, `files`, `ext`); `arrow.svg` the frames' arrow
   head, `find.svg` Find's icon, `sliders.svg` the settings button's,
   `view.svg` and `behavior.svg` its sections', and `icons/` Files' 25 line
-  icons (24-unit, drawn in `currentColor`).
+  icons, Rift's robot and the clipboard's (24-unit, drawn in `currentColor`).
 - The `rift` program (Rust, its own repo:
   https://github.com/officialparacite/rift) does Rift's reading and changing:
-  `scan`, `diff`, `show`, `places`, `patch`, `apply`, `seen`, `why` and
-  `grep`, each answering in JSON (errors too, with a code and a line of help).
-  Its messages are in that repo's `docs/protocol.md`.
+  `scan`, `diff`, `show`, `places`, `patch`, `apply`, `stage`, `discard`,
+  `undo` and `grep` (and `check` and `propose` for messages made elsewhere),
+  each answering in JSON (errors too, with a code and a line of help). Its
+  messages are in that repo's `docs/protocol.md`.
 - Shared state: `ram.zoom` (`meta` for the SP view, else the BP view),
   `ram.sp` (SP: space, tab, pane), `ram.bp` (each space's BP tab), `ram.frame`
   (the space you work in), `ram.came` (where you were when a tool's tab
@@ -615,7 +641,14 @@ replace, a ctrl-b key bar and a Neovim theme.
   view shows Files), `ram.files.where` (each place's machine and folder),
   `ram.files.do` (what a Files window answered), `ram.files.hidden`,
   `ram.files.sort`, `ram.files.bar` (Files' keys for the hint bar),
-  `ram.files.claim` (when `^b F` last asked for the keyboard), `ram.alerts`
+  `ram.files.claim` (when `^b F` last asked for the keyboard), `ram.rift.on`
+  (where each view shows Rift), `ram.rift.links` (the spaces each space shows
+  beside it), `ram.rift.source` (what it compares), `ram.rift.open` (the files
+  whose diffs are open), `ram.rift.wrap`, `ram.rift.split`, `ram.rift.bar`
+  (Rift's keys for the hint bar), `ram.rift.do` (what a Rift window answered),
+  `ram.rift.claim` (when `^b d` last asked for the keyboard), `ram.menu.hint`
+  (the lit menu item's words), `ram.clip.drag` (the clipboard button's drag on
+  its way), `ram.clip.edits` (the clipboards open in an editor), `ram.alerts`
   (agent notifications: off when false), `ram.keys.top` (the newest key list),
   `ram.hint` (the parts under the pointer: id, words, key, how deep, the
   dialog and the copy that drew them; kept on disk with the rest, so the hint
@@ -705,12 +738,13 @@ replace, a ctrl-b key bar and a Neovim theme.
   results to `$TMPDIR`). Files runs the commands its actions show (`ls`,
   `mkdir`, `mv`, `cp`, `ln`, `rm`, the Trash's), `scp` between the person's
   machines, `file`, `open` or `xdg-open`, and fd, fzf and zoxide for its
-  jumps. Rift runs the `rift` program, which runs `git` (and `git apply` when
-  they keep or throw away a change), writes one ref
-  (`refs/worktree/rift/seen`) when they mark files reviewed, keeps its
-  messages and undo patches in `$TMPDIR`, and reads Kiro's session logs
-  (`~/.kiro/sessions`) for `W`. Nothing else reaches the network (installing
-  the tools below does).
+  jumps. Rift runs the `rift` program, which runs `git` and changes only what
+  they say: a change they keep (`git apply`), what they mark reviewed
+  (reviewed is staged: `git add`, `git reset`, `git update-index`) and what
+  they throw away (`git checkout`, or the file written back without those
+  lines); it keeps its messages and undo files in `$TMPDIR`. The clipboard
+  button writes the clipboard there too, and opens it in `$EDITOR` only on a
+  click. Nothing else reaches the network (installing the tools below does).
 - The tools: adding RAM installs everything it uses, so every key works from
   the start. Check what's there first (`command -v`), tell the person what's
   missing and how you'll install it, ask once, then install it the device's
@@ -725,11 +759,12 @@ replace, a ctrl-b key bar and a Neovim theme.
   `cargo install --git https://github.com/officialparacite/rift`, then link
   `~/.cargo/bin/rift` as `rift` into `~/.local/bin`; without it Rift says so
   and how to get it. rg-fzf (and the jq it needs) isn't part of RAM any more.
-- The editor: LANG and search open files in `$EDITOR`, so ask the person which
-  editor they want: Neovim, set up with LazyVim and RAM's theme (`nvim/`), or
-  Fresh (https://github.com/sinelaw/fresh), which works like a desktop editor
-  and has no learning curve. Install it if it's missing (Homebrew's `neovim`
-  or `fresh-editor`; else the system's Neovim package, or Fresh's installer:
+- The editor: LANG, search and the clipboard button open files in `$EDITOR`,
+  so ask the person which editor they want: Neovim, set up with LazyVim and
+  RAM's theme (`nvim/`), or Fresh (https://github.com/sinelaw/fresh), which
+  works like a desktop editor and has no learning curve. Install it if it's
+  missing (Homebrew's `neovim` or `fresh-editor`; else the system's Neovim
+  package, or Fresh's installer:
   `curl -fsSL https://raw.githubusercontent.com/sinelaw/fresh/refs/heads/master/scripts/install.sh | sh`).
   Make it `EDITOR` in the login shell's startup file, asking first when
   `EDITOR` already names another editor. For Neovim with no `~/.config/nvim`
@@ -907,11 +942,12 @@ replace, a ctrl-b key bar and a Neovim theme.
 - `^b g` opens lazygit at the space's repo and quitting it closes its tab; in
   a folder that isn't a repo it opens GIT's dialog, and Create makes it a repo
   and opens lazygit there.
-- `^b d` in the SP view shows Rift with every space's changed files; a click
-  on one shows its diff in color; a marked line and `c j` copy its JSON; that
-  JSON pasted back with `replace_with` filled waits as a change that Enter
-  keeps and `u` puts back; `m` on a file and `b` to since you looked leaves it
-  out until it changes again.
+- `^b d` in the SP view shows Rift with the changed files of the space SP
+  shows; a click on one shows its diff in color; a marked line and `c j` copy
+  its JSON; that JSON pasted back with `replace_with` filled waits as a change
+  that Enter keeps and `u` puts back; `m` on a file stages it (a green `✓`,
+  and `git diff --cached` shows it), and `b` to `todo` leaves it out until it
+  changes again.
 - A command run in a shell tab shows in HEAP while it runs; one that ends in
   another tab stays Done, with a cyan `+1` on its space, until you look at
   that tab.

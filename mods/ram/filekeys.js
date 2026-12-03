@@ -80,7 +80,7 @@ export const FILE_KEYS = [
   [["@"], "machines", "another machine", "RAM"],
   [["t t"], "terminal", "a terminal here", "RAM"],
   [["t s"], "space", "this folder as a new space", "RAM"],
-  [["~", "f1"], "keys", "every key", "Other"],
+  [["~", "f1"], "keys", "Files' keys (^b ? has every key)", "Other"],
   [["q", "ctrl-c"], "quit", "back to the terminal", "Other"],
 ];
 
@@ -119,8 +119,8 @@ export function barKeys(state) {
   if (state.visual) return [["j k", state.visual === "unset" ? "unmark as you move" : "mark as you move"], ["y", "copy"], ["x", "cut"],
     ["d", "trash"], ["Esc", "done"]];
   if (state.find) return [["n N", "next, previous match"], ["Esc", "stop finding"], ["j k", "move"], ["Space", "mark"], ["y", "copy"],
-    ["d", "trash"], ["~", "every key"]];
+    ["d", "trash"], ["~", "Files' keys"]];
   return [["j k", "move"], ["h l", "out/in"], ["Space", "mark"], ["y", "copy"], ["x", "cut"], ["p", "paste"], ["d", "trash"],
     ["a", "new"], ["r", "rename"], ["u", "undo"], ["/", "find"], ["z", "jump"], ["c", "copy path\u2026"], ["g", "go\u2026"],
-    ["~", "every key"], ["q", "back"]];
+    ["~", "Files' keys"], ["q", "back"]];
 }

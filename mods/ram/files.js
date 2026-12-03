@@ -24,10 +24,10 @@
 // a copy fetched here first). Space previews: text in RAM's own window (role
 // "file-preview"), the rest in Quick Look.
 import { div, svg } from "gpui-kit";
-import { h_flex, v_flex, InputState, Input, EditorState, Editor } from "gpui-base";
+import { h_flex, v_flex, InputState, Input, EditorState, Editor, ScrollHandle } from "gpui-base";
 import { exec, readTextFile, watchFolder, home, theme, settings, shared, setShared, props, run, openOverlay, closeOverlay,
   spaces, window } from "herdr";
-import { AMBER, CYAN, GREEN, RED, ROM, U, stop, textW, hint, hintLine, sameDir } from "./ui.js";
+import { AMBER, CYAN, GREEN, RED, ROM, U, stop, textW, hint, hintLine, sameDir, menuAt, shareMenuHint } from "./ui.js";
 import { openSearch } from "./search.js";
 import { LIST, TRASH, PUT, NAMES, LINK, CREATE, RENAME, BACK, CLIP_FILES, lines, parseList, sortEntries, SORTS, bytes, dateText, fullDate,
   icon, iconOf, q, join, clean, parentOf, baseName, stemOf, shownPath, relPath, crumbParts, typedPath, matcher, splitMatches,
@@ -571,7 +571,8 @@ export class Files {
     const e = this.picked(true)[0];
     if (!e || e.dir) { this.say("Open with\u2026 is for files", cx); return; }
     const p = { role: "file-menu", mode: "openwith", name: e.name, local: !this.remote(), mac: window()?.platform === "macos" };
-    openOverlay({ mod: "ram", kind: "popup", width: 250, height: menuHeight(openWithItems(p)), props: p });
+    // Placed as every menu is, never over the hint bar.
+    this.openMenu(p, openWithItems(p));
   }
   // o from that menu: with its app, never $EDITOR.
   appPicked(cx, t = null) {
@@ -1157,14 +1158,28 @@ export class Files {
     if (mode === "items" && !list.length) mode = "folder";
     const p = { role: "file-menu", mode, count: list.length, files: list.filter(e => !e.dir).length,
       clip: this.clip?.names.length ?? 0, local: !this.remote(), hidden: shared(FILES_HIDDEN) === true };
-    openOverlay({ mod: "ram", kind: "popup", width: 250, height: menuHeight(menuItems(p)), props: p });
+    this.openMenu(p);
+  }
+  // A menu at the pointer, kept off the window's hint bar: it opens above
+  // Files' bottom edge, and scrolls when it's taller than the room there.
+  openMenu(p, items = menuItems(p)) {
+    const m = menuAt(menuHeight(items), this.pointer, this.bottom);
+    openOverlay({ mod: "ram", kind: "popup", width: 250, height: m.height, ...(m.at ? { at: m.at } : {}), props: { ...p, ...m.props } });
+  }
+  // Where the pointer is in the window, and Files' own bottom edge (window
+  // px), from every move: where a menu may open.
+  notePointer(e) {
+    if (!e?.position) return;
+    this.pointer = { x: e.position.x, y: e.position.y };
+    const l = e.local_position, b = e.bounds;
+    if (l && b && Number.isFinite(b.height)) this.bottom = e.position.y - l.y + b.height;
   }
   // The machine button's menu: this computer and every machine Herdr knows.
   machineMenu(cx) {
     cx?.stop_propagation?.();
     const machines = (this.view.machines ?? []).map(m => ({ name: m.name, state: m.state ?? null }));
     const p = { role: "file-menu", mode: "machines", machine: this.loc?.machine ?? null, machines };
-    openOverlay({ mod: "ram", kind: "popup", width: 250, height: menuHeight(menuItems(p)), props: p });
+    this.openMenu(p);
   }
   // A question before something that can't be taken back easily (role
   // "file-ask"): a dialog with what it will do, the things it names, and Yes
@@ -1332,7 +1347,7 @@ export class Files {
       case "machines": this.machineMenu(cx); break;
       case "terminal": this.terminalHere(); break;
       case "space": this.asSpace(); break;
-      case "keys": openKeys("files"); break;
+      case "keys": openKeys("files", "files"); break;
       default:
         if (action.startsWith("go:")) {
           const which = action.slice(3);
@@ -1374,7 +1389,7 @@ export class Files {
       .on_mouse_down("right", () => this.claim())
       // A drag of Files' own ends wherever the button goes up, over a
       // terminal too (dragAway(), dragEnd()).
-      .on_window_mouse_move((e, cx) => this.dragAway(e, cx))
+      .on_window_mouse_move((e, cx) => { this.notePointer(e); this.dragAway(e, cx); })
       .on_window_mouse_up("left", (_e, cx) => { if (this.view.drag?.kind === "files") cx.timer.after(0, cx => this.dragEnd(cx)); })
       .child(this.topRow(t))
       .child(this.crumbs(width, t))
@@ -1413,7 +1428,13 @@ export class Files {
       .child(this.button("files-new", "file-plus", "New file or folder: type a name (end with / for a folder)", "a",
         cx => this.create(cx), Boolean(this.error)))
       .child(this.button("files-hidden", hidden ? "eye" : "eye-off", `Hidden files: ${hidden ? "shown \u00b7 Click: hide them" : "hidden \u00b7 Click: show them"}`, ".",
-        () => this.toggleHidden()));
+        () => this.toggleHidden()))
+      .child(hint(div().id("files-keys").size(22 * U).flex_none().flex().items_center().justify_center().rounded(3)
+        .text_size(12 * U).text_color(t.muted).cursor_pointer().hover(st => st.bg(t.hover).text_color(AMBER)), "files-keys",
+        "Files' keys \u00b7 Click: the list (^b ? has every key)", "~")
+        .on_mouse_down("left", (e, cx) => this.grab(e, cx))
+        .on_click((_e, cx) => { cx.stop_propagation(); openKeys("files", "files"); })
+        .child("?"));
   }
 
   // Where you are: ~ › projects › api, each part a click (and a drop) away.
@@ -1825,11 +1846,13 @@ export class FileMenu {
     this.at = Math.max(0, this.items().findIndex(x => !x.off));
     this.handle = cx.focus_handle();
     this.handle.focus();
+    this.scroll = ScrollHandle.new();
   }
   items() { const p = props() ?? {}; return p.mode === "openwith" ? openWithItems(p) : menuItems(p); }
   pick(it) {
     if (!it || it.off) return;
     setShared(FILES_DO, { at: Date.now(), action: it.id, arg: it.arg ?? null });
+    shareMenuHint(null);
     closeOverlay(props()?.overlay);
   }
   key(e, list, cx) {
@@ -1840,7 +1863,7 @@ export class FileMenu {
         if (!list[i].off) { this.at = i; return; }
       }
     };
-    if (k === "escape") closeOverlay(props()?.overlay);
+    if (k === "escape") { shareMenuHint(null); closeOverlay(props()?.overlay); }
     else if (k === "down" || ks === "j") step(1);
     else if (k === "up" || ks === "k") step(-1);
     else if (k === "enter") this.pick(list[this.at]);
@@ -1849,20 +1872,27 @@ export class FileMenu {
       if (!it) return;
       this.pick(it);
     }
+    try { this.scroll.scroll_to_item(this.at); } catch (_) { /* not laid out yet */ }
     cx.stop_propagation();
     cx.notify();
   }
+  // The pointer's item and the keys' are the same one, and all its words
+  // show in the window's hint bar; a menu taller than the room above the bar
+  // scrolls (Files.openMenu()).
   render() {
-    const t = theme(), list = this.items();
+    const t = theme(), list = this.items(), p = props() ?? {};
     this.at = clamp(this.at, 0, Math.max(0, list.length - 1));
+    shareMenuHint(list[this.at]);
     return v_flex().id("ram-file-menu").track_focus(this.handle).w_full().min_h(0).p(5).bg(t.popover).text_size(12.8)
+      .when(Boolean(p.scroll), el => el.h(p.menuH).overflow_y_scroll().track_scroll(this.scroll))
       .on_key_down((e, cx) => this.key(e, list, cx))
-      .children(list.map((it, i) => v_flex()
+      .children(list.map((it, i) => v_flex().flex_none()
         .when(i > 0 && Boolean(it.line), el => el.child(div().mx(7).my(4).h(1).bg(t.border)))
         .child(h_flex().id(`file-mi-${i}`).h(31).px(8).gap(9).rounded(7).items_center()
           .text_color(it.off ? t.dim : it.danger ? RED : it.rom ? ROM : t.foreground)
           .when(i === this.at && !it.off, el => el.bg(t.selected))
-          .when(!it.off, el => el.cursor_pointer().hover(s => s.bg(t.hover)))
+          .when(!it.off, el => el.cursor_pointer())
+          .on_hover((on, cx) => { if (on && !it.off && this.at !== i) { this.at = i; cx.notify(); } })
           .on_mouse_down("left", stop)
           .on_click((_e, cx) => { cx.stop_propagation(); this.pick(it); })
           .child(svg(it.icon).size(14).flex_none().text_color(it.off ? t.dim : it.danger ? RED : it.rom ? ROM : t.muted))

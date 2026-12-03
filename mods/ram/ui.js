@@ -1,7 +1,7 @@
 // RAM's look and small shared helpers, used by main.js, all.js and hunk.js.
 import { div } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { keys, theme, shared, setShared, props, window } from "herdr";
+import { keys, theme, shared, setShared, props, window, settings } from "herdr";
 
 export const AMBER = "#ffb547", CYAN = "#6fe3d3", GOLD = "#c9a24a", GREEN = "#7dff9b", RED = "#ff5f6d";
 // Other machines (.rodata, read-only memory): their own color, so they never pass for spaces.
@@ -117,6 +117,26 @@ export function finished(n, id = null) {
 // whose words changed says the new ones. ALSO: the part's own hover handler,
 // if it has one (an element has one).
 export const HINT = "ram.hint";
+// The item a menu has lit (under the pointer, or the keys'): its words and
+// key, for the window's hint bar, which a menu never covers (menuAt()).
+export const MENU_HINT = "ram.menu.hint";
+// Where a menu (a popup CONTENT design px tall) opens so it never covers the
+// window's hint bar: at the pointer (window px), moved up as far as it must,
+// and never taller than the room above BOTTOM (window px: the panel's own
+// bottom edge, which sits above the bar). Taller than that, it scrolls: its
+// props say so (scroll, and its height to draw, menuH).
+// The menu item lit (IT, or none), for the bar: all its words, and its key.
+export function shareMenuHint(it) {
+  const next = it ? { text: it.tip ?? it.label, key: it.off ? "" : it.key ?? "" } : null;
+  if (JSON.stringify(shared(MENU_HINT) ?? null) !== JSON.stringify(next)) setShared(MENU_HINT, next);
+}
+export function menuAt(content, pointer, bottom) {
+  const z = Number(settings()?.zoom) || 1, pad = 8;
+  if (!pointer || !Number.isFinite(bottom) || bottom <= 2 * pad) return { height: content, at: null, props: {} };
+  const room = Math.max(60, bottom - 2 * pad), tall = content * z, h = Math.min(tall, room);
+  const y = Math.max(pad, Math.min(pointer.y, bottom - pad - h));
+  return { height: h / z, at: { x: pointer.x, y }, props: tall > room ? { scroll: true, menuH: h / z } : {} };
+}
 // The hints' text size, on the bar and the dialogs' lines; hovered text is muted.
 export const HINT_TEXT = 11 * U;
 const copyOf = () => `${props()?.role ?? ""}@${props()?.overlay ?? ""}`;
