@@ -85,40 +85,55 @@ export function parseList(out) {
 // ---------------------------------------------------------------- sorting
 
 // Names in the order people expect: numbers by their value (file2 before
-// file10), case only breaking ties.
+// file10), case only breaking ties. A sort works out each name's key once
+// (naturalKey(): its chunks, lower-cased and split at runs of digits, and
+// each run without its leading zeros) and compares keys (byKeys()), the same
+// steps natural() takes for two names (a name split again for every
+// comparison took ~59 ms for 1000 names in Herdr's engine, over its 50 ms
+// for a render).
 const chunks = s => s.toLowerCase().split(/(\d+)/);
-export function natural(a, b) {
-  const x = chunks(a), y = chunks(b);
-  for (let k = 0; k < Math.min(x.length, y.length); k++) {
-    if (x[k] === y[k]) continue;
+export function naturalKey(name) {
+  const parts = chunks(name);
+  return { name, parts, nums: parts.map((p, k) => k % 2 ? p.replace(/^0+/, "") : null) };
+}
+function byKeys(x, y) {
+  const a = x.parts, b = y.parts;
+  for (let k = 0; k < Math.min(a.length, b.length); k++) {
+    if (a[k] === b[k]) continue;
     if (k % 2) {
-      const nx = x[k].replace(/^0+/, ""), ny = y[k].replace(/^0+/, "");
+      const nx = x.nums[k], ny = y.nums[k];
       if (nx.length !== ny.length) return nx.length - ny.length;
       if (nx !== ny) return nx < ny ? -1 : 1;
       continue;
     }
-    return x[k] < y[k] ? -1 : 1;
+    return a[k] < b[k] ? -1 : 1;
   }
-  return x.length - y.length || (a < b ? -1 : a > b ? 1 : 0);
+  return a.length - b.length || (x.name < y.name ? -1 : x.name > y.name ? 1 : 0);
 }
+export const natural = (a, b) => byKeys(naturalKey(a), naturalKey(b));
 // Letter by letter, case aside (yazi's alphabetical: file10 before file2).
-export const alpha = (a, b) => { const x = a.toLowerCase(), y = b.toLowerCase(); return x < y ? -1 : x > y ? 1 : a < b ? -1 : a > b ? 1 : 0; };
+const byLower = (x, xl, y, yl) => xl < yl ? -1 : xl > yl ? 1 : x < y ? -1 : x > y ? 1 : 0;
+export const alpha = (a, b) => byLower(a, a.toLowerCase(), b, b.toLowerCase());
 export const extOf = name => { const i = name.lastIndexOf("."); return i > 0 ? name.slice(i + 1).toLowerCase() : ""; };
 // The sorts (yazi's , keys): their words, for the footer and the keys list.
 export const SORTS = { natural: "name", alpha: "name, letter by letter", size: "size", date: "date", ext: "extension" };
 // Folders first, then by SORT ({ key, desc }; "name" is step 1's natural), the
 // name breaking ties. A folder's size says nothing, so folders sorted by size
-// go by name.
+// go by name. What each entry is compared by is worked out once.
 export function sortEntries(list, sort) {
   const key = sort?.key === "name" ? "natural" : SORTS[sort?.key] ? sort.key : "natural", flip = sort?.desc ? -1 : 1;
+  const keyed = list.map(e => {
+    const ext = key === "ext" ? extOf(e.name) : "";
+    return { e, n: naturalKey(e.name), lower: key === "alpha" ? e.name.toLowerCase() : "", ext, extLower: ext.toLowerCase() };
+  });
   const primary = {
-    natural: (a, b) => natural(a.name, b.name),
-    alpha: (a, b) => alpha(a.name, b.name),
-    size: (a, b) => a.dir ? 0 : a.size - b.size,
-    date: (a, b) => a.mtime - b.mtime,
-    ext: (a, b) => alpha(extOf(a.name), extOf(b.name)),
+    natural: (a, b) => byKeys(a.n, b.n),
+    alpha: (a, b) => byLower(a.e.name, a.lower, b.e.name, b.lower),
+    size: (a, b) => a.e.dir ? 0 : a.e.size - b.e.size,
+    date: (a, b) => a.e.mtime - b.e.mtime,
+    ext: (a, b) => byLower(a.ext, a.extLower, b.ext, b.extLower),
   }[key];
-  return [...list].sort((a, b) => Number(b.dir) - Number(a.dir) || flip * primary(a, b) || natural(a.name, b.name));
+  return keyed.sort((a, b) => Number(b.e.dir) - Number(a.e.dir) || flip * primary(a, b) || byKeys(a.n, b.n)).map(x => x.e);
 }
 
 // ---------------------------------------------------------------- formatting

@@ -11,40 +11,38 @@
 //             it works in the SP view only.
 //   BP view   BP, the base pointer: each space's work tab, which stays. The
 //             terminal gets the room; the side column has the STACK (every
-//             space, growing down from the top), HEAP (this space's agents and
-//             the commands running in its tabs, procs.js, growing up from the
-//             bottom), .rodata (other machines), GIT (a click or ctrl-b g opens
-//             lazygit; in a folder that isn't a repo, its dialog, gitinit.js),
-//             HUNK (its reviews, hunk.js) and LANG (its languages, langs.js).
-//             Under the terminal a strip (role "peek") shows SP's tab; under a
-//             review, where you came from.
+//             space, growing down from the top) over HEAP (this space's
+//             agents and the commands running in its tabs, procs.js, growing
+//             up from its label), each a half of one height that scrolls
+//             (halves.js), .rodata (other machines), GIT (a click or ctrl-b g opens
+//             lazygit; in a folder that isn't a repo, its dialog, gitinit.js)
+//             and LANG (its languages, langs.js).
 // The view is shared "ram.zoom". Changing it shows that view's place (the
-// map copy's applyLevel()). lazygit and hunk's reviews open in tabs of their
-// own in the space you work in (its bright BP), for the repo it's named after;
-// from the SP view they stay there unless e (ctrl-b e, the settings window) is
-// on. Search (ctrl-b /, the BP view's / search) is a window over the window
-// (search.js), for the terminal you're in.
-// Roles "hunk-menu", "lang", "git-init", "search", "credits", "settings" and
+// map copy's applyLevel()). lazygit and the clipboard's editor open in tabs
+// of their own in the space on screen, in the view you're in (SP's space in
+// the SP view, the BP view's space in the BP view; toolSpace()), lazygit for
+// the repo that space is named after. Search (ctrl-b /, the BP view's /
+// search) is a window over the window (search.js), for the terminal you're in.
+// Roles "lang", "git-init", "search", "credits", "settings" and
 // "file-preview" are dialogs ("search" is also ram-search's tab); "file-menu"
 // is Files' right-click menu (files.js). A click on the strip's space
-// name (top left) or ctrl-b R opens the credits (credits.js); the settings
-// button (top right) or ctrl-b o opens RAM's settings (settings.js). The side
-// column's top switches it between its stack and Files, a file manager
-// (files.js; ctrl-b F), in each view.
+// name (top left) or ctrl-b R opens the credits (credits.js). The side
+// column's Settings button (bottom left) opens Herdr's settings (ctrl-b s),
+// and a ⇧-click RAM's (ctrl-b o, settings.js). The side column's top switches
+// it between its stack and Files, a file manager (files.js; ctrl-b F), in
+// each view.
 // The model, exit history and git info are night-city's (model.js, git.js).
 import { View, div, svg } from "gpui-kit";
-import { h_flex, v_flex } from "gpui-base";
-import { agents, spaces, panes, terminals, props, run, theme, setAgentOrder, window, exec, hc,
-  settings, openOverlay, shared, setShared, notify, nextCommand, home, layout, focused, readTextFile } from "herdr";
-import { scene, remember, confirm, towers } from "./model.js";
-import { Git, place } from "./git.js";
+import { h_flex, v_flex, ScrollHandle } from "gpui-base";
+import { run, setAgentOrder, exec, hc, openOverlay, notify, nextCommand, home, layout, readTextFile, machines } from "herdr";
+import { scene, remember, confirm, towers, ghosts, heapOf, faultsIn, doneIn } from "./model.js";
+import { Git, COMMON, place, PLAIN_MS } from "./git.js";
 import { AllStick } from "./all.js";
-import { LangData, LangView, INCLUDE, summarize, langBar, shareText, filesText, visible } from "./langs.js";
-import { HUNK_LABEL, COMMANDS, labelOf, Sessions, entries, nameOf, HunkMenu, marker,
-  HUNK_PAD, HUNK_TOP, HUNK_GAP, hunkHeight, reviewsIn, forRepo, hunkLine } from "./hunk.js";
-import { AMBER, CYAN, GOLD, GREEN, RED, ROM, ROM_LINE, ROM_BG, ROM_HOVER, U, CELL, LED, STATUS, RANK, ADDR, REF,
-  stop, textW, terse, tipOf, shortcut, terminalKey, led, fault, finished, finishedW, DONE_BG, BP_ON, RET_DIM, marks, headGroup,
-  navigating, sameDir, ago, hint, hintNow, keyPart, HINT, HINT_TEXT, MENU_HINT, beginHints, endHints } from "./ui.js";
+import { LangData, LangView, INCLUDE, LANG_W, summarize, langBar } from "./langs.js";
+import { AMBER, CYAN, GREEN, RED, ROM, ROM_LINE, ROM_BG, ROM_HOVER, U, CELL, LED, STATUS, RANK, ADDR, REF, stop, textW,
+  keyText, tipOf, shortcut, terminalKey, led, fault, finished, finishedW, DONE_BG, BP_ON, RET_DIM, marks, headGroup, navigating,
+  sameDir, ago, hint, hintNow, keyPart, HINT, HINT_TEXT, MENU_HINT, beginHints, endHints, EDITOR_SH, KB_TOOK, agents, spaces,
+  panes, terminals, props, theme, window, settings, shared, setShared, focused, once, beginFrame, endFrame, ownProps, Ticker, BAR } from "./ui.js";
 import { SP, BP, FRAME, CAME, GOTO, RET, live, spPlace, bpTab, frameSpace, bpPlace, show, goTo } from "./pointers.js";
 import { PROCS, Tail, track, sameProcs, procRows } from "./procs.js";
 import { GitInit, TOOL_OPEN } from "./gitinit.js";
@@ -52,29 +50,73 @@ import { SearchView, openSearch } from "./search.js";
 import { Credits, openCredits } from "./credits.js";
 import { Settings, openSettings } from "./settings.js";
 import { Files, FileMenu, FileAsk, FilePreview, FileJump, filesOn, setFilesOn, FILES_BAR } from "./files.js";
-import { Rift, RiftError, RiftMenu, RiftAsk, riftOn, setRiftOn, RIFT_BAR, CLIP_DRAG, outDir, writeOut, hash } from "./rift.js";
+import { Rift, RiftError, RiftMenu, RiftAsk, riftOn, setRiftOn, RIFT_BAR, CLIP_DRAG, outDir, writeOut, hash, MAX_OUT } from "./rift.js";
 import { KeysView, openKeys } from "./keys.js";
+import { Half, half, divider, DIVIDER_H, Screen, goldPins, pinsFit, PIN_W, PIN_GAP, PIN_PAD } from "./halves.js";
 
 // The hint bar's keys with the pointer on nothing: the view you're in's main
 // ones, [key, what], those keys.json has (filter(([k]) => k): no key, no hint).
 function mainKeys(lvl) {
-  const k = command => terse(shortcut(command));
+  const k = command => keyText(shortcut(command));
   // Whichever key changes the side column: the SP view's own panel is Rift
   // (^b d), the BP view's is Files (^b F); ^b S brings the stack back.
   const side = sidePanel(lvl) !== "stack" ? [k("ram.stack"), "stack"]
     : lvl === "meta" ? [k("ram.changes"), "rift"] : [k("ram.files"), "files"];
   const list = lvl === "meta"
     ? [[k("ram.space"), "BP view"], [k("ram.follow"), "follow"], [k("ram.bp"), "BP here"], side,
-      [k("rg"), "search"], [k("navigate"), "navigate"], [k("ram.settings"), "settings"], [k("app.help"), "all keys"]]
+      [k("rg"), "search"], [k("navigate"), "navigate"], [settingsKey(), "settings"], [k("find"), "find a key"], [k("app.help"), "all keys"]]
     : [[k("ram.meta"), "SP view"], [k("pane.go:left"), "side column"], [k("navigate"), "navigate"], [k("rg"), "search"],
-      side, [k("lazygit"), "lazygit"], [k("ram.hunk"), "hunk"], [k("ram.settings"), "settings"], [k("app.help"), "all keys"]];
+      side, [k("lazygit"), "lazygit"], [settingsKey(), "settings"], [k("find"), "find a key"], [k("app.help"), "all keys"]];
   return list.filter(([key]) => key);
+}
+// Two keys as one: "^b s" and "^b o" (the same prefix) are "^b s|o"; either
+// alone when the other has none.
+export function bothKeys(a, b) {
+  if (!a || !b) return a || b;
+  const i = a.lastIndexOf(" "), j = b.lastIndexOf(" ");
+  return i > 0 && j > 0 && a.slice(0, i) === b.slice(0, j) ? `${a}|${b.slice(j + 1)}` : `${a}|${b}`;
+}
+// The Settings button's keys (the side column's bottom left): Herdr's
+// settings (^b s, a click) and RAM's (^b o, a ⇧-click), "^b s|o".
+const settingsKey = () => bothKeys(keyText(shortcut("app.settings")), keyText(shortcut("ram.settings")));
+// The Keys button's: every key (^b ?, a click) and the ^b bar's line that
+// finds one (^b r, a ⇧-click), "^b ?|r".
+const keysKey = () => bothKeys(keyText(shortcut("app.help")), keyText(shortcut("find")));
+// The ^b bar's line that finds a key (^b r), by the mouse: the bar opens as
+// ctrl-b opens it (BAR_OVERLAY: the overlay its mod.json gives mod.open),
+// told to open with its line (props { find: true }: mod.open takes no props;
+// mods/prefix/main.js init()). The Keys button's ⇧-click.
+const BAR_OVERLAY = { kind: "popup", at: "top", offset: 0, width: 0.999, height: 0.999, frame: "none" };
+function openFinder() {
+  openOverlay({ mod: BAR, ...BAR_OVERLAY, props: { find: true } });
 }
 
 // The space sticks (regions) in meta, under the terminal.
 const HEADER_H = 19 * U, LABELS_H = 13 * U, FRAME_H = 18 * U, BOTTOM_H = 21 * U, PINS_H = 6 * U, HEAP_H = 20 * U;
 const BLOCK_H = 14 * U, KID_H = 12 * U, CHAR_W = 7 * U;
-const REGION_MIN_W = 160 * U, REGION_MAX_W = 360 * U, REGION_GAP = 14 * U, NEW_W = 30 * U;
+const REGION_MIN_W = 160 * U, REGION_GAP = 14 * U, NEW_W = 30 * U;
+// How long SP▸ on the sticks pulses after SP moves or the window becomes
+// active (spPulse()); then it stays still.
+const SP_PULSE_MS = 3000;
+// A copy's timer (tick()): first run this long after what woke it (a draw,
+// a batch), and never within TICK_GAP of its last run; its jobs' own times.
+const TICK_SOON = 50, TICK_GAP = 250, CLIP_MS = 1000, TAILS_MS = 2000, LAYOUT_MS = 250, MACHINES_MS = 15000;
+// A clipboard's editor that never opened is let go this long after it was asked for (clipBack()).
+const CLIP_LET_GO = 20000;
+// What an editor saved, written on the clipboard through Herdr (clipFlush()): read back this
+// long after a write that wasn't there at once, written again that often CLIP_TRIES times
+// while the window stays active, then each CLIP_MS until it's there.
+const CLIP_CHECK = 250, CLIP_TRIES = 8;
+// A clipboard of more than MAX_OUT characters (the most a file Rift writes
+// holds: rift.js writeOut()) is neither edited nor dragged, nor hashed for
+// its file's name (Herdr's engine hashes 128 KB in 22 ms: a few MB went past
+// its 500 ms for a handler or a task). The most, as the button and ^b y say it.
+const CLIP_MAX = String(MAX_OUT).replace(/\B(?=(\d{3})+$)/g, ",");
+// Core asked about an agent gone (checkExits()): EXITS_MS after the last ask
+// while one just went; one core didn't list, again UNLISTED_MS after.
+const EXITS_MS = 10000, UNLISTED_MS = 60000;
+// Herdr's own list of the machines (name, and whether its document is ready), as one string.
+const machinesKey = () => JSON.stringify((machines() ?? []).map(m => [m.name ?? null, m.layout ?? null]));
 // SP_W: room for a frame's pointer mark, up to RET▸.
 const SP_W = 26 * U, NUM_W = 26 * U, ARROW_W = 26 * U;
 // The head of a frame's arrow (its line is a div): drawn, so it sits exactly on the line.
@@ -114,15 +156,18 @@ export function fitBlocks(items, room) {
   }
   return { arrow: Math.max(ARROW_MIN, Math.min(ARROW_W, room - span(widths, n - k))), widths, more: n - k };
 }
-// A stick's least height: its fixed parts and one frame (region() keeps to
+// A stick's least height: its fixed parts and a block's row in each half
+// (a frame is a little shorter), with the box's border (region() keeps to
 // that). The ram-rams block's min (layouts/ram.json) leaves room for it and
 // the padding around the sticks (24 * U).
-const REGION_MIN_H = 110 * U;
+const REGION_MIN_H = HEADER_H + 2 * LABELS_H + DIVIDER_H + 8 * U + BOTTOM_H + PINS_H + 2 * HEAP_H + 2;
 // Fixed sizes: a space's chip on the strip, a region (it narrows when many
 // don't fit), a level button. Names truncate; the full name is in the hint.
 const CHIP_W = 118 * U, CHIP_H = 23 * U, REGION_W = 200 * U, LEVEL_W = 40 * U;
-// The settings button's icon (sliders: RAM's own settings, apart from Herdr's gear).
-const SLIDERS = "mods/ram/sliders.svg";
+// The most sticks a row draws whole (rams(), shownSticks()).
+const STICKS_WHOLE = 32;
+// Where a scroll area is scrolled to sideways, as Herdr has it now (0 before it's laid out).
+const scrollX = h => { try { return Number(h?.offset?.()?.x) || 0; } catch (_) { return 0; } };
 // The side column's fixed parts, as drawn, so it knows how much room is left
 // for the stack and heap rows: GIT (its status line, then a line per file
 // GIT_GAP apart), .rodata (its header, then a chip and its pins per machine)
@@ -141,45 +186,25 @@ function gitHeight(g, max) {
   return 1 + 2 * GIT_PAD + GIT_TOP + lines * (GIT_GAP + GIT_LINE);
 }
 const machinesHeight = n => 1 + (12 + 18 + 33 * n) * U;
-// A "+n more" row.
-const MORE_H = 18 * U;
-// LANG (the space level, under GIT): its header line, the bar, then up to
-// LANG_ROWS languages and a "+n more" line, LANG_GAP apart. Each has a 1 px top border.
-const LANG_PAD = 6 * U, LANG_TOP = 17 * U, LANG_BAR = 6 * U, LANG_GAP = 4 * U, LANG_LINE = 16 * U, LANG_ROWS = 3;
-const langHeight = (rows, more, bar) =>
-  1 + 2 * LANG_PAD + LANG_TOP + (bar ? LANG_GAP + LANG_BAR : 0) + (rows + (more ? 1 : 0)) * (LANG_GAP + LANG_LINE);
-// How many of COUNT rows ROW_H px tall fit in BUDGET px (at least MIN): all,
-// or some and, when it fits, a "+n more" row. A compact column keeps a row
-// over the "+n more" row (its label counts them all anyway).
-function fit(count, rowH, budget, compact, min = 0) {
-  if (count * rowH <= budget) return { rows: count, more: false };
-  let rows = Math.min(count, Math.max(min, Math.floor(budget / rowH)));
-  if (!compact && rows > min && budget - rows * rowH < MORE_H) rows -= 1;
-  return { rows, more: budget - rows * rowH >= MORE_H };
-}
-// The first ROWS of a list, swapping in the active one if it's further down,
-// and then the one navigate mode is on (ALSO), so neither hides behind "+n more".
-function pick(list, rows, also = null) {
-  if (list.length <= rows) return list;
-  const active = list.find(x => x.active), extra = also ? list.find(x => x.id === also && !x.active) : null;
-  const must = [active, extra].filter(Boolean).slice(0, Math.max(0, rows));
-  const rest = list.filter(x => !must.includes(x)).slice(0, Math.max(0, rows - must.length));
-  const keep = new Set([...must, ...rest]);
-  return list.filter(x => keep.has(x));
-}
+// The BP view's STACK and HEAP (side()): a space's row, an agent's (or a
+// command's) row and their labels; the halves' part is never shorter than
+// its labels, the divider and a space's row in each half (halves.js; a heap
+// row is a little taller: it scrolls there).
+const SIDE_STACK_ROW = 24 * U, SIDE_HEAP_ROW = 26 * U, SIDE_LABEL_H = 20 * U;
+const MEMORY_MIN = 2 * SIDE_LABEL_H + DIVIDER_H + 2 * SIDE_STACK_ROW;
+// LANG (the space level, under GIT): its line (how many languages, how many
+// files with no extension, the ext button), then the bar, LANG_GAP apart. It
+// has a 1 px top border.
+const LANG_PAD = 6 * U, LANG_TOP = 17 * U, LANG_BAR = 6 * U, LANG_GAP = 4 * U;
+const langHeight = bar => 1 + 2 * LANG_PAD + LANG_TOP + (bar ? LANG_GAP + LANG_BAR : 0);
 // What each level gives the layout's blocks (their ids are in layouts/ram.json).
 // The side column is "sidebar", the id ctrl-b b (layout.toggle:sidebar) shows and hides.
 // The strip (ram-map) is on top in both levels. meta: the main stick in the
-// side column, the terminal over the space sticks (ram-rams). The peek strip
-// (ram-peek) shows in the space level when there's something to show (peekSources()).
+// side column, the terminal over the space sticks (ram-rams).
 // Each level keeps its own side column shown or hidden (shared SIDE_HIDDEN:
 // { meta: true } while you hid it in meta; applyLevel(), watchHidden()), and P
-// (^b P) hides what's under its terminal: meta's sticks (shared STICKS false),
-// the space level's peek strip (shared "ram.peek" false).
-// The peek strip's height (main.js applyPeek): from the space level's side column,
-// at least PEEK_MIN px (its header and a line). PEEK_KEEP: the most last lines
-// each of its boxes keeps (a tall window's strip).
-const PEEK_H = "ram.peek.h", PEEK_MIN = 56, PEEK_KEEP = 80;
+// (^b P) hides meta's sticks (shared STICKS false); in the space level it does
+// nothing (nothing is under its terminal).
 export const LEVELS = {
   meta: { map: { px: 74 }, side: 390, rams: true },
   space: { map: { px: 74 }, side: 340, rams: false },
@@ -188,11 +213,54 @@ const SIDE_HIDDEN = "ram.side.hidden", STICKS = "ram.sticks";
 // When ^b F or ^b d last asked for Files or Rift with the keyboard
 // (sideShow(), a time).
 const FILES_CLAIM = "ram.files.claim", RIFT_CLAIM = "ram.rift.claim";
+// How long a click on another space's file in the main stick waits for SP to
+// get to that space before Rift asks for the keyboard (rift.js MOVE_MS).
+const CLAIM_MS = 5000;
 // The clipboard's button (left of SP▸ and BP▸): its editor tabs are labelled
 // with the file they edit (CLIP_LABEL), and each file being edited is kept
 // (CLIP_EDITS: path -> { at, nl, seen }) until its editor quits, when what's
 // in it goes back on the clipboard.
 const CLIP_LABEL = "ram.clip", CLIP_EDITS = "ram.clip.edits", CLIP_ICON = "mods/ram/icons/clipboard.svg";
+// What an editor saved, on Linux: on Wayland with wl-clipboard there
+// (wl-copy and wl-paste on PATH), put on the clipboard by wl-copy from the
+// editor's own file ($1, RAM's; $2 1: without its last newline, as the
+// clipboard had none), then read back by wl-paste. wl-copy sets the clipboard
+// through the compositor's data-control, which needs no key press and no
+// focus, so it's there with Herdr in front or in the back, and wl-paste says
+// what every app pastes (Herdr's own read, in the back, says what the
+// clipboard held as the window went). The text goes by the file, never on a
+// command line; wl-copy keeps running in the background with it (its stdout
+// and stderr away from Herdr's, which waits for them to close) until
+// something else is copied. Says ok (there), other (something else is there:
+// copied meanwhile), failed (wl-copy couldn't), x11 (not Wayland), nowl (no
+// wl-copy or wl-paste) or gone (no such file).
+export const WL_CLIP_SH = [
+  '[ -n "${WAYLAND_DISPLAY:-}" ] || { echo x11; exit 0; }',
+  'command -v wl-copy >/dev/null 2>&1 && command -v wl-paste >/dev/null 2>&1 || { echo nowl; exit 0; }',
+  '[ -f "$1" ] && [ ! -L "$1" ] || { echo gone; exit 0; }',
+  't=; command -v timeout >/dev/null 2>&1 && t="timeout 5"',
+  'n=; [ "$2" = 1 ] && n=-n',
+  "$t wl-copy $n -t 'text/plain;charset=utf-8' < \"$1\" > /dev/null 2>&1 || { echo failed; exit 0; }",
+  'want=$(cksum < "$1")',
+  'i=0',
+  'while [ "$i" -lt 4 ]; do',
+  '  [ "$i" -gt 0 ] && sleep 0.1',
+  '  if [ "$2" = 1 ]; then got=$( { $t wl-paste -n -t text 2>/dev/null; echo; } | cksum)',
+  '  else got=$($t wl-paste -n -t text 2>/dev/null | cksum); fi',
+  '  [ "$got" = "$want" ] && { echo ok; exit 0; }',
+  '  i=$((i + 1))',
+  'done',
+  'echo other'].join("\n");
+// WL_CLIP_SH on the file PATH (TRIM: its last newline left out): what it said.
+async function clipWayland(path, trim) {
+  try {
+    const r = await exec("sh", ["-c", WL_CLIP_SH, "sh", path, trim ? "1" : "0"], { timeout: 20000 });
+    return String(r?.stdout ?? "").trim() || "failed";
+  } catch (_) { return "failed"; }
+}
+// The tab RAM just made for a tool (lazygit, the clipboard's editor),
+// { tab, at }: a tool's tab before Herdr lists its label (track()).
+const TOOL_MADE = "ram.tool.made";
 // What the side column shows in view LVL: the stack it always had, Files (the
 // BP view's, files.js) or Rift (the SP view's, rift.js). Each view keeps its
 // own, and the keys take you to the view a panel belongs to.
@@ -236,43 +304,49 @@ const sidebarHidden = () => {
   const node = findNode(layout(), "sidebar");
   return node ? node.hidden === true : null;
 };
-// The model, without hunk's terminals: hunk reports itself like an agent,
-// but a review isn't one (the HUNK list shows reviews). Its procs are the
-// commands running in your tabs (procs.js), for HEAP only: not agents (follow,
-// faults, agent.next and the exit history are the agents'). VIEW: the copy
-// reading it, whose own last lines (its Tail) the running ones show.
+// The model, and its procs: the commands running in your tabs (procs.js), for
+// HEAP only: not agents (follow, faults, agent.next and the exit history are
+// the agents'). VIEW: the copy reading it, whose own last lines (its Tail) the
+// running ones show.
+// What the sticks draw of the agents gone (their freed blocks): as text, to
+// tell whether the 10 s look changed it.
+const ghostsKey = history => JSON.stringify(ghosts(history));
 const readScene = (view = null) => {
-  const reviewTerms = labelled(HUNK_LABEL);
-  const data = scene(spaces(), panes(), agents().filter(a => !reviewTerms.has(a.address) && a.app !== "hunk"), terminals());
-  data.procs = procRows(shared(PROCS), data.spaces, data.panes, view?.tail?.lines ?? {});
+  const data = scene(spaces(), panes(), agents(), terminals());
+  data.procs = procRows(shared(PROCS), data.spaces, data.panes, view?.tail?.lines ?? {}, data.mapped);
   return data;
 };
-// What a HEAP shows for a space (null: every space): its agents and its commands.
-const heapOf = (data, spaceId = null) => [...data.list, ...data.procs].filter(a => spaceId === null || a.space === spaceId);
+// (What a HEAP shows for a space, and how many there need you or are done:
+// model.js heapOf(), faultsIn(), doneIn(), each grouped once per scene.)
 // When a row was allocated, for a heap's order: an agent's terminal's start, a command's.
 const bornOf = data => a => a.proc ? a.since : data.rawByAddress.get(a.address)?.created_ms ?? 0;
-// Finished and not seen yet in a space: its agents' and its commands'.
-const doneIn = (data, spaceId) => heapOf(data, spaceId).filter(a => a.status === "done" && !a.child).length;
+// The scene's spaces' ids in order (a drag's line asks where each is), once per scene.
+const orderOf = data => data.order ??= data.spaces.map(x => x.id);
 const blockText = a => a.status === "dead" ? "freed" : a.status === "unavailable" ? "?"
   : (a.program?.name || (a.status === "mod" ? (a.title || "mod") : "sh"));
-const ANSI = /\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g;
 
-// The tools RAM opens in a tab of their own, in the space you work in, at the
-// repo it's named after (else that folder): lazygit (GIT's click, ctrl-b g)
-// and hunk's reviews (hunk.js). Herdr starts them in the login shell; `exec`
+// The tools RAM opens in a tab of their own, in the space on screen
+// (toolSpace()), at the repo it's named after (else that folder): lazygit
+// (GIT's click, ctrl-b g). Herdr starts them in the login shell; `exec`
 // makes quitting them close the tab. Their terminals are labelled with the
-// folder they're for (ram.lazygit=<folder>; a review is ram.hunk=<what>), so
-// each folder has its own.
+// folder they're for (ram.lazygit=<folder>), so each folder has its own.
+// The clipboard's editor is a tool's tab too (CLIP_LABEL, openClip()).
 const TOOLS = {
   lazygit: { name: "lazygit", argv: ["exec", "lazygit"], label: "ram.lazygit" },
 };
 const labelled = label => new Set(terminals().filter(t => t.labels?.[label]).map(t => t.address));
-const runsIn = (tabId, addresses) => panes().some(p => p.tab === tabId && p.terminal && addresses.has(p.terminal));
-const isLazygitTab = (tabId, lazygit = labelled(TOOLS.lazygit.label)) => runsIn(tabId, lazygit);
-const isHunkTab = (tabId, reviews = labelled(HUNK_LABEL)) => runsIn(tabId, reviews);
-const isClipTab = (tabId, clips = labelled(CLIP_LABEL)) => runsIn(tabId, clips);
+// The tabs with a terminal labelled LABEL (a tool's), worked out once a
+// render (ui.js once()): every frame, chip and stick asks.
+const toolTabs = label => once(`tabs\u0000${label}`, () => {
+  const tools = labelled(label);
+  return new Set(panes().filter(p => p.terminal && tools.has(p.terminal)).map(p => p.tab));
+});
+const isLazygitTab = tabId => toolTabs(TOOLS.lazygit.label).has(tabId);
+const isClipTab = tabId => toolTabs(CLIP_LABEL).has(tabId);
 // A tool's tab: never a BP, and quitting it goes back where you came from.
-const isToolTab = tabId => isLazygitTab(tabId) || isHunkTab(tabId) || isClipTab(tabId);
+const isToolTab = tabId => isLazygitTab(tabId) || isClipTab(tabId);
+// Whether a clipboard's editor is open (a terminal labelled CLIP_LABEL), once a render.
+const clipEditing = () => once("clip-editing", () => labelled(CLIP_LABEL).size > 0);
 // The folder a tool's tab is for: its label's (an old "1": where it runs), or null.
 function toolFolderOf(tabId, label) {
   for (const p of panes()) {
@@ -303,11 +377,15 @@ function opening() {
   const o = shared("ram.opening");
   return Boolean(o && Date.now() - (o.at ?? 0) < 15000);
 }
-// Every open review (hunk.js entries()).
-const reviews = () => entries(shared("ram.hunk.sessions"), terminals(), panes(), spaces());
+// Each dialog's or menu's role, and where its copy keeps it (keepKeys()).
+const DIALOGS = { lang: "langView", "git-init": "gitView", search: "searchView", credits: "creditsView",
+  settings: "settingsView", "file-menu": "fileMenu", "file-ask": "askView", "file-preview": "previewView", "file-jump": "jumpView",
+  keys: "keysView", "rift-error": "riftError", "rift-menu": "riftMenu", "rift-ask": "riftAsk" };
 
 export default class Ram extends View {
   init(_props, cx) {
+    // When this copy started: a dialog's or a menu's, when it opened (keepKeys()).
+    this.openedAt = Date.now();
     this.size = { width: 1200, height: 160 };
     this.history = [];
     this.busy = false;
@@ -315,9 +393,10 @@ export default class Ram extends View {
     this.lastSaved = 0;
     this.applied = null;
     this.drag = null;
-    this.peekLines = {};
-    const role = props()?.role;
-    if (role === "hunk-menu") { this.menuView = new HunkMenu(cx); return; }
+    // Which copy this is: its own props, asked of Herdr (init's first
+    // argument is none of them: Herdr gives a layout's or an overlay's copy
+    // nothing there), never another render's kept answers.
+    const role = ownProps()?.role;
     if (role === "lang") { this.langView = new LangView(cx); return; }
     if (role === "git-init") { this.gitView = new GitInit(cx); return; }
     if (role === "search") { this.searchView = new SearchView(cx); return; }
@@ -345,48 +424,45 @@ export default class Ram extends View {
       return;
     }
     // With "focusable" (mod.json), ctrl-b h j k l can give a copy the keyboard.
-    // The side column takes it (its rows, keyboard()); the strip, the sticks,
-    // the peek strip and the hint bar hand it straight back the way it came.
-    if (role === "peek") {
-      cx.timer.every(1500, cx => this.readPeek(cx));
-      this.bounce("up", cx);
-      return;
-    }
-    this.gitInfo = new Git();
+    // The side column takes it (its rows, keyboard()); the strip, the sticks
+    // and the hint bar hand it straight back the way it came.
+    // Its jobs (its git, and per copy LANG, Files, Rift, .rodata's machines,
+    // the commands' last lines, the gone agents, the side column's edge, the
+    // clipboard) run on one timer that runs only when one of them can find
+    // something (tick()): woken as the copy draws (render()) and as a batch
+    // of a repo it watches comes (git.js), it runs again when its soonest job
+    // falls due by the clock, and not at all while none does.
+    this.role = role ?? "";
+    this.ticks = new Ticker(this.role || "strip", cx => this.tick(cx));
+    this.gitInfo = new Git({ polls: role === "side", common: COMMON, wake: (cx, ms) => this.wakeTick(cx, ms) });
     // Whose git each copy keeps: the side column every space's (in meta it is
     // the main stick, which lists them all, so it's ready when meta shows), the
     // space sticks (rams) every space's while they show (sticksShown()), and the
     // strip (the map copy) every space's too, for the tools it opens where you work.
-    cx.timer.every(250, cx => {
-      if (role === "rams" && !sticksShown()) return;
-      this.gitInfo.tick(spaces(), panes(), cx);
-      // LANG reads the shown space's repo (langs.js reads only when it must).
-      if (role === "side" && level() === "space" && this.langs) {
-        const s = activeSpace(), g = s ? this.gitInfo.info(s, panes()) : null;
-        if (g?.top) this.langs.tick(s.machine, g.top, g.branch, cx);
-      }
-      // Files (files.js): a change seen reloads, another machine's folder is read again.
-      if (role === "side") this.files?.tick(cx);
-      // Rift (rift.js): a change git saw reloads its tree and the open diff.
-      if (role === "side") this.rift?.tick(cx);
-    });
+    // A repo whose work tree can't be watched is polled by the side column's
+    // copy alone (Rift reads its git); the others wait for the fallback. What
+    // one copy finds, the others take (git.js COMMON): one look a place.
+    // Herdr is read only when something can have changed (gitJob()).
     if (role === "side") {
-      // Other machines, as Traveler lists them: `hc machine ls`, every 15 s.
+      // Other machines, as Traveler lists them: `hc machine ls` (machinesJob()).
       this.machines = [];
+      this.machinesKey = machinesKey();
       this.refreshMachines(cx);
-      cx.timer.every(15000, cx => { if (window()?.active) this.refreshMachines(cx); });
       // In meta this column is the main stick (all.js).
       this.all = new AllStick(this);
+      // The BP view's STACK and HEAP halves' scroll positions (halves.js):
+      // made here, as a scroll position can't be made while drawing.
+      this.stackHalf = new Half(ScrollHandle.new());
+      this.heapHalf = new Half(ScrollHandle.new());
+      // The screen's scale, for where Herdr lays the halves' rows out (halves.js Screen).
+      this.screen = new Screen();
       this.langs = new LangData();
       // Files: the column's other half in the BP view (the switch at its
       // top, ^b F), files.js; Rift is the SP view's (^b d), rift.js.
       this.files = new Files(this, { level });
       this.rift = new Rift(this, { level });
-      // The running commands' last lines, for its heap's rows (the space level's).
+      // The running commands' last lines, for its heap's rows (the space level's: tailsJob()).
       this.tail = new Tail();
-      cx.timer.every(2000, cx => {
-        if (window()?.active && level() === "space") this.readTails(cx, activeSpace()?.id ?? "");
-      });
       // The keyboard, while ctrl-b h (or a click in Files, files.js claim())
       // has given it to this column (keyboard()).
       this.handle = cx.focus_handle();
@@ -415,7 +491,13 @@ export default class Ram extends View {
           if (this.kbFrom && Date.now() - this.kbFrom.at < 1000 && !((this.kbClaimed ?? 0) >= this.kbFrom.at)) this.kbIn[this.kbFrom.was] = true;
           this.kb = { at: this.kb?.at ?? 0, since: Date.now() };
           this.bindSide(cx);
-          this.handle.focus();
+          // A line being typed in the panel shown (Rift's or Files' find, a
+          // filter, a name) keeps the keys: Herdr hands them back here as a
+          // menu over the column closes, which can come after that menu's
+          // pick started the line (Rift's magnifier: Find…, Filter…).
+          const line = this.typingLine();
+          if (line) line.state.focus(); else this.handle.focus();
+          this.tookKeys();
           cx.notify();
         }
       });
@@ -428,17 +510,16 @@ export default class Ram extends View {
         const stored = JSON.parse(localStorage.getItem("ram.history.v1") ?? "[]");
         if (Array.isArray(stored)) this.history = stored;
       } catch (_) { this.history = []; }
-      cx.timer.every(10000, cx => {
-        if (!window()?.active || !sticksShown()) return;
-        this.update(readScene(this));
-        this.checkExits(cx);
-        cx.notify();
-      });
-      // The running commands' last lines, for the sticks' heaps (while they show).
+      // The agents gone, asked of core (exitsJob()); the running commands'
+      // last lines, for the sticks' heaps while they show (tailsJob()).
       this.tail = new Tail();
-      cx.timer.every(2000, cx => {
-        if (window()?.active && sticksShown()) this.readTails(cx);
-      });
+      // Each stick's halves' scroll positions, for the spaces there are (and
+      // those its history still draws), before the first drawing.
+      this.sticksHalves([...spaces().map(s => s.id), ...this.history.map(a => a.space)].filter(Boolean));
+      // The row of sticks' scroll position (a long row draws the sticks near what shows: shownSticks()).
+      this.sticksScroll = ScrollHandle.new();
+      // The screen's scale, for where Herdr lays the halves' rows out (halves.js Screen).
+      this.screen = new Screen();
       this.bounce("up", cx);
       return;
     }
@@ -450,38 +531,29 @@ export default class Ram extends View {
     // back while that hasn't shown yet (follow(), goBack()).
     this.trip = null;
     this.backTo = null;
-    cx.timer.every(250, () => {
-      if (!window()?.active) return;
-      this.watchSide(level());
-      this.keepSide();
-      this.watchHidden(level());
-    });
-    // The commands running in your tabs (procs.js): kept here (as it draws, and
-    // every second), shared with the other copies as "ram.procs"; their last
-    // lines are read here too, so a command that ends keeps its last one.
+    // Herdr publishes the layout when a drag ends (and on a toggle): the
+    // strip draws again then, and its draw looks (draw(): watchSide(),
+    // watchHidden()); what waits on time is layoutJob()'s.
+    // The commands running in your tabs (procs.js): kept here (as it draws:
+    // Herdr draws the strip again when a terminal starts or ends a command),
+    // shared with the other copies as "ram.procs"; their last lines are
+    // read here too, so a command that ends keeps its last one.
     this.tail = new Tail();
-    cx.timer.every(1000, cx => { this.trackProcs(); this.watchClip(cx); this.clipBack(cx); });
-    cx.timer.every(2000, cx => { if (window()?.active) this.readTails(cx); });
+    // The clipboard (Herdr has no event for it: clipJob()), and the
+    // clipboard's editors that quit (clipBack()).
     // A drag of the clipboard left over from before.
     if (shared(CLIP_DRAG)) setShared(CLIP_DRAG, null);
-    // The open hunk reviews: polled here, shared with the other copies as
-    // "ram.hunk.sessions".
-    this.sessions = new Sessions();
-    cx.timer.every(1000, cx => {
-      if (window()?.active) this.sessions.tick(cx, labelled(HUNK_LABEL).size > 0);
-    });
     // Commands for keys or the CLI (every copy hears them; this one acts):
     // ram.meta (meta at SP; again: the space level), ram.space (the space level
-    // at the bright BP), ram.hunk (the space you work in's review: its last
-    // one, else the menu; on a review: back), ram.git (lazygit), ram.rg
-    // (search, search.js), ram.follow, ram.enter (the e square), ram.bp (BP moves to SP),
-    // ram.peek (P: meta's sticks, or the space level's peek strip, on or off),
-    // ram.changes (the main stick's view), ram.credits (credits.js),
-    // ram.settings (settings.js), ram.files and ram.stack (the side column's
-    // Files or its stack, in the view you're in: sideShow(); files.js),
-    // ram.keys (RAM's key list, keys.js; ^b ? asks for it in RAM), ram.clip
-    // (the clipboard in $EDITOR, ^b y), ram.zoom,
-    // ram.back. "focus": the keyboard, handed straight back.
+    // at the bright BP), ram.git (lazygit, in the space on screen), ram.rg
+    // (search, search.js), ram.follow, ram.bp (BP moves to SP), ram.peek (P:
+    // meta's sticks, on or off; nothing in the space level), ram.changes (Rift
+    // in the SP view's side column), ram.credits (credits.js), ram.settings
+    // (settings.js), ram.files and ram.stack (the side column's Files or its
+    // stack, in the view you're in: sideShow(); files.js), ram.keys (RAM's key
+    // list, keys.js; ^b ? asks for it in RAM), ram.clip (the clipboard in
+    // $EDITOR, ^b y), ram.zoom, ram.back (from a tool's tab, back where you
+    // came from). "focus": the keyboard, handed straight back.
     cx.spawn(async cx => {
       for (;;) {
         const c = await nextCommand();
@@ -489,19 +561,17 @@ export default class Ram extends View {
         if (c === "focus") { run("pane.go", { direction: "down" }); continue; }
         if (c === "meta" || c === "zoom") this.goMeta();
         else if (c === "space") this.enter();
-        else if (c === "hunk") this.goHunk(cx);
-        else if (c === "git") { const s = frameSpace(); if (s) this.openLazygit(s, cx); }
+        else if (c === "git") { const s = this.toolSpace(); if (s) this.openLazygit(s, cx); }
         else if (c === "rg") this.search(cx);
         else if (c === "follow") this.toggleFollow();
-        else if (c === "enter") setShared("ram.enter", shared("ram.enter") !== true);
         else if (c === "bp") this.bpHere();
-        else if (c === "peek") {
-          if (lvl === "meta") setShared(STICKS, shared(STICKS) === false);
-          else setShared("ram.peek", shared("ram.peek") === false);
-        }
-        // ^b d: Rift in the SP view's side column (again: the main stick
-        // back). From the BP view it goes to the SP view and shows Rift.
-        else if (c === "changes") this.sideShow(lvl === "meta" && riftOn("meta") && !sidebarHidden() ? "stack" : "rift");
+        // ^b P: the sticks under the SP view's terminal (the BP view has
+        // nothing under its own).
+        else if (c === "peek") { if (lvl === "meta") setShared(STICKS, shared(STICKS) === false); }
+        // ^b d: Rift in the SP view's side column, with the keyboard, as ^b F
+        // shows Files (^b S brings the main stick back). From the BP view it
+        // goes to the SP view and shows Rift.
+        else if (c === "changes") this.sideShow("rift");
         else if (c === "back") this.back(cx);
         else if (c === "credits") openCredits();
         else if (c === "settings") openSettings();
@@ -544,14 +614,169 @@ export default class Ram extends View {
     if (what === "rift") claim(RIFT_CLAIM);
   }
 
+  // ---------------------------------------------------------------- the copy's jobs, on one timer
+
+  // A copy's timer runs only when one of its jobs can find something (in
+  // Herdr's engine every timer call costs, finding something or not): as
+  // the copy draws (render(): Herdr draws a copy again when what it read
+  // changed, in its timers too) and as a batch of a repo it watches comes
+  // (git.js), never sooner than TICK_SOON after that, nor than TICK_GAP
+  // after its last run (a burst of draws or batches is one run, as one tick
+  // of the old 250 ms timer was), plus MS (paths git is being asked about:
+  // its answer first).
+  wakeTick(cx, ms = 0) {
+    this.ticks?.wake(cx, Math.max(Date.now() + TICK_SOON + ms, this.ticks.last + TICK_GAP));
+  }
+  // The copy's jobs, each run when it can find something; when the soonest
+  // of them can next (none: only when woken again). Each job runs whatever
+  // another one did (one that throws, or says no time, is thrown after the
+  // rest ran: the timer runs them all again a moment on, ui.js Ticker).
+  tick(cx) {
+    const role = this.role, jobs = [["git", () => this.gitJob(cx)]];
+    // (The side column hidden, ^b b: Herdr doesn't draw it, so the panel it
+    // showed reads nothing until it's drawn again: no folder listed, no diff
+    // read and no other machine asked every few seconds for a panel nobody
+    // sees. Rift stops as it does when the column shows something else (its
+    // marks and open diffs kept). Files keeps its place, what's marked, the
+    // cursor, a filter and a find: its job just doesn't run, and its keys
+    // leave the hint bar; drawn again, it shows as it was, and its next tick
+    // reads what changed meanwhile (on this computer its folder's watch said
+    // so; another machine's folder is read again).)
+    const hidden = role === "side" && sidebarHidden() === true;
+    if (hidden) { this.files?.dropBar(); this.rift?.hide(); }
+    if (role === "side") jobs.push(["LANG", () => this.langJob(cx)], ["Files", () => hidden ? Infinity : this.files?.tick(cx) ?? Infinity],
+      ["Rift", () => this.rift?.tick(cx) ?? Infinity], ["machines", () => this.machinesJob(cx)], ["tails", () => this.tailsJob(cx)],
+      ["plain", () => this.plainJob(cx)]);
+    else if (role === "rams") jobs.push(["exits", () => this.exitsJob(cx)], ["tails", () => this.tailsJob(cx)], ["halves", () => this.halvesJob()]);
+    else if (!role) jobs.push(["layout", () => this.layoutJob(cx)], ["clip", () => this.clipJob(cx)], ["tails", () => this.tailsJob(cx)]);
+    let next = Infinity, failed = null;
+    for (const [name, job] of jobs) {
+      try {
+        const at = job();
+        if (typeof at !== "number" || Number.isNaN(at)) throw new Error(`RAM's ${name} job (${role || "strip"}) said no time to run next: ${at}`);
+        next = Math.min(next, at);
+      } catch (e) { failed ??= e; }
+    }
+    if (failed) throw failed;
+    return next;
+  }
+  // Its git (git.js): Herdr is read only when something can have changed:
+  // the copy drew since (its draw saw what Herdr changed: render()), or
+  // git.js has something for it (Git.wants(): a batch, a look due); else it
+  // only takes what other copies found (Git.take()). Not drawn since its
+  // last tick (hidden), the tick reads the spaces itself.
+  gitJob(cx) {
+    const g = this.gitInfo;
+    const drew = this.draws !== this.gitDraws;
+    if (drew || g.wants()) {
+      this.gitDraws = this.draws;
+      // (The sticks hidden: their copy stops watching the repos too, and
+      // reads nothing more until it's drawn again.)
+      if (this.role === "rams" && !sticksShown()) { g.idle(); return Infinity; }
+      const seen = drew && this.sawDraws === this.draws;
+      g.tick(seen ? null : spaces(), seen ? null : panes(), cx);
+    } else if (!g.idling) g.take(cx);
+    return g.nextAt();
+  }
+
+  // The BP view's GIT line on a folder of this computer that git.js found
+  // isn't a repository (side() notes it as it draws that line: gitPlain).
+  // git init there from anywhere but a command ending in that folder's own
+  // terminal or GIT's dialog makes a git folder nothing tells git.js about
+  // (it watches repositories only), so while the column shows that line
+  // (the BP view, the column not hidden, the window active) the folder is
+  // looked at for one every PLAIN_MS, as Rift looks at the folders it shows
+  // (git.js lookForGit(): a file read, no git run; one there, git.js looks,
+  // and GIT says it). When next.
+  plainJob(cx) {
+    if (!this.gitPlain || level() !== "space" || !window()?.active) return Infinity;
+    // (Hidden, the column isn't drawn: nothing clears gitPlain, and no GIT line shows.)
+    if (sidebarHidden() === true) return Infinity;
+    const now = Date.now();
+    if (now - (this.plainAt ?? 0) >= PLAIN_MS) { this.plainAt = now; this.gitInfo.lookForGit([this.gitPlain], cx); }
+    return this.plainAt + PLAIN_MS + 1;
+  }
+
+  // .rodata's machines, from `hc machine ls` (their states and why): asked
+  // again when Herdr's own list of them changes (machines(): one added or
+  // gone, its document loading, ready or unavailable; Herdr draws this copy
+  // again then, as this reads it), and every MACHINES_MS while the window
+  // is active and one isn't both connected and ready (the words for one
+  // that's down change without that list: needs login, needs an update;
+  // and one connected whose document isn't ready can drop without it
+  // changing), or hc hasn't answered the last ask (it failed: core busy, a
+  // restart). When next.
+  machinesJob(cx) {
+    const key = machinesKey(), now = Date.now();
+    if (key !== this.machinesKey) { this.machinesKey = key; this.refreshMachines(cx); }
+    if (!window()?.active || this.machinesSettled()) return Infinity;
+    if (now - (this.machinesAt ?? 0) >= MACHINES_MS) this.refreshMachines(cx);
+    return this.machinesAt + MACHINES_MS;
+  }
+  // Every machine connected (hc's word) with its document ready (Herdr's),
+  // as hc answered the newest ask (machinesOk: not while it's on its way,
+  // nor once it failed): then any change to one changes Herdr's list.
+  machinesSettled() {
+    return this.machinesOk === true && (this.machines ?? []).every(m => m.state === "connected") && (machines() ?? []).every(m => !m.name || m.layout === "ready");
+  }
   refreshMachines(cx) {
+    this.machinesAt = Date.now();
+    // (An older ask's answer that lands after this one was made is dropped.)
+    const ask = this.machinesAsk = (this.machinesAsk ?? 0) + 1;
+    this.machinesOk = false;
     cx.spawn(async cx => {
       try {
         const r = await hc(["machine", "ls", "--json"]);
-        if (r.code === 0) this.machines = (JSON.parse(r.stdout).machines ?? []).filter(m => !m.temporary);
+        if (r.code === 0 && ask === this.machinesAsk) {
+          const list = (JSON.parse(r.stdout).machines ?? []).filter(m => !m.temporary);
+          this.machinesOk = true;
+          // Drawn again only when the list says something else.
+          if (JSON.stringify(list) !== JSON.stringify(this.machines)) { this.machines = list; cx.notify(); }
+        }
       } catch (_) { /* keep the last list */ }
-      cx.notify();
     });
+  }
+
+  // The running commands' last lines (procs.js Tail): every TAILS_MS while
+  // one runs, the window is active and this copy shows them (the side
+  // column's heap in the BP view, the column not hidden; the sticks while
+  // they show; the strip keeps a command's last line for when it ends). A
+  // command starting or ending changes PROCS (shared), which draws every
+  // copy again: that wakes this. When next.
+  tailsJob(cx) {
+    const state = shared(PROCS) ?? {};
+    const on = window()?.active === true && (this.role === "side" ? level() === "space" && sidebarHidden() !== true
+      : this.role === "rams" ? sticksShown() : true);
+    if (!on || !Object.values(state).some(e => !e.done)) { this.tail.tick([], new Set(Object.keys(state)), cx); return Infinity; }
+    const now = Date.now();
+    if (now - (this.tailsAt ?? 0) >= TAILS_MS) {
+      this.tailsAt = now;
+      this.readTails(cx, this.role === "side" ? () => activeSpace()?.id ?? "" : null);
+    }
+    return this.tailsAt + TAILS_MS;
+  }
+
+  // LANG (the BP view's side column): the shown space's repo read again
+  // when its HEAD moves (langs.js). Herdr is read only when the column drew
+  // since (another space shown, another view) or git's look at that place
+  // changed (a commit: another HEAD), or a read of that repo git couldn't
+  // answer is due again (a minute on, while it shows: one of a repo you've
+  // left waits until it shows again). When next.
+  langJob(cx) {
+    if (!this.langs) return Infinity;
+    const g0 = this.langKey ? this.gitInfo.found(this.langKey) : undefined;
+    const due = this.langs.dueAt(this.langOn, this.langTop);
+    if (this.draws === this.langDraws && g0 === this.langGit && Date.now() < due) return due;
+    this.langDraws = this.draws;
+    const s = level() === "space" ? activeSpace() : null, ps = s ? panes() : [];
+    const d = s ? place(s, ps) : null;
+    this.langKey = d ? JSON.stringify([s.machine ?? null, d]) : null;
+    const g = this.langKey ? this.gitInfo.found(this.langKey) : undefined;
+    this.langGit = g;
+    this.langOn = s?.machine ?? null;
+    this.langTop = g?.top ?? null;
+    if (g?.top) this.langs.tick(s.machine, g.top, g.oid ?? g.branch, cx);
+    return this.langs.dueAt(this.langOn, this.langTop);
   }
 
   update(data) {
@@ -564,9 +789,15 @@ export default class Ram extends View {
     this.lastSaved = Date.now();
   }
 
+  // The agents gone from the sticks (missing: no terminal of Herdr's has
+  // them) told apart: ended (dead, `hc ls --all` lists them finished) or
+  // unavailable (core didn't list them). Asked while one hasn't ended
+  // (exitsDue()): one just gone EXITS_MS after the last ask, one core
+  // didn't list again a minute after (UNLISTED_MS: its machine may come
+  // back with it finished), or at once when its machine comes back; one
+  // that ended stays so. Drawn again only when that says something else.
   checkExits(cx) {
-    if (this.busy || !window()?.active || Date.now() - this.lastCheck < 10000 ||
-      !this.history.some(a => a.missing)) return;
+    if (this.busy || !window()?.active || Date.now() < this.exitsDue()) return;
     this.busy = true;
     this.lastCheck = Date.now();
     cx.spawn(async cx => {
@@ -576,21 +807,83 @@ export default class Ram extends View {
         const r = await exec("hc", ["ls", "--all", "--json"]);
         if (r.code === 0) listing = JSON.parse(r.stdout);
       } catch (_) { /* Missing, offline or malformed is unavailable, never proof of exit. */ }
+      const was = ghostsKey(this.history);
       this.history = confirm(this.history, listing, Date.now());
       this.save();
       this.busy = false;
-      cx.notify();
+      if (ghostsKey(this.history) !== was) cx.notify();
     });
+  }
+  // When core is next asked about the agents gone (Infinity: every one
+  // ended): one never asked, or listed live, EXITS_MS after the last ask;
+  // one the listing didn't have UNLISTED_MS after that listing; never
+  // sooner than EXITS_MS after the last ask (core unreachable: no listing
+  // comes, and the ask isn't made again at once).
+  exitsDue() {
+    let at = Infinity;
+    for (const a of this.history) {
+      if (!a.missing || a.dead) continue;
+      at = Math.min(at, Math.max(this.lastCheck + EXITS_MS, a.asked ? a.asked + UNLISTED_MS : 0));
+    }
+    return at;
+  }
+  // The sticks' gone agents while they show and the window is active: a
+  // machine back (Herdr's machines(): its document ready again) has its
+  // unlisted ones asked about at once; core is asked when due. When next.
+  exitsJob(cx) {
+    if (!window()?.active || !sticksShown()) return Infinity;
+    const ready = new Set(machines().filter(m => m.layout === "ready").map(m => m.name ?? ""));
+    const back = [...ready].filter(m => this.exitsReady && !this.exitsReady.has(m));
+    this.exitsReady = ready;
+    if (back.length) this.history = this.history.map(a => a.missing && !a.dead && back.includes(a.machine ?? "") ? { ...a, asked: null } : a);
+    if (back.length) this.lastCheck = 0;
+    if (Date.now() >= this.exitsDue() && !this.busy) {
+      this.update(readScene(this));
+      this.checkExits(cx);
+    }
+    return this.exitsDue();
+  }
+
+  // A level's own resize or show/hide on its way (2 s at most), a dragged
+  // width holding still (300 ms): looked at every LAYOUT_MS while one waits
+  // and the window is active (only an active window can be dragged; the
+  // strip draws again as it becomes active); nothing otherwise. When next.
+  layoutJob(_cx) {
+    if (!this.sideWant && !this.hideWant && !this.sideDrag) return Infinity;
+    if (!window()?.active) return Infinity;
+    const now = Date.now();
+    if (now - (this.layoutAt ?? 0) >= LAYOUT_MS) {
+      this.layoutAt = now;
+      this.watchSide(level());
+      this.keepSide();
+      this.watchHidden(level());
+    }
+    return this.sideWant || this.hideWant || this.sideDrag ? this.layoutAt + LAYOUT_MS : Infinity;
+  }
+
+  // The clipboard (Herdr has no event for it): read each CLIP_MS while the
+  // window is active, so the button turns red at most a second after a
+  // copy; never while it isn't (Herdr draws the strip again as the window
+  // becomes active, and that first tick reads it at once). Its editors that
+  // quit (clipBack()): looked at each tick, so as the strip draws (an
+  // editor's terminal that goes draws it again: its draw reads terminals()),
+  // inactive too; one's text not on the clipboard yet (clipFlush()): written
+  // again a moment on, or once the window is active again. When next.
+  clipJob(cx) {
+    let next = Math.min(this.clipBack(cx), this.clipFlush(cx));
+    if (window()?.active) {
+      const now = Date.now();
+      if (now - (this.clipAt ?? 0) >= CLIP_MS) { this.clipAt = now; this.watchClip(cx, true); }
+      next = Math.min(next, this.clipAt + CLIP_MS);
+    }
+    return next;
   }
 
   // Animations pause while the window is inactive.
   motion() { return window()?.active === true; }
 
-  // A command's key after the prefix ("d" for ^b d), from keys.json.
-  key(command) { return shortcut(command).split(" ").slice(1).join(" "); }
-
-  // A space's marker for its open hunk reviews (◆n), or null.
-  marker(spaceId) { return marker(this.reviewCount?.get(spaceId) ?? 0); }
+  // A command's key after the prefix ("d" for ^b d), from keys.json, as RAM writes it.
+  key(command) { return keyText(shortcut(command).split(" ").slice(1).join(" ")); }
 
   // ---------------------------------------------------------------- levels
 
@@ -666,27 +959,6 @@ export default class Ram extends View {
     cx.spawn(async () => show(to));
   }
 
-  // The peek strip's block, shown while it has something to show, as tall as the
-  // space level's side column says (shared PEEK_H, sharePeekHeight()), else its
-  // layout's 180 px.
-  applyPeek(want, cx) {
-    const kept = Number(shared(PEEK_H)), px = Number.isFinite(kept) && kept >= PEEK_MIN ? kept : 180;
-    if (want && this.peekPx !== px) {
-      this.peekPx = px;
-      cx.spawn(async () => run("layout.resize", { id: "ram-peek", px }));
-    }
-    if (this.peekShown === want) return;
-    this.peekShown = want;
-    cx.spawn(async () => run(want ? "layout.show" : "layout.hide", { id: "ram-peek" }));
-  }
-
-  // The side column (space level): the peek strip's height, PX design px (whole px,
-  // and only when it changed: a resize moves the terminal's rows).
-  sharePeekHeight(px, cx) {
-    const want = Math.max(PEEK_MIN, Math.round(px));
-    if (shared(PEEK_H) !== want) cx.spawn(async () => setShared(PEEK_H, want));
-  }
-
   // Whether the side column's edge was dragged: the layout's width for it
   // moved away from where it settled after the level's own resize (that one
   // is waited for, up to 2 s, so it never counts as a drag).
@@ -724,9 +996,8 @@ export default class Ram extends View {
   // What shows is the level's place: in meta SP follows it, in the space level
   // the frame (the space you work in) and its BP do (a tool's tab is never a BP).
   // When a tool's tab shows, where you were is kept (came); when it closes (the
-  // tool quit) you go back there. The review shown last in each space is kept
-  // for ^b r. Nothing is tracked while a tool's tab is being opened, or until a
-  // level's place shows (restore()).
+  // tool quit) you go back there. Nothing is tracked while a tool's tab is
+  // being opened, or until a level's place shows (restore()).
   track(lvl, cx) {
     const now = shownPlace();
     if (!now || opening()) return;
@@ -734,7 +1005,15 @@ export default class Ram extends View {
       if (now.tab !== this.restoring.tab && Date.now() - this.restoring.at < 3000) return;
       this.restoring = null;
     }
-    const tool = isToolTab(now.tab), was = this.shown, set = (k, v) => cx.spawn(async () => setShared(k, v));
+    // A tool's tab is known by its terminal's label, which Herdr tells mods
+    // only on its next look at the terminals (twice a second), after the tab
+    // already shows: the tab RAM just made for a tool (TOOL_MADE) is a tool's
+    // from the start. And a tool's tab on screen stays one until it goes: a
+    // tool that quits can leave Herdr's list of terminals a moment before
+    // its tab closes.
+    const m = shared(TOOL_MADE), made = m && Date.now() - (Number(m.at) || 0) < 5000 ? m.tab : null, was = this.shown;
+    const tool = isToolTab(now.tab) || now.tab === made || (was?.tool === true && was.tab === now.tab);
+    const set = (k, v) => cx.spawn(async () => setShared(k, v));
     this.shown = { ...now, level: lvl, tool };
     if (was?.tool && was.tab !== now.tab && !live(was)) { if (this.backFromTool(lvl, was, cx)) return; }
     else if (tool && was && !was.tool && was.tab !== now.tab) set(CAME, { level: was.level, space: was.space, tab: was.tab, pane: was.pane });
@@ -746,10 +1025,6 @@ export default class Ram extends View {
       if (shared(FRAME) !== now.space) set(FRAME, now.space);
       const bp = shared(BP) ?? {};
       if (!tool && bp[now.space] !== now.tab) set(BP, { ...bp, [now.space]: now.tab });
-    }
-    if (isHunkTab(now.tab)) {
-      const last = shared("ram.hunk.last") ?? {};
-      if (last[now.space] !== now.tab) set("ram.hunk.last", { ...last, [now.space]: now.tab });
     }
   }
 
@@ -799,28 +1074,31 @@ export default class Ram extends View {
 
   // ^b I, a click on SP's mark: the bright BP moves to SP's tab (its space is
   // now the one you work in; a tool's tab never is a BP, so then only the
-  // space changes). In the space level that shows it; from meta, only with
-  // the e square on.
+  // space changes). In the space level that shows it; in meta you stay (the
+  // space level shows it when you go there).
   bpHere() {
     const sp = spPlace();
     if (!sp) return;
     setShared(FRAME, sp.space);
     if (!isToolTab(sp.tab)) setShared(BP, { ...(shared(BP) ?? {}), [sp.space]: sp.tab });
     if (level() === "space") show(sp);
-    else if (shared("ram.enter") === true) { goTo(sp); setShared("ram.zoom", "space"); }
   }
 
   // ---------------------------------------------------------------- tools
 
-  // Where a tool opened now shows: meta stays meta while the e square is off
-  // (the tool shows in meta's pane, so SP moves onto it); else the space level.
-  toolLevel() { return level() === "meta" && shared("ram.enter") !== true ? "meta" : "space"; }
+  // The space a tool opens in: the one on screen, in the view you're in: SP's
+  // in the SP view (the tab it shows), the frame's in the BP view (the space
+  // it shows, the one you work in). The tool shows in that view (in the SP
+  // view SP moves onto it), and quitting it goes back where you were (track()).
+  toolSpace() {
+    if (level() !== "meta") return frameSpace();
+    const sp = spPlace();
+    return (sp && spaces().find(s => s.id === sp.space)) ?? activeSpace() ?? null;
+  }
 
-  // Show a tool's open tab, in toolLevel().
+  // Show a tool's open tab, in the view you're in.
   showTool(tabId) {
-    if (!tabId) return;
-    if (this.toolLevel() === "space" && level() === "meta") { goTo({ tab: tabId }); setShared("ram.zoom", "space"); }
-    else run("tab.select", { id: tabId });
+    if (tabId) run("tab.select", { id: tabId });
   }
 
   // What a space's tools open on: the top of the repo it's named after, else
@@ -841,9 +1119,15 @@ export default class Ram extends View {
   // a lazygit tab is open there already.
   openTool(s, cx, kind) {
     const tool = TOOLS[kind], folder = this.toolFolder(s);
-    if (folder === undefined) { this.noRepo(s, undefined, tool); return; }
+    if (folder === undefined) { this.checking(s); return; }
     if (!folder) { notify({ title: `Nowhere for ${tool.name}`, body: `${s.name} has no folder yet.`, level: "info", timeout: 4000 }); return; }
     if (kind === "lazygit" && this.gitInfo?.info(s, panes()) === null && !this.toolTab(s, tool, folder)) {
+      // (A git too old for RAM's reads says nothing of the folder: not GIT's
+      // dialog, whose git init would be for a folder that may be a repo.)
+      if (this.gitInfo.common.tooOld(s.machine)) {
+        notify({ title: "git is too old here", body: `${this.gitInfo.common.gitWords(s.machine)}.`, level: "info", timeout: 5000 });
+        return;
+      }
       this.gitInit(s, folder);
       return;
     }
@@ -855,15 +1139,14 @@ export default class Ram extends View {
 
   // A tool (TOOLS) at FOLDER in space S: its tab for that folder if one is open,
   // else a new tab there, named after the tool and the folder and labelled for
-  // RAM. It shows in toolLevel() (a new tab shows as Herdr makes it; ram.opening
-  // keeps RAM from moving anything meanwhile).
+  // RAM. It shows in the view you're in (a new tab shows as Herdr makes it;
+  // ram.opening keeps RAM from moving anything meanwhile).
   openToolAt(s, cx, kind, folder) {
     const tool = TOOLS[kind], open = this.toolTab(s, tool, folder);
     if (open) { this.showTool(open.id); return; }
     if (opening()) return;
-    const into = this.toolLevel(), name = `${tool.name} ${folder.replace(/\/+$/, "").split("/").pop()}`;
+    const name = `${tool.name} ${folder.replace(/\/+$/, "").split("/").pop()}`;
     setShared("ram.opening", { space: s.id, at: Date.now() });
-    if (into !== level()) setShared("ram.zoom", into);
     cx.spawn(async cx => {
       const fail = body => notify({ title: `Couldn't open ${tool.name}`, body, level: "error" });
       try {
@@ -872,7 +1155,11 @@ export default class Ram extends View {
         let made = {};
         try { made = JSON.parse(r.stdout || "{}"); } catch (_) { made = {}; }
         if (r.code !== 0 || made.error || !made.terminal) fail(made.error || r.stderr.trim() || "herdr-app do tab.new failed");
-        else if (!tool.own) await hc(["label", made.terminal, `${tool.label}=${folder}`]);
+        else {
+          // Its label reaches RAM only after the tab shows: track() knows the tab now.
+          if (made.tab) setShared(TOOL_MADE, { tab: made.tab, at: Date.now() });
+          if (!tool.own) await hc(["label", made.terminal, `${tool.label}=${folder}`]);
+        }
       } catch (e) { fail(String(e?.message ?? e)); }
       setShared("ram.opening", null);
       cx.notify();
@@ -912,132 +1199,16 @@ export default class Ram extends View {
   // A stick's git line: lazygit for that stick's space.
   openLazygitIn(s, cx) { this.openLazygit(spaces().find(x => x.id === s.id) ?? s, cx); }
 
-  // ---------------------------------------------------------------- hunk (hunk.js)
-
-  // The reviews RAM opened in space S (hunk.js reviewsIn()).
-  reviewsHere(s) { return s ? reviewsIn(reviews(), s.id) : []; }
-
-  // ^b r, HUNK's header: on a review, back where you came from; else the
-  // review shown last in the space you work in (for its repo), or its latest,
-  // or the menu when it has none.
-  goHunk(cx) {
-    const now = shownTab();
-    if (now && isHunkTab(now.id)) { this.back(cx); return; }
-    const s = frameSpace();
-    if (!s) return;
-    const top = this.gitInfo?.info(s, panes())?.top;
-    const mine = top ? forRepo(this.reviewsHere(s), top) : [];
-    if (!mine.length) { this.hunkMenu(s); return; }
-    const last = shared("ram.hunk.last")?.[s.id];
-    this.showTool((mine.find(e => e.tab === last) ?? mine.at(-1)).tab);
-  }
-
-  // The menu of what to open (a dialog: this mod, role hunk-menu). It needs the
-  // space's repo; without one a note says so.
-  hunkMenu(s) {
-    if (!s) return;
-    const g = this.gitInfo?.info(s, panes());
-    if (!g) { this.noRepo(s, g, { name: "hunk" }); return; }
-    // 310 high: the ref, the six commands and the hint line, as drawn.
-    openOverlay({ mod: "ram", kind: "dialog", width: 470, height: 310,
-      props: { role: "hunk-menu", space: s.id, name: s.name, repo: g.name } });
-  }
-
-  // What the menu picked (shared "ram.hunk.open", taken once, fresh ones only):
-  // a new tab at the space's repo running hunk, named after what it shows,
-  // labelled ram.hunk=<what>, and moved to the end so the space's own tabs keep
-  // their numbers. A plain diff loads the repo's saved notes (.hunk/notes.json)
-  // when there are some, as hunk-open does.
-  takeHunkRequest(cx) {
-    const req = shared("ram.hunk.open");
-    if (!req || req.at === this.hunkReq || Date.now() - (req.at ?? 0) > 10000) return;
-    this.hunkReq = req.at;
-    cx.spawn(async () => setShared("ram.hunk.open", null));
-    this.openHunk(req, cx);
-  }
-
-  openHunk(req, cx) {
-    const s = spaces().find(x => x.id === req.space) ?? frameSpace();
-    const cmd = COMMANDS.find(c => c.id === req.cmd) ?? COMMANDS[0];
-    const g = s ? this.gitInfo?.info(s, panes()) : null;
-    if (!s) return;
-    if (!g) { this.noRepo(s, g, { name: "hunk" }); return; }
-    if (opening()) return;
-    const ref = cmd.ref ? String(req.ref ?? "").trim() : "";
-    const label = labelOf(cmd, ref), last = s.tabs.length + 1, into = this.toolLevel();
-    setShared("ram.opening", { space: s.id, at: Date.now() });
-    if (into !== level()) setShared("ram.zoom", into);
-    cx.spawn(async cx => {
-      const fail = body => notify({ title: "Couldn't open hunk", body, level: "error" });
-      try {
-        let args = cmd.args(ref);
-        if (cmd.notes && !ref) {
-          const f = await exec("test", ["-f", `${g.top}/.hunk/notes.json`], { on: s.machine ?? null });
-          if (f.code === 0) args = [...args, "--agent-context", ".hunk/notes.json", "--agent-notes"];
-        }
-        const r = await exec("herdr-app", ["do", "tab.new", "--space", s.id, "--name", `hunk ${label}`, "--folder", g.top,
-          "--argv", JSON.stringify(["exec", "hunk", ...args])]);
-        let made = {};
-        try { made = JSON.parse(r.stdout || "{}"); } catch (_) { made = {}; }
-        if (r.code !== 0 || made.error || !made.terminal) fail(made.error || r.stderr.trim() || "herdr-app do tab.new failed");
-        else {
-          await hc(["label", made.terminal, `${HUNK_LABEL}=${label}`]);
-          if (made.tab) run("tab.move", { id: made.tab, index: last });
-          this.sessions?.soon();
-        }
-      } catch (e) { fail(String(e?.message ?? e)); }
-      setShared("ram.opening", null);
-      cx.notify();
-    });
-  }
-
-  // A review's x (its line under HUNK, while the pointer is on it; x with the
-  // keyboard): closes its tab, after asking when it has notes (they go with it
-  // unless saved with /hunk save).
-  closeHunk(id, e, size, shown) {
-    const t = theme();
-    return div().id(id).size(size).flex_none().flex().items_center().justify_center().rounded(2)
-      .text_color(shown ? t.muted : "#00000000")
-      .when(shown, el => hint(el.cursor_pointer().hover(st => st.bg(t.hover).text_color(RED)), id,
-        "Close this review \u00b7 Click: close its tab (asks first when it has notes)", "", 1))
-      .on_mouse_down("left", (_e, cx) => { if (shown) cx.stop_propagation(); })
-      .on_click((_e, cx) => {
-        if (!shown) return;
-        cx.stop_propagation();
-        this.closeReview(e);
-      })
-      .child(svg("mods/pane/close.svg").size(size * 0.7));
-  }
-
-  closeReview(e) {
-    const notes = (e.mine ?? 0) + (e.agent ?? 0);
-    if (!e.tab) return;
-    if (!notes) { run("tab.close", { id: e.tab }); return; }
-    openOverlay({ mod: "confirm", kind: "dialog", width: 440, height: 180, props: {
-      title: `Close hunk ${nameOf(e)}?`,
-      detail: `Its ${notes} ${notes === 1 ? "note goes" : "notes go"} with it, unless saved first (/hunk save).`,
-      command: { name: "tab.close", args: { id: e.tab, confirmed: true } } } });
-  }
-
-  // The open reviews per space, for the markers (counted once per render).
-  countReviews() {
-    const n = new Map();
-    for (const e of reviews()) if (e.space) n.set(e.space, (n.get(e.space) ?? 0) + 1);
-    this.reviewCount = n;
-  }
-
-  // ^b g, GIT or ^b r while git hasn't looked yet, or ^b r where there's no
-  // repo: say so. G undefined: its folder hasn't been looked at yet (it takes
-  // a moment after a cd).
-  noRepo(s, g, tool) {
+  // ^b g or GIT while git hasn't looked at the space's folder yet (it takes a
+  // moment after a cd): say so.
+  checking(s) {
     const folder = this.gitInfo?.folders(s, panes())[0] ?? s.folder ?? "";
     const where = folder && folder.startsWith(home()) ? "~" + folder.slice(home().length) : folder || s.name;
-    if (g === undefined) notify({ title: "Checking git", body: `Still looking at ${where}. Try again in a moment.`, level: "info", timeout: 3000 });
-    else notify({ title: "Not a git repo", body: `${where} isn't in a git repository, so ${tool.name} has nothing to open.`, level: "info", timeout: 4000 });
+    notify({ title: "Checking git", body: `Still looking at ${where}. Try again in a moment.`, level: "info", timeout: 3000 });
   }
 
-  // ^b r on a review (ram.back too): back where you came from, in that level;
-  // else, in the space level, the space's BP.
+  // ram.back, on a tool's tab: back where you came from, in that level; else,
+  // in the space level, the space's BP.
   back(cx) {
     const came = shared(CAME), to = live(came);
     if (to) {
@@ -1152,14 +1323,24 @@ export default class Ram extends View {
     if (!sameProcs(prev, next)) setShared(PROCS, next);
   }
 
-  // Read the running commands' last lines (Tail): those in space SPACE (null:
-  // every space; the strip's copy keeps a command's last line for when it ends).
-  readTails(cx, spaceId = null) {
-    const state = shared(PROCS) ?? {}, ps = panes(), all = spaces();
+  // Read the running commands' last lines (Tail): those in the space ONLY()
+  // names (null: every space; the strip's copy keeps a command's last line
+  // for when it ends). Nothing running (the usual case): only the shared
+  // list is read.
+  readTails(cx, only = null) {
+    const state = shared(PROCS) ?? {};
     const keep = new Set(Object.keys(state));
+    if (!Object.values(state).some(e => !e.done)) { this.tail.tick([], keep, cx); return; }
+    const ps = panes(), all = spaces(), spaceId = only ? only() : null;
+    // (Each terminal's pane and each tab's space, found once for every command.)
+    const paneOf = new Map(), spaceOfTab = new Map();
+    if (spaceId !== null) {
+      for (const p of ps) if (!paneOf.has(p.terminal)) paneOf.set(p.terminal, p);
+      for (const s of all) for (const t of s.tabs ?? []) if (!spaceOfTab.has(t.id)) spaceOfTab.set(t.id, s.id);
+    }
     const spaceOf = address => {
-      const p = ps.find(x => x.terminal === address);
-      return p ? all.find(x => x.tabs?.some(t => t.id === p.tab))?.id ?? null : null;
+      const p = paneOf.get(address);
+      return p ? spaceOfTab.get(p.tab) ?? null : null;
     };
     const want = Object.entries(state).filter(([address, e]) => !e.done && (spaceId === null || spaceOf(address) === spaceId)).map(([a]) => a);
     this.tail.tick(want, keep, cx);
@@ -1174,12 +1355,11 @@ export default class Ram extends View {
     setShared(PROCS, next);
   }
 
-  // Top right: the two views by their pointers, SP▸ (the SP view: every space
-  // as a stick) and BP▸ (the BP view: the space you work in, at its BP), the
-  // one you're in lit. While SP is on an agent that needs you, SP▸ turns red
-  // and pulses. Then the settings button: RAM's settings window (settings.js),
-  // where the side column (b), what's under the terminal (P), follow (f) and e
-  // are, each view's own. Their hints say where a click goes.
+  // Top right: the clipboard's button, then the two views by their pointers,
+  // SP▸ (the SP view: every space as a stick) and BP▸ (the BP view: the space
+  // you work in, at its BP), the one you're in lit. While SP is on an agent
+  // that needs you, SP▸ turns red and pulses. Their hints say where a click
+  // goes. (RAM's settings are the side column's Settings button's ⇧-click.)
   levelButtons(data) {
     const t = theme(), lvl = level(), s = frameSpace();
     const sp = spPlace(), asking = sp ? askingIn(data, sp.tab).length : 0;
@@ -1187,7 +1367,7 @@ export default class Ram extends View {
       const el = hint(h_flex().id(id).relative().w(LEVEL_W).h(26 * U).flex_none()
         .items_center().justify_center().rounded(2).border(1)
         .border_color(alarm ? RED : here ? AMBER : t.input).when(alarm, b => b.bg("#3a1118")).when(here && !alarm, b => b.bg(AMBER + "1f"))
-        .cursor_pointer().hover(st => st.bg(t.hover)), id, tip, terse(key))
+        .cursor_pointer().hover(st => st.bg(t.hover)), id, tip, key)
         .on_mouse_down("left", stop)
         .on_click((_e, cx) => { cx.stop_propagation(); action(cx); })
         .child(div().text_size(12 * U).font_semibold().text_color(alarm ? "#ffd0d4" : markColor).child(mark));
@@ -1207,61 +1387,108 @@ export default class Ram extends View {
       .child(button("ram-level-meta", "SP\u25b8", lvl === "meta", AMBER, () => this.goMeta(),
         `SP view${inIt(lvl === "meta")}: ${spSays} \u00b7 Click: ${lvl === "meta" ? "the BP view" : "go there"}`, shortcut("ram.meta"), asking > 0))
       .child(button("ram-level-space", "BP\u25b8", lvl === "space", BP_ON, () => this.enter(),
-        `BP view${inIt(lvl === "space")}: ${bpSays}${lvl === "space" ? "" : " \u00b7 Click: go there"}`, shortcut("ram.space")))
-      .child(hint(div().id("ram-settings-open").size(26 * U).flex_none().flex().items_center().justify_center().rounded(2)
-        .border(1).border_color(t.input).cursor_pointer().hover(st => st.bg(t.hover)), "ram-settings-open",
-        "RAM's settings: the side column, the sticks, the peek strip, follow and e, for each view \u00b7 Click: open them",
-        terse(shortcut("ram.settings")))
-        .on_mouse_down("left", stop)
-        .on_click((_e, cx) => { cx.stop_propagation(); openSettings(); })
-        .child(svg(SLIDERS).size(14 * U).flex_none().text_color(t.muted)));
+        `BP view${inIt(lvl === "space")}: ${bpSays}${lvl === "space" ? "" : " \u00b7 Click: go there"}`, shortcut("ram.space")));
   }
 
   // ---------------------------------------------------------------- the clipboard
 
-  // The clipboard's button: lit while it has text. Drag it onto a Rift line
-  // and that text goes there, waiting, as a paste does (Rift sees the drag
-  // through CLIP_DRAG); onto a terminal, Herdr types the path of a file
-  // holding it (written as the pointer reaches the button). A click (^b y)
-  // opens it in $EDITOR, in a tab of its own; when the editor quits, what's
-  // in the file goes back on the clipboard. A selection in a terminal copies
-  // itself (Herdr's copy_on_select), so the button needs no copy of its own.
+  // The clipboard's button, in one of three looks: plain; lit (amber) while
+  // its editor is open (clipEditing()); red while the clipboard holds
+  // something new (clipFresh()): other text than it held when the button was
+  // last seen (the pointer on it, a click or ^b y, a press to drag it) or its
+  // editor last put back. Drag it onto a Rift line and that text goes there,
+  // waiting, as a paste does (over the marked lines when there are some;
+  // Rift sees the drag through CLIP_DRAG); onto a
+  // terminal, Herdr types the path of a file holding it (written as the
+  // pointer reaches the button). A click (^b y) opens it in $EDITOR, in a tab
+  // of its own; when the editor quits, what's in the file goes back on the
+  // clipboard. A selection in a terminal copies itself (Herdr's
+  // copy_on_select), so the button needs no copy of its own. A clipboard
+  // too big for a file of Rift's (clipBig) is neither dragged nor edited,
+  // and the hint says so.
   clipButton(t) {
-    const has = this.clipHas === true;
+    const has = this.clipHas === true, editing = clipEditing(), fresh = this.clipFresh(), big = has && this.clipBig === true;
     const file = has && this.clipFile?.text === this.clipText ? this.clipFile.path : null;
-    const n = has ? this.clipText.split("\n").length : 0;
+    const n = has ? this.clipLines : 0;
+    const color = fresh ? RED : editing ? AMBER : null;
+    // The looks in words, for the hint bar (new: also while the pointer that
+    // saw it new stays on the button, which is plain again by then).
+    const notes = [has && (fresh || this.clipNewHover) && "new since you last looked", editing && "its editor is open"].filter(Boolean);
+    const said = notes.length ? ` (${notes.join("; ")})` : "";
     const el = hint(div().id("ram-clip").size(26 * U).flex_none().flex().items_center().justify_center().rounded(2)
-      .border(1).border_color(has ? AMBER : t.input).when(has, b => b.bg(AMBER + "1f"))
+      .border(1).border_color(color ?? t.input).when(fresh, b => b.bg("#3a1118")).when(!fresh && editing, b => b.bg(AMBER + "1f"))
       .cursor_pointer().hover(st => st.bg(t.hover)), "ram-clip",
-      has ? `The clipboard: ${n} ${n === 1 ? "line" : "lines"} \u00b7 Click: edit it in your editor (it goes back on the clipboard when you quit)`
-        + " \u00b7 Drag: onto a Rift line to paste it there, onto a terminal to type the path of a file holding it"
-        : "The clipboard is empty \u00b7 A selection in a terminal copies itself", terse(shortcut("ram.clip")), 0,
-      (on, cx) => { if (on) this.prepClip(cx); })
-      .on_mouse_down("left", (_e, cx) => { cx.stop_propagation(); if (has) setShared(CLIP_DRAG, { at: Date.now() }); })
+      has ? `The clipboard: ${n} ${n === 1 ? "line" : "lines"}${said}` + (big ? ` \u00b7 Too big to edit or drag (more than ${CLIP_MAX} characters)`
+        : " \u00b7 Click: edit it in your editor (it goes back on the clipboard when you quit)"
+        + " \u00b7 Drag: onto a Rift line to paste it there (over the marked lines, if any), onto a terminal to type the path of a file holding it")
+        : `The clipboard is empty${said} \u00b7 A selection in a terminal copies itself`, shortcut("ram.clip"), 0,
+      (on, cx) => this.hoverClip(on, cx))
+      .on_mouse_down("left", (_e, cx) => { cx.stop_propagation(); this.seeClip(cx); if (has && !big) setShared(CLIP_DRAG, { at: Date.now() }); })
       .on_click((_e, cx) => { cx.stop_propagation(); if (shared(CLIP_DRAG)) setShared(CLIP_DRAG, null); this.editClip(cx); })
-      .child(svg(CLIP_ICON).size(14 * U).flex_none().text_color(has ? AMBER : t.muted));
+      .child(svg(CLIP_ICON).size(14 * U).flex_none().text_color(color ?? t.muted));
     return file ? el.drag_paths([file], { on: null }) : el;
   }
-  // Every second while the window is active: whether the clipboard has text.
-  watchClip(cx) {
-    if (!window()?.active) return;
+  // Whether the clipboard holds something new: other text than what counts
+  // as seen (clipSeen).
+  clipFresh() { return this.clipHas === true && this.clipSeen !== undefined && this.clipText !== this.clipSeen; }
+  // What the clipboard holds now counts as seen: the button isn't red.
+  seeClip(cx) {
+    if (this.clipSeen === this.clipText) return;
+    this.clipSeen = this.clipText;
+    cx.notify();
+  }
+  // The pointer comes onto the button (ON) or leaves it. On it: the clipboard
+  // read and its file written (prepClip()), and what it holds is seen; the
+  // hint says it was new while the pointer stays.
+  hoverClip(on, cx) {
+    this.clipHover = on;
+    if (!on) {
+      if (this.clipNewHover) { this.clipNewHover = false; cx.notify(); }
+      return;
+    }
+    this.prepClip(cx);
+    this.clipNewHover = this.clipFresh();
+    this.seeClip(cx);
+  }
+  // Every second while the window is active: what the clipboard holds. Its
+  // first look counts as seen (nothing is new yet), and so does any while
+  // the pointer is on the button.
+  watchClip(cx, active = window()?.active) {
+    if (!active) return;
+    this.clipSure = false;
     let text = "";
     try { text = cx.read_from_clipboard() ?? ""; } catch (_) { text = ""; }
     text = String(text);
+    if (this.clipSeen === undefined || this.clipHover || this.clipPending?.text === text) this.clipSeen = text;
+    if (this.clipIs(text)) cx.notify();
+  }
+  // What the clipboard holds (TEXT, as read), kept with its count of lines
+  // (as a person counts them: a last newline ends the last line) and whether
+  // it's too big to edit or drag (over MAX_OUT), worked out once a text (a
+  // copied log of a few MB is 6 to 19 ms of Herdr's engine, too long for
+  // every draw of the strip). Whether that changed.
+  clipIs(text) {
     const has = text.length > 0;
-    if (has === this.clipHas && (!has || text === this.clipText)) return;
+    if (has === this.clipHas && (!has || text === this.clipText)) return false;
     this.clipHas = has;
     this.clipText = has ? text : "";
-    cx.notify();
+    this.clipLines = has ? text.split("\n").length - (text.endsWith("\n") ? 1 : 0) : 0;
+    this.clipBig = text.length > MAX_OUT;
+    return true;
   }
   // The pointer reached the button: the file a drag carries, written now
-  // (named after what's in it, so the same text is the same file).
+  // (named after what's in it, so the same text is the same file; one too
+  // big for it is neither written nor hashed). What
+  // wl-copy put there for its editor with the window in the back (clipSure)
+  // stays what it holds until the window is active again: Herdr's read in the
+  // back on Wayland says what the clipboard held as the window went.
   prepClip(cx) {
     let text = "";
     try { text = cx.read_from_clipboard() ?? ""; } catch (_) { text = ""; }
     text = String(text);
-    if (text !== this.clipText || (text.length > 0) !== this.clipHas) { this.clipHas = text.length > 0; this.clipText = text; cx.notify(); }
-    if (!this.clipHas || this.clipFile?.text === text || this.clipWriting === text) return;
+    if (this.clipSure && window()?.active !== true) text = this.clipText;
+    if (this.clipIs(text)) cx.notify();
+    if (!this.clipHas || this.clipBig || this.clipFile?.text === text || this.clipWriting === text) return;
     this.clipWriting = text;
     cx.spawn(async cx => {
       const d = await outDir(null);
@@ -1270,41 +1497,52 @@ export default class Ram extends View {
       if (w?.path && this.clipText === text) { this.clipFile = { text, path: w.path }; cx.notify(); }
     });
   }
-  // A click (^b y): the clipboard in $EDITOR, in the space you work in, as a
-  // tool's tab (quitting it goes back where you were).
+  // A click (^b y): the clipboard in $EDITOR, in the space on screen
+  // (toolSpace()), as a tool's tab (quitting it goes back where you were).
+  // What it holds is seen. One too big for a file of Rift's is said, at once.
   editClip(cx) {
     let text = "";
     try { text = cx.read_from_clipboard() ?? ""; } catch (_) { text = ""; }
     text = String(text);
+    if (this.clipIs(text)) cx.notify();
+    this.seeClip(cx);
     if (!text.length) { notify({ title: "The clipboard is empty", body: "Copy something first.", level: "info", timeout: 3000 }); return; }
+    if (text.length > MAX_OUT) {
+      notify({ title: "The clipboard is too big to edit", body: `RAM edits and drags up to ${CLIP_MAX} characters.`, level: "info", timeout: 4000 });
+      return;
+    }
     cx.spawn(async cx => {
-      const d = await outDir(null);
-      const w = d.dir ? await writeOut(d.dir, `clip-${hash(text)}.txt`, text, null) : null;
+      const d = await outDir(null), h = d.dir ? hash(text) : "";
+      const w = d.dir ? await writeOut(d.dir, `clip-${h}.txt`, text, null) : null;
       if (!w?.path) { notify({ title: "Couldn't open the clipboard", body: d.error ?? w?.error ?? "", level: "error" }); return; }
-      this.openClip(w.path, text, cx);
+      this.openClip(w.path, text, h, cx);
     });
   }
-  openClip(path, text, cx) {
-    const s = frameSpace();
+  // (H: TEXT's hash, as its file is named.)
+  openClip(path, text, h, cx) {
+    const s = this.toolSpace();
     if (!s) return;
     const open = s.tabs.find(t => toolFolderOf(t.id, CLIP_LABEL) === path);
     if (open) { this.showTool(open.id); return; }
     if (opening()) return;
     // What it was, so quitting without a change puts nothing back (what you
     // copied meanwhile stays on the clipboard).
-    setShared(CLIP_EDITS, { ...(shared(CLIP_EDITS) ?? {}), [path]: { at: Date.now(), nl: text.endsWith("\n"), seen: false, hash: hash(text) } });
-    const into = this.toolLevel(), dir = path.replace(/\/[^/]*$/, "") || "/";
+    setShared(CLIP_EDITS, { ...(shared(CLIP_EDITS) ?? {}), [path]: { at: Date.now(), nl: text.endsWith("\n"), seen: false, hash: h } });
+    const dir = path.replace(/\/[^/]*$/, "") || "/";
     setShared("ram.opening", { space: s.id, at: Date.now() });
-    if (into !== level()) setShared("ram.zoom", into);
     cx.spawn(async cx => {
       const fail = body => notify({ title: "Couldn't open the clipboard", body, level: "error" });
       try {
         const r = await exec("herdr-app", ["do", "tab.new", "--space", s.id, "--name", "clipboard", "--folder", dir,
-          "--argv", JSON.stringify(["exec", "sh", "-c", 'exec "${EDITOR:-vi}" "$1"', "sh", path])]);
+          "--argv", JSON.stringify(["exec", "sh", "-c", EDITOR_SH, "sh", path])]);
         let made = {};
         try { made = JSON.parse(r.stdout || "{}"); } catch (_) { made = {}; }
         if (r.code !== 0 || made.error || !made.terminal) fail(made.error || r.stderr.trim() || "herdr-app do tab.new failed");
-        else await hc(["label", made.terminal, `${CLIP_LABEL}=${path}`]);
+        else {
+          // Its label reaches RAM only after the tab shows: track() knows the tab now.
+          if (made.tab) setShared(TOOL_MADE, { tab: made.tab, at: Date.now() });
+          await hc(["label", made.terminal, `${CLIP_LABEL}=${path}`]);
+        }
       } catch (e) { fail(String(e?.message ?? e)); }
       setShared("ram.opening", null);
       cx.notify();
@@ -1314,21 +1552,22 @@ export default class Ram extends View {
   // in the file goes back on the clipboard (without a last newline the
   // editor added when the clipboard had none), unless it's what was opened:
   // then nothing changed, and what you copied since stays. One that never
-  // opened is let go after 20 s.
+  // opened is let go after CLIP_LET_GO. When one may be let go next.
   clipBack(cx) {
     const edits = shared(CLIP_EDITS) ?? {}, paths = Object.keys(edits);
-    if (!paths.length) return;
+    if (!paths.length) return Infinity;
     const live = new Set(terminals().filter(t => t.labels?.[CLIP_LABEL]).map(t => t.labels[CLIP_LABEL]));
-    let next = null;
+    let next = null, at = Infinity;
     for (const path of paths) {
       const e = edits[path];
       if (live.has(path)) { if (!e.seen) { next ??= { ...edits }; next[path] = { ...e, seen: true }; } continue; }
-      if (!e.seen && Date.now() - (e.at ?? 0) < 20000) continue;
+      if (!e.seen && Date.now() - (e.at ?? 0) < CLIP_LET_GO) { at = Math.min(at, (e.at ?? 0) + CLIP_LET_GO); continue; }
       next ??= { ...edits };
       delete next[path];
       if (e.seen) this.saveClip(path, e, cx);
     }
     if (next) setShared(CLIP_EDITS, next);
+    return at;
   }
   saveClip(path, e, cx) {
     cx.spawn(async cx => {
@@ -1338,13 +1577,85 @@ export default class Ram extends View {
         try { const r = await exec("cat", ["--", path]); text = r.code === 0 ? r.stdout : null; } catch (_) { text = null; }
       }
       if (text === null) return;
-      if (!e.nl && text.endsWith("\n")) text = text.slice(0, -1);
-      if (e.hash && hash(text) === e.hash) return;
-      cx.write_to_clipboard(text);
-      this.clipHas = text.length > 0;
-      this.clipText = text;
-      cx.notify();
+      const trim = !e.nl && text.endsWith("\n");
+      if (trim) text = text.slice(0, -1);
+      // (What was opened is at most MAX_OUT long, writeOut()'s most: a longer
+      // text is a change, and isn't hashed.)
+      if (e.hash && text.length <= MAX_OUT && hash(text) === e.hash) return;
+      // On Linux, by wl-copy when it's Wayland's and wl-clipboard is there
+      // (WL_CLIP_SH: there at once, front or back, or something else was
+      // copied meanwhile, which stays). Elsewhere, and when wl-copy can't, by
+      // Herdr (clipFlush()): at once, and read back; on Wayland only while
+      // the window is active.
+      const how = window()?.platform === "macos" ? "mac" : await clipWayland(path, trim);
+      if (how === "ok") {
+        this.clipSaved(text, cx);
+        // (In the back Herdr's read can't see it: prepClip().)
+        this.clipSure = window()?.active !== true;
+        return;
+      }
+      if (how === "other") { this.clipPending = null; return; }
+      this.clipPending = { text, seen: undefined, at: 0, tries: 0, away: false, wayland: how !== "mac" && how !== "x11" };
+      const next = this.clipFlush(cx);
+      if (Number.isFinite(next)) this.ticks?.wake(cx, next);
     });
+  }
+  // What an editor saved, on the clipboard through Herdr (saveClip()):
+  // written, and read back. A Mac's and X11's clipboards take a write from
+  // the back too and say at once what they hold: it's there then. On Wayland
+  // a window knows the clipboard only while it has the keyboard (the
+  // compositor tells it of a change only then: in the back its read says
+  // what the clipboard held as it went, from Herdr's own memory when the
+  // last copy was Herdr's), and Herdr's write does nothing in the back
+  // without the pointer (the Linux PC's run 4c): so it's written, and a read
+  // believed, only while the window is active; in the back it waits for the
+  // window to be active again (Herdr draws the strip then, and its tick
+  // comes: clipJob()). In front a write is there a moment on (the
+  // compositor's answer): read again CLIP_CHECK on, and written again that
+  // often CLIP_TRIES times, then each CLIP_MS until it's there (a compositor
+  // that wants a newer key press or click, as wlroots' do, takes it after
+  // the next one; coming back to the front starts the quick ones again).
+  // Something else copied meanwhile stays, and ours is dropped: SEEN, what
+  // the clipboard held before ours (on Wayland as the window last saw it).
+  // An empty read is no copy, and says nothing of what was there before (it
+  // is also what Herdr's read says when it knows nothing): the next text
+  // read is taken for that. When next.
+  clipFlush(cx) {
+    const p = this.clipPending;
+    if (!p) return Infinity;
+    const read = () => { try { return String(cx.read_from_clipboard() ?? ""); } catch (_) { return ""; } };
+    const active = window()?.active === true, now = Date.now();
+    if (p.wayland && !active) {
+      if (p.seen === undefined) p.seen = read() || null;
+      p.away = true;
+      return Infinity;
+    }
+    if (p.seen === undefined) p.seen = read() || null;
+    else {
+      const was = read();
+      if (was === p.text) return this.clipSaved(p.text, cx);
+      if (was && p.seen !== null && was !== p.seen) { this.clipPending = null; return Infinity; }
+      if (p.seen === null) p.seen = was || null;
+      if (!active) { p.away = true; return Infinity; }
+      if (p.away) p.tries = 0;
+      else if (p.tries) {
+        const gap = p.tries < CLIP_TRIES ? CLIP_CHECK : CLIP_MS;
+        if (now - p.at < gap) return p.at + gap;
+      }
+    }
+    p.at = now; p.tries++; p.away = false;
+    cx.write_to_clipboard(p.text);
+    if (read() === p.text) return this.clipSaved(p.text, cx);
+    if (!active) { p.away = true; return Infinity; }
+    return now + CLIP_CHECK;
+  }
+  // It's there: what its editor put back is seen (nothing new).
+  clipSaved(text, cx) {
+    this.clipPending = null;
+    this.clipIs(text);
+    this.clipSeen = this.clipText;
+    cx.notify();
+    return Infinity;
   }
 
   // ---------------------------------------------------------------- the keyboard in the side column
@@ -1352,8 +1663,8 @@ export default class Ram extends View {
   // ctrl-b h moves the keyboard into the side column (it's "focusable", and
   // pane.go sends it "focus"). Its clickable parts are listed as they're drawn
   // (reach()), one outlined: ↑↓ (or j k) move, Enter does what a click does,
-  // x what an ✕ does, r renames, ← → fold the main stick's spaces, and Esc
-  // gives the keyboard back to the terminal. While it has the keyboard, the
+  // r renames, ← → fold the main stick's spaces, and Esc gives the keyboard
+  // back to the terminal. While it has the keyboard, the
   // keys row shows the keys for the outlined part instead.
   kbStart() { this.kbList = []; }
 
@@ -1369,7 +1680,19 @@ export default class Ram extends View {
     if (!this.handle) return;
     this.kb = { at: this.kb?.at ?? 0, since: Date.now() };
     this.handle.focus();
+    this.tookKeys();
   }
+  // The line being typed in the panel the view you're in shows (Rift's or
+  // Files'), while it's open: the keys the column gets go to it.
+  typingLine() {
+    const panel = sidePanel(level());
+    const row = panel === "rift" ? this.rift?.typing : panel === "files" ? this.files?.typing : null;
+    return row && !row.done && row.state ? row : null;
+  }
+  // The column took the keyboard: a dialog or menu open since before this
+  // takes it back (keepKeys()), as this may have taken it from one. When,
+  // and a count, so two in one millisecond are two.
+  tookKeys() { this.tookN = (this.tookN ?? 0) + 1; setShared(KB_TOOK, { at: Date.now(), n: this.tookN }); }
   // A click in Files (or ^b F, the switch's Files) gives the column the
   // keyboard, as ctrl-b h does: Herdr moves it here from the terminal
   // (pane.go left; in a tab split side by side, one step per pane), so it
@@ -1421,7 +1744,7 @@ export default class Ram extends View {
     cx.notify();
   }
 
-  // A clickable part, ACT its keys: { open, close, rename, fold(open), hint }.
+  // A clickable part, ACT its keys: { open, rename, fold(open), scroll, hint }.
   // The outlined one is drawn with a cyan outline over it.
   reach(el, id, act) {
     const at = this.kbList?.length ?? 0;
@@ -1437,6 +1760,10 @@ export default class Ram extends View {
   kbRoot(el, cx) {
     if (!this.handle) return el;
     return el.key_context(SIDE_CONTEXT).track_focus(this.handle).on_key_down((e, cx) => this.kbKey(e, cx))
+      // ⇧ going down or up mid-drag says what a drag of Rift's lines carries
+      // (rift.js modifiers()): Herdr tells only the element with the
+      // keyboard and those around it, and a press in Rift asks for it.
+      .on_modifiers_changed((e, cx) => { if (this.rift && sidePanel(level()) === "rift") this.rift.modifiers(e, cx); })
       .on_action("ram_side.tab", (_e, cx) => this.kbKey({ key: "tab", keystroke: "tab", modifiers: {} }, cx));
   }
   // A keys.json reload drops a script's bindings, so this runs at each ^b h too.
@@ -1472,7 +1799,6 @@ export default class Ram extends View {
     if (k === "down" || k === "j") this.kb.at = Math.min(list.length - 1, this.kb.at + 1);
     else if (k === "up" || k === "k") this.kb.at = Math.max(0, this.kb.at - 1);
     else if (k === "enter") it?.open?.(cx);
-    else if (k === "x") it?.close?.(cx);
     else if (k === "r") it?.rename?.(cx);
     else if (k === "left" || k === "right") it?.fold?.(k === "right", cx);
     else return;
@@ -1500,17 +1826,16 @@ export default class Ram extends View {
     if (!this.kbOn() || sidePanel(level()) !== "stack") return this.keysRow(compact);
     const t = theme(), it = (this.kbList ?? [])[Math.max(0, Math.min(this.kb.at, (this.kbList ?? []).length - 1))];
     const part = (k, what) => h_flex().gap(4 * U).flex_none().items_center()
-      .child(div().text_size(10.5 * U).font_semibold().text_color(AMBER).child(k))
+      .child(div().text_size(10.5 * U).font_semibold().text_color(AMBER).child(keyText(k)))
       .child(div().text_size(10.5 * U).text_color(t.muted).child(what));
     const row = h_flex().id("ram-kb-keys").h(KEYS_H).flex_none().px(10 * U).gap(10 * U).items_center().overflow_hidden()
       .border_t(1).border_color(CYAN);
     return row
-      .child(part("\u2191\u2193", "move"))
-      .when(Boolean(it?.open), el => el.child(part("\u23ce", it.hint ?? "open")))
-      .when(Boolean(it?.close), el => el.child(part("x", "close")))
+      .child(part("up down", "move"))
+      .when(Boolean(it?.open), el => el.child(part("enter", it.hint ?? "open")))
       .when(Boolean(it?.rename), el => el.child(part("r", "rename")))
-      .when(Boolean(it?.fold), el => el.child(part("\u2190\u2192", "fold")))
-      .child(part("esc", "back"));
+      .when(Boolean(it?.fold), el => el.child(part("left right", "fold")))
+      .child(part("escape", "back"));
   }
 
   // ---------------------------------------------------------------- shared parts
@@ -1542,7 +1867,7 @@ export default class Ram extends View {
     return h_flex().id("ram-rg").h(15 * U).px(5 * U).gap(4 * U).flex_none().items_center().rounded(2)
       .border(1).border_color(t.input)
       .cursor_pointer().hover(st => st.bg(t.hover))
-      .when(true, el => hint(el, "ram-rg", `Search ${s.name} \u00b7 Click: the search window, at the terminal you're in`, terse(full)))
+      .when(true, el => hint(el, "ram-rg", `Search ${s.name} \u00b7 Click: the search window, at the terminal you're in`, full))
       .on_mouse_down("left", stop)
       .on_click((_e, cx) => { cx.stop_propagation(); this.search(cx, s); })
       .children(k ? [div().text_size(10 * U).font_semibold().text_color(AMBER).child(k)] : [])
@@ -1560,7 +1885,7 @@ export default class Ram extends View {
     return div().id("ram-new-space").w(size).h(size).flex_none().flex().items_center().justify_center().rounded(2)
       .border(1).border_dashed().border_color(t.input).text_size(15 * U).text_color(t.muted).cursor_pointer()
       .hover(st => st.bg(t.hover).text_color(AMBER))
-      .when(true, el => hint(el, "ram-new-space", "New space \u00b7 Click: push a new space onto the stack", terse(k)))
+      .when(true, el => hint(el, "ram-new-space", "New space \u00b7 Click: push a new space onto the stack", k))
       .on_mouse_down("left", stop)
       .on_click((_e, cx) => { cx.stop_propagation(); run("space.new"); }).child("+");
   }
@@ -1577,7 +1902,7 @@ export default class Ram extends View {
     return this.mini(`tab-new-${s.id}`, "+", `Push a frame: a new tab in ${s.name} \u00b7 Click: the menu of what to start (a terminal or an agent)`, () => {
       run("space.select", { id: s.id });
       openOverlay({ mod: "new-menu", kind: "popup", width: 250, height: 512 });
-    }, side, terse(k));
+    }, side, k);
   }
 
   // A tab's own x, shown while the pointer is on that tab: closes it, as
@@ -1588,14 +1913,16 @@ export default class Ram extends View {
     return div().id(id).size(size).flex_none().flex().items_center().justify_center().rounded(2)
       .text_color(shown ? t.muted : "#00000000")
       .when(shown, el => hint(el.cursor_pointer().hover(st => st.bg(t.hover).text_color(RED)), id,
-        "Close this tab \u00b7 Click: close it (Herdr asks first only for a space's last tab)", terse(shortcut("tab.close")), 1))
+        "Close this tab \u00b7 Click: close it (Herdr asks first only for a space's last tab)", shortcut("tab.close"), 1))
       .on_mouse_down("left", (_e, cx) => { if (!shown) return; cx.stop_propagation(); })
       .on_click((_e, cx) => { if (!shown) return; cx.stop_propagation(); run("tab.close", { id: tabId }); })
       .child(svg("mods/pane/close.svg").size(size * 0.7));
   }
 
-  // Which tab the pointer is on (its x shows).
+  // Which tab the pointer is on (its x shows). (A drawing of the sticks
+  // notes the frames it draws: rams() lets go of one it no longer draws.)
   hovering(id) {
+    this.hoverable?.add(id);
     return (hovered, cx) => {
       if (hovered) this.hoverTab = id;
       else if (this.hoverTab === id) this.hoverTab = null;
@@ -1690,35 +2017,25 @@ export default class Ram extends View {
         .text_color(state === "blocked" ? "#ffd0d4" : state === "dead" ? t.dim : t.foreground).child(blockText(a)));
   }
 
-  // Wide enough for its name, its widest frame and its git line (up to a cap).
-  regionWidth(s, data, sum) {
-    const kids = a => (data.descendants.get(a.address) ?? []).reduce((m, k) => m + this.blockW(k, true) + 4 * U, 0);
-    const row = f => SP_W + NUM_W + ARROW_W + 14 * U + f.windows.reduce((n, a) => n + this.blockW(a) + 4 * U + kids(a), 0);
-    const head = (64 + Math.min(28, (s.name || "").length) * 7.5) * U;
-    const words = [sum?.head?.text, ...(sum?.marks ?? []).map(m => m.short)].filter(Boolean);
-    const foot = 12 * U + words.reduce((n, w) => n + w.length * CHAR_W + 6 * U, 0) + 2 * (22 + 6) * U;
-    return Math.min(REGION_MAX_W, Math.max(REGION_MIN_W, head, foot, ...s.floors.map(row)));
-  }
-
   // A space as a stick of memory, as tall as its block: STACK frames (tabs,
-  // each pointing at its blocks) from the top, free space, HEAP (its agents, the
-  // oldest at the bottom) growing up, its git line, and the gold pins.
+  // each pointing at its blocks) over the dashed divider, HEAP (its agents,
+  // the oldest at the bottom) growing up under it, each in a half of its own
+  // that scrolls (halves.js), its git line, and the gold pins.
   region(s, i, data, width, sum, height) {
-    const t = theme(), live = data.spaces.find(x => x.id === s.id);
-    const blocked = data.blockers.filter(a => a.space === s.id).length;
+    const t = theme(), live = data.spaceById.get(s.id);
+    const blocked = faultsIn(data, s.id);
     const done = doneIn(data, s.id);
     // Every row fits inside the stick: its border (1 px each side) and a row's
     // padding (6 * U each side) leave INNER px, and each row's parts are sized
     // to it here, so nothing is cut off at the stick's edge.
     const inner = width - 2 - 12 * U, GAP = 6 * U;
-    // The header: address, name (a few letters at least), ◆n, @machine, faults,
+    // The header: address, name (a few letters at least), @machine, faults,
     // finished agents (+n). In a narrow stick FAULT n becomes !n, +n goes, then
     // @machine truncates and goes (the hint and the dashed outline still say
     // where the space is).
-    const mark = this.marker(s.id), markW = mark ? textW(`\u25c6${this.reviewCount?.get(s.id) ?? 0}`, 10 * U) + 2 * U : 0;
     const faultW = compact => textW(compact ? `!${blocked}` : `FAULT ${blocked}`, (compact ? 10 : 10.5) * U) + (compact ? 6 : 8) * U + 2;
     const headUsed = (compact, withDone = done > 0) => textW(ADDR(i), 11 * U) + GAP + Math.min(textW(s.name ?? "", 12 * U), textW("abc", 12 * U))
-      + (mark ? GAP + markW : 0) + (blocked ? GAP + faultW(compact) : 0) + (withDone ? GAP + finishedW(done) : 0);
+      + (blocked ? GAP + faultW(compact) : 0) + (withDone ? GAP + finishedW(done) : 0);
     const tight = blocked > 0 && headUsed(false) > inner;
     const showDone = done > 0 && headUsed(tight) <= inner;
     const machineW = s.machine ? Math.min(textW(`@${s.machine}`, 10.5 * U), 70 * U, inner - headUsed(tight, showDone) - GAP) : 0;
@@ -1729,23 +2046,19 @@ export default class Ram extends View {
       .on_click(() => { if (live) this.go(s.id); })
       .child(div().flex_none().text_size(11 * U).text_color(CYAN).child(ADDR(i)))
       .child(div().flex_1().min_w(0).truncate().text_size(12 * U).font_semibold().text_color(s.active ? AMBER : t.foreground).child(s.name))
-      .children(mark ? [mark] : [])
       .when(machineW >= textW("@ab", 10.5 * U), el => el.child(div().flex_none().max_w(machineW).truncate().text_size(10.5 * U)
         .text_color(t.dim).child(`@${s.machine}`)))
       .when(blocked > 0, el => el.child(fault(blocked, tight, `headfault-${s.id}`)))
       .when(showDone, el => el.child(finished(done, `headdone-${s.id}`)));
     const label = text => div().h(LABELS_H).flex_none().px(6 * U).text_size(10 * U).text_color(t.dim).child(text);
-    // What fits: frames get up to 55% of the room (the shown one always
-    // stays), the heap what's left (the ones that need you first). A "+n more"
-    // row only where it fits: both labels count them all.
+    // STACK's frames over HEAP's blocks (the newest on top, the oldest at the
+    // bottom), each half as tall as the other whatever it holds (halves.js):
+    // the box's inside less its fixed parts (the header, both labels, the
+    // divider, the gap and the git line), shared out equally. Each half
+    // scrolls; its labels count them all.
     const born = bornOf(data);
     const heap = heapOf(data, s.id).sort((a, b) => born(b) - born(a));
-    const room = Math.max(0, height - (HEADER_H + 2 * LABELS_H + BOTTOM_H + PINS_H + 20 * U));
-    const fr = fit(s.floors.length, FRAME_H, room * 0.55, false, 1);
-    const floors = pick(s.floors, fr.rows), hidden = fr.more ? s.floors.length - floors.length : 0;
-    const hp = fit(heap.length, HEAP_H, room - (floors.length + (hidden ? 1 : 0)) * FRAME_H, false);
-    const keep = new Set([...new Set([...heap.filter(a => a.status === "blocked"), ...heap])].slice(0, hp.rows));
-    const shownHeap = heap.filter(a => keep.has(a));
+    const room = Math.max(0, height - PINS_H - 2 - (HEADER_H + 2 * LABELS_H + DIVIDER_H + 8 * U + BOTTOM_H)) / 2;
     // A frame row: its pointers' mark, &n (*n where a pointer points), then the
     // arrow and the blocks (fitBlocks). SP is on one frame in all the sticks;
     // each stick's BP is on its work tab, white on the space you work in and dim
@@ -1757,8 +2070,9 @@ export default class Ram extends View {
     const spTab = this.spAt?.tab ?? null, retTab = this.retAt?.tab ?? null;
     const bpId = live ? workTab(live)?.id : null, bright = Boolean(live) && this.frameId === s.id;
     const bpColor = bright ? BP_ON : t.dim;
-    const procOf = new Map(data.procs.map(p => [p.address, p]));
-    const frames = floors.map(f => {
+    // (The commands by terminal, found once for every stick.)
+    const procOf = data.procOf ??= new Map(data.procs.map(p => [p.address, p]));
+    const frameRow = f => {
       const real = live && live.tabs?.some(x => x.id === f.id);
       const isSP = f.id === spTab, isBP = f.id === bpId, isRET = f.id === retTab, here = isSP;
       const lazygit = Boolean(real && isLazygitTab(f.id));
@@ -1775,9 +2089,9 @@ export default class Ram extends View {
       const bpTip = bright ? "BP\u25b8: your work tab here, the one the BP view shows" : `BP\u25b8: ${s.name}'s work tab`;
       const ptrTip = isSP ? `SP\u25b8${isBP ? " and BP\u25b8" : ""}: the tab the SP view shows \u00b7 Click: BP here`
         : [isBP && bpTip, isRET && "RET\u25b8: follow takes SP back here once you've answered"].filter(Boolean).join(" \u00b7 ");
-      if (ptrTip) hint(sp, `ptr-${f.id}`, ptrTip, isSP ? terse(shortcut("ram.bp")) : "", 1);
+      if (ptrTip) hint(sp, `ptr-${f.id}`, ptrTip, isSP ? shortcut("ram.bp") : "", 1);
       if (isSP) sp.cursor_pointer().on_mouse_down("left", stop).on_click((_e, cx) => { cx.stop_propagation(); this.bpHere(); });
-      if (isSP && this.motion()) sp.loop("opacity", { from: 0.45, to: 1, period: 1000 });
+      if (isSP && this.spPulsing) sp.loop("opacity", { from: 0.45, to: 1, period: 1000 });
       // The arrow from &n to its blocks: a line, then the drawn head (it carries the
       // line on to its tip), both centered on the row so they meet; a working tab
       // sends a green dot along it.
@@ -1810,8 +2124,8 @@ export default class Ram extends View {
       if (!real) return row;
       return this.dragMarks(this.droppable(row, "tab", f.id, s.id, from => this.moveTab(s.id, from, f.id)),
         "tab", f.id, live.tabs.map(x => x.id), "y");
-    });
-    const heapRows = shownHeap.map(a => {
+    };
+    const heapRow = a => {
       const red = a.status === "blocked", fin = a.status === "done", ptr = a.tab === spTab || a.tab === bpId;
       const ref = REF(a.tab_index, ptr), name = `${a.program?.name || "agent"}${a.child ? " \u21b3" : ""}`, status = STATUS[a.status] ?? "";
       // Its light, &n, name, what it's doing and its state, in INNER px: in a
@@ -1832,13 +2146,25 @@ export default class Ram extends View {
         .child(div().flex_1().min_w(0).truncate().text_size(11 * U).text_color(t.dim).child(besides(a)))
         .when(showStatus, el => el.child(div().flex_none().text_size(10.5 * U).when(fin, d => d.font_semibold())
           .text_color(red ? RED : fin ? CYAN : t[a.status] ?? t.dim).child(status)));
-    });
-    const more = (n, what) => div().h(FRAME_H).flex_none().px(6 * U).flex().items_center().text_size(10 * U).text_color(t.dim).child(`+${n} more ${what}`);
+    };
+    // What each half brings into view (halves.js), as SP or BP moves there
+    // (follow too): the frame SP is on in this space, else the stick's BP,
+    // and that tab's agent (one that needs you first).
+    const pointed = s.floors.some(f => f.id === spTab) ? spTab : bpId;
+    const pointedHeap = heap.filter(a => a.tab === pointed);
+    const heapAt = pointedHeap.find(a => a.status === "blocked") ?? pointedHeap[0] ?? null;
+    const hv = this.halvesOf(s.id), zoom = settings()?.zoom;
+    const stackHalf = half(hv.stack, { id: `region-stack-${s.id}`, room, zoom, scale: this.screen?.scale,
+      target: pointed && s.floors.some(f => f.id === pointed) ? `frame-${pointed}` : null,
+      items: s.floors.map(f => ({ key: `frame-${f.id}`, h: FRAME_H, draw: () => frameRow(f) })) });
+    const heapHalf = half(hv.heap, { id: `region-heap-${s.id}`, room, zoom, scale: this.screen?.scale, bottom: true,
+      target: heapAt ? `alloc-${heapAt.address}` : null,
+      items: heap.map(a => ({ key: `alloc-${a.address}`, h: HEAP_H, draw: () => heapRow(a) })) });
     // Its git as marks (↑2 ±3 ⌂, or ✓); the hint says them in words on one line.
     const repo = Boolean(live && sum?.repo);
     const bottom = h_flex().h(BOTTOM_H).flex_none().px(6 * U).gap(6 * U).items_center().border_t(1).border_color(t.border)
       .child(h_flex().id(`git-${s.id}`).flex_1().min_w(0).h_full().gap(6 * U).items_center().overflow_hidden().text_size(11 * U)
-        .when(repo, el => hint(el.cursor_pointer().hover(st => st.bg(t.hover)), `git-${s.id}`, `${sum.tip} \u00b7 Click: lazygit`, terse(shortcut("lazygit")))
+        .when(repo, el => hint(el.cursor_pointer().hover(st => st.bg(t.hover)), `git-${s.id}`, `${sum.tip} \u00b7 Click: lazygit`, shortcut("lazygit"))
           .on_mouse_down("left", stop)
           .on_click((_e, cx) => { cx.stop_propagation(); this.openLazygitIn(live, cx); }))
         .when(Boolean(sum?.head?.text), el => el.child(headGroup(sum.head, t.muted)))
@@ -1848,12 +2174,9 @@ export default class Ram extends View {
     const box = v_flex().relative().w(width).flex_1().min_h(0).rounded(2).bg(s.active ? "#0f1c15" : "#0b130f")
       .border(1).border_color(navigating() === s.id ? CYAN : s.active ? AMBER : t.border)
       .when(Boolean(s.machine), el => el.border_dashed())
-      .child(header).child(label(`STACK \u2193  ${s.floors.length}`)).children(frames)
-      .when(hidden > 0, el => el.child(more(hidden, "frames")))
-      .child(div().flex_1().min_h(4 * U).flex().items_center().px(12 * U)
-        .child(div().w_full().h(0).border_t(1).border_dashed().border_color(t.border)))
-      .children(heapRows)
-      .when(hp.more && heap.length > shownHeap.length, el => el.child(more(heap.length - shownHeap.length, "blocks")))
+      .child(header).child(label(`STACK \u2193  ${s.floors.length}`)).child(stackHalf)
+      .child(divider(`region-divider-${s.id}`, t, 12 * U, i === 1 ? this.screen : null, zoom))
+      .child(heapHalf)
       .child(label(`HEAP \u2191${heap.length ? "  " + heap.length : ""}`))
       .child(div().h(8 * U).flex_none())
       .child(bottom);
@@ -1863,10 +2186,9 @@ export default class Ram extends View {
       if (this.motion()) flash.loop("opacity", { from: 0.15, to: 1, period: 900 });
       box.child(flash);
     }
-    // Gold contact pins along the bottom edge, with the key notch.
-    const n = Math.max(0, Math.floor((width - 16) / 6)), notch = Math.floor(n * 0.4);
-    const pins = h_flex().h(PINS_H).flex_none().px(8 * U).gap(3 * U)
-      .children(Array.from({ length: n }, (_, k) => div().w(3 * U).h(PINS_H).flex_none().bg(k === notch || k === notch + 1 ? "#00000000" : GOLD)));
+    // Gold contact pins along the bottom edge, with the key notch (halves.js
+    // goldPins(): as many as fit inside its border on the screen's pixels).
+    const pins = goldPins(width, PINS_H, settings()?.zoom, this.screen?.scale);
     const region = v_flex().id(`region-${s.id}`).relative().w(width).h(height).flex_none().gap(0)
       .when(Boolean(live), el => el.on_mouse_down("right", (_e, cx) =>
         this.menu({ height: 260, props: { tab: "space", target: { id: s.id } } }, cx)))
@@ -1874,7 +2196,7 @@ export default class Ram extends View {
     // Drag a region by its name onto another to move that space there.
     if (!live) return region;
     return this.dragMarks(this.droppable(region, "space", s.id, s.machine ?? "", from => this.moveSpace(from, s.id)),
-      "space", s.id, data.spaces.map(x => x.id), "x");
+      "space", s.id, orderOf(data), "x");
   }
 
   // Sizes come in screen points; the parts are drawn in px that zoom scales.
@@ -1892,6 +2214,65 @@ export default class Ram extends View {
       .on_hover((hovered, cx) => { if (!hovered && this.drag?.kind !== "files") off(cx); });
   }
 
+  // SP▸ on the sticks pulses for SP_PULSE_MS after SP moves (to another tab
+  // or space) and after the window becomes active (and when the sticks first
+  // draw), then stays still, solid amber: a pulse that never stops kept an
+  // idle window redrawing about 30 times a second (round 17, N3). Whether it
+  // pulses in this drawing; each pulse has a timer that draws the sticks once
+  // more as it ends, so the loop goes. That timer is made before the one
+  // before it is cancelled, and a drawing that finds its pulse without one
+  // makes it: a render Herdr cuts off (at 50 ms: uncatchable) between the
+  // pulse and its timer still leaves a timer to end what's on screen.
+  spPulse(cx) {
+    const sp = this.spAt, at = sp ? `${sp.space}\u0000${sp.tab}` : "", active = this.motion();
+    if (at !== this.pulseAt || (active && this.pulseActive !== true)) {
+      this.pulseAt = at;
+      this.pulseUntil = Date.now() + SP_PULSE_MS;
+    }
+    this.pulseActive = active;
+    const on = active && Date.now() < this.pulseUntil;
+    if (on && this.pulseEnds !== this.pulseUntil) {
+      const before = this.pulseTask;
+      this.pulseTask = cx.timer.after(this.pulseUntil - Date.now(), cx => { this.pulseTask = null; cx.notify(); });
+      this.pulseEnds = this.pulseUntil;
+      before?.cancel?.();
+    }
+    return on;
+  }
+
+  // A stick's two halves (halves.js), kept by its space's id. Their scroll
+  // positions can't be made while drawing (Herdr refuses it): init makes
+  // them for the spaces there are then (sticksHalves()), and the copy's
+  // timer for a stick drawn without them since (halvesJob()); until then it
+  // scrolls as any list does, without bringing rows into view.
+  halvesOf(id) {
+    this.halves ??= new Map();
+    let hv = this.halves.get(id);
+    if (!hv) { hv = { stack: new Half(), heap: new Half() }; this.halves.set(id, hv); }
+    this.drawingHalves?.add(id);
+    return hv;
+  }
+  sticksHalves(ids) {
+    this.halves ??= new Map();
+    for (const id of ids) if (!this.halves.has(id)) this.halves.set(id, { stack: new Half(ScrollHandle.new()), heap: new Half(ScrollHandle.new()) });
+  }
+  // The sticks' scroll positions (the copy's timer, after it draws): made
+  // for the halves of the sticks drawn without one, and let go for the
+  // sticks its last whole drawing no longer drew (a space gone). It draws
+  // nothing (the next drawing takes them) and reads nothing of Herdr's;
+  // nothing to do by the clock.
+  halvesJob() {
+    for (const [id, hv] of this.halves ?? []) {
+      if (this.drewHalves && !this.drewHalves.has(id)) {
+        for (const x of [hv.stack, hv.heap]) { try { x.handle?.release?.(); } catch (_) { /* let go already */ } }
+        this.halves.delete(id);
+        continue;
+      }
+      for (const x of [hv.stack, hv.heap]) if (!x.handle) x.handle = ScrollHandle.new();
+    }
+    return Infinity;
+  }
+
   // meta, under the terminal: every space as a stick of memory, side by side,
   // as tall as this block, all the same width (narrowing to 80% of the least
   // before they scroll sideways). Nothing sweeps across them (the scan line
@@ -1902,32 +2283,105 @@ export default class Ram extends View {
     // The exit history only shows here (agents that just ended, as "freed").
     this.update(data);
     this.checkExits(cx);
-    // Each space's tabs, without hunk's reviews (each space's ◆n counts them).
-    const reviewTabs = labelled(HUNK_LABEL);
-    const blocks = towers(data, this.history).map(b => ({ ...b, floors: b.floors.filter(f => !isHunkTab(f.id, reviewTabs)) }));
-    // The pointers, once for every stick (region()).
+    const width = this.size.width;
+    // One width for every region, narrower (down to 80% of the least) so they
+    // all fit, and the row's width (each stick and its gap, added one by one).
+    const fit = n => {
+      const avail = width - (32 * U + NEW_W + REGION_GAP * n);
+      const each = Math.max(REGION_MIN_W * 0.8, Math.min(REGION_W, Math.floor(avail / Math.max(1, n))));
+      let w = 0;
+      for (let k = 0; k < n; k++) w = w + each + REGION_GAP;
+      return { each, contentW: w + NEW_W + 32 * U };
+    };
+    // A row of more than STICKS_WHOLE sticks wider than the copy draws only
+    // the sticks within its width of what shows, each way (shownSticks()),
+    // the others as empty boxes of their size, whose towers aren't worked
+    // out either: a stick costs 0.2 to 0.6 ms in Herdr's engine (the
+    // Mac's), so 400 drawn whole were over Herdr's 50 ms, and it stays the
+    // same however many there are. Up to that many every stick draws, as
+    // always.
+    let size = null, shown = null;
+    const sized = n => { if (!shown) { size = fit(n); shown = this.shownSticks(n, size.each, width, size.contentW); } return shown; };
+    // Each space and its tabs.
+    const blocks = towers(data, this.history, (k, n) => { const w = sized(n); return k >= w.lo && k < w.hi; });
+    sized(blocks.length);
+    // The pointers, once for every stick (region()), and whether SP's mark pulses.
     this.spAt = spPlace();
     this.retAt = live(shared(RET));
     this.frameId = frameSpace()?.id ?? null;
-    const items = blocks.map((s, i) => {
-      const sum = this.gitInfo ? this.gitInfo.summary(s, ps) : null;
-      return { s, i: i + 1, sum, w: this.regionWidth(s, data, sum) };
-    });
-    const width = this.size.width;
-    // One width for every region, narrower (down to 80% of the least) so they all fit.
-    const avail = width - (32 * U + NEW_W + REGION_GAP * items.length);
-    const each = Math.max(REGION_MIN_W * 0.8, Math.min(REGION_W, Math.floor(avail / Math.max(1, items.length))));
-    for (const x of items) x.w = each;
+    this.spPulsing = this.spPulse(cx);
+    const items = blocks.map((s, i) => ({ s, i: i + 1, w: size.each }));
     const regionH = Math.max(REGION_MIN_H, this.size.height - 24 * U);
-    const contentW = items.reduce((n, x) => n + x.w + REGION_GAP, 0) + NEW_W + 32 * U;
+    const contentW = size.contentW;
+    // The sticks this drawing draws (halvesOf()), kept once it's whole: the
+    // timer lets go of the scroll positions of those it no longer draws (a
+    // stick only out of sight keeps its own).
+    this.drawingHalves = new Set();
+    // The frames it draws (hovering()): a frame under the pointer that isn't
+    // drawn any more (its half scrolled it into an empty box, or its stick
+    // out of the row's drawing) never hears the pointer leave it.
+    this.hoverable = new Set();
     const regions = h_flex().id("ram-regions").w(Math.max(width, contentW)).h(regionH + 24 * U).justify_center().items_start()
       .gap(REGION_GAP).px(16 * U).py(12 * U)
-      .children(items.map(x => this.region(x.s, x.i, data, x.w, x.sum, regionH)))
+      .children(items.map((x, k) => {
+        if (k >= shown.lo && k < shown.hi) return this.region(x.s, x.i, data, x.w, this.gitInfo ? this.gitInfo.summary(x.s, ps) : null, regionH);
+        this.drawingHalves.add(x.s.id);
+        return div().w(x.w).h(regionH).flex_none();
+      }))
       .when(!blocks.length, el => el.child(div().text_size(13 * U).text_color(t.muted).child("No regions yet: open a space to allocate one.")))
       // + (a new space): a square as wide as NEW_W. (follow and e are in the settings window.)
       .child(v_flex().id("ram-stick-buttons").flex_none().gap(6 * U).child(this.newSpace()));
+    this.drewHalves = this.drawingHalves;
+    this.drawingHalves = null;
+    // What the row shows is this drawing's only once it's whole (a drawing
+    // Herdr cuts off leaves the last one on screen, the one the wheel and the
+    // pointer move over: sticksMoved()).
+    this.sticksDrawn = shown.drawn;
+    if (this.hoverTab && !this.hoverable.has(this.hoverTab)) this.hoverTab = null;
+    this.hoverable = null;
+    // (Its scroll position is always the copy's own handle's: a row drawn
+    // whole too, or Herdr keeps it in one of its own, and the row jumped to
+    // the other's as it went past STICKS_WHOLE sticks or back. A row drawn
+    // in part: drawn again when what comes on screen wasn't drawn, the
+    // wheel's step, or any pointer move or left release in the window (window
+    // observers: while its scrollbar's thumb is dragged, the pointer on the
+    // row or off it, gpui-base's scrollbar stops each move before the row's
+    // own listeners hear it, and a press on its track jumps the row with no
+    // move at all; the release after it is heard): sticksMoved().)
+    const scroller = div().id("ram-rams-scroll").size_full().overflow_x_scrollbar()
+      .when(Boolean(this.sticksScroll), el => el.track_scroll(this.sticksScroll))
+      .when(shown.windowed, el => el.on_scroll_wheel((e, cx) => this.sticksMoved(e, cx))
+        .on_window_mouse_move((_e, cx) => this.sticksMoved(null, cx))
+        .on_window_mouse_up("left", (_e, cx) => this.sticksMoved(null, cx)));
     return this.sized(v_flex().id("ram-rams").relative().size_full().overflow_hidden())
-      .child(div().id("ram-rams-scroll").size_full().overflow_x_scrollbar().child(regions));
+      .child(scroller.child(regions));
+  }
+  // Which of N sticks (EACH wide, REGION_GAP apart, 16 * U in) this drawing
+  // draws: { lo, hi } (from lo up to, not with, hi), all of them in a row
+  // of up to STICKS_WHOLE or one that fits; past that, the ones within a
+  // width of the copy's (WIDTH) of what shows each way, as its scroll
+  // position has it now, and what that is (drawn: rams() keeps it once the
+  // drawing is whole, for sticksMoved()).
+  shownSticks(n, each, width, contentW) {
+    const h = this.sticksScroll;
+    const all = { lo: 0, hi: n, windowed: false, drawn: null };
+    if (n <= STICKS_WHOLE || contentW <= width || !h) return all;
+    const x = Math.max(0, Math.min(contentW - width, scrollX(h))), step = each + REGION_GAP, first = 16 * U;
+    const lo = Math.max(0, Math.floor((x - width - first) / step)), hi = Math.min(n, Math.ceil((x + 2 * width - first) / step));
+    return { lo, hi, windowed: true, drawn: { lo, hi, n, width, contentW, left: first + lo * step, right: first + hi * step - REGION_GAP } };
+  }
+  // The row of sticks scrolled (E: the wheel's step; null: the pointer
+  // moved anywhere in the window, as while its scrollbar's thumb is
+  // dragged, or the left button went up, as after a press on its track):
+  // drawn again when what shows, or what this step brings on screen, wasn't
+  // drawn. (Herdr's zoom is read for a wheel's step only: a pointer move
+  // costs a look at where the row is.)
+  sticksMoved(e, cx) {
+    const d = this.sticksDrawn;
+    if (!d) return;
+    const x = Math.max(0, Math.min(d.contentW - d.width, scrollX(this.sticksScroll)));
+    const step = e ? Math.max(Math.abs(Number(e?.delta?.x) || 0), Math.abs(Number(e?.delta?.y) || 0)) / (Number(settings()?.zoom) || 1) : 0;
+    if ((d.lo > 0 && x - step < d.left) || (d.hi < d.n && x + d.width + step > d.right)) cx.notify();
   }
 
   // meta's side column: the main stick (0x00 @, all.js) over .rodata and the
@@ -1961,7 +2415,7 @@ export default class Ram extends View {
         .text_size(11 * U).text_color(here ? t.foreground : t.dim).when(here, el => el.bg(t.raised).font_semibold())
         .when(!here, el => el.cursor_pointer().hover(st => st.bg(t.hover).text_color(t.muted))), id,
         here ? `${label}: shown` : `${label} \u00b7 Click: show ${WORDS[what]}`,
-        terse(shortcut(what === "stack" ? "ram.stack" : what === "rift" ? "ram.changes" : "ram.files")))
+        shortcut(what === "stack" ? "ram.stack" : what === "rift" ? "ram.changes" : "ram.files"))
         .on_mouse_down("left", stop)
         .on_click((_e, cx) => {
           cx.stop_propagation();
@@ -1982,10 +2436,13 @@ export default class Ram extends View {
   }
 
   // The side column in Rift (the SP view): the switch, the panel (rift.js)
-  // and the keys. ^b d asks for it with the keyboard, as ^b F does for Files.
+  // and the keys. ^b d asks for it with the keyboard, as ^b F does for Files;
+  // so does a click on another space's file in the main stick, once SP is on
+  // that space's tab (openInRift()).
   riftSide(cx) {
     const t = theme();
     this.kbStart();
+    this.claimThere(cx);
     const claim = Number(shared(RIFT_CLAIM)) || 0;
     if (claim > this.riftSeen && Date.now() - claim < 3000) {
       this.riftSeen = claim;
@@ -1998,19 +2455,41 @@ export default class Ram extends View {
       .child(this.kbBottom(false));
   }
 
-  // Rift takes the column (the main stick's rift button, ^b d).
-  openRift(cx) {
-    setRiftOn("meta", true);
-    this.kbClaim();
-    cx?.notify?.();
-  }
   // A changed file clicked in the main stick: Rift takes the column and
-  // opens that file's diff, wherever its space and repo are.
+  // opens that file's diff, the cursor on it, with the keyboard. A file of a
+  // space Rift doesn't show: SP goes to that space first, as a click on that
+  // space's row does (go()), and the file opens once Rift shows that space;
+  // the keyboard comes once SP is on that space's tab (claimThere()): Herdr
+  // gives a tab it shows the keyboard in its terminal, and pane.go finds the
+  // column only from a tab it has drawn.
   openInRift(at, cx) {
     setRiftOn("meta", true);
-    this.rift?.openPath(at, cx);
-    this.kbClaim();
+    const away = Boolean(this.rift) && !this.rift.shownSpaces().some(s => s.id === at.space);
+    if (away) this.go(at.space);
+    this.rift?.openPath(away ? { ...at, move: true } : at, cx);
+    this.claimAt = away ? { space: at.space, at: Date.now() } : null;
+    if (!away) this.kbClaim();
     cx?.notify?.();
+  }
+  // SP on the tab of the space a file was clicked in (openInRift()), in the
+  // SP view: Rift asks for the keyboard as ^b d does (RIFT_CLAIM), just after
+  // this drawing. Not after CLAIM_MS (SP never got there), nor once the view
+  // changed.
+  claimThere(cx) {
+    const c = this.claimAt;
+    if (!c) return;
+    if (level() !== "meta" || Date.now() - c.at > CLAIM_MS) { this.claimAt = null; return; }
+    const sp = spPlace(), shown = activeSpace()?.tabs.find(t => t.active)?.id;
+    if (sp?.space !== c.space || !sp.tab || sp.tab !== shown) return;
+    this.claimAt = null;
+    const when = Math.max(Date.now(), (Number(shared(RIFT_CLAIM)) || 0) + 1);
+    this.riftSeen = when;
+    cx.timer.after(0, () => {
+      setShared(RIFT_CLAIM, when);
+      // (The keyboard Herdr gave that tab's terminal isn't the column's.)
+      if (!this.handle?.is_focused?.()) this.kb = null;
+      this.kbClaim();
+    });
   }
 
   // The side column in Files (either view): the switch, the file manager
@@ -2036,18 +2515,19 @@ export default class Ram extends View {
   // per agent in it or its faults (!n), and an x while the pointer is on it.
   // Click shows it; double-click renames it; drag it onto another tab to move
   // it there; right-click is the tab menu.
-  tabChip(s, f, data) {
+  // MINE: the space's agents by tab (strip(): found once for every chip).
+  tabChip(s, f, data, mine) {
     const t = theme(), here = f.active, tab = s.tabs.find(x => x.id === f.id);
     const toolTab = isLazygitTab(f.id);
     const name = tab?.named ? tab.name : isLazygitTab(f.id) ? "lazygit" : (f.windows.map(blockText).join(" \u00b7 ") || "empty");
-    const list = data.list.filter(a => a.space === s.id && a.tab === f.id);
+    const list = mine.get(f.id) ?? [];
     const blocked = list.filter(a => a.status === "blocked").length;
     const chip = h_flex().id(`tabchip-${f.id}`).relative().w(CHIP_W).h(CHIP_H).pl(7 * U).pr(3 * U).gap(5 * U).flex_none().items_center().rounded(2).overflow_hidden()
       .bg(here ? "#0f1c15" : "#0b130f").border(1).border_color(here ? AMBER : t.border)
       .cursor_pointer().hover(st => st.bg(t.hover))
       .when(true, el => hint(el, `tabchip-${f.id}`,
         `${s.name} / ${REF(f.index, here)} ${name} \u00b7 Click: show it \u00b7 Double-click: rename \u00b7 Drag: move \u00b7 Right-click: its menu`,
-        f.index <= 9 ? terse(shortcut(`tab.select:${f.index}`)) : "", 0, this.hovering(f.id)))
+        f.index <= 9 ? shortcut(`tab.select:${f.index}`) : "", 0, this.hovering(f.id)))
       // As in Traveler: a double-click renames the tab (Herdr asks for the name).
       .on_mouse_down("left", (e, cx) => {
         cx.stop_propagation();
@@ -2078,8 +2558,17 @@ export default class Ram extends View {
         div().w(120 * U).flex_none().text_size(9 * U).text_color("#3f5a49").child("0x" + (k * 0x400).toString(16).toUpperCase().padStart(4, "0"))));
     const row = h_flex().flex_1().min_h(0).pl(pl).pr(12 * U).gap(10 * U).items_center();
     if (s) {
-      const i = data.spaces.indexOf(s) + 1, credits = terse(shortcut("ram.credits"));
-      const tower = towers(data, []).find(x => x.id === s.id);
+      const i = data.spaces.indexOf(s) + 1, credits = shortcut("ram.credits");
+      // (Its own tower only: towers() of every space was the strip's biggest cost.)
+      const tower = towers({ ...data, spaces: [s] }, [])[0];
+      // Its agents by tab, in the scene's order, once for every chip (each
+      // chip looking through every agent read the space once per agent).
+      const sid = s.id, mine = new Map();
+      for (const a of data.list) {
+        if (a.space !== sid) continue;
+        const list = mine.get(a.tab);
+        if (list) list.push(a); else mine.set(a.tab, [a]);
+      }
       row.child(h_flex().id("ram-strip-space").flex_none().max_w(150 * U).gap(6 * U).items_center()
           .cursor_pointer().hover(st => st.opacity(0.8))
           .when(true, el => hint(el, "ram-strip-space", `${ADDR(i)} ${s.name}${s.machine ? " @" + s.machine : ""} \u00b7 Click: credits`, credits))
@@ -2087,11 +2576,10 @@ export default class Ram extends View {
           .on_mouse_down("left", stop)
           .on_click((_e, cx) => { cx.stop_propagation(); openCredits(); })
           .child(div().flex_none().text_size(10.5 * U).text_color(CYAN).child(ADDR(i)))
-          .child(div().min_w(0).truncate().text_size(12.5 * U).font_semibold().text_color(AMBER).child(s.name))
-          .children([this.marker(s.id)].filter(Boolean)))
-        // Its tabs, without hunk's reviews (HUNK lists those in the space level).
+          .child(div().min_w(0).truncate().text_size(12.5 * U).font_semibold().text_color(AMBER).child(s.name)))
+        // Its tabs.
         .child(h_flex().id("ram-strip-scroll").flex_1().min_w(0).h_full().gap(8 * U).items_center().overflow_x_scrollbar()
-          .children((tower?.floors ?? []).filter(f => !isHunkTab(f.id)).map(f => this.tabChip(s, f, data)))
+          .children((tower?.floors ?? []).map(f => this.tabChip(s, f, data, mine)))
           .child(this.pushTab(s, CHIP_H)));
     } else row.child(div().flex_1());
     return this.sized(v_flex().id("ram-strip").relative().size_full().overflow_hidden().border_b(1).border_color(t.border))
@@ -2107,12 +2595,15 @@ export default class Ram extends View {
   // ---------------------------------------------------------------- the side column
 
   // STACK (every space, 0x01 at the top, growing down; SP points at the one
-  // you're in), free, HEAP (that space's agents, growing up to its label),
-  // .rodata, GIT, then Settings / Keys / Commands / Find. Narrower and shorter
-  // rows when it isn't this column's level. Both labels count their rows, so a
-  // short column (meta) can show fewer rows and still say how many there are.
+  // you're in) over HEAP (that space's agents, growing up to its label), two
+  // halves of one height with the dashed divider halfway (halves.js), each
+  // scrolling on its own; then .rodata, GIT, LANG and Settings / Keys /
+  // Commands / Find. Both labels count their rows.
   side(cx) {
     this.kbView(cx);
+    // (The GIT line's folder to look at for a git folder: the BP view's
+    // stack only, below; plainJob().)
+    this.gitPlain = null;
     // The panel the view you're in shows (sidePanel()), else the stack (or,
     // in the SP view, the main stick).
     const panel = sidePanel(level());
@@ -2126,70 +2617,55 @@ export default class Ram extends View {
     const data = readScene(this), s = data.spaces.find(x => x.active);
     this.kbStart();
     const shell = this.kbRoot(v_flex().id("ram-side").size_full().bg(t.chrome).rounded(2).border(1).border_color(t.border).overflow_hidden(), cx);
-    const label = (text, extra = []) => h_flex().h(20 * U).flex_none().px(10 * U).gap(5 * U).items_center()
+    const label = (text, extra = []) => h_flex().h(SIDE_LABEL_H).flex_none().px(10 * U).gap(5 * U).items_center()
       .child(div().flex_1().text_size(10.5 * U).text_color(t.dim).child(text)).children(extra);
     const count = n => n ? "  " + n : "";
     // The top row: STACK, its key (^b w, where it fits), search's button (as
     // meta's main stick has d diff) and + for a new space.
-    const stackText = `STACK \u2193${count(data.spaces.length)}`, navKey = terse(shortcut("navigate"));
+    const stackText = `STACK \u2193${count(data.spaces.length)}`, navKey = keyText(shortcut("navigate"));
     const rgW = s ? 10 * U + textW(this.key("rg"), 10 * U) + 4 * U + textW("search", 10 * U) + 2 : 0;
     const keyFits = Boolean(navKey) && 20 * U + textW(stackText, 10.5 * U) + 3 * 5 * U + rgW + 22 * U + textW(navKey, 10 * U) + 2 <= this.size.width - 2;
     const stackLabel = label(stackText, [
       ...(keyFits ? [div().flex_none().text_size(10 * U).text_color(t.dim).child(navKey)] : []),
       ...(s ? [this.reach(this.searchButton(s), "ram-rg", { open: cx => this.search(cx, s), hint: "search" })] : []),
       this.reach(this.mini("ram-space-new", "+", "New space \u00b7 Click: push a new space onto the stack", () => run("space.new"), null,
-        terse(shortcut("space.new"))), "ram-space-new", { open: () => run("space.new"), hint: "new space" })]);
-    if (!s) return this.sized(shell).child(this.sideSwitch()).child(stackLabel)
-      .child(div().flex_1().px(10 * U).py(6 * U).text_size(13 * U).text_color(t.muted).child("No space yet"))
-      .child(this.machinesRegion(compact)).child(this.kbBottom(compact));
-    const current = s.tabs.find(x => x.active);
+        shortcut("space.new")), "ram-space-new", { open: () => run("space.new"), hint: "new space" })]);
+    const current = s?.tabs.find(x => x.active) ?? null;
     // HEAP: the space's agents and their sub-agents, and the commands running in
     // its tabs (procs.js), oldest at the bottom.
     const born = bornOf(data);
-    const heap = heapOf(data, s.id).sort((a, b) => born(b) - born(a));
-    // Rows that fit under the fixed parts (both labels, .rodata, GIT, HUNK,
-    // LANG, the keys): the stack gets up to 55% of the room (the current space
-    // always stays), the heap the rest (the agents that need you first).
-    const g = this.gitInfo?.info(s, panes());
-    const stackRow = 24 * U, heapRow = 26 * U;
-    const more = (id, n, what) => div().id(id).h(MORE_H).flex_none().px(10 * U).flex().items_center().text_size(10.5 * U).text_color(t.dim)
-      .child(`+${n} more ${what}`);
-    // HUNK (with a repo): the space's reviews, every one (they never give way;
-    // the details scroll first).
-    const hunkList = g ? this.reviewsHere(s) : [];
-    const hunkH = g ? hunkHeight(hunkList.length) : 0;
-    // LANG (with a repo): the bar and up to LANG_ROWS languages. Its rows give
-    // way first, then LANG itself, so the stack and heap keep room for a few
-    // rows; then GIT's file names.
+    const heap = s ? heapOf(data, s.id).sort((a, b) => born(b) - born(a)) : [];
+    // The parts under the halves (.rodata, GIT, LANG, the keys) take what
+    // they need, the halves the rest. LANG (with a repo: its line and its
+    // bar; the languages themselves are in the window a click on it opens)
+    // gives way, so the halves keep room for a few rows; then GIT's file
+    // names, once the halves are down to a space's row each (MEMORY_MIN);
+    // past that .rodata, GIT and LANG scroll. The keys always show.
+    const g = s ? this.gitInfo?.info(s, panes()) : null;
+    // (Its folder, of this computer, when git.js found it isn't a
+    // repository: looked at for a git folder while this shows it.)
+    const plainDir = s && g === null && !s.machine ? place(s, panes()) : null;
+    if (plainDir) this.gitPlain = [JSON.stringify([null, plainDir]), plainDir];
     const langFiles = g ? this.langs?.files(s.machine, g.top) : undefined;
     const langList = langFiles ? summarize(langFiles, shared(INCLUDE) ?? []) : [];
-    let langOn = Boolean(g), langRows = Math.min(LANG_ROWS, langList.length);
-    const langH = () => langOn ? langHeight(langRows, langRows > 0 && langRows < langList.length, langList.length > 0) : 0;
-    const fixed = files => 2 + SWITCH_H + (20 + 20 + 6) * U + machinesHeight((this.machines ?? []).length) + gitHeight(g, files) + hunkH + langH() + KEYS_H;
+    let langOn = Boolean(g);
+    const langH = () => langOn ? langHeight(langList.length > 0) : 0;
+    const machinesH = machinesHeight((this.machines ?? []).length);
+    const gitH = files => s ? gitHeight(g, files) : 0;
+    const fixed = files => 2 + SWITCH_H + 2 * SIDE_LABEL_H + DIVIDER_H + machinesH + gitH(files) + langH() + KEYS_H;
     let gitFiles = 4;
-    const enough = 3 * stackRow + 2 * heapRow;
-    while (langOn && langRows > 0 && this.size.height - fixed(gitFiles) < enough) langRows--;
+    const enough = 3 * SIDE_STACK_ROW + 2 * SIDE_HEAP_ROW;
     if (langOn && this.size.height - fixed(gitFiles) < enough) langOn = false;
-    if (this.size.height - fixed(gitFiles) < stackRow) gitFiles = 0;
-    const room = Math.max(0, this.size.height - fixed(gitFiles));
-    const st = fit(data.spaces.length, stackRow, Math.max(stackRow, room * 0.55), compact, 1);
-    const hp = fit(heap.length, heapRow, room - st.rows * stackRow - (st.more ? MORE_H : 0), compact);
-    // The stack's "+n more" also goes in whatever room the heap left.
-    if (st.rows < data.spaces.length && !st.more &&
-      room - st.rows * stackRow - hp.rows * heapRow - (hp.more ? MORE_H : 0) >= MORE_H) st.more = true;
+    if (this.size.height - fixed(gitFiles) < 2 * SIDE_STACK_ROW) gitFiles = 0;
     const nav = navigating();
-    const shownSpaces = { floors: pick(data.spaces, st.rows, nav), hidden: st.more ? data.spaces.length - st.rows : 0 };
-    const first = [...new Set([...heap.filter(a => a.status === "blocked"), ...heap])];
-    const keep = new Set(first.slice(0, hp.rows));
-    const shownHeap = heap.filter(a => keep.has(a)), heapMore = hp.more;
     const spaceOrder = data.spaces.map(x => x.id);
-    const frameRows = shownSpaces.floors.map(sp => {
+    const stackRow = sp => {
       const i = data.spaces.indexOf(sp) + 1, here = sp.active, group = sp.machine ?? "";
-      const blocked = data.blockers.filter(a => a.space === sp.id).length;
+      const blocked = faultsIn(data, sp.id);
       const done = doneIn(data, sp.id);
       // Every row has the same columns, BP last (only the space you work in
       // says it), so the names line up. Drag a row onto another to move that space.
-      const row = h_flex().id(`stack-${sp.id}`).relative().h(stackRow).flex_none().px(10 * U).gap(6 * U).items_center().cursor_pointer()
+      const row = h_flex().id(`stack-${sp.id}`).relative().h(SIDE_STACK_ROW).flex_none().px(10 * U).gap(6 * U).items_center().cursor_pointer()
         .when(here, el => el.bg(AMBER + "14")).hover(st => st.bg(t.hover))
         .when(nav === sp.id, el => el.border(1).border_color(CYAN))
         .when(true, el => hint(el, `stack-${sp.id}`, `${ADDR(i)} ${sp.name}${sp.machine ? " @" + sp.machine : ""}`
@@ -2204,18 +2680,16 @@ export default class Ram extends View {
         .child(div().w(34 * U).flex_none().text_size(11 * U).text_color(here ? AMBER : CYAN).child(ADDR(i)))
         .child(div().flex_1().min_w(0).truncate().text_size(12 * U).text_color(here ? AMBER : t.foreground)
           .when(here, el => el.font_semibold()).child(sp.name))
-        .children([this.marker(sp.id)].filter(Boolean))
         .when(Boolean(sp.machine) && !compact, el => el.child(div().flex_none().max_w(70 * U).truncate().text_size(10.5 * U)
           .text_color(t.dim).child(`@${sp.machine}`)))
         .when(blocked > 0, el => el.child(fault(blocked, false, `stackfault-${sp.id}`)))
         .when(done > 0, el => el.child(finished(done, `stackdone-${sp.id}`)))
         .child(div().w(30 * U).flex_none().text_size(10.5 * U).font_semibold().text_color(BP_ON).child(here ? "\u25c2BP" : ""));
-      return this.reach(this.dragMarks(this.droppable(row, "space", sp.id, group, from => this.moveSpace(from, sp.id)),
-        "space", sp.id, spaceOrder, "y"), `stack-${sp.id}`, { open: () => this.go(sp.id), rename: () => run("space.rename", { id: sp.id }), hint: "show" });
-    });
-    const blocks = shownHeap.map(a => {
+      return this.dragMarks(this.droppable(row, "space", sp.id, group, from => this.moveSpace(from, sp.id)), "space", sp.id, spaceOrder, "y");
+    };
+    const heapRow = a => {
       const red = a.status === "blocked", fin = a.status === "done", mine = a.tab === current?.id;
-      return this.reach(h_flex().id(`heap-${a.address}`).h(heapRow).flex_none().px(10 * U).gap(7 * U).items_center().cursor_pointer()
+      return h_flex().id(`heap-${a.address}`).h(SIDE_HEAP_ROW).flex_none().px(10 * U).gap(7 * U).items_center().cursor_pointer()
         .hover(st => st.bg(red ? "#3a1520" : t.hover)).when(red, el => el.bg("#2a0f14")).when(fin, el => el.bg(DONE_BG + "aa"))
         .when(true, el => hint(el, `heap-${a.address}`, tipOf(a)))
         .on_mouse_down("left", stop)
@@ -2226,71 +2700,46 @@ export default class Ram extends View {
           .text_color(red ? "#ffd0d4" : t.foreground).child(`${a.program?.name || "agent"}${a.child ? " \u21b3" : ""}`))
         .child(div().flex_1().min_w(0).truncate().text_size(11 * U).text_color(red ? "#e9b3bb" : t.muted).child(besides(a)))
         .child(div().flex_none().text_size(11 * U).when(fin, el => el.font_semibold()).text_color(red ? RED : fin ? CYAN : t[a.status] ?? t.dim)
-          .child(STATUS[a.status] ?? a.status ?? "")),
-        `heap-${a.address}`, { open: () => this.open(a), hint: a.proc ? "peek" : "show" });
-    });
-    const stack = v_flex().id("ram-stack").flex_none().children(frameRows)
-      .when(shownSpaces.hidden > 0, el => el.child(more("ram-stack-more", shownSpaces.hidden, "spaces")));
-    const heapList = v_flex().id("ram-heap").flex_none().children(blocks)
-      .when(heapMore && heap.length > shownHeap.length, el => el.child(more("ram-heap-more", heap.length - shownHeap.length, "blocks")));
-    const free = div().id("ram-free").flex_1().min_h(6 * U).flex().items_center().px(14 * U)
-      .child(div().w_full().h(0).border_t(1).border_dashed().border_color(t.border));
-    // The stack and heap give way first (their labels count them), down to the
-    // labels and the current space. Past that (a short column with machines,
-    // a dirty repo and reviews), .rodata, GIT, HUNK and LANG get what's left and
-    // scroll. The keys always show.
-    const memoryMin = (20 + 20 + 6) * U + stackRow;
-    const memory = v_flex().id("ram-side-memory").flex_1().min_h(memoryMin).overflow_hidden()
+          .child(STATUS[a.status] ?? a.status ?? ""));
+    };
+    // Each row is the keyboard's too (^b h), and asks its half to bring it
+    // into view as the keyboard moves onto it or acts on it.
+    const stackItems = s ? data.spaces.map(sp => ({ key: `stack-${sp.id}`, h: SIDE_STACK_ROW, draw: () => stackRow(sp),
+      kb: { id: `stack-${sp.id}`, act: { open: () => this.go(sp.id), rename: () => run("space.rename", { id: sp.id }), hint: "show",
+        scroll: () => this.stackHalf.want(`stack-${sp.id}`) } } }))
+      : [{ key: "none", h: SIDE_STACK_ROW, draw: () => div().id("ram-no-space").h(SIDE_STACK_ROW).flex_none().px(10 * U).flex().items_center()
+        .text_size(13 * U).text_color(t.muted).child("No space yet") }];
+    const heapItems = heap.map(a => ({ key: `heap-${a.address}`, h: SIDE_HEAP_ROW, draw: () => heapRow(a),
+      kb: { id: `heap-${a.address}`, act: { open: () => this.open(a), hint: a.proc ? "peek" : "show",
+        scroll: () => this.heapHalf.want(`heap-${a.address}`) } } }));
+    // What each half brings into view as you move there: the space you're in
+    // (navigate mode's while it's on one), and the agent of the tab you're
+    // on (one that needs you first); another space's heap starts at its top.
+    const mine = heap.filter(a => a.tab === current?.id);
+    const heapAt = mine.find(a => a.status === "blocked") ?? mine[0] ?? null;
+    const stackAt = s ? `stack-${nav && data.spaces.some(x => x.id === nav) ? nav : s.id}` : null;
+    // The halves share what the parts under them leave, equally.
+    const detailsH = machinesH + gitH(gitFiles) + langH();
+    const detailsRoom = Math.max(0, this.size.height - 2 - SWITCH_H - MEMORY_MIN - KEYS_H);
+    const memoryH = Math.max(MEMORY_MIN, this.size.height - 2 - SWITCH_H - Math.min(detailsH, detailsRoom) - KEYS_H);
+    const room = Math.max(0, memoryH - 2 * SIDE_LABEL_H - DIVIDER_H) / 2, zoom = settings()?.zoom;
+    const memory = v_flex().id("ram-side-memory").flex_1().min_h(MEMORY_MIN).overflow_hidden()
       .child(stackLabel)
-      .child(stack)
-      .child(free)
-      .child(heapList)
+      .child(half(this.stackHalf, { id: "ram-stack", room, zoom, scale: this.screen?.scale, view: this, items: stackItems, target: stackAt }))
+      .child(divider("ram-divider", t, 14 * U, this.screen, zoom))
+      .child(half(this.heapHalf, { id: "ram-heap", room, zoom, scale: this.screen?.scale, view: this, bottom: true, items: heapItems,
+        target: heapAt ? `heap-${heapAt.address}` : null, scope: s?.id ?? null }))
       .child(label(`HEAP \u2191${count(heap.length)}`));
-    const detailsH = machinesHeight((this.machines ?? []).length) + gitHeight(g, gitFiles) + hunkH + langH();
-    const detailsRoom = Math.max(0, this.size.height - 2 - SWITCH_H - memoryMin - KEYS_H);
-    // The peek strip under the terminal is as tall as this column is from the line
-    // over .rodata down (.rodata, GIT, HUNK, LANG, the keys, the bottom border), so
-    // its top lines up with that line. With the column hidden it keeps its height.
-    if (sidebarHidden() !== true) this.sharePeekHeight(Math.min(detailsH, detailsRoom) + KEYS_H + 1, cx);
     const details = v_flex().id("ram-side-details").flex_none()
       .when(detailsH > detailsRoom, el => el.h(detailsRoom).overflow_y_scrollbar())
       .child(this.machinesRegion(compact))
-      .child(this.gitRegion(s, gitFiles))
-      .when(Boolean(g), el => el.child(this.hunkRegion(s, hunkList)))
-      .when(langOn, el => el.child(this.langRegion(s, g, langList, langRows)));
+      .when(Boolean(s), el => el.child(this.gitRegion(s, gitFiles)))
+      .when(Boolean(s) && langOn, el => el.child(this.langRegion(s, g, langList)));
     return this.sized(shell)
       .child(this.sideSwitch())
       .child(memory)
       .child(details)
       .child(this.kbBottom(compact));
-  }
-
-  // HUNK: the space's reviews (hunk.js), a line each; the header shows the
-  // last one (^b r, its key where it fits) and + opens the menu. Its lines have
-  // the heights hunkHeight() counts.
-  hunkRegion(s, list) {
-    const t = theme(), key = terse(shortcut("ram.hunk")), shown = shownTab()?.id;
-    const made = new Map(terminals().map(x => [x.address, x.created_ms ?? null])), created = e => made.get(e.terminal) ?? null;
-    const word = `HUNK${list.length ? "  " + list.length : ""}`;
-    const keyFits = Boolean(key) && 20 * U + textW(word, 10.5 * U) + 2 * 6 * U + textW(key, 10.5 * U) + 22 * U + 2 <= this.size.width - 2;
-    const head = this.reach(h_flex().id("ram-hunk-head").h(HUNK_TOP).flex_none().gap(6 * U).items_center().rounded(2).cursor_pointer()
-      .hover(st => st.bg(t.hover))
-      .when(true, el => hint(el, "ram-hunk-head", shown && isHunkTab(shown) ? "HUNK: this space's reviews \u00b7 Click: back where you came from"
-        : list.length ? "HUNK: this space's reviews \u00b7 Click: the one shown last"
-        : "HUNK: no reviews here yet \u00b7 Click: open one (the menu of what to review)", key))
-      .on_mouse_down("left", stop)
-      .on_click((_e, cx) => { cx.stop_propagation(); this.goHunk(cx); })
-      .child(div().flex_none().text_size(10.5 * U).text_color(CYAN).child("HUNK"))
-      .child(div().flex_1().min_w(0).truncate().text_size(10.5 * U).text_color(t.dim).child(list.length ? String(list.length) : "no reviews"))
-      .when(keyFits, el => el.child(div().flex_none().text_size(10.5 * U).text_color(t.dim).child(key))),
-      "ram-hunk-head", { open: cx => this.goHunk(cx), hint: "review" });
-    head.child(this.reach(this.mini("ram-hunk-new", "+", "New review here \u00b7 Click: the menu of what to review", () => this.hunkMenu(s), null, "", 1),
-      "ram-hunk-new", { open: () => this.hunkMenu(s), hint: "menu" }));
-    const box = v_flex().id("ram-hunk").flex_none().px(10 * U).py(HUNK_PAD).gap(HUNK_GAP).border_t(1).border_color(t.border)
-      .child(head);
-    for (const e of list) box.child(this.reach(hunkLine(this, e, shown, created(e)), `hunk-${e.terminal ?? e.tab}`,
-      { open: () => this.showTool(e.tab), close: () => this.closeReview(e), hint: "show" }));
-    return box;
   }
 
   // .rodata (the assembler's read-only data section): the other machines (ssh)
@@ -2318,7 +2767,8 @@ export default class Ram extends View {
     const box = v_flex().id("ram-machines").flex_none().px(10 * U).py(6 * U).gap(4 * U).border_t(1).border_color(t.border)
       .child(header);
     if (!list.length) return box;
-    const pinCount = Math.max(4, Math.floor((this.size.width - 36 * U) / (6 * U)));
+    // (Its pins: as many as fit in the column, inside its border and the box's padding: halves.js pinsFit().)
+    const pinCount = pinsFit(this.size.width, settings()?.zoom, this.screen?.scale, [{ border: 1 }, 10 * U]);
     list.forEach((m, k) => {
       const on = m.state === "connected";
       const first = spaces().find(x => x.machine === m.name);
@@ -2344,8 +2794,8 @@ export default class Ram extends View {
           .child(String(m.state ?? "asleep").replace(/_/g, " "))))
         .when(on, el => el.child(this.reach(this.mini(`ram-machine-new-${m.name}`, "+", `New space on ${m.name} \u00b7 Click: push one there`,
           () => run("space.new", { machine: m.name }), null, "", 1), `ram-machine-new-${m.name}`, { open: () => run("space.new", { machine: m.name }), hint: "new space" })));
-      const pins = h_flex().h(3 * U).flex_none().px(8 * U).gap(3 * U)
-        .children(Array.from({ length: pinCount }, () => div().w(3 * U).h(3 * U).flex_none().bg(ROM_LINE)));
+      const pins = h_flex().h(3 * U).flex_none().px(PIN_PAD).gap(PIN_GAP)
+        .children(Array.from({ length: pinCount }, () => div().w(PIN_W).h(3 * U).flex_none().bg(ROM_LINE)));
       box.child(v_flex().flex_none().child(chip).child(pins));
     });
     return box;
@@ -2360,7 +2810,7 @@ export default class Ram extends View {
     const t = theme(), ps = panes(), g = this.gitInfo?.info(s, ps);
     const sum = this.gitInfo?.summary(s, ps);
     const shown = s.tabs.find(x => x.active), here = Boolean(shown && isLazygitTab(shown.id));
-    const key = terse(shortcut("lazygit"));
+    const key = keyText(shortcut("lazygit"));
     const tip = `GIT: ${sum?.tip ?? "checking\u2026"} \u00b7 ${here ? "lazygit is open" : "Click: lazygit"}`;
     const box = v_flex().id("ram-git").flex_none().px(10 * U).py(GIT_PAD).gap(GIT_GAP).border_t(1).border_color(here ? AMBER : t.border)
       .when(here, el => el.bg(AMBER + "10"))
@@ -2371,7 +2821,7 @@ export default class Ram extends View {
     const top = h_flex().id("ram-git-line").h(GIT_TOP).flex_none().gap(6 * U).items_center().overflow_hidden().text_size(11.5 * U)
       .child(div().flex_none().text_size(10.5 * U).text_color(here ? AMBER : CYAN).child("GIT"));
     // What the line says, so its key only shows when it fits (the hint has it too).
-    const said = !g ? [g === undefined ? "checking\u2026" : "not a repo"]
+    const said = !g ? [g === undefined ? "checking\u2026" : sum?.old ? "git too old" : "not a repo"]
       : [sum.head?.text, ...sum.marks.map(m => m.short)].filter(Boolean);
     const need = textW("GIT", 10.5 * U) + said.reduce((n, x) => n + textW(x, 11.5 * U) + 6 * U, 0) + 6 * U + textW(key, 10.5 * U);
     const keyFits = Boolean(key) && need <= this.size.width - 2 - 20 * U;
@@ -2393,20 +2843,28 @@ export default class Ram extends View {
     return box;
   }
 
-  // LANG: the space's repo by language (langs.js), as GitHub shows it: a bar of
-  // each language's share of the bytes, then the biggest ROWS (share, files),
-  // then "+n more". A language opens its files in a dialog (a click there opens
-  // one in $EDITOR); the header and "+n more" open them all; ext picks what else
-  // counts (YAML, Markdown...). Its lines have the heights langHeight() counts.
-  langRegion(s, g, list, rows) {
+  // LANG: the space's repo by language (langs.js), as GitHub shows it: one
+  // line (how many languages, and how many files have no extension), the ext
+  // button, and a bar of each one's share of the bytes (the files with no
+  // extension a gray piece of it). A click on the line opens the window with
+  // every one (a language there: its files, a click opens one in $EDITOR);
+  // ext picks what else counts (YAML, Markdown...). Its lines have the
+  // heights langHeight() counts.
+  langRegion(s, g, list) {
     const t = theme(), files = this.langs?.files(s.machine, g.top);
-    const open = (mode, lang = null) => openOverlay({ mod: "ram", kind: "dialog", width: 500, height: 420,
+    const open = (mode, lang = null) => openOverlay({ mod: "ram", kind: "dialog", width: LANG_W, height: 420,
       props: { role: "lang", space: s.id, top: g.top, machine: s.machine ?? null, repo: g.name, mode, lang } });
+    const noExt = list.find(l => l.noExt), langs = list.filter(l => !l.noExt);
+    // Short enough for the BP view's column (340 px) beside the ext button,
+    // whose word "ext" is; the files themselves are on the hint bar.
     const said = files === undefined ? "counting\u2026"
-      : list.length ? `${list.length} ${list.length === 1 ? "language" : "languages"}` : "no code counted";
+      : [langs.length ? `${langs.length} ${langs.length === 1 ? "language" : "languages"}` : "no code counted",
+        noExt ? `${noExt.count} no ext` : ""].filter(Boolean).join(" \u00b7 ");
+    const named = noExt ? `${noExt.files.slice(0, 3).map(f => f.path).join(", ")}${noExt.count > 3 ? ", \u2026" : ""}` : "";
+    const noExtSaid = noExt ? ` \u00b7 ${noExt.count === 1 ? "1 file has" : `${noExt.count} files have`} no extension: ${named}` : "";
     const head = this.reach(h_flex().id("ram-lang-head").h(LANG_TOP).flex_none().gap(6 * U).items_center().rounded(2).cursor_pointer()
       .hover(st => st.bg(t.hover))
-      .when(true, el => hint(el, "ram-lang-head", `LANG: ${g.name}'s languages, by size \u00b7 Click: every one`))
+      .when(true, el => hint(el, "ram-lang-head", `LANG: ${g.name}'s languages, by size${noExtSaid} \u00b7 Click: every one`))
       .on_mouse_down("left", stop)
       .on_click((_e, cx) => { cx.stop_propagation(); open("list"); })
       .child(div().flex_none().text_size(10.5 * U).text_color(CYAN).child("LANG"))
@@ -2420,39 +2878,28 @@ export default class Ram extends View {
     const box = v_flex().id("ram-lang").flex_none().px(10 * U).py(LANG_PAD).gap(LANG_GAP).border_t(1).border_color(t.border)
       .child(head);
     if (!list.length) return box;
-    box.child(langBar("ram-lang-bar", list, Math.max(20, this.size.width - 2 - 20 * U), LANG_BAR));
-    list.slice(0, rows).forEach((l, k) => box.child(this.reach(h_flex().id(`ram-lang-${k}`).h(LANG_LINE).flex_none().gap(6 * U).items_center()
-      .rounded(2).cursor_pointer().hover(st => st.bg(t.hover))
-      .when(true, el => hint(el, `ram-lang-${k}`, `${l.name}: ${shareText(l.share)}, ${filesText(l.count)} \u00b7 Click: its files`))
-      .on_mouse_down("left", stop)
-      .on_click((_e, cx) => { cx.stop_propagation(); open("files", l.name); })
-      .child(div().size(7 * U).flex_none().rounded_full().bg(visible(l.color)))
-      .child(div().flex_1().min_w(0).truncate().text_size(11 * U).text_color(t.foreground).child(l.name))
-      .child(div().flex_none().text_size(10.5 * U).text_color(t.muted).child(shareText(l.share)))
-      .child(div().w(52 * U).flex_none().text_size(10.5 * U).text_color(t.dim).child(filesText(l.count))),
-      `ram-lang-${k}`, { open: () => open("files", l.name), hint: "its files" })));
-    if (rows > 0 && rows < list.length) box.child(this.reach(h_flex().id("ram-lang-more").h(LANG_LINE).flex_none().items_center().rounded(2)
-      .cursor_pointer().hover(st => st.bg(t.hover)).text_size(10.5 * U).text_color(t.dim)
-      .when(true, el => hint(el, "ram-lang-more", `+${list.length - rows} more languages \u00b7 Click: every one`))
-      .on_mouse_down("left", stop)
-      .on_click((_e, cx) => { cx.stop_propagation(); open("list"); })
-      .child(`+${list.length - rows} more`), "ram-lang-more", { open: () => open("list"), hint: "languages" }));
-    return box;
+    return box.child(langBar("ram-lang-bar", list, Math.max(20, this.size.width - 2 - 20 * U), LANG_BAR));
   }
 
   // The bottom row: Settings, Keys (every key), Commands (the palette) and Find
   // (findInTerminal), each with its key; when the column is too narrow for the
   // widest of them in each one's equal share, only their icons (the hints
-  // still say the keys).
+  // still say the keys). Settings is both: a click opens Herdr's (^b s), a
+  // ⇧-click RAM's (^b o, settings.js): ⌘-click marks things elsewhere in RAM
+  // and OmniWM takes ⌥, and a click carries the modifiers held as the button
+  // goes up, on the Mac and on Linux alike (GPUI's ClickEvent). So is Keys:
+  // a click lists every key (^b ?), a ⇧-click opens the ^b bar's line that
+  // finds one (^b r: openFinder()), the one key with no mouse way before.
   keysRow(compact) {
     const t = theme();
     const items = [
-      { id: "settings", icon: "mods/workspace-chrome/settings.svg", label: "Settings", tip: "Settings: Herdr's own \u00b7 Click: open them",
-        key: terse(shortcut("app.settings")), act: () => run("app.settings") },
-      { id: "keys", icon: "frame/settings/keyboard.svg", label: "Keys", tip: "Keys: every key \u00b7 Click: the list",
-        key: terse(shortcut("app.help")), act: () => openKeys() },
+      { id: "settings", icon: "mods/workspace-chrome/settings.svg", label: "Settings",
+        tip: "Settings: Herdr's and RAM's \u00b7 Click: Herdr's settings \u00b7 \u21e7-click: RAM's settings (each view's side column and sticks, follow, notifications)",
+        key: settingsKey(), act: e => { if (e?.modifiers?.shift) openSettings(); else run("app.settings"); } },
+      { id: "keys", icon: "frame/settings/keyboard.svg", label: "Keys", tip: "Keys: every key \u00b7 Click: all keys \u00b7 \u21e7-click: find a key",
+        key: keysKey(), act: e => { if (e?.modifiers?.shift) openFinder(); else openKeys(); } },
       { id: "commands", icon: "mods/workspace-chrome/search.svg", label: "Commands", tip: "Commands: every command \u00b7 Click: the palette",
-        key: terse(shortcut("app.palette")), act: () => run("app.palette") },
+        key: keyText(shortcut("app.palette")), act: () => run("app.palette") },
       { id: "find", icon: "mods/ram/find.svg", label: "Find", tip: "Find: search this terminal (its screen and scrollback) \u00b7 Click: the find bar",
         key: terminalKey("terminal.search"), act: () => this.findInTerminal() },
     ];
@@ -2462,7 +2909,7 @@ export default class Ram extends View {
       .cursor_pointer().hover(st => st.bg(t.hover))
       .when(true, el => hint(el, `ram-${x.id}`, x.tip, x.key))
       .on_mouse_down("left", stop)
-      .on_click((_e, cx) => { cx.stop_propagation(); x.act(); })
+      .on_click((e, cx) => { cx.stop_propagation(); x.act(e); })
       .child(svg(x.icon).size(14 * U).flex_none().text_color(t.muted))
       .when(!icons, el => el.child(div().text_size(11 * U).text_color(t.dim).child(x.key || x.label)));
     return h_flex().flex_none().px(4 * U).py(KEY_PAD).gap(2 * U).border_t(1).border_color(t.border).children(items.map(item));
@@ -2479,92 +2926,6 @@ export default class Ram extends View {
       if (p) run("pane.focus", { pane: p.pane });
     }
     run("terminal.search");
-  }
-
-  // ---------------------------------------------------------------- the peek strip
-
-  // What the peek strip shows, in the space level (P or ^b P turns it off):
-  // SP's tab (what meta shows), and under a review the place you came from
-  // when that's in the space level (left of SP's). It leaves out the tab that
-  // shows, and the same tab twice. Each is { kind: "came" | "sp", place }.
-  peekSources() {
-    if (level() !== "space" || shared("ram.peek") === false) return [];
-    const now = shownTab(), out = [];
-    if (now && isHunkTab(now.id)) {
-      const came = shared(CAME), c = live(came);
-      if (c && came.level === "space") out.push({ kind: "came", place: c });
-    }
-    const sp = spPlace();
-    if (sp) out.push({ kind: "sp", place: sp });
-    return out.filter((x, i) => x.place.tab !== now?.id && out.findIndex(y => y.place.tab === x.place.tab) === i);
-  }
-
-  // The last lines of each source's tab (its focused terminal), every 1.5 s.
-  readPeek(cx) {
-    if (!window()?.active || this.reading) return;
-    const list = this.peekSources();
-    if (!list.length) return;
-    this.reading = true;
-    cx.spawn(async cx => {
-      for (const x of list) {
-        const ps = panes().filter(p => p.tab === x.place.tab && p.terminal);
-        const pane = ps.find(p => p.pane === x.place.pane) ?? ps.find(p => p.focused) ?? ps[0];
-        if (!pane) { this.peekLines[x.place.tab] = []; continue; }
-        try {
-          const r = await hc(["read", pane.terminal]);
-          if (r.code === 0) {
-            const lines = r.stdout.replace(ANSI, "").replace(/\s+$/, "").split("\n").map(l => l.replace(/\s+$/, ""));
-            // Kept to the most the strip could show; it draws those that fit (peekRows()).
-            this.peekLines[x.place.tab] = lines.slice(-PEEK_KEEP);
-          }
-        } catch (_) { /* keep what it showed */ }
-      }
-      this.reading = false;
-      cx.notify();
-    });
-  }
-
-  // How many of a box's last lines fit the strip's height: under its header
-  // (24 * U) and the body's padding (2 * 4 * U), 13 * U each, inside the border.
-  peekRows() {
-    return Math.max(1, Math.floor((this.size.height - 2 - 24 * U - 8 * U) / (13 * U)));
-  }
-
-  // One box per source, side by side. SP's: its mark, where it is and what
-  // runs there, and a click goes to meta. Where you came from: ↩, and a click
-  // goes back there (as ^b r does). Each shows as many of its last lines as fit.
-  peek() {
-    const t = theme(), list = this.peekSources(), data = readScene(this), rows = this.peekRows();
-    const row = this.sized(h_flex().id("ram-peek").size_full().gap(8 * U));
-    if (!list.length) return row;
-    for (const x of list) {
-      const s = spaces().find(v => v.id === x.place.space), tab = s?.tabs.find(v => v.id === x.place.tab);
-      if (!s || !tab) continue;
-      const sp = x.kind === "sp", asking = askingIn(data, tab.id).length > 0;
-      const ps = panes().filter(p => p.tab === tab.id);
-      const what = ps.map(p => p.program?.name || (p.mod ? p.title : "sh")).join(" \u00b7 ");
-      const status = tab.status;
-      const where = `${s.name} \u00b7 ${REF(tab.index, true)}${tab.named ? " " + tab.name : ""}`;
-      row.child(v_flex().id(`peek-${x.kind}`).flex_1().min_w(0).h_full().bg(t.chrome).rounded(2).border(1)
-        .border_color(asking ? RED : t.border).overflow_hidden()
-        .cursor_pointer().hover(st => st.border_color(sp ? AMBER : BP_ON))
-        .when(true, el => hint(el, `peek-${x.kind}`, sp ? `SP\u25b8: ${where}, the tab the SP view shows \u00b7 Click: the SP view`
-          : `\u21a9 ${where}: where you came from \u00b7 Click: back there`, terse(shortcut(sp ? "ram.meta" : "ram.hunk"))))
-        .on_mouse_down("left", stop)
-        .on_click((_e, cx) => {
-          cx.stop_propagation();
-          if (sp) setShared("ram.zoom", "meta");
-          else { setShared(CAME, null); show(x.place); }
-        })
-        .child(h_flex().h(24 * U).flex_none().px(10 * U).gap(7 * U).items_center().border_b(1).border_color(t.border)
-          .child(div().flex_none().text_size(11 * U).font_semibold().text_color(sp ? AMBER : BP_ON).child(sp ? "SP\u25b8" : "\u21a9"))
-          .child(div().flex_none().max_w(220 * U).truncate().text_size(12 * U).text_color(t.foreground).child(where))
-          .child(div().flex_1().min_w(0).truncate().text_size(11.5 * U).text_color(t.muted).child(what))
-          .when(Boolean(status), el => el.child(div().flex_none().text_size(11 * U).text_color(asking ? RED : t[status] ?? t.dim).child(STATUS[status] ?? status))))
-        .child(v_flex().flex_1().min_h(0).px(10 * U).py(4 * U).justify_end().overflow_hidden()
-          .children((this.peekLines[tab.id] ?? []).slice(-rows).map((l, k) => div().id(`peek-${x.kind}-${k}`).h(13 * U).flex_none().truncate().text_size(11 * U).text_color(t.dim).child(l || " ")))));
-    }
-    return row;
   }
 
   // ---------------------------------------------------------------- the hint bar
@@ -2603,7 +2964,7 @@ export default class Ram extends View {
   filesBar(row, files, t) {
     const badge = div().id("ram-hint-mode").flex_none().px(4 * U).rounded(2).bg(AMBER).text_size(10 * U).font_semibold()
       .text_color(t.accent_foreground ?? "#0a100d").child(files.badge);
-    const all = shortcut("app.help"), allKey = terse(all);
+    const all = shortcut("app.help"), allKey = keyText(all);
     const tail = (allKey ? textW(allKey, HINT_TEXT) + 5 * U + textW("all keys", HINT_TEXT) + 12 * U : 0)
       + textW("\u2026", HINT_TEXT) + 12 * U;
     let used = textW(files.badge, 10 * U) + 8 * U + 12 * U;
@@ -2623,17 +2984,48 @@ export default class Ram extends View {
 
   // ---------------------------------------------------------------- render
 
+  // A dialog or menu of RAM's the side column took the keyboard from takes
+  // it back. The column takes the keys when Herdr hands them over ("focus"),
+  // and that can come just after a dialog opened: Herdr hands them over as
+  // ^b's bar (or a menu) closes, before the dialog its key opens is there to
+  // keep them. Nothing in Herdr's API says an overlay is open (none lists
+  // them, and "focus" carries nothing), so the column says when it took the
+  // keys (KB_TOOK, tookKeys()), and a dialog open since before that takes
+  // them back, once each time, as it took them when it opened.
+  keepKeys(d, cx) {
+    const took = shared(KB_TOOK), at = Number(took?.at) || 0, id = `${at}:${took?.n}`;
+    if (at < this.openedAt || id === this.keysBack) return;
+    this.keysBack = id;
+    cx.timer.after(0, () => { if (d.takeKeys) d.takeKeys(); else d.handle?.focus(); });
+  }
+
   // Each copy's tree; the hint list follows the parts it drew (ui.js endHints()).
+  // Herdr is asked for each thing once in it (ui.js beginFrame(): CX tells
+  // the frame when a call that isn't this render reads). DRAWS:
+  // how many times it drew (Herdr draws a copy again when what it read
+  // changed: its timers read Herdr again only after one, or when what
+  // they wait for comes).
   render(cx) {
+    this.draws = (this.draws ?? 0) + 1;
     beginHints();
-    const tree = this.draw(cx);
-    endHints(cx);
-    return tree;
+    beginFrame(cx);
+    try {
+      // A copy with git sees what Herdr changed as it draws it (git.js
+      // saw(): first, so a draw cut off later has still seen it), and its
+      // timer runs soon after (tick(): made before that, so a draw cut off
+      // even in saw() has its tick, which then reads the spaces itself).
+      if (this.ticks) this.wakeTick(cx);
+      if (this.gitInfo && !(this.role === "rams" && !sticksShown())) { this.gitInfo.saw(spaces(), panes()); this.sawDraws = this.draws; }
+      const tree = this.draw(cx);
+      endHints(cx);
+      return tree;
+    } finally { endFrame(); }
   }
 
   draw(cx) {
     const role = props()?.role;
-    if (role === "hunk-menu") return this.menuView.render();
+    const dialog = DIALOGS[role] ? this[DIALOGS[role]] : null;
+    if (dialog) this.keepKeys(dialog, cx);
     if (role === "lang") return this.langView.render();
     if (role === "git-init") return this.gitView.render();
     if (role === "search") return this.searchView.render(cx);
@@ -2648,19 +3040,18 @@ export default class Ram extends View {
     if (role === "rift-menu") return this.riftMenu.render();
     if (role === "rift-ask") return this.riftAsk.render();
     if (role === "hint") return this.hintBar();
-    this.countReviews();
     if (role === "side") return this.side(cx);
-    if (role === "peek") return this.peek();
     if (role === "rams") return this.rams(cx);
     const lvl = level(), data = readScene(this);
     this.applyLevel(lvl, cx);
     this.applySticks(cx);
+    // A drag of the side column's edge (Herdr publishes the layout as it
+    // ends) or its show or hide: seen as the strip draws again.
+    if (window()?.active) this.watchSide(lvl);
     this.watchHidden(lvl);
     this.track(lvl, cx);
     this.follow(data, cx);
     this.shareRet(cx);
-    this.applyPeek(this.peekSources().length > 0, cx);
-    this.takeHunkRequest(cx);
     this.takeToolRequest(cx);
     cx.spawn(async () => this.trackProcs());
     // agent.next / prev: needs-you first, then the rest in space order.
@@ -2671,6 +3062,9 @@ export default class Ram extends View {
 
   async close() {
     const role = props()?.role;
+    // What its git had on its way, the other copies do (git.js COMMON).
+    this.gitInfo?.close();
+    this.ticks?.stop();
     if (role === "rams") this.save();
     if (role === "search") await this.searchView?.close();
     if (role === "file-preview") this.previewView?.close();

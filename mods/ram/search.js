@@ -35,9 +35,10 @@
 // list to search instead) and cwd (where its names are relative to).
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { exec, readTextFile, writeTextFile, props, closeOverlay, openOverlay, theme, shared, setShared, run, settings,
-  notify, home, panes, focused, spaces } from "herdr";
-import { AMBER, CYAN, GREEN, RED, U, realDir, hint, hintLine } from "./ui.js";
+import { exec, readTextFile, writeTextFile, closeOverlay, openOverlay, run, notify, home } from "herdr";
+import { AMBER, CYAN, GREEN, RED, U, realDir, hint, hintLine, props, theme, shared, setShared, settings, panes, focused, spaces,
+  isMac, keyWords } from "./ui.js";
+import { editLine, clearKey } from "./keytext.js";
 
 export const SEARCH_LAST = "ram.search.last";
 export const SEARCH_TOP = "ram.search.top";
@@ -88,7 +89,10 @@ const CHUNKS = [
 export const RUN_SH = [
   'old=$1 olddir=$2 mode=$3 q=$4 fq=$5 hidden=$6 invert=$7 engine=$8 unique=$9 list=${10} sweep=${11}',
   'cs=${12} word=${13} lit=${14} json=${15} rep=${16}',
-  'if [ -n "$old" ] && [ ! -e "$olddir/end" ]; then kill -s TERM -- "-$old" 2>/dev/null; fi',
+  // (Only while its folder is there without its end: a run whose folder is
+  // gone, another window's sweep or the system's temp cleanup, ended long
+  // ago, and its group's number may be another program's by now.)
+  'if [ -n "$old" ] && [ -d "$olddir" ] && [ ! -e "$olddir/end" ]; then kill -s TERM -- "-$old" 2>/dev/null; fi',
   // (A run still dying can write one more file: then once more, a moment later.)
   'case $olddir in */ram-search.??????) rm -rf -- "$olddir" 2>/dev/null || { (sleep 1; rm -rf -- "$olddir") </dev/null >/dev/null 2>&1 & } ;; esac',
   // Folders an earlier window left behind (one closed while its run started),
@@ -135,11 +139,12 @@ export const RUN_SH = [
   '  : > "$d/end"',
   ') < /dev/null > /dev/null 2>&1 &',
 ].join("\n");
-// Stops a run ($1 its process group, $2 its folder) and removes its folder,
+// Stops a run ($1 its process group, $2 its folder: only while that's there
+// without its end, as RUN_SH does) and removes its folder,
 // ram-search's file list ($3) and a replace's folder ($4: its plans and the
 // copies undo would have put back).
 export const STOP_SH = [
-  'if [ -n "$1" ] && [ ! -e "$2/end" ]; then kill -s TERM -- "-$1" 2>/dev/null; fi',
+  'if [ -n "$1" ] && [ -d "$2" ] && [ ! -e "$2/end" ]; then kill -s TERM -- "-$1" 2>/dev/null; fi',
   'case $2 in */ram-search.??????) rm -rf -- "$2" 2>/dev/null || { (sleep 1; rm -rf -- "$2") </dev/null >/dev/null 2>&1 & } ;; esac',
   'case $3 in */ram-search-list.??????) rm -f -- "$3" ;; esac',
   'case $4 in */ram-replace.??????) rm -rf -- "$4" ;; esac',
@@ -246,8 +251,9 @@ export const UNDO_SH = [
   'rm -f -- "$keep"',
 ].join("\n");
 // $EDITOR at a line ($1) of a file ($2), as rg-fzf's ^e: the line first, which
-// every editor it knows takes (Fresh needs it so).
-export const EDIT_SH = 'exec ${EDITOR:-vim} "+$1" "$2"';
+// every editor it knows takes (Fresh needs it so). The editor's words as git
+// reads them (ui.js EDITOR_SH), each argument one word, exec'd.
+export const EDIT_SH = 'eval "exec ${EDITOR:-vim} \\"+\\$1\\" \\"\\$2\\""';
 
 // RUN_SH's arguments for search ST, stopping OLD ({ pgid, dir }), searching
 // LIST's files instead of the folder when there is one; JSON: a replace's run.
@@ -781,50 +787,10 @@ export function jsonText(query, rows, hits, path) {
 
 // ---------------------------------------------------------------- the fields
 
-const isLow = c => c >= 0xdc00 && c <= 0xdfff;
-const before = (v, at) => (at > 1 && isLow(v.charCodeAt(at - 1)) ? at - 2 : Math.max(0, at - 1));
-const after = (v, at) => (at < v.length - 1 && isLow(v.charCodeAt(at + 1)) ? at + 2 : Math.min(v.length, at + 1));
-const WORD = /[\p{L}\p{N}_]/u;
-export function wordBack(v, at) {
-  let i = at;
-  while (i > 0 && !WORD.test(v[i - 1])) i--;
-  while (i > 0 && WORD.test(v[i - 1])) i--;
-  return i;
-}
-export function wordOn(v, at) {
-  let i = at;
-  while (i < v.length && !WORD.test(v[i])) i++;
-  while (i < v.length && WORD.test(v[i])) i++;
-  return i;
-}
-// A key in a field (the query, or a replace's new text): V with the cursor AT,
-// after it. Returns { value, at } or null (not the field's key). PASTE: the
-// clipboard's text.
-export function editField(v, at, e, paste = () => "") {
-  const ks = e.keystroke, m = e.modifiers ?? {};
-  at = Math.max(0, Math.min(at, v.length));
-  if (ks === "backspace") { const b = before(v, at); return { value: v.slice(0, b) + v.slice(at), at: b }; }
-  if (ks === "delete") return { value: v.slice(0, at) + v.slice(after(v, at)), at };
-  if (ks === "alt-backspace" || ks === "ctrl-w") { const b = wordBack(v, at); return { value: v.slice(0, b) + v.slice(at), at: b }; }
-  if (ks === "cmd-backspace") return { value: v.slice(at), at: 0 };
-  if (ks === "left") return { value: v, at: before(v, at) };
-  if (ks === "right") return { value: v, at: after(v, at) };
-  if (ks === "alt-left") return { value: v, at: wordBack(v, at) };
-  if (ks === "alt-right") return { value: v, at: wordOn(v, at) };
-  if (ks === "home" || ks === "cmd-left") return { value: v, at: 0 };
-  if (ks === "end" || ks === "cmd-right") return { value: v, at: v.length };
-  if (ks === "cmd-v") {
-    const t = String(paste() ?? "").replace(/[\r\n\t]+/g, " ");
-    return { value: v.slice(0, at) + t + v.slice(at), at: at + t.length };
-  }
-  const ch = e.key_char;
-  // With Option as Alt (Herdr's default on US layouts) an alt key carries its
-  // plain letter: it types nothing. Where Option types (π, ≈), that's typed.
-  if (m.alt && typeof ch === "string" && ch.toLowerCase() === String(e.key ?? "").toLowerCase()) return null;
-  if (typeof ch === "string" && ch && !m.control && !m.platform && !/[\x00-\x1f\x7f]/.test(ch))
-    return { value: v.slice(0, at) + ch + v.slice(at), at: at + ch.length };
-  return null;
-}
+// A key in a field (the query, or a replace's new text): keytext.js's
+// editLine(), as the ctrl-b bar's finder takes it too (the same rules on a
+// Mac and on Linux: paste, a word, clear to the start; clearKey() names the
+// last).
 
 // ---------------------------------------------------------------- keys
 
@@ -881,16 +847,10 @@ export const BINDINGS = [
   { keystroke: "shift-tab", action: "ram_search.prev", context: KEY_CONTEXT },
   { keystroke: "escape", action: "ram_search.escape", context: KEY_CONTEXT },
 ];
-// How a key is written, in words as rg-fzf's help writes them (the user asked
-// for words, not symbols): Ctrl-O, Alt-V, Tab, Shift-Tab, Enter, Esc, F1.
-const KEY_WORDS = { ctrl: "Ctrl", alt: "Alt", shift: "Shift", cmd: "Cmd" };
-const KEY_NAMES = { enter: "Enter", tab: "Tab", escape: "Esc", backspace: "Backspace", delete: "Delete", up: "Up",
-  down: "Down", left: "Left", right: "Right", pageup: "PageUp", pagedown: "PageDown", home: "Home", end: "End", space: "Space" };
-export function keyText(ks) {
-  const parts = String(ks).split("-"), key = parts.pop();
-  const name = KEY_NAMES[key] ?? (/^f\d+$/.test(key) ? key.toUpperCase() : key.length === 1 ? key.toUpperCase() : key);
-  return [...parts.map(p => KEY_WORDS[p] ?? p), name].join("-");
-}
+// How a key is written: in words, as rg-fzf's help writes them (the user
+// asked for words, not symbols): Ctrl-O, Alt-V, Tab, Shift-Tab, Enter, Esc,
+// F1; Herdr's cmd- is Cmd on a Mac, Super on Linux (ui.js keyWords(),
+// keytext.js).
 const keyFor = action => KEYS.find(k => k[1] === action)?.[0] ?? "";
 
 // ---------------------------------------------------------------- opening it
@@ -1151,7 +1111,7 @@ export class SearchView {
         return;
       case "pcre2": case "hidden": case "case": case "word": case "literal": this.st[name] = !this.st[name]; this.search(cx); return;
       case "invert": case "unique":
-        if (this.replaceOn()) { this.say(`Off while replacing (${keyText("ctrl-r")} turns replace off)`); return; }
+        if (this.replaceOn()) { this.say(`Off while replacing (${keyWords("ctrl-r")} turns replace off)`); return; }
         this.st[name] = !this.st[name];
         this.search(cx);
         return;
@@ -1371,7 +1331,7 @@ export class SearchView {
   // listed, once the search is done and nothing was left out): what's shown is
   // what's done. Replace all always asks first, the rest only outside a repo.
   askReplace(all, cx) {
-    if (!this.replaceOn()) { this.say(`${keyText("ctrl-r")} first: the row for the new text`); return; }
+    if (!this.replaceOn()) { this.say(`${keyWords("ctrl-r")} first: the row for the new text`); return; }
     if (this.busy) return;
     if (!this.st.q) { this.say("Type what to find first"); return; }
     if (!this.current() || !this.shown?.json) { this.say("Still searching: a moment"); return; }
@@ -1387,7 +1347,7 @@ export class SearchView {
     if (!all && this.inRepo()) { this.replace(rows, cx); return; }
     const m = rows.reduce((k, r) => k + r.subs.length, 0), f = new Set(rows.map(r => r.file)).size;
     this.ask = { rows, text: `${run.rep === "" ? "Delete" : "Replace"} ${plural(m, "match", "matches")} in ${plural(f, "file")}?`
-      + (this.inRepo() ? "" : ` Not in a git repo: only ${keyText("alt-z")} undoes it.`) };
+      + (this.inRepo() ? "" : ` Not in a git repo: only ${keyWords("alt-z")} undoes it.`) };
   }
 
   // Replaces ROWS' matches, file by file; then the search runs again.
@@ -1562,7 +1522,7 @@ export class SearchView {
     const act = ACTIONS[e.keystroke];
     if (act) { cx.stop_propagation(); this.act(act, cx); cx.notify(); return; }
     const rep = this.focus === "replace" && this.replaceOn();
-    const v = rep ? this.st.rep : this.field(), got = editField(v, rep ? this.rat : this.at, e, () => cx.read_from_clipboard?.());
+    const v = rep ? this.st.rep : this.field(), got = editLine(v, rep ? this.rat : this.at, e, isMac(), () => cx.read_from_clipboard?.());
     if (!got) return;
     cx.stop_propagation();
     if (rep) this.rat = got.at; else this.at = got.at;
@@ -1682,13 +1642,13 @@ export class SearchView {
       .when(Boolean(this.busy || this.note), el => el.child(this.noteRow(t)))
       .child(this.foot(t))
       .child(hintLine([["enter", "files at the prompt"], ["tab", "pick"], ["ctrl-r", "replace"], ["alt-/", "its keys"], ["escape", "close"]]
-        .map(([k, what]) => [keyText(k), what])));
+        .map(([k, what]) => [keyWords(k), what])));
   }
 
   // A key's button: the key in amber, then what it does; lit while on. KS: its
   // key when the action isn't one of KEYS (a question's yes and no).
   button(id, action, label, on = false, enabled = true, tip = null, ks = null) {
-    const t = theme(), key = ks ?? (keyFor(action) || Object.keys(MOVES).find(k => MOVES[k] === action) || ""), k = keyText(key);
+    const t = theme(), key = ks ?? (keyFor(action) || Object.keys(MOVES).find(k => MOVES[k] === action) || ""), k = keyWords(key);
     const what = tip ?? KEYS.find(x => x[1] === action)?.[3] ?? label;
     return h_flex().id(id).h(18 * U).px(5 * U).gap(4 * U).flex_none().items_center().rounded(2)
       .border(1).border_color(on ? AMBER : t.input).when(on, el => el.bg(AMBER + "1f"))
@@ -1766,7 +1726,7 @@ export class SearchView {
       .child(this.fieldEl(t, "query", v, this.at, on, placeholder))
       .when(Boolean(v), el => el.child(div().id("search-clear").flex_none().px(4 * U).text_size(11 * U).text_color(t.dim)
         .cursor_pointer().hover(st => st.text_color(AMBER))
-        .when(true, el => hint(el, "search-clear", "Clear the query \u00b7 Click: clear it", keyText("cmd-backspace")))
+        .when(true, el => hint(el, "search-clear", "Clear the query \u00b7 Click: clear it", keyWords(clearKey(isMac()))))
         .on_click((_e, cx) => {
           cx.stop_propagation();
           this.ask = null;
@@ -1787,7 +1747,7 @@ export class SearchView {
       .child(this.fieldEl(t, "replace", this.st.rep, this.rat, on, placeholder))
       .child(div().id("search-replace-hide").flex_none().px(4 * U).text_size(11 * U).text_color(t.dim)
         .cursor_pointer().hover(st => st.text_color(AMBER))
-        .when(true, el => hint(el, "search-replace-hide", "Hide the replace row \u00b7 Click: hide it", keyText(keyFor("replace"))))
+        .when(true, el => hint(el, "search-replace-hide", "Hide the replace row \u00b7 Click: hide it", keyWords(keyFor("replace"))))
         .on_click((_e, cx) => { cx.stop_propagation(); this.act("hide", cx); cx.notify(); })
         .child("\u2715"));
     return h_flex().id("search-replace-row").min_h(26 * U).flex_none().flex_wrap().gap(5 * U).items_center()
@@ -1854,7 +1814,7 @@ export class SearchView {
     return h_flex().id("search-divider").w(DIV_W).h_full().flex_none().justify_center().cursor_col_resize()
       .rounded(2).hover(st => st.bg(t.hover))
       .when(true, el => hint(el, "search-divider", "The divider between the list and the preview \u00b7 Drag: move it",
-        `${keyText("alt-[")} ${keyText("alt-]")}`))
+        `${keyWords("alt-[")} ${keyWords("alt-]")}`))
       .on_mouse_down("left", (_e, cx) => { cx.stop_propagation(); this.drag = true; this.handle.focus(); cx.notify(); })
       .child(div().w(on ? 2 : 1).h_full().bg(on ? AMBER : t.border));
   }
@@ -1899,7 +1859,7 @@ export class SearchView {
     const first = h_flex().h(ROW_H).flex_none().gap(6 * U).items_center().overflow_hidden()
       .child(div().id(`search-pick-${i}`).size(10 * U).flex_none().rounded(1).border(1).border_color(picked ? AMBER : t.input)
         .when(picked, el => el.bg(AMBER))
-        .when(true, el => hint(el, `search-pick-${i}`, picked ? "Picked \u00b7 Click: unpick it" : "Click: pick this line", keyText("tab")))
+        .when(true, el => hint(el, `search-pick-${i}`, picked ? "Picked \u00b7 Click: unpick it" : "Click: pick this line", keyWords("tab")))
         .on_click((_e, cx) => { cx.stop_propagation(); this.ask = null; this.pick(i); this.handle.focus(); cx.notify(); }))
       .child(h_flex().flex_none()
         .when(Boolean(dir), el => el.child(div().flex_none().text_color(t.dim).child(dir)))
@@ -2002,7 +1962,7 @@ export class SearchView {
       ["pagedown", "page down", "A screen down the list"]];
     const entries = [...KEYS.filter(([, a]) => !seen.has(a) && seen.add(a)).map(([, a, label, what]) => [a, label, what]), ...moves]
       .map(([a, label, what]) => [a, label, what, [...KEYS.filter(x => x[1] === a), ...Object.entries(MOVES).filter(([, m]) => m === a)]
-        .map(x => keyText(x[0])).join(" ")]);
+        .map(x => keyWords(x[0])).join(" ")]);
     const keyW = Math.max(...entries.map(e => e[3].length)) * charW(11 * U) + 8 * U;
     const rows = entries.map(([a, label, what, k]) =>
       h_flex().id(`search-key-${a}`).h(17 * U).flex_none().px(6 * U).gap(10 * U).items_center().rounded(2)
@@ -2014,7 +1974,7 @@ export class SearchView {
     return v_flex().id("search-keylist").flex_1().min_h(0).py(4 * U).gap(1 * U).overflow_y_scroll().rounded(2).border(1).border_color(t.border)
       .bg(t.chrome)
       .child(div().px(6 * U).pb(4 * U).text_size(11 * U).text_color(t.muted)
-        .child(`Keys (as rg-fzf's) \u00b7 click one to use it \u00b7 ${keyText("alt-/")} or F1 closes this`))
+        .child(`Keys (as rg-fzf's) \u00b7 click one to use it \u00b7 ${keyWords("alt-/")} or F1 closes this`))
       .children(rows);
   }
 

@@ -6,7 +6,9 @@
 // its tab it stays, done (finished, unseen), until you look at that tab or peek
 // at it. Agents (they report a status), sub-agents, RAM's tool tabs and programs
 // that wait for you (editors, pagers, lazygit, top, ssh, a REPL) aren't
-// commands here.
+// commands here; a program that runs as a plain process until its first
+// report (a script, an agent Herdr doesn't know by name) is an agent from
+// then on: its entry goes, it never shows as a command that ended.
 // The strip's copy keeps them in shared PROCS, { address: { pid, name, since,
 // done, line } }: done is when it ended (null while it runs), line its last
 // output line then. Each copy that shows them reads the running ones' last
@@ -14,7 +16,7 @@
 import { hc } from "herdr";
 
 export const PROCS = "ram.procs";
-const TOOL_LABELS = ["ram.lazygit", "ram.hunk"];
+const TOOL_LABELS = ["ram.lazygit"];
 // Programs that wait for you rather than work: by Herdr's program key, or the
 // command's own name.
 export const WAITING = new Set(["nvim", "vim", "hx", "emacs", "nano", "micro", "fresh", "lazygit", "less", "htop", "tmux", "ssh",
@@ -23,6 +25,9 @@ export const WAITING = new Set(["nvim", "vim", "hx", "emacs", "nano", "micro", "
 // Interpreters: a REPL when they run with nothing after them.
 const REPL = new Set(["python", "node", "ruby", "lua", "julia", "R", "scala", "ocaml", "deno", "bun", "php", "perl"]);
 const base = s => String(s ?? "").split("/").pop().replace(/^-+/, "");
+// An agent's terminal (it reports a state: Herdr lists it in agents()), one
+// whose program Herdr names an agent, or a sub-agent's.
+export const agentish = t => Boolean(t && (t.status || t.parent || t.program?.agent));
 
 // What a terminal runs as a command: { pid, name }, or null.
 export function command(t) {
@@ -47,6 +52,11 @@ export function track(prev, terms, paneList, shown, lines, now) {
   for (const t of terms) {
     const tab = tabOf.get(t.address);
     if (!tab) continue;
+    // An agent (it reports a state, or Herdr names its program one) or a
+    // sub-agent is never a command: one that ran as a plain process until
+    // its first report (a script, an agent Herdr doesn't know by name) is
+    // dropped then, never kept as a command that ended.
+    if (agentish(t)) continue;
     const run = command(t), was = prev?.[t.address];
     if (run) {
       next[t.address] = was && !was.done && was.pid === run.pid ? was
@@ -68,13 +78,22 @@ export function sameProcs(a, b) {
 
 // HEAP rows for STATE (PROCS), shaped like an agent's (model.js): status
 // working or done, title its last output line (running: LINES, the copy's own).
-export function procRows(state, spaceList, paneList, lines = {}) {
-  const out = [];
-  for (const [address, e] of Object.entries(state ?? {})) {
-    const p = paneList.find(x => x.terminal === address);
-    const s = p && spaceList.find(x => x.tabs?.some(t => t.id === p.tab));
-    if (!s) continue;
-    const at = s.tabs.findIndex(t => t.id === p.tab), tab = s.tabs[at];
+// AGENTS: the scene's agents and sub-agents by address (model.js mapped):
+// a terminal among them is an agent's, never a command's row, whatever
+// PROCS (the strip's copy keeps it) still says.
+export function procRows(state, spaceList, paneList, lines = {}, agents = null) {
+  const out = [], entries = Object.entries(state ?? {});
+  if (!entries.length) return out;
+  // (Each terminal's pane, and each tab's space and place, found once for
+  // every row: not a look through every pane and space for each one.)
+  const paneOf = new Map(), tabAt = new Map();
+  for (const p of paneList) if (!paneOf.has(p.terminal)) paneOf.set(p.terminal, p);
+  for (const s of spaceList) (s.tabs ?? []).forEach((t, i) => { if (!tabAt.has(t.id)) tabAt.set(t.id, { s, i }); });
+  for (const [address, e] of entries) {
+    if (agents?.has(address)) continue;
+    const p = paneOf.get(address), where = p && tabAt.get(p.tab);
+    if (!where) continue;
+    const s = where.s, at = where.i, tab = s.tabs[at];
     out.push({ address, pane: p.pane, space: s.id, space_name: s.name, machine: s.machine ?? null,
       tab: tab.id, tab_name: tab.name, tab_index: at + 1, status: e.done ? "done" : "working",
       title: (e.done ? e.line : lines[address] ?? e.line) ?? "", program: { name: e.name },

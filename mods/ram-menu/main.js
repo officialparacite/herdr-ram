@@ -1,13 +1,15 @@
 // RAM's right-click menu for a terminal (the layout's terminal_menu): Copy and
-// Paste first, as cmd-c and cmd-v do, then Herdr's own items (its menu mod's:
-// split, zoom, where right-clicks go, back to the parent, close). Each says its
-// key on the right. Herdr opens it as a popup with props
+// Paste first, as cmd-c and cmd-v do (ctrl-shift-c and ctrl-shift-v on Linux),
+// then Herdr's own items (its menu mod's: split, zoom, where right-clicks go,
+// back to the parent, close). Each says its key on the right. Herdr opens it
+// as a popup with props
 // { tab: "pane", target: { pane, terminal } }: the terminal right-clicked, which
 // every item acts on (never just the focused one). Up/down (or j, k) move,
 // Enter runs, Esc closes.
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { run, props, closeOverlay, theme, keys, terminals, panes, window } from "herdr";
+import { writeKey } from "./keytext.js";
 
 // An item: { label, icon, steps: [[command, args]...], key: the command its key runs }.
 export function items(p) {
@@ -42,25 +44,31 @@ export function items(p) {
   ];
 }
 
-// How RAM writes a key: ⌘C for cmd-c, ^⇧C for ctrl-shift-c, ^b for ctrl-b.
-export const pretty = k => k.replace(/\bcmd-/g, "\u2318").replace(/\bctrl-/g, "^").replace(/\balt-/g, "\u2325")
-  .replace(/\bshift-/g, "\u21e7").replace(/([\u2318\u21e7\u2325])([a-z])$/, (_, m, c) => m + c.toUpperCase());
+// How RAM writes a key: ⌘C for cmd-c, ^⇧C for ctrl-shift-c, ^b for ctrl-b; on
+// Linux Super-C (Herdr's cmd- is the Super key there) and Alt-X. keytext.js
+// is RAM's own (mods/ram/keytext.js: a mod can't import another mod's files,
+// so this folder has the same file).
+export const pretty = k => writeKey(k, window()?.platform === "macos");
 
-// The key that runs COMMAND, from keys.json: a direct one (cmd-c on a Mac, else
-// the shortest with a letter: ctrl-shift-c over ctrl-insert), else the key bar's:
-// its key, then the second key (^b v).
+// The key that runs COMMAND, from keys.json: a direct one (on a Mac its cmd-
+// one; elsewhere none of the cmd- ones while it has another, since the
+// desktop keeps Super: Omarchy sends Super+C to a terminal as Ctrl+Insert;
+// then the shortest with a letter: ctrl-shift-c over ctrl-insert), else the
+// key bar's: its key, then the second key (^b v).
 export function hint(command) {
   if (!command) return "";
   const all = keys(), mac = window()?.platform === "macos";
   const direct = all.filter(k => (k.section === "global" || k.section === "terminal") && k.action === command).map(k => k.keys)
     .sort((a, b) => a.length - b.length);
-  const own = direct.find(k => mac && k.startsWith("cmd-")) ?? direct.find(k => /-[a-z]$/.test(k)) ?? direct[0];
+  const pool = mac ? direct : direct.filter(k => !/(^|-)cmd-/.test(k));
+  const from = pool.length ? pool : direct;
+  const own = from.find(k => mac && k.startsWith("cmd-")) ?? from.find(k => /-[a-z]$/.test(k)) ?? from[0];
   if (own) return pretty(own);
   for (const k of all) {
     const bar = k.section.startsWith("mod:") ? k.section.slice(4) : "";
     if (!bar || k.action !== `${bar}.${command}` || k.keys.startsWith("shift-")) continue;
     const open = all.find(o => o.section === "global" && o.action === `mod.open:${bar}`);
-    if (open) return `${pretty(open.keys)} ${k.keys}`;
+    if (open) return pretty(`${open.keys} ${k.keys}`);
   }
   return "";
 }

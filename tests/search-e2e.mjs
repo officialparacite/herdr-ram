@@ -7,7 +7,8 @@
 // ram-search, and compares what it finds with ripgrep's own results; it
 // replaces in real files (small and big, UTF-8 and not) and compares them with
 // what ripgrep itself writes, then undoes it. Only the window is a stand-in (no
-// GPUI). It writes only under $TMPDIR and checks that nothing is left there.
+// GPUI). It writes only in a folder of its own in $TMPDIR (its programs'
+// $TMPDIR) and checks that nothing is left there.
 //   node tests/search-e2e.mjs                                 (Node 22+)
 //   RAM_HOME=~/.config/herdr-app node tests/search-e2e.mjs    an installed copy
 import assert from "node:assert/strict";
@@ -24,7 +25,14 @@ for (const tool of ["rg", "fzf", "bat"])
     console.error(`search-e2e needs ${tool} (ripgrep, fzf and bat, which RAM's search uses)`);
     process.exit(1);
   }
-const TMP = (process.env.TMPDIR ?? "/tmp").replace(/\/+$/, "");
+// This run's own $TMPDIR, a folder in yours: its programs make their folders
+// there (each run's ram-search.*, ram-search's list, a replace's ram-replace.*),
+// so the folders it finds left behind and removes are its own, never those of
+// another run of this test or of your search window, in yours. It goes when
+// the test ends, however it ends.
+const TMP = mkdtempSync(`${(process.env.TMPDIR ?? "/tmp").replace(/\/+$/, "")}/ram-search-e2e.`);
+process.env.TMPDIR = TMP;
+process.on("exit", () => rmSync(TMP, { recursive: true, force: true, maxRetries: 3 }));
 const url = code => `data:text/javascript;base64,${Buffer.from(code).toString("base64")}`;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const leftovers = () => readdirSync(TMP).filter(f => /^ram-(search(-list)?|replace)\./.test(f));
@@ -49,11 +57,15 @@ const host = globalThis.__e2e = {
   execs: [],
   exec(command, args = [], opts = {}) {
     host.execs.push({ command, args, opts });
+    // Every program runs with this test's own zoxide list (_ZO_DATA_DIR, set
+    // with the test's folder): one that would run with yours stops here.
+    const env = { ...process.env };
+    if (!env._ZO_DATA_DIR?.startsWith(`${TMP}/ram-e2e.`)) throw new Error(`${command} would run with your own zoxide list`);
     inflight++;
     let done = false;
     const over = () => { if (!done) { done = true; inflight--; } };
     return new Promise((resolve, reject) => {
-      const p = spawn(command, args, { cwd: opts.cwd || process.env.HOME, detached: true, stdio: ["ignore", "pipe", "pipe"] });
+      const p = spawn(command, args, { cwd: opts.cwd || process.env.HOME, env, detached: true, stdio: ["ignore", "pipe", "pipe"] });
       const out = [], err = [];
       p.stdout.on("data", d => out.push(d));
       p.stderr.on("data", d => err.push(d));
@@ -115,11 +127,15 @@ const stub = url(`
   export const closeOverlay = id => { host.closed.push(id); return null; }, openOverlay = () => "o1";
   export const notify = n => { host.notes.push(n); return "n1"; }, home = () => process.env.HOME;
   export const panes = () => host.panes, focused = () => host.focused, spaces = () => host.spaces, keys = () => [];
+  export const terminals = () => [], agents = () => [];
   export const window = () => ({ active: true, platform: "macos", buttons: false });
 `);
 const swap = s => s.replaceAll('"gpui-kit"', JSON.stringify(stub)).replaceAll('"gpui-base"', JSON.stringify(stub)).replaceAll('"herdr"', JSON.stringify(stub));
-const ui = url(swap(readFileSync(`${HOME}/mods/ram/ui.js`, "utf8")));
-const S = await import(url(swap(readFileSync(`${HOME}/mods/ram/search.js`, "utf8")).replaceAll('"./ui.js"', JSON.stringify(ui))));
+// keytext.js (how RAM writes keys and how a typed line takes them) imports nothing.
+const keytext = url(readFileSync(`${HOME}/mods/ram/keytext.js`, "utf8"));
+const own = s => s.replaceAll('"./keytext.js"', JSON.stringify(keytext));
+const ui = url(own(swap(readFileSync(`${HOME}/mods/ram/ui.js`, "utf8"))));
+const S = await import(url(own(swap(readFileSync(`${HOME}/mods/ram/search.js`, "utf8")).replaceAll('"./ui.js"', JSON.stringify(ui)))));
 
 // ---- the window ---------------------------------------------------------------------
 const flatten = t => (typeof t === "object" && t ? [t, ...t.kids.flatMap(flatten)] : []);
@@ -166,6 +182,11 @@ const idle = async () => { for (let i = 0; i < 500 && inflight > 0; i++) await s
 
 // ---- a real folder --------------------------------------------------------------------
 const root = mkdtempSync(`${TMP}/ram-e2e.`);
+// What a program keeps goes in here too: zoxide's list (_ZO_DATA_DIR: the
+// search never runs zoxide, but nothing run here may reach yours), and no
+// fzf options of yours (a --history there would be written to).
+process.env._ZO_DATA_DIR = `${root}/.zoxide`;
+delete process.env.FZF_DEFAULT_OPTS; delete process.env.FZF_DEFAULT_OPTS_FILE;
 mkdirSync(`${root}/src`); mkdirSync(`${root}/.hid`);
 writeFileSync(`${root}/a.txt`, "hello world\nfoo Hello bar hello\n\tindented hello\n");
 writeFileSync(`${root}/src/main.rs`, Array.from({ length: 120 }, (_, i) => i === 59 ? "    println!(\"hello\");" : `// line ${i + 1}`).join("\n") + "\n");
@@ -188,6 +209,13 @@ const passed = what => console.log(`ok ${++n} - ${what}`);
 let fake = null;
 
 try {
+  // 0. What the programs run here keep, and their folders, are in this test's own folders.
+  {
+    const r = await host.exec("sh", ["-c", 'printf "%s|%s" "$_ZO_DATA_DIR" "$TMPDIR"']);
+    assert.deepEqual(r.stdout.split("|"), [`${root}/.zoxide`, TMP],
+      "the environment programs get here: zoxide's list and $TMPDIR in this test's own folders");
+    passed("programs keep what they keep in this test's own folders: zoxide's list (_ZO_DATA_DIR) and their folders ($TMPDIR), never yours");
+  }
   // 1. Opening: the repo's files, from the repo's top.
   let v = open({ ...base, at: 1, overlay: "o1" });
   await done(v);

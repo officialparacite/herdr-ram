@@ -3,12 +3,13 @@
 // one's settings on the right, grouped by view, each a row with what it is,
 // what it does, its ctrl-b key and a box to tick. A click on a row ticks it;
 // ↑↓ (j k) move, ← → (h l) change section, Enter or Space tick the row
-// outlined, and b, P, f and e tick what that ctrl-b key changes in the view
-// you're in. Esc closes it (Herdr's overlay.close), and so does its ✕. The
-// settings button (top right) or ctrl-b o opens it, and a newer window closes
-// an older one. Every ctrl-b key works without it. Each view keeps its own
-// side column (b) and what's under its terminal (P), and the window sets
-// either view's, not only the one shown. A setting for both views (agent
+// outlined, and b, P and f tick what that ctrl-b key changes in the view
+// you're in (P: the SP view's sticks). Esc closes it (Herdr's overlay.close),
+// and so does its ✕. A ⇧-click on the side column's Settings button (bottom
+// left; a plain click is Herdr's settings) or ctrl-b o opens it, and a newer
+// window closes an older one. Every ctrl-b key works without it. Each view
+// keeps its own side column (b), the SP view its sticks (P), and the window
+// sets either view's, not only the one shown. A setting for both views (agent
 // notifications) sits in a group of its own. It's as big as the search
 // window, with room for the settings to come; its rows keep to a width that
 // reads well. Its bottom line is its hint line (ui.js hintLine()). In the
@@ -16,8 +17,8 @@
 // over its level helpers (no import loop).
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { closeOverlay, openOverlay, props, run, setShared, shared, theme } from "herdr";
-import { AMBER, CYAN, U, stop, shortcut, terse, hint, hintLine } from "./ui.js";
+import { closeOverlay, openOverlay, run } from "herdr";
+import { AMBER, CYAN, U, stop, shortcut, keyText, hint, hintLine, props, setShared, shared, theme } from "./ui.js";
 
 export const SETTINGS_TOP = "ram.settings.top";
 // Agent notifications (Herdr's cards at the bottom right): off when false.
@@ -25,7 +26,7 @@ export const SETTINGS_TOP = "ram.settings.top";
 export const ALERTS = "ram.alerts";
 const VIEW_NAME = { meta: "SP view", space: "BP view", both: "Both views" };
 const ICON = { view: "mods/ram/view.svg", behavior: "mods/ram/behavior.svg", notifications: "frame/settings/bell.svg" };
-const CHECK = "frame/settings/check.svg", CLOSE = "mods/pane/close.svg";
+const CHECK = "mods/ram/icons/check.svg", CLOSE = "mods/pane/close.svg";
 
 export function openSettings() {
   const at = Date.now();
@@ -62,10 +63,11 @@ export class Settings {
       const on = onset ? shared(name) !== false : shared(name) === true;
       return { id, on, key, now: true, ...more, toggle: () => setShared(name, !on) };
     };
-    const kb = terse(shortcut("layout.toggle:sidebar")), kp = terse(shortcut("ram.peek")), bp = terse(shortcut("ram.bp"));
+    const kb = keyText(shortcut("layout.toggle:sidebar")), kp = keyText(shortcut("ram.peek"));
     return [
       { id: "view", name: "View", icon: ICON.view,
-        about: `What each view shows. Each view keeps its own${kb && kp ? `; ${kb} and ${kp} change the view you're in` : ""}.`,
+        about: `What each view shows. Each view keeps its own side column${kb ? ` (${kb}: the view you're in)` : ""};`
+          + ` the SP view has the sticks too${kp ? ` (${kp})` : ""}.`,
         groups: [
           { level: "meta", rows: [
             side("meta", "The main stick: every space's changed files, agents and commands."),
@@ -73,10 +75,7 @@ export class Settings {
               now: here === "meta", shows: true, them: true, what: "Sticks in the SP view" }),
           ] },
           { level: "space", rows: [
-            side("space", "The space you work in: its stack, heap, machines, git, reviews and languages."),
-            flag("peek", "ram.peek", true, shortcut("ram.peek"), { title: "Peek strip",
-              about: "SP's tab under the terminal; under a review, the tab you came from.",
-              now: here === "space", shows: true, what: "Peek strip in the BP view" }),
+            side("space", "The space you work in: its stack, heap, machines, git and languages."),
           ] },
         ] },
       { id: "behavior", name: "Behavior", icon: ICON.behavior, about: "Where RAM takes you, and when.",
@@ -85,9 +84,6 @@ export class Settings {
             flag("follow", "ram.follow", false, shortcut("ram.follow"), { title: "Follow mode",
               about: "When an agent needs you, SP jumps to it (the one waiting longest first), then back once you've answered.",
               what: "Follow mode" }),
-            flag("enter", "ram.enter", false, shortcut("ram.enter"), { title: "Open tools in the BP view",
-              about: `lazygit, hunk and BP here${bp ? ` (${bp})` : ""} take you to the BP view. Off: they open here, in the SP view.`,
-              what: "Open tools in the BP view" }),
           ] },
         ] },
       { id: "notifications", name: "Notifications", icon: ICON.notifications, about: "What pops up to tell you something.",
@@ -129,9 +125,8 @@ export class Settings {
       // The ctrl-b keys' letters: what they change in the view you're in.
       const here = this.h.level(), all = list.flatMap(x => this.items(x));
       const pick = e.keystroke === "b" ? all.find(x => x.id === `side-${here}`)
-        : e.keystroke === "shift-p" ? all.find(x => x.id === (here === "meta" ? "sticks" : "peek"))
-        : e.keystroke === "f" ? all.find(x => x.id === "follow")
-        : e.keystroke === "e" ? all.find(x => x.id === "enter") : null;
+        : e.keystroke === "shift-p" && here === "meta" ? all.find(x => x.id === "sticks")
+        : e.keystroke === "f" ? all.find(x => x.id === "follow") : null;
       if (pick) this.tick(pick, cx); else done = false;
     }
     if (!done) return;
@@ -145,7 +140,7 @@ export class Settings {
     const state = r.shows ? (r.on ? "shown" : "hidden") : r.on ? "on" : "off";
     const it = r.them ? "them" : "it";
     const verb = r.shows ? `${r.on ? "hide" : "show"} ${it}` : r.on ? "turn it off" : "turn it on";
-    const key = terse(r.key ?? "");
+    const key = keyText(r.key ?? "");
     const el = hint(h_flex().id(`settings-row-${r.id}`).relative().w_full().gap(14 * U).px(10 * U).py(9 * U).items_center().rounded(3)
       .border_b(1).border_color(last ? "#00000000" : t.border).cursor_pointer().hover(st => st.bg(t.hover)),
       `settings-row-${r.id}`, `${r.what}: ${state} \u00b7 Click: ${verb}`, r.now ? key : "")
@@ -175,7 +170,7 @@ export class Settings {
       const on = k === this.section;
       return hint(h_flex().id(`settings-section-${k}`).h(30 * U).flex_none().px(8 * U).gap(8 * U).items_center().rounded(3)
         .bg(on ? t.raised : "#00000000").cursor_pointer().hover(st => st.bg(t.raised)),
-        `settings-section-${k}`, `${x.name}${on ? " (shown)" : " \u00b7 Click: show its settings"}`, "\u2190\u2192")
+        `settings-section-${k}`, `${x.name}${on ? " (shown)" : " \u00b7 Click: show its settings"}`, "left right")
         .on_mouse_down("left", stop)
         .on_click((_e, cx) => { cx.stop_propagation(); this.section = k; this.at = 0; cx.notify(); })
         .child(svg(x.icon).size(15 * U).flex_none().text_color(on ? AMBER : t.dim))
@@ -196,7 +191,7 @@ export class Settings {
       .children(s.groups.flatMap((g, gi) => [heading(g, gi),
         ...g.rows.map((r, ri) => this.row(r, ri === g.rows.length - 1, cursor, items, t))]));
     const close = hint(div().id("settings-close").absolute().top(10 * U).right(12 * U).size(24 * U).flex().items_center().justify_center()
-      .rounded(3).text_color(t.muted).cursor_pointer().hover(st => st.bg(t.hover).text_color(AMBER)), "settings-close", "Close the settings", "Esc")
+      .rounded(3).text_color(t.muted).cursor_pointer().hover(st => st.bg(t.hover).text_color(AMBER)), "settings-close", "Close the settings", "escape")
       .on_mouse_down("left", stop)
       .on_click((_e, cx) => { cx.stop_propagation(); this.close(); })
       .child(svg(CLOSE).size(14 * U));
@@ -208,6 +203,6 @@ export class Settings {
           .child(div().id("settings-scroll").size_full().overflow_y_scrollbar().child(content))
           .child(close)))
       .child(div().flex_none().px(12 * U).pb(6 * U)
-        .child(hintLine([["\u2191\u2193", "move"], ["\u2190\u2192", "section"], ["Enter", "tick"], ["Esc", "close"]])));
+        .child(hintLine([["up down", "move"], ["left right", "section"], ["enter", "tick"], ["escape", "close"]])));
   }
 }

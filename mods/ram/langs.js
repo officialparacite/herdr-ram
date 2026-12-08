@@ -5,12 +5,16 @@
 // and a language's share is of the bytes counted. Programming and markup count,
 // as on GitHub; data (JSON, YAML...), prose (Markdown, text) and extensions the
 // table doesn't know count once you include them in the picker (LangView's ext
-// mode), kept as shared "ram.lang.include" for every repo. Vendored and
-// generated files (node_modules/, vendor/, lock files, *.min.js) never count.
+// mode), kept as shared "ram.lang.include" for every repo. A file with no
+// extension that LANG can't name by its name (LICENSE, a script called deploy)
+// always counts, as one gray "no extension" piece, so it stands out: the habit
+// is to name files with their extension. A dotfile (.gitignore, .env) is named
+// as it should be: its name is its kind, counted once you include it. Vendored
+// and generated files (node_modules/, vendor/, lock files, *.min.js) never count.
 import { div } from "gpui-kit";
 import { h_flex, v_flex, ScrollHandle } from "gpui-base";
-import { exec, props, closeOverlay, theme, shared, setShared, run, settings } from "herdr";
-import { AMBER, CYAN, U, stop, hint, hintLine } from "./ui.js";
+import { exec, closeOverlay, run } from "herdr";
+import { AMBER, CYAN, U, stop, hint, hintLine, EDITOR_SH, props, theme, shared, setShared, settings } from "./ui.js";
 import { READ } from "./git.js";
 
 export const INCLUDE = "ram.lang.include";
@@ -104,16 +108,22 @@ const VENDORED = new RegExp([
 ].join("|"));
 
 export const base = path => path.split("/").pop();
+// The key of the files with no extension that LANG can't name, and what it
+// calls them. A name that starts with a dot (.gitignore, .env) isn't one of
+// them: by convention that whole name is what the file is, so it is a kind
+// of its own (its name is its key, as an unknown extension's is).
+export const NO_EXT = "(no extension)", NO_EXT_NAME = "no extension";
 // A file's language ({ name, color, kind, exts }), and the key the picker
-// includes it by: the language's name, else its extension (".foo"), else
-// "(no extension)".
+// includes it by: the language's name, else its extension (".foo"), else a
+// dotfile's own name (".env"), else "(no extension)".
 export function langOf(path) {
   const name = base(path);
   if (BY_NAME.has(name)) return { lang: BY_NAME.get(name), key: BY_NAME.get(name).name };
   const dot = name.lastIndexOf(".");
   const ext = dot > 0 ? name.slice(dot + 1).toLowerCase() : "";
   if (ext && BY_EXT.has(ext)) return { lang: BY_EXT.get(ext), key: BY_EXT.get(ext).name };
-  return { lang: null, key: ext ? `.${ext}` : "(no extension)" };
+  if (dot === 0 && name.length > 1) return { lang: null, key: name.toLowerCase() };
+  return { lang: null, key: ext ? `.${ext}` : NO_EXT };
 }
 
 // `git ls-tree -r -l -z` (NUL after each "mode type object size<TAB>path"): the
@@ -131,15 +141,18 @@ export function parseTree(text) {
   return out;
 }
 
-// Whether a file counts: its language is programming or markup, or you included it.
-const counts = (f, include) => f.lang ? COUNTED.has(f.lang.kind) || include.has(f.key) : include.has(f.key);
+// Whether a file counts: its language is programming or markup, or you
+// included it; a file with no extension always does.
+const counts = (f, include) => f.lang ? COUNTED.has(f.lang.kind) || include.has(f.key) : f.key === NO_EXT || include.has(f.key);
 
-// The languages that count, biggest first: { name, color, bytes, count, share, files }.
+// The languages that count, biggest first: { name, color, bytes, count, share,
+// files, noExt } (noExt: the files with no extension, "no extension", gray).
 export function summarize(files, include = []) {
   const inc = new Set(include), by = new Map();
   for (const f of files ?? []) {
     if (!counts(f, inc)) continue;
-    const l = by.get(f.key) ?? { name: f.key, color: f.lang?.color ?? GREY, bytes: 0, count: 0, files: [] };
+    const noExt = f.key === NO_EXT;
+    const l = by.get(f.key) ?? { name: noExt ? NO_EXT_NAME : f.key, color: f.lang?.color ?? GREY, bytes: 0, count: 0, files: [], noExt };
     l.bytes += f.size; l.count += 1; l.files.push(f);
     by.set(f.key, l);
   }
@@ -153,11 +166,12 @@ export function summarize(files, include = []) {
 }
 
 // What the picker offers: the repo's data, prose and unknown file types, each
-// with its files, its bytes and whether it's included. Biggest first.
+// with its files, its bytes and whether it's included. Biggest first. (Files
+// with no extension always count, so they aren't offered.)
 export function others(files, include = []) {
   const inc = new Set(include), by = new Map();
   for (const f of files ?? []) {
-    if (f.lang && COUNTED.has(f.lang.kind)) continue;
+    if ((f.lang && COUNTED.has(f.lang.kind)) || f.key === NO_EXT) continue;
     const o = by.get(f.key) ?? { key: f.key, exts: f.lang ? f.lang.exts.map(e => "." + e) : [], color: f.lang?.color ?? GREY,
       bytes: 0, count: 0, on: inc.has(f.key) };
     o.bytes += f.size; o.count += 1;
@@ -191,26 +205,39 @@ export function langBar(id, list, width, height) {
     .children(list.map((l, k) => div().id(`${id}-${k}`).h_full().flex_none().w(Math.max(2, l.share * room)).bg(visible(l.color))));
 }
 
-// A repo's files, read for the side column (main.js ticks it every 250 ms, it
-// reads only when it must): a repo is read once, again when its branch changes,
-// and every minute (a commit), on the space's machine.
+// A repo's files, read for the side column (main.js langJob(): it reads only
+// when it must): a repo is read once, again when its HEAD moves, and a read
+// git couldn't answer (the machine away) a minute later while it shows.
 export class LangData {
   constructor() { this.repos = new Map(); }
   key(machine, top) { return JSON.stringify([machine ?? null, top]); }
   // The files, or undefined until the first read is back.
   files(machine, top) { return this.repos.get(this.key(machine, top))?.files; }
-  tick(machine, top, branch, cx) {
+  // TOP's files read again when its HEAD (HEAD: the commit, or its branch
+  // before the first one) is another than at the last read: they are
+  // HEAD's tree, which nothing else changes. A read git couldn't answer is
+  // tried again a minute later (due()).
+  tick(machine, top, head, cx) {
     if (!top) return;
     const k = this.key(machine, top), have = this.repos.get(k);
-    if (have && (have.busy || (Date.now() - have.at < 60000 && have.branch === branch))) return;
+    if (have && (have.busy || (have.head === head && !(have.failed && Date.now() - have.at >= 60000)))) return;
     const entry = have ?? { files: undefined };
     entry.busy = true;
     this.repos.set(k, entry);
     cx.spawn(async cx => {
-      entry.files = await readFiles(machine, top) ?? entry.files ?? [];
-      Object.assign(entry, { at: Date.now(), branch, busy: false });
+      const files = await readFiles(machine, top);
+      entry.files = files ?? entry.files ?? [];
+      Object.assign(entry, { at: Date.now(), head, busy: false, failed: files === null });
       cx.notify();
     });
+  }
+  // A read git couldn't answer: when it's due again, for the repo at TOP on
+  // MACHINE (the one LANG shows); Infinity when none is (one of a repo you
+  // left waits until that repo shows again).
+  dueAt(machine, top) {
+    if (!top) return Infinity;
+    const e = this.repos.get(this.key(machine, top));
+    return e?.failed && !e.busy ? e.at + 60000 : Infinity;
   }
 }
 // HEAD's files at TOP (none before the first commit); null if git can't be asked.
@@ -221,24 +248,28 @@ export async function readFiles(machine, top) {
   } catch (_) { return null; }
 }
 
-// A file in $EDITOR (vi without one), in a new tab at the repo's top, named
-// after the file; quitting the editor closes the tab.
+// A file in $EDITOR (vi without one; its words as git reads them, ui.js
+// EDITOR_SH), in a new tab at the repo's top, named after the file; quitting
+// the editor closes the tab.
 export function openFile(space, top, path) {
-  run("tab.new", { space, folder: top, name: base(path), argv: ["exec", "sh", "-c", 'exec "${EDITOR:-vi}" "$1"', "sh", path] });
+  run("tab.new", { space, folder: top, name: base(path), argv: ["exec", "sh", "-c", EDITOR_SH, "sh", path] });
 }
 
 // The dialog (role "lang"; props: space, top, machine, repo, mode, lang). Modes:
-// "list" every language that counts (a click shows its files), "files" one
-// language's files (a click opens one in $EDITOR), "ext" the picker of what else
-// counts. It reads the repo itself. The keyboard does what clicks do: ↑↓ pick a
+// "list" every language that counts, and the files with no extension (a click
+// shows a language's files), "files" one language's files (a click opens one
+// in $EDITOR), "ext" the picker of what else counts. It reads the repo itself. The keyboard does what clicks do: ↑↓ pick a
 // row, Enter acts on it, Backspace or ← goes back to every language, Esc closes.
+// LANG_W wide: its widest hint line (a language's files: ↑↓ choose, Enter
+// open in $EDITOR, ← all languages, Esc close) fits whole in it.
+export const LANG_W = 540;
 export class LangView {
   constructor(cx) {
     const p = props() ?? {};
     this.mode = p.mode ?? "list";
     this.lang = p.lang ?? null;
     this.files = undefined;
-    this.width = 480;
+    this.width = LANG_W - 20;
     this.at = 0;
     this.acts = [];
     this.handle = cx.focus_handle();
@@ -282,13 +313,13 @@ export class LangView {
         const w = size.width / (settings()?.zoom || 1);
         if (Math.abs(w - this.width) >= 1) { this.width = w; cx.notify(); }
       });
-    const head = (title, extra) => h_flex().h(20 * U).flex_none().gap(6 * U).items_center()
+    const head = (title, extra) => h_flex().id("lang-head").h(20 * U).flex_none().gap(6 * U).items_center()
       .child(div().flex_none().text_size(12.5 * U).font_semibold().text_color(CYAN).child(title))
       .child(div().flex_1().min_w(0).truncate().text_size(11.5 * U).text_color(t.muted).child(extra));
     const note = text => div().flex_none().text_size(10.5 * U).text_color(t.dim).child(text);
     const scroll = rows => v_flex().id("lang-rows").flex_1().min_h(0).overflow_y_scrollbar().track_scroll(this.scroller).children(rows);
     if (this.files === undefined) return box.child(head("LANG", p.repo ?? "")).child(note("Reading the repo\u2026")).child(div().flex_1())
-      .child(hintLine([["Esc", "close"]]));
+      .child(hintLine([["escape", "close"]]));
     if (this.mode === "ext") return this.picker(box, head, note, scroll, include, act);
     const list = summarize(this.files, include);
     const one = this.mode === "files" ? list.find(l => l.name === this.lang) : null;
@@ -305,10 +336,10 @@ export class LangView {
         .child(head(one.name, `${shareText(one.share)} \u00b7 ${filesText(one.count)} \u00b7 ${p.repo ?? ""}`)
           .child(div().id("lang-back").flex_none().px(6 * U).h(16 * U).flex().items_center().rounded(2).border(1).border_color(t.input)
             .text_size(10.5 * U).text_color(t.muted).cursor_pointer().hover(st => st.bg(t.hover).text_color(AMBER))
-            .when(true, el => hint(el, "lang-back", "All languages \u00b7 Click: back to the list", "\u2190")).on_mouse_down("left", stop)
+            .when(true, el => hint(el, "lang-back", "All languages \u00b7 Click: back to the list", "left")).on_mouse_down("left", stop)
             .on_click((_e, cx) => { cx.stop_propagation(); this.to("list"); cx.notify(); }).child("\u2190 all")))
         .child(scroll(rows))
-        .child(hintLine([["\u2191\u2193", "choose"], ["Enter", "open in $EDITOR"], ["\u2190", "all languages"], ["Esc", "close"]]));
+        .child(hintLine([["up down", "choose"], ["enter", "open in $EDITOR"], ["left", "all languages"], ["escape", "close"]]));
     }
     const rows = list.map((l, k) => act(() => this.to("files", l.name),
       h_flex().id(`lang-row-${k}`).h(22 * U).flex_none().px(6 * U).gap(8 * U).items_center()
@@ -324,7 +355,7 @@ export class LangView {
       .child(head("LANG", `${p.repo ?? ""} \u00b7 by size`))
       .when(list.length > 0, el => el.child(langBar("lang-view-bar", list, Math.max(40, this.width - 20 * U), 8 * U)))
       .child(list.length ? scroll(rows) : note("No code here yet: include more file types with ext"))
-      .child(hintLine([["\u2191\u2193", "choose"], ["Enter", "its files"], ["Esc", "close"]]));
+      .child(hintLine([["up down", "choose"], ["enter", "its files"], ["escape", "close"]]));
   }
 
   // ext: the repo's data, prose and unknown file types; a click includes one in
@@ -349,9 +380,12 @@ export class LangView {
       .child(div().flex_1().min_w(0).truncate().text_size(10.5 * U).text_color(t.dim).child(o.exts.join(" ")))
       .child(div().w(64 * U).flex_none().text_size(10.5 * U).text_color(t.dim).child(filesText(o.count)))
       .child(div().w(56 * U).flex_none().text_size(10.5 * U).text_color(t.dim).child(sizeText(o.bytes)))));
+    // (Its title in two short lines: at the PC's font the one line of both
+    // was wider than the window, and cut.)
     return box
-      .child(head("LANG", "what else counts, in every repo (code and markup always do)"))
+      .child(head("LANG", "what else counts, in every repo"))
+      .child(div().id("lang-ext-note").flex_none().text_size(10.5 * U).text_color(t.dim).child("Code and markup always count."))
       .child(list.length ? scroll(rows) : note("Everything in this repo counts already"))
-      .child(hintLine([["\u2191\u2193", "choose"], ["Enter", "count it or not"], ["Esc", "close"]]));
+      .child(hintLine([["up down", "choose"], ["enter", "count it or not"], ["escape", "close"]]));
   }
 }

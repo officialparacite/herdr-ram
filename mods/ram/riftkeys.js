@@ -1,16 +1,24 @@
 // Rift's keys. They follow Files' (yazi's) wherever the two do the same
 // thing, so one key means one thing everywhere in RAM: j k move, h l out and
-// in, Space marks, v marks as you move, f filters, S searches the content,
+// in, Space marks, v marks as you move, f finds a file, / finds in the changes,
 // @ picks where to look, Esc takes one thing off at a time, q goes back, ~
 // lists Rift's keys. Rift's own few are for its diff: m reviews (stages), d
-// throws away what isn't reviewed, b goes round diff, todo and show, w wraps
-// long lines and | puts the diff side by side.
+// throws away what isn't reviewed, b goes round diff, todo, staged and show,
+// ^j ^k go file by file, u and U undo and redo, w wraps long lines and |
+// puts the diff side by side.
 //   One table says what each key does (rift.js run()), what the box after a
 //   first key lists, what the window's hint bar shows, and what RAM's key
 //   list (^b ?) says. Each entry: [keys, action, words, group]; a key is
 //   spelled as filekeys.js spells an event, and two keys have a space
-//   between them.
-import { spell, keyWord } from "./filekeys.js";
+//   between them. RIFT_ON: an entry's keys on one system only, as Files'
+//   (filekeys.js ON): on Linux ^c copies the code and ^v pastes, on a Mac
+//   ^c goes back to the terminal.
+import { spell, written, keysOn } from "./filekeys.js";
+import { isMac } from "./ui.js";
+
+export const RIFT_ON = { linux: { yank: ["ctrl-c"], paste: ["ctrl-v"] }, mac: { quit: ["ctrl-c"] } };
+// Entry X's keys on this system (MAC: a Mac's).
+export const riftRowKeys = (x, mac = isMac()) => keysOn(x, RIFT_ON, mac);
 
 export const RIFT_KEYS = [
   [["j", "down"], "next", "down", "Move"],
@@ -21,6 +29,8 @@ export const RIFT_KEYS = [
   [["ctrl-d", "shift-pagedown"], "halfdown", "half a page down", "Move"],
   [["pageup"], "pageup", "a page up", "Move"],
   [["pagedown", "ctrl-f"], "pagedown", "a page down", "Move"],
+  [["ctrl-j"], "nextfile", "the next file, from anywhere in a diff (or the next place)", "Move"],
+  [["ctrl-k"], "prevfile", "the previous file (inside a diff: the one it's in first), or place", "Move"],
   [["h", "left"], "leave", "close the diff, or fold the space", "Move"],
   [["l", "right", "o"], "open", "open the file's diff, or a place's lines (again: close it); several stay open", "Move"],
   [["space"], "toggle", "mark it, then down (in a change: tick it in or out)", "Select"],
@@ -42,22 +52,22 @@ export const RIFT_KEYS = [
   [["K"], "moveup", "the waiting code a line up", "Send and bring back"],
   [["enter"], "keep", "keep what's waiting (Esc drops it); with nothing waiting, open as l does", "Send and bring back"],
   [["u", "cmd-z"], "undo", "undo the last thing Rift did (a change, a review, a throw-away)", "Send and bring back"],
-  [["m"], "review", "reviewed: stage the change (the marked lines, or the file); again: take the review back", "Review"],
-  [["d"], "discard", "throw away what isn't reviewed, after asking (the change, the marked lines, or the file)", "Review"],
-  [["b"], "base", "compare: diff (not committed), todo (not reviewed), show (a commit)", "Review"],
+  [["U", "shift-cmd-z"], "redo", "redo what u undid (the same thing again; a new change forgets what could be redone)", "Send and bring back"],
+  [["m"], "review", "reviewed: stage the change (what's marked, lines or files; else the change or the file the cursor is on); again, or in staged: take the review back", "Review"],
+  [["d"], "discard", "throw away what isn't reviewed, after asking (what's marked, lines or files; else the change or the file the cursor is on); never in staged", "Review"],
+  [["b"], "base", "compare: diff (not committed), todo (not reviewed), staged (reviewed), show (a commit)", "Review"],
   [["H"], "older", "an older commit (in show)", "Review"],
   [["L"], "newer", "a newer commit (in show)", "Review"],
   [["@"], "links", "the spaces shown beside this one", "Review"],
-  [["/"], "find", "find (a file's path, a line's code, a place, a note)", "Find"],
-  [["?"], "findback", "find, backwards", "Find"],
-  [["n"], "findnext", "next found", "Find"],
-  [["N"], "findprev", "previous found", "Find"],
-  [["f"], "filter", "only the files whose path has these letters, in order (fuzzy)", "Find"],
-  [["S"], "search", "search the lines the changes add (smart case), as places", "Find"],
+  [["/"], "find", "find in the changes: every line the diffs show, in every file listed (smart case), lit as you type; Enter keeps it, Esc clears it", "Find"],
+  [["?"], "findback", "find in the changes, going up", "Find"],
+  [["n"], "findnext", "the next line found (opening its file)", "Find"],
+  [["N"], "findprev", "the line found before (opening its file)", "Find"],
+  [["f"], "filter", "find a file: only the files whose path has these letters, in order (fuzzy)", "Find"],
   [["w"], "wrap", "wrap long lines (or scroll them sideways)", "View"],
   [["|"], "split", "side by side (a wide column)", "View"],
   [["~", "f1"], "keys", "Rift's keys (^b ? has every key)", "Other"],
-  [["q", "ctrl-c"], "quit", "back to the terminal", "Other"],
+  [["q"], "quit", "back to the terminal", "Other"],
 ];
 
 // The first keys of two-key commands, as Files has them: after one, the box
@@ -71,30 +81,39 @@ export const riftSpell = e => {
   const m = e?.modifiers ?? {}, k = String(e?.key ?? "");
   return m.platform && m.shift && !m.control && !m.alt && /^[a-z]$/.test(k) ? `shift-cmd-${k}` : spell(e);
 };
-export const riftKeyWord = keyWord;
-/// The entry KEY (one spelling, or "g g") runs, or null.
-export const riftEntry = key => RIFT_KEYS.find(x => x[0].includes(key)) ?? null;
+/// The entry KEY (one spelling, or "g g") runs on this system, or null.
+export const riftEntry = (key, mac = isMac()) => RIFT_KEYS.find(x => riftRowKeys(x, mac).includes(key)) ?? null;
 /// After first key FIRST: [second key, words] for each command it starts.
 export const riftChordKeys = first => RIFT_KEYS.flatMap(x => x[0].filter(k => k.startsWith(`${first} `))
   .map(k => [k.slice(first.length + 1), x[2]]));
 
-// The hint bar's keys (the main ones; ^b ? has them all), by what's going on.
-export function riftBarKeys(state) {
-  if (state.typing === "find") return [["\u23ce", "keep it (n N: next, previous)"], ["Esc", "stop typing (Esc again clears it)"]];
-  if (state.typing === "filter") return [["\u23ce", "keep the filter"], ["Esc", "stop typing (Esc again clears it)"]];
-  if (state.chord) return [[riftKeyWord(state.chord), "a second key (the box lists them)"], ["Esc", "cancel"]];
+// The hint bar's keys (the main ones; ^b ? has them all), by what's going on,
+// each written for the screen (keyText()).
+export const riftBarKeys = state => written(barList(state));
+function barList(state) {
+  if (state.typing === "find") return [["enter", "keep it (n N: next, previous)"], ["escape", "clear it"]];
+  if (state.typing === "filter") return [["enter", "keep the filter"], ["escape", "stop typing (Esc again clears it)"]];
+  if (state.chord) return [[state.chord, "a second key (the box lists them)"], ["escape", "cancel"]];
   if (state.visual) return [["j k", state.visual === "unset" ? "unmark as you move" : "mark as you move"],
-    ["Esc", "done"]];
+    ["escape", "done"]];
   if (state.waiting) return state.files
-    ? [["\u23ce", "keep it"], ["Esc", "drop it"], ["Space", "tick a file or a change"], ["u", "undo the last one"]]
-    : [["\u23ce", "keep it"], ["Esc", "drop it"], ["J K", "move it"], ["Space", "mark"], ["u", "undo the last one"]];
-  if (state.typing === "search") return [["\u23ce", "keep the places"], ["Esc", "stop typing (Esc again puts them away)"]];
-  if (state.places && !state.open) return [["j k", "move"], ["\u23ce", "show its lines"], ["Esc", "put the places away"],
+    ? [["enter", "keep it"], ["escape", "drop it"], ["space", "tick a file or a change"], ["u", "undo the last one"]]
+    : [["enter", "keep it"], ["escape", "drop it"], ["J K", "move it"], ["space", "mark"], ["u", "undo the last one"]];
+  if (state.places && !state.open) return [["j k", "move"], ["enter", "show its lines"], ["escape", "put the places away"],
     ["c c", "copy its path"], ["~", "Rift's keys"], ["q", "back"]];
-  if (state.show) return [["j k", "move"], ["l", "its diff"], ["H L", "older, newer"], ["b", "compare"],
+  // (A find kept: n and N first.)
+  const found = state.find ? [["n N", "next, previous found"]] : [];
+  if (state.show) return [...found, ["j k", "move"], ["l", "its diff"], ["H L", "older, newer"], ["b", "compare"],
     ["y", "copy"], ["~", "Rift's keys"], ["q", "back"]];
-  if (state.open) return [["j k", "move"], ["Space", "mark"], ["m", "review"], ["d", "throw away"], ["y", "copy the code"],
-    ["c j", "the JSON"], ["p", "paste"], ["h", "close the diff"], ["~", "Rift's keys"], ["q", "back"]];
-  return [["j k", "move"], ["l", "its diff"], ["m", "review"], ["d", "throw away"], ["b", "compare"],
-    ["f", "filter"], ["S", "search"], ["p", "paste a change"], ["u", "undo"], ["~", "Rift's keys"], ["q", "back"]];
+  // In staged everything shown is reviewed: m takes a review back, and
+  // nothing is thrown away there.
+  if (state.staged) return state.open
+    ? [...found, ["j k", "move"], ["ctrl-j ctrl-k", "next, previous file"], ["space", "mark"], ["m", "take the review back"], ["y", "copy the code"],
+      ["c j", "the JSON"], ["h", "close the diff"], ["~", "Rift's keys"], ["q", "back"]]
+    : [...found, ["j k", "move"], ["l", "its diff"], ["m", "take the review back"], ["b", "compare"], ["f", "filter"], ["u U", "undo, redo"],
+      ["~", "Rift's keys"], ["q", "back"]];
+  if (state.open) return [...found, ["j k", "move"], ["ctrl-j ctrl-k", "next, previous file"], ["space", "mark"], ["m", "review"], ["d", "throw away"],
+    ["y", "copy the code"], ["c j", "the JSON"], ["p", "paste"], ["h", "close the diff"], ["~", "Rift's keys"], ["q", "back"]];
+  return [...found, ["j k", "move"], ["l", "its diff"], ["m", "review"], ["d", "throw away"], ["b", "compare"],
+    ["f", "filter"], ["/", "find"], ["p", "paste a change"], ["u U", "undo, redo"], ["~", "Rift's keys"], ["q", "back"]];
 }

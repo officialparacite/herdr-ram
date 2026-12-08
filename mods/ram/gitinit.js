@@ -9,8 +9,8 @@
 // (shared GIT_AGAIN, git.js). ↑↓ choose, Enter opens, ← back, Esc closes.
 import { div } from "gpui-kit";
 import { h_flex, v_flex, InputState, Input } from "gpui-base";
-import { exec, readTextFile, props, closeOverlay, theme, shared, setShared, run, home } from "herdr";
-import { AMBER, CYAN, RED, U, stop, sameDir, hint, hintLine } from "./ui.js";
+import { exec, readTextFile, closeOverlay, run, home } from "herdr";
+import { AMBER, CYAN, RED, U, stop, sameDir, hint, hintLine, props, theme, shared, setShared } from "./ui.js";
 import { GIT_AGAIN } from "./git.js";
 
 export const TOOL_OPEN = "ram.tool.open";
@@ -93,13 +93,18 @@ export class GitInit {
   }
 
   toRecent() { this.mode = "recent"; this.at = 0; this.handle.focus(); }
+  // The keyboard back (main.js keepKeys()): to the branch's field, or the recent repos.
+  takeKeys() { if (this.mode === "main") this.branch.focus(); else this.handle.focus(); }
 
   back() { this.mode = "main"; this.choice = 1; this.branch.focus(); }
 
   // git init (the branch name typed, else git's default), then lazygit there.
+  // Never without a folder: Herdr runs a command given none in the home
+  // folder, so git init would make a repo of all of it.
   create(cx) {
     if (this.busy) return;
     const p = props() ?? {}, name = this.branch.value().trim();
+    if (!p.folder) { this.error = "No folder to create the repo in, so git init didn't run"; cx.notify(); return; }
     this.busy = true;
     this.error = null;
     cx.spawn(async cx => {
@@ -167,13 +172,13 @@ export class GitInit {
       const list = this.recent ?? [];
       const back = div().id("git-back").flex_none().px(6 * U).h(16 * U).flex().items_center().rounded(2).border(1).border_color(t.input)
         .text_size(10.5 * U).text_color(t.muted).cursor_pointer().hover(st => st.bg(t.hover).text_color(AMBER))
-        .when(true, el => hint(el, "git-back", "Back \u00b7 Click: to creating a repo here", "\u2190")).on_mouse_down("left", stop)
+        .when(true, el => hint(el, "git-back", "Back \u00b7 Click: to creating a repo here", "left")).on_mouse_down("left", stop)
         .on_click((_e, cx) => { cx.stop_propagation(); this.back(); cx.notify(); }).child("\u2190 back");
       return box.child(head("lazygit's recent repos", back))
         .child(v_flex().id("git-recent").flex_1().min_h(0).overflow_y_scrollbar()
           .children(list.map((repo, k) => row(`git-recent-${k}`, k === this.at, this.where(repo), "", true,
             () => this.launch(repo), `${repo} \u00b7 Click: lazygit there`))))
-        .child(hintLine([["\u2191\u2193", "choose"], ["Enter", "lazygit there"], ["\u2190", "back"], ["Esc", "close"]]));
+        .child(hintLine([["up down", "choose"], ["enter", "lazygit there"], ["left", "back"], ["escape", "close"]]));
     }
     const recent = this.recent === undefined ? "reading lazygit's list\u2026"
       : this.recent.length ? `${this.recent.length} of lazygit's, to open instead` : "lazygit has none";
@@ -190,6 +195,6 @@ export class GitInit {
         this.recent?.length ? "lazygit's recent repos, to open one instead \u00b7 Click: the list" : "lazygit has no recent repos yet"))
       .when(Boolean(this.error), el => el.child(div().id("git-error").flex_none().text_size(11 * U).text_color(RED).child(this.error)))
       .child(div().flex_1())
-      .child(hintLine([["\u2191\u2193", "choose"], ["Enter", "open"], ["Esc", "close"]]));
+      .child(hintLine([["up down", "choose"], ["enter", "open"], ["escape", "close"]]));
   }
 }

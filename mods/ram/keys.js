@@ -7,10 +7,11 @@
 // screen are drawn (a virtual list), so the pointer's highlight keeps up.
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex, InputState, Input, v_virtual_list, VirtualListScrollHandle } from "gpui-base";
-import { keys, props, closeOverlay, openOverlay, setShared, shared, theme, window } from "herdr";
-import { AMBER, CYAN, U, stop, hint, hintLine } from "./ui.js";
-import { FILE_KEYS, LINUX_ONLY } from "./filekeys.js";
-import { RIFT_KEYS } from "./riftkeys.js";
+import { closeOverlay, openOverlay } from "herdr";
+import { AMBER, CYAN, U, stop, hint, hintLine, keys, props, setShared, shared, theme, window } from "./ui.js";
+import { FILE_KEYS, LINUX_ONLY, MAC_ONLY, rowKeys } from "./filekeys.js";
+import { writeKey } from "./keytext.js";
+import { RIFT_KEYS, riftRowKeys } from "./riftkeys.js";
 
 export const KEYS_TOP = "ram.keys.top";
 // FIRST: the section to put first ("files" when Files had the keyboard).
@@ -41,9 +42,10 @@ const WORDS = {
   "space.earlier": "move this space up", "space.later": "move this space down",
   "space.prev": "the space before", "space.next": "the next space", worktree: "a new worktree (git)",
   navigate: "navigate: move through spaces and tabs, Esc goes back",
-  "ram.meta": "the SP view", "ram.space": "the BP view", "ram.hunk": "hunk: review the changes", lazygit: "lazygit", rg: "search",
-  "ram.follow": "follow: go to each agent that needs you (SP view)", "ram.enter": "open tools in the BP view (on or off)",
-  "ram.bp": "BP here: this tab becomes the space's work tab", "ram.peek": "the sticks (SP view) or the peek strip (BP view)",
+  find: "find a key: type what it does, Enter runs it (the bar's keys, fuzzy)",
+  "ram.meta": "the SP view", "ram.space": "the BP view", lazygit: "lazygit", rg: "search",
+  "ram.follow": "follow: go to each agent that needs you (SP view)",
+  "ram.bp": "BP here: this tab becomes the space's work tab", "ram.peek": "show or hide the sticks (SP view)",
   "ram.changes": "Rift in the side column: what changed, with the keys", "ram.credits": "credits", "ram.settings": "RAM's settings",
   "ram.files": "Files in the side column, with the keys", "ram.stack": "the stack in the side column",
   "ram.git": "lazygit", "ram.rg": "search", "ram.keys": "every key (this list)",
@@ -76,26 +78,6 @@ function label(action) {
   return `${name.replace(/[._]/g, " ")}${arg ? ` ${arg}` : ""}`;
 }
 
-// A key as the window writes it: ^ for ctrl, ⌘ for cmd on a Mac (Super
-// elsewhere), ⌥ for alt, ⇧ for shift; a shifted letter is its capital.
-const NAMES = { backspace: "\u232b", delete: "Del", enter: "\u23ce", escape: "Esc", tab: "Tab", space: "Space", insert: "Insert",
-  left: "\u2190", right: "\u2192", up: "\u2191", down: "\u2193", pageup: "PgUp", pagedown: "PgDn", home: "Home", end: "End" };
-export function keyText(k, mac = window()?.platform === "macos") {
-  const m = String(k ?? "").match(/^((?:(?:ctrl|cmd|alt|shift|fn)-)*)(.+)$/);
-  if (!m) return String(k ?? "");
-  const mods = m[1].split("-").filter(Boolean);
-  let key = m[2];
-  // A shifted letter alone is its capital (G); with ^ or ⌘ too, ⇧ shows
-  // (^⇧C: ^C is another key). After ⌘ a letter is a capital, as Macs write it.
-  if (/^[a-z]$/.test(key)) {
-    if (mods.includes("shift") && mods.length === 1) { key = key.toUpperCase(); mods.length = 0; }
-    else if (mods.includes("shift") || mods.includes("cmd")) key = key.toUpperCase();
-  }
-  key = NAMES[key] ?? (/^f\d+$/.test(key) ? key.toUpperCase() : key);
-  const sign = { ctrl: "^", alt: mac ? "\u2325" : "Alt-", shift: "\u21e7", cmd: mac ? "\u2318" : "Super-", fn: "fn-" };
-  return ["ctrl", "alt", "shift", "cmd", "fn"].filter(x => mods.includes(x)).map(x => sign[x]).join("") + key;
-}
-
 // Every row: keys.json's (the ^b ones written as ^b and their key, each
 // action once with all its keys) and Files' own, by section. FILTER: only
 // rows whose keys or words (or section) have it. FIRST "files": Files'
@@ -105,14 +87,14 @@ export function keyRows(all, filter = "", first = null, mac = window()?.platform
   // The key bar: the global key that opens a mod keys.json has a section for.
   const sections = new Set(all.map(k => k.section));
   const barKey = all.find(k => k.section === "global" && /^mod\.open:/.test(k.action) && sections.has(`mod:${k.action.slice(9)}`)) ?? null;
-  const barMod = barKey ? barKey.action.slice(9) : null, bar = barKey ? keyText(barKey.keys, mac) : "";
+  const barMod = barKey ? barKey.action.slice(9) : null, bar = barKey ? writeKey(barKey.keys, mac) : "";
   const rows = new Map();
   for (const k of all) {
-    let action = k.action, text = keyText(k.keys, mac), where = "", what = null;
+    let action = k.action, text = writeKey(k.keys, mac), where = "", what = null;
     if (barMod && k.section === `mod:${barMod}`) {
       if (!action.startsWith(`${barMod}.`)) continue;
       action = action.slice(barMod.length + 1);
-      text = `${bar} ${keyText(k.keys, mac)}`;
+      text = `${bar} ${writeKey(k.keys, mac)}`;
     } else if (k === barKey) what = "the key bar: then one of its keys";
     else if (k.action === "app.reset") what = "the escape hatch: back to Herdr's default screen";
     else if (k.section === "terminal") where = "in a terminal";
@@ -132,15 +114,18 @@ export function keyRows(all, filter = "", first = null, mac = window()?.platform
     r.keys = keep.map(i => r.keys[i]);
   }
   // Files' own keys, written as the window writes keys (⌘ on a Mac, Super- on
-  // Linux); the Linux-only spellings left out on a Mac.
-  const spellFile = k => k.split(" ").map(p => keyText(p, mac)).join(" ");
-  const files = FILE_KEYS.map(([ks, , what, sub]) => ({ group: "Files",
-    keys: [ks.filter(k => !mac || !LINUX_ONLY.has(k)).map(spellFile).join("  ")], what,
-    where: "in Files (a click in it, ^b F or ^b h)", sub }));
+  // Linux); the Linux-only spellings left out on a Mac, and on Linux the ones
+  // that never reach Herdr there (MAC_ONLY: Omarchy keeps Super+Backspace);
+  // each system's own (filekeys.js ON: ^c copies on Linux, goes back to the
+  // terminal on a Mac).
+  const here = k => mac ? !LINUX_ONLY.has(k) : !MAC_ONLY.has(k);
+  const files = FILE_KEYS.map(x => ({ group: "Files",
+    keys: [rowKeys(x, mac).filter(here).map(k => writeKey(k, mac)).join("  ")], what: x[2],
+    where: "in Files (a click in it, ^b F or ^b h)", sub: x[3] }));
   // Rift's own, the same way (they follow Files' wherever they do the same).
-  const rift = RIFT_KEYS.map(([ks, , what, sub]) => ({ group: "Rift",
-    keys: [ks.filter(k => !mac || !LINUX_ONLY.has(k)).map(spellFile).join("  ")], what,
-    where: "in Rift (a click in it, ^b d or ^b h)", sub }));
+  const rift = RIFT_KEYS.map(x => ({ group: "Rift",
+    keys: [riftRowKeys(x, mac).filter(here).map(k => writeKey(k, mac)).join("  ")], what: x[2],
+    where: "in Rift (a click in it, ^b d or ^b h)", sub: x[3] }));
   const all2 = [...rows.values(), ...files, ...rift];
   const extra = first === "rift" ? ["Rift", "Files"] : ["Files", "Rift"];
   const names = first === "files" || first === "rift" ? [...extra, ...GROUPS.map(([n]) => n)]
@@ -179,6 +164,8 @@ export class KeysView {
     this.handle = cx.focus_handle();
     cx.timer.after(400, () => { if (!this.leaving) this.input.focus(); });
   }
+  // The keyboard back (main.js keepKeys()): to the filter's field.
+  takeKeys() { if (!this.leaving) this.input.focus(); }
   // The list's lines: each section's name, Files' kinds of key, the rows.
   items() {
     const all = keys(), n = all.length;
@@ -249,7 +236,7 @@ export class KeysView {
     const items = this.items(), rowsN = items.filter(x => x.kind === "row").length;
     if (this.cursor >= items.length || (this.cursor >= 0 && items[this.cursor]?.kind !== "row")) this.cursor = this.nextRow(-1, 1);
     const close = hint(div().id("keys-close").size(24 * U).flex_none().flex().items_center().justify_center().rounded(3)
-      .text_color(t.muted).cursor_pointer().hover(st => st.bg(t.hover).text_color(AMBER)), "keys-close", "Close the key list", "Esc")
+      .text_color(t.muted).cursor_pointer().hover(st => st.bg(t.hover).text_color(AMBER)), "keys-close", "Close the key list", "escape")
       .on_mouse_down("left", stop)
       .on_click((_e, cx) => { cx.stop_propagation(); this.leave(); })
       .child(svg("mods/pane/close.svg").size(14 * U));
@@ -271,6 +258,6 @@ export class KeysView {
       .on_key_down((e, cx) => this.key(e, cx))
       .child(head)
       .child(body)
-      .child(div().flex_none().px(12 * U).pb(6 * U).child(hintLine([["\u2191\u2193", "move"], ["Esc", "close"], ["type", "to filter"]])));
+      .child(div().flex_none().px(12 * U).pb(6 * U).child(hintLine([["up down", "move"], ["escape", "close"], ["type", "to filter"]])));
   }
 }
