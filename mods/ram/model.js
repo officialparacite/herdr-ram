@@ -9,8 +9,11 @@ export const agentTitle = (agent, record) => agent.title || record?.report?.titl
 
 export function scene(spaceList, paneList, agentList, raw) {
   const rawByAddress = new Map(raw.map(t => [t.address, t]));
+  // Each space by its id, found once for every agent (and every stick: main.js).
+  const spaceById = new Map();
+  for (const s of spaceList) if (!spaceById.has(s.id)) spaceById.set(s.id, s);
   const list = agentList.map(a => ({ ...a, title: agentTitle(a, rawByAddress.get(a.address)), status: normal(a.status), child: false,
-    machine: spaceList.find(s => s.id === a.space)?.machine ?? null,
+    machine: spaceById.get(a.space)?.machine ?? null,
     status_ms: rawByAddress.get(a.address)?.status_ms ?? null }));
   const mapped = new Map(list.map(a => [a.address, a]));
   // Repeat until stable so descendants work even if core order is child first.
@@ -43,8 +46,40 @@ export function scene(spaceList, paneList, agentList, raw) {
       parent = mapped.get(parent)?.parent;
     }
   }
-  return { spaces: spaceList, panes: paneList, list, mapped, rawByAddress, blockers, descendants,
+  return { spaces: spaceList, panes: paneList, list, mapped, rawByAddress, blockers, descendants, spaceById,
     blinking: new Set(blockers.slice(0, 3).map(a => a.address)) };
+}
+
+// What a HEAP shows for a space (null: every space): its agents and its commands
+// (DATA.procs: main.js readScene()), in a new list (callers sort it). Grouped by
+// space once per scene (every stick and stack row asks), in the scene's order.
+export function heapOf(data, spaceId = null) {
+  if (!data.heapBy) {
+    data.heapBy = new Map();
+    for (const a of [...data.list, ...(data.procs ?? [])]) {
+      const list = data.heapBy.get(a.space);
+      if (list) list.push(a); else data.heapBy.set(a.space, [a]);
+    }
+  }
+  if (spaceId === null) return [...data.list, ...(data.procs ?? [])];
+  return [...(data.heapBy.get(spaceId) ?? [])];
+}
+// How many agents need you in a space (its FAULT n), counted once per scene.
+export function faultsIn(data, spaceId) {
+  if (!data.faultBy) {
+    data.faultBy = new Map();
+    for (const a of data.blockers) data.faultBy.set(a.space, (data.faultBy.get(a.space) ?? 0) + 1);
+  }
+  return data.faultBy.get(spaceId) ?? 0;
+}
+// Finished and not seen yet in a space: its agents' and its commands', counted
+// once per scene.
+export function doneIn(data, spaceId) {
+  if (!data.doneBy) {
+    data.doneBy = new Map();
+    for (const a of [...data.list, ...(data.procs ?? [])]) if (a.status === "done" && !a.child) data.doneBy.set(a.space, (data.doneBy.get(a.space) ?? 0) + 1);
+  }
+  return data.doneBy.get(spaceId) ?? 0;
 }
 
 export function remember(previous, current, raw, now) {
@@ -57,18 +92,25 @@ export function remember(previous, current, raw, now) {
   });
   const live = new Set(raw.map(t => t.address));
   return [...byAddress.values()].sort((a, b) => b.lastSeen - a.lastSeen).slice(0, HISTORY_LIMIT)
-    .map(a => live.has(a.address) ? { ...a, missing: false, dead: false, ended: null }
+    .map(a => live.has(a.address) ? { ...a, missing: false, dead: false, ended: null, asked: null }
       : { ...a, missing: true });
 }
 
+// DEAD: core's listing (it came) lists it finished: so it stays (main.js
+// asks no more of it). One the listing doesn't have (its machine away, its
+// core restarted) is unavailable for now: ASKED is when (main.js asks again
+// a minute on, or as its machine comes back: it may be listed finished
+// then). One listed live, or asked while no listing came, is asked again
+// as before (main.js exitsDue()).
 export function confirm(history, listing, now) {
   const rows = Array.isArray(listing) ? listing : listing?.terminals;
-  const indexed = new Map((Array.isArray(rows) ? rows : []).map(t => [t.address, t]));
+  const listed = Array.isArray(rows);
+  const indexed = new Map((listed ? rows : []).map(t => [t.address, t]));
   return history.map(a => {
     if (!a.missing) return a;
     const t = indexed.get(a.address);
     const dead = t?.state === "finished";
-    return { ...a, dead, ended: dead ? t.finished_ms ?? a.ended ?? now : null };
+    return { ...a, dead, ended: dead ? t.finished_ms ?? a.ended ?? now : null, asked: listed ? (t ? null : now) : a.asked ?? null };
   });
 }
 
@@ -77,27 +119,48 @@ export function ghosts(history) {
     status: a.dead ? "dead" : "unavailable" }));
 }
 
-export function towers(data, history) {
+// DRAWN(k, n): whether the tower in place K of N (in the order towers()
+// gives) is drawn (main.js's sticks draw those near what shows); one that
+// isn't is its space alone, without floors (none worked out for it).
+export function towers(data, history, drawn = null) {
   const all = ghosts(history);
   const spaces = data.spaces.map(s => ({ ...s, tabs: [...s.tabs] }));
+  // (Spaces by id, and the agents gone by their space and tab, found once:
+  // not a look through every space for each one, nor through all of them
+  // for each tab.)
+  const byId = new Map(), gone = new Map();
+  for (const s of spaces) if (!byId.has(s.id)) byId.set(s.id, s);
   for (const a of all) {
-    let s = spaces.find(s => s.id === a.space);
-    if (!s) { s = { id: a.space, name: a.space_name, machine: a.machine, active: false, tabs: [] }; spaces.push(s); }
+    let s = byId.get(a.space);
+    if (!s) { s = { id: a.space, name: a.space_name, machine: a.machine, active: false, tabs: [] }; spaces.push(s); byId.set(a.space, s); }
     if (!s.tabs.some(t => t.id === a.tab)) s.tabs.push({ id: a.tab, name: a.tab_name, active: false, settled: true });
+    let tabs = gone.get(a.space);
+    if (!tabs) gone.set(a.space, tabs = new Map());
+    const list = tabs.get(a.tab);
+    if (list) list.push(a); else tabs.set(a.tab, [a]);
   }
-  return spaces.sort((a, b) => Number(!!a.machine) - Number(!!b.machine)).map(s => {
+  // Each tab's panes, in their order, found once (not once per tab).
+  const byTab = new Map();
+  for (const p of data.panes) {
+    const list = byTab.get(p.tab);
+    if (list) list.push(p); else byTab.set(p.tab, [p]);
+  }
+  const sorted = spaces.sort((a, b) => Number(!!a.machine) - Number(!!b.machine));
+  return sorted.map((s, k) => {
+    if (drawn && !drawn(k, sorted.length)) return s;
     const floors = s.tabs.map(t => {
-      const windows = data.panes.filter(p => p.tab === t.id).map(p => data.mapped.get(p.terminal) ?? {
+      const windows = (byTab.get(t.id) ?? []).map(p => data.mapped.get(p.terminal) ?? {
         address: p.terminal, pane: p.pane, title: p.title, status: p.terminal ? "shell" : "mod", program: p.program });
-      windows.push(...all.filter(a => a.space === s.id && a.tab === t.id));
+      windows.push(...(gone.get(s.id)?.get(t.id) ?? []));
       const attic = 12 * Math.max(0, ...windows.map(a => data.descendants.get(a.address)?.length ?? 0));
       return { ...t, windows, height: 24 + attic };
     });
     const maxPanes = Math.max(1, ...floors.map(f => f.windows.length));
+    const paneCount = s.tabs.reduce((n, t) => n + (byTab.get(t.id)?.length ?? 0), 0);
     // +14 everywhere: the floor-number column main.js draws on each floor, so the
     // windows keep the room they had before it.
     return { ...s, floors, width: Math.max(104 + 14, 24 * floors.length + 16 + 14, 14 * maxPanes + 18 + 14),
-      height: Math.max(70, floors.reduce((n, f) => n + f.height, 0) + 22 + Math.min(60, data.panes.filter(p => s.tabs.some(t => t.id === p.tab)).length * 3)) };
+      height: Math.max(70, floors.reduce((n, f) => n + f.height, 0) + 22 + Math.min(60, paneCount * 3)) };
   });
 }
 

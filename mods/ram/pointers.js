@@ -6,19 +6,21 @@
 //          moves it in either level, without changing the screen outside meta.
 //   BP     "ram.bp" {space id: tab id}: each space's work tab, the one the
 //          space level shows in that space. It moves when you change tabs in
-//          the space level, and with ^b I. A tool's tab (lazygit, a review)
-//          never is one.
+//          the space level, and with ^b I. A tool's tab (lazygit, the
+//          clipboard's editor) never is one.
 //   frame  "ram.frame": the space you work in, whose BP is the bright one: the
-//          space the space level shows, where ^b g and ^b r open their tools.
+//          space the space level shows (^b g and ^b y open their tools there;
+//          in meta, in SP's space).
 //   came   "ram.came" {level, space, tab, pane}: where you were when a tool's
-//          tab showed, so quitting the tool (or ^b r on a review) goes back there.
+//          tab showed, so quitting the tool (or ram.back) goes back there.
 //   goto   "ram.goto" {tab, pane, at}: what the next level change shows instead
-//          of that level's own place, for a moment (a tool in the other level,
-//          ^b I into the space level, the way back from a tool).
+//          of that level's own place, for a moment (a space picked to go into,
+//          the way back from a tool into the level it was opened from).
 //   ret    "ram.ret" {space, tab, pane}: follow's return address, where SP was
 //          before follow's first move and goes back to once you've answered
 //          (a dim RET▸ on that frame); null while follow is home.
-import { shared, setShared, spaces, panes, run } from "herdr";
+import { run } from "herdr";
+import { shared, setShared, spaces, panes } from "./ui.js";
 
 export const SP = "ram.sp", BP = "ram.bp", FRAME = "ram.frame", CAME = "ram.came", GOTO = "ram.goto", RET = "ram.ret";
 const tabIn = (s, id) => s?.tabs?.find(t => t.id === id) ?? null;

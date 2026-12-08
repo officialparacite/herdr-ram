@@ -6,10 +6,22 @@
 // words, group]. A key is written as spell() spells an event: "j", "G"
 // (shift-g), "?" (the character typed), "ctrl-d", "cmd-c", "space", "enter",
 // "escape", "f1"; two keys with a space between ("g g"). LINUX_ONLY: keys
-// for Linux, where Omarchy sends Super-C, Super-V and Super-X to a terminal
-// app as Ctrl-Insert, Shift-Insert and Ctrl-X (its universal copy and paste);
-// the key list leaves them out on a Mac.
+// for Linux (^Insert, ⇧Insert and ^x: its universal copy, paste and cut);
+// the key list leaves them out on a Mac. MAC_ONLY: keys that never reach
+// Herdr on Linux, where Omarchy keeps them for itself (Super+Backspace: d
+// does the same there); the key list leaves them out on Linux. ON: the
+// keys an entry has on one system only, where the other gives that key to
+// another entry (rowKeys()): on Linux ^c copies and ^v pastes (^x cuts),
+// as Linux's file managers have them, and Omarchy sends a person's Super-C,
+// Super-V and Super-X to Herdr's window as those (round 17 fix4c: the PC's
+// run 4c, its clipboard binds); on a Mac ^c goes back to the terminal, as
+// q does (⌘C copies there). On screen a key is as keyText() writes it
+// (ui.js, keytext.js).
+import { keyText, isMac } from "./ui.js";
+
 export const LINUX_ONLY = new Set(["ctrl-insert", "shift-insert", "ctrl-x"]);
+export const MAC_ONLY = new Set(["cmd-backspace"]);
+export const ON = { linux: { yank: ["ctrl-c"], paste: ["ctrl-v"] }, mac: { quit: ["ctrl-c"] } };
 export const FILE_KEYS = [
   [["j", "down"], "next", "down", "Move"],
   [["k", "up"], "prev", "up", "Move"],
@@ -81,14 +93,14 @@ export const FILE_KEYS = [
   [["t t"], "terminal", "a terminal here", "RAM"],
   [["t s"], "space", "this folder as a new space", "RAM"],
   [["~", "f1"], "keys", "Files' keys (^b ? has every key)", "Other"],
-  [["q", "ctrl-c"], "quit", "back to the terminal", "Other"],
+  [["q"], "quit", "back to the terminal", "Other"],
 ];
 
 // The first keys of two-key commands: after one, the which-key box lists the rest.
 export const CHORDS = { g: "go", c: "copy", ",": "sort", t: "open" };
 // An event's key, spelled as FILE_KEYS writes it: the character typed when
 // there is one (so shift-slash is "?" and shift-2 is "@"), else the key's own
-// name ("space", "enter", "down"), with ⌘, ^ and ⌥ in front.
+// name ("space", "enter", "down"), with cmd-, ctrl- or alt- in front.
 export function spell(e) {
   const k = String(e?.key ?? ""), m = e?.modifiers ?? {}, ch = e?.key_char;
   const typed = typeof ch === "string" && ch.length === 1 && ch !== " " && !/[\x00-\x1f\x7f]/.test(ch) ? ch : null;
@@ -99,28 +111,32 @@ export function spell(e) {
   if (k.length > 1) return m.shift ? `shift-${k}` : k;
   return m.shift && /^[a-z]$/.test(k) ? k.toUpperCase() : k;
 }
-// The entry KEY (one spelling, or "g h") runs, or null.
-export const entryOf = key => FILE_KEYS.find(x => x[0].includes(key)) ?? null;
+// Entry X's keys on this system (MAC: a Mac's), from its table's ON: its
+// own, with that system's own after the first.
+export function keysOn(x, on, mac = isMac()) {
+  const more = on[mac ? "mac" : "linux"]?.[x[1]];
+  return more ? [x[0][0], ...more, ...x[0].slice(1)] : x[0];
+}
+export const rowKeys = (x, mac = isMac()) => keysOn(x, ON, mac);
+// The entry KEY (one spelling, or "g h") runs on this system, or null.
+export const entryOf = (key, mac = isMac()) => FILE_KEYS.find(x => rowKeys(x, mac).includes(key)) ?? null;
 // After first key FIRST: [second key, words] for each command it starts.
 export const chordKeys = first => FILE_KEYS.flatMap(x => x[0].filter(k => k.startsWith(`${first} `))
   .map(k => [k.slice(first.length + 1), x[2]]));
-// How the hint bar and the which-key box write a key: space → Space, ctrl-d → ^d.
-export const keyWord = k => k.split(" ").map(p => ({ space: "Space", enter: "\u23ce", escape: "Esc", tab: "Tab", f1: "F1",
-  up: "\u2191", down: "\u2193", left: "\u2190", right: "\u2192", pageup: "PgUp", pagedown: "PgDn", home: "Home", end: "End",
-  "shift-enter": "\u21e7\u23ce", "shift-pageup": "\u21e7PgUp", "shift-pagedown": "\u21e7PgDn", "cmd-backspace": "\u2318\u232b" }[p]
-  ?? p.replace(/^ctrl-/, "^").replace(/^cmd-([a-z])$/, (_, c) => `\u2318${c.toUpperCase()}`))).join(" ");
 
+// [key, words] pairs with each key written for the screen (keyText()).
+export const written = pairs => pairs.map(([k, what]) => [keyText(k), what]);
 // The hint bar's keys (the main ones; ^b ? has them all), by what's going on.
 export function barKeys(state) {
-  if (state.typing === "find") return [["\u23ce", "keep it (n N: next, previous)"], ["Esc", "stop typing"]];
-  if (state.typing === "filter") return [["\u23ce", "keep the filter"], ["Esc", "stop typing (Esc again clears it)"]];
-  if (state.typing) return [["\u23ce", "done"], ["Esc", "cancel"]];
-  if (state.chord) return [[keyWord(state.chord), `${CHORDS[state.chord]}: a second key (the box lists them)`], ["Esc", "cancel"]];
-  if (state.visual) return [["j k", state.visual === "unset" ? "unmark as you move" : "mark as you move"], ["y", "copy"], ["x", "cut"],
-    ["d", "trash"], ["Esc", "done"]];
-  if (state.find) return [["n N", "next, previous match"], ["Esc", "stop finding"], ["j k", "move"], ["Space", "mark"], ["y", "copy"],
-    ["d", "trash"], ["~", "Files' keys"]];
-  return [["j k", "move"], ["h l", "out/in"], ["Space", "mark"], ["y", "copy"], ["x", "cut"], ["p", "paste"], ["d", "trash"],
+  if (state.typing === "find") return written([["enter", "keep it (n N: next, previous)"], ["escape", "stop typing"]]);
+  if (state.typing === "filter") return written([["enter", "keep the filter"], ["escape", "stop typing (Esc again clears it)"]]);
+  if (state.typing) return written([["enter", "done"], ["escape", "cancel"]]);
+  if (state.chord) return written([[state.chord, `${CHORDS[state.chord]}: a second key (the box lists them)`], ["escape", "cancel"]]);
+  if (state.visual) return written([["j k", state.visual === "unset" ? "unmark as you move" : "mark as you move"], ["y", "copy"], ["x", "cut"],
+    ["d", "trash"], ["escape", "done"]]);
+  if (state.find) return written([["n N", "next, previous match"], ["escape", "stop finding"], ["j k", "move"], ["space", "mark"], ["y", "copy"],
+    ["d", "trash"], ["~", "Files' keys"]]);
+  return written([["j k", "move"], ["h l", "out/in"], ["space", "mark"], ["y", "copy"], ["x", "cut"], ["p", "paste"], ["d", "trash"],
     ["a", "new"], ["r", "rename"], ["u", "undo"], ["/", "find"], ["z", "jump"], ["c", "copy path\u2026"], ["g", "go\u2026"],
-    ["~", "Files' keys"], ["q", "back"]];
+    ["~", "Files' keys"], ["q", "back"]]);
 }

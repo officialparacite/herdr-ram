@@ -25,14 +25,14 @@
 // "file-preview"), the rest in Quick Look.
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex, InputState, Input, EditorState, Editor, ScrollHandle } from "gpui-base";
-import { exec, readTextFile, watchFolder, home, theme, settings, shared, setShared, props, run, openOverlay, closeOverlay,
-  spaces, window } from "herdr";
-import { AMBER, CYAN, GREEN, RED, ROM, U, stop, textW, hint, hintLine, sameDir, menuAt, shareMenuHint } from "./ui.js";
+import { exec, readTextFile, watchFolder, home, run, openOverlay, closeOverlay } from "herdr";
+import { AMBER, CYAN, GREEN, RED, ROM, U, stop, textW, hint, hintLine, sameDir, menuAt, menuWidth, shareMenuHint, theme,
+  settings, shared, setShared, props, spaces, window, rendering, keyText } from "./ui.js";
 import { openSearch } from "./search.js";
 import { LIST, TRASH, PUT, NAMES, LINK, CREATE, RENAME, BACK, CLIP_FILES, lines, parseList, sortEntries, SORTS, bytes, dateText, fullDate,
   icon, iconOf, q, join, clean, parentOf, baseName, stemOf, shownPath, relPath, crumbParts, typedPath, matcher, splitMatches,
   isText } from "./fileops.js";
-import { CHORDS, spell, entryOf, chordKeys, keyWord, barKeys } from "./filekeys.js";
+import { CHORDS, spell, entryOf, chordKeys, barKeys } from "./filekeys.js";
 import { openKeys } from "./keys.js";
 
 // Shared: whether each view shows Files ({ meta, space }), where each place
@@ -50,13 +50,18 @@ export const TOP_H = 30 * U, CRUMB_H = 24 * U, HEAD_H = 20 * U, ROW_H = 22 * U, 
 // The which-key box's rows at most (the list keeps the rest of the column).
 const WHICH_MAX = 4;
 const SIZE_W = 48 * U, DATE_W = 60 * U, ICON_W = 15 * U, MARK_W = 3 * U, LIMIT = 5000;
+// A row, left to right, ROW_GAP apart: the mark bar, the icon, then the name,
+// which starts NAME_X in (where a menu a key opens for the row goes).
+const ROW_GAP = 6 * U, NAME_X = MARK_W + ROW_GAP + ICON_W + ROW_GAP;
 // The size column shows from this column width, the date from the next.
 const SIZE_FROM = 250, DATE_FROM = 300;
 const MENU_ICONS = "mods/ram-menu/";
 const UNDOS = 20, PREVIEW_MAX = 400000, JUMP_MAX = 20000;
 
-// $EDITOR (or $VISUAL) on the file; its tab closes when the editor does.
-const EDIT = 'exec ${VISUAL:-${EDITOR:-vi}} "$1"';
+// $EDITOR (or $VISUAL) on the file, its words as git reads them (ui.js
+// EDITOR_SH: `code --wait` works, the file stays one argument); its tab closes
+// when the editor does.
+const EDIT = 'eval "exec ${VISUAL:-${EDITOR:-vi}} \\"\\$1\\""';
 // The preview's language by extension, as Herdr's Files has it.
 const LANG = { ts: "js", tsx: "js", mts: "js", cts: "js", jsx: "js", mjs: "js", toml: "yaml", jsonc: "json", svelte: "html", vue: "html" };
 const count = (n, one, many = `${one}s`) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
@@ -99,9 +104,11 @@ const FZF_SH = 'command -v fzf >/dev/null 2>&1 || exit 97; exec fzf --filter="$1
 // machines ("machines"). Each: { id, label, icon, key, keys (what picks it in
 // the menu), line (a divider before it), off, danger, on (✓), arg }.
 export function menuItems(p) {
-  const it = (id, label, name, key, keys, more = {}) => ({ id, label, icon: name.includes("/") ? name : icon(name), key, keys, ...more });
+  const it = (id, label, name, key, keys, more = {}) => ({ id, label, icon: name.includes("/") ? name : icon(name), key: keyText(key), keys, ...more });
+  // (On Linux ^c, ^x and ^v too, as in Files itself, with ^Insert and ⇧Insert: filekeys.js ON.)
+  const linux = window()?.platform !== "macos", also = keys => linux ? keys : [];
   const paste = it("paste", p.clip ? `Paste ${p.clip === 1 ? "1 item" : `${p.clip} items`}` : "Paste", `${MENU_ICONS}paste.svg`,
-    "p", ["p", "cmd-v"], { off: !p.clip });
+    "p", ["p", "cmd-v", ...also(["ctrl-v", "shift-insert"])], { off: !p.clip });
   const places = [
     it("copypath", p.count > 1 ? "Copy paths" : "Copy path", "link", "c c", ["c"], { line: true }),
     it("reveal", finderName(), "folder-open", "", [], { off: !p.local }),
@@ -122,11 +129,11 @@ export function menuItems(p) {
   ];
   const file = p.files > 0;
   return [
-    it("open", "Open", "external", "\u23ce", ["enter"]),
-    ...(file ? [it("openwith", "Open with\u2026", "external", "O", ["O"]), it("preview", "Preview", "eye", "Tab", ["tab"])] : []),
+    it("open", "Open", "external", "enter", ["enter"]),
+    ...(file ? [it("openwith", "Open with\u2026", "external", "O", ["O"]), it("preview", "Preview", "eye", "tab", ["tab"])] : []),
     ...(p.count === 1 ? [it("rename", "Rename", "pencil", "r", ["r"], { line: true })] : []),
-    it("yank", "Copy", `${MENU_ICONS}copy.svg`, "y", ["y", "cmd-c"], { line: p.count !== 1 }),
-    it("cut", "Cut", "cut", "x", ["x", "cmd-x"]),
+    it("yank", "Copy", `${MENU_ICONS}copy.svg`, "y", ["y", "cmd-c", ...also(["ctrl-c", "ctrl-insert"])], { line: p.count !== 1 }),
+    it("cut", "Cut", "cut", "x", ["x", "cmd-x", ...also(["ctrl-x"])]),
     paste,
     ...places,
     it("trash", p.count > 1 ? `Move ${p.count} items to the ${trashName()}` : `Move to the ${trashName()}`, "trash", "d", ["d"], { line: true }),
@@ -140,7 +147,7 @@ export function openWithItems(p) {
   const mac = p.mac !== false;
   return [
     { id: "app", label: "Its usual app", icon: icon("external"), key: "o", keys: ["o"] },
-    ...(mac ? [{ id: "quicklook", label: "Quick Look", icon: icon("eye"), key: "Tab", keys: ["tab", "l"] }] : []),
+    ...(mac ? [{ id: "quicklook", label: "Quick Look", icon: icon("eye"), key: keyText("tab"), keys: ["tab", "l"] }] : []),
     { id: "editor", label: "$EDITOR, in a new tab", icon: icon("file-text"), key: "e", keys: ["e"] },
     ...(p.local ? [{ id: "reveal", label: finderName(), icon: icon("folder-open"), key: "f", keys: ["f"] }] : []),
   ];
@@ -157,6 +164,7 @@ export class Files {
     this.key0 = null;
     this.loc = null;
     this.entries = [];
+    this.sorted = null;       // the entries in the order shown: { entries, sort, list } (resort())
     this.error = null;
     this.loading = false;
     this.loadedAt = 0;
@@ -222,7 +230,7 @@ export class Files {
     this.endTyping(false, cx, true);
     this.unwatch();
     this.loc = { machine: loc.machine ?? null, dir: clean(loc.dir) };
-    this.entries = [];
+    this.setEntries([]);
     this.error = null;
     this.loadedAt = 0;
     this.cache = null;
@@ -268,8 +276,9 @@ export class Files {
       this.loading = false;
       this.loadedAt = Date.now();
       const out = r?.stdout ?? "";
-      if (r && (out.startsWith("bsd\n") || out.startsWith("gnu\0"))) { this.entries = parseList(out); this.error = null; }
-      else { this.entries = []; this.error = err || lastLine(r?.stderr) || "Can't list this folder"; }
+      // Sorted here, as it arrives (setEntries()): never in a render.
+      if (r && (out.startsWith("bsd\n") || out.startsWith("gnu\0"))) { this.setEntries(parseList(out)); this.error = null; }
+      else { this.setEntries([]); this.error = err || lastLine(r?.stderr) || "Can't list this folder"; }
       this.cache = null;
       this.settle(cx);
       this.watch(cx);
@@ -317,19 +326,29 @@ export class Files {
     });
   }
 
-  // Every 250 ms (the side column's timer): a change seen reloads (at most
-  // every 300 ms), another machine's folder every 3 s while the window is
-  // active, the job's seconds count, and a notice goes after its 3 s.
+  // The side column's timer (main.js tick()) runs this as it draws and when
+  // this says: a change seen reloads (at most every 300 ms), another
+  // machine's folder every 3 s while the window is active, the job's
+  // seconds count, a notice goes after its 3 s, and while its keys are on
+  // the hint bar it looks every 250 ms whether the keyboard left (a click
+  // in a terminal takes it without drawing this column again). When next.
   tick(cx) {
     for (const s of this.toRelease?.splice(0) ?? []) try { s.release(); } catch (_) { /* gone */ }
-    if (!this.shown || !this.loc) return;
+    if (!this.shown || !this.loc) return Infinity;
     const now = Date.now();
-    if (!this.loading && this.dirty && now - this.loadedAt > 300) { this.dirty = false; this.load(cx); }
-    else if (!this.loading && this.remote() && window()?.active && now - this.loadedAt > 3000) this.load(cx);
-    if (this.flash && now > this.flash.until) { this.flash = null; cx.notify(); }
-    if (!this.keyboard() && shared(FILES_BAR)) this.dropBar();
+    let next = Infinity;
+    if (this.dirty) {
+      if (!this.loading && now - this.loadedAt > 300) { this.dirty = false; this.load(cx); }
+      else if (!this.loading) next = this.loadedAt + 301;
+    } else if (!this.loading && this.remote() && window()?.active) {
+      if (now - this.loadedAt > 3000) this.load(cx); else next = this.loadedAt + 3001;
+    }
+    if (this.flash) { if (now > this.flash.until) { this.flash = null; cx.notify(); } else next = Math.min(next, this.flash.until + 1); }
+    if (shared(FILES_BAR)) { if (!this.keyboard()) this.dropBar(); else next = Math.min(next, now + 250); }
     const secs = this.job ? Math.floor((now - this.job.started) / 1000) : -1;
     if (secs !== (this.jobSecs ?? -1)) { this.jobSecs = secs; cx.notify(); }
+    if (this.job) next = Math.min(next, this.job.started + (secs + 1) * 1000);
+    return next;
   }
 
   // After a listing: the cursor on what was asked for (a new name, what was
@@ -351,16 +370,52 @@ export class Files {
     if (r && names.has(r)) this.startRename(cx, r);
   }
 
-  // The rows: hidden files only when asked for, the filter (f) if any, sorted,
-  // at most LIMIT.
+  // The folder's entries as read (ENTRIES), and all of them in the order
+  // Files shows (sorted, resort()): sorted as a listing arrives (in the task
+  // that read it) and once when the order changes (in the key's handler, or
+  // a timer once a render sees another copy changed it), never in a render:
+  // Herdr stops a render at 50 ms, and a thousand names took longer.
+  setEntries(list) {
+    this.entries = list;
+    this.resort();
+  }
+  resort(sort = this.sortNow()) {
+    this.sorted = { entries: this.entries, sort: JSON.stringify(sort), list: sortEntries(this.entries, sort) };
+  }
+  // Whether the entries are sorted the way Files shows them now (an empty
+  // folder always is).
+  sortedNow() {
+    const s = this.sorted;
+    return !this.entries.length || (s?.entries === this.entries && s.sort === JSON.stringify(this.sortNow()));
+  }
+  // A render that finds them in another order than wanted (another copy
+  // changed it: one view's Files sorted, the other's draws) shows them as
+  // they are, and a timer sorts them, once, and draws again.
+  keepSorted(cx) {
+    if (this.sortedNow()) { this.sortAsked = false; return; }
+    if (this.sortAsked) return;
+    this.sortAsked = true;
+    cx.timer.after(0, cx => {
+      this.sortAsked = false;
+      if (this.sortedNow()) return;
+      this.resort();
+      cx.notify();
+    });
+  }
+  // The rows: hidden files only when asked for, the filter (f) if any, in
+  // the sorted entries' order, at most LIMIT. Only filtered here; sorted
+  // here too when the order has changed and this isn't a render (a key, a
+  // task), else by keepSorted()'s timer.
   list() {
-    const hidden = shared(FILES_HIDDEN) === true, sort = this.sortNow(), c = this.cache;
-    const key = `${hidden}\u0000${JSON.stringify(sort)}\u0000${this.filter}`;
-    if (c && c.entries === this.entries && c.key === key) return c.out;
-    let shown = hidden ? this.entries : this.entries.filter(e => !e.name.startsWith("."));
+    if (!rendering() && !this.sortedNow()) this.resort();
+    const hidden = shared(FILES_HIDDEN) === true, s = this.sorted, c = this.cache;
+    const all = s?.entries === this.entries ? s.list : this.entries;
+    const key = `${hidden}\u0000${this.filter}`;
+    if (c && c.all === all && c.key === key) return c.out;
+    let shown = hidden ? all : all.filter(e => !e.name.startsWith("."));
     if (this.filter) { const m = matcher(this.filter); shown = shown.filter(e => m(e.name)); }
-    const out = sortEntries(shown, sort).slice(0, LIMIT);
-    this.cache = { entries: this.entries, key, out, total: shown.length };
+    const out = shown.slice(0, LIMIT);
+    this.cache = { all, key, out, total: shown.length };
     return out;
   }
   sortNow() {
@@ -566,13 +621,15 @@ export class Files {
     else await this.runCmd(`xdg-open ${this.typed(local[0], null)}`, ["xdg-open", local[0]], { what: "Opening", local: true, reload: false }, cx);
   }
   // O: the ways to open the file the cursor is on (its app, Quick Look,
-  // $EDITOR, Finder), as a menu.
-  openWith(cx) {
+  // $EDITOR, Finder), as a menu. BYKEY: O opened it, so it opens under the
+  // cursor's row (cursorAnchor()); from the right-click menu it opens at the
+  // pointer, where that menu was.
+  openWith(cx, byKey = false) {
     const e = this.picked(true)[0];
     if (!e || e.dir) { this.say("Open with\u2026 is for files", cx); return; }
     const p = { role: "file-menu", mode: "openwith", name: e.name, local: !this.remote(), mac: window()?.platform === "macos" };
     // Placed as every menu is, never over the hint bar.
-    this.openMenu(p, openWithItems(p));
+    this.openMenu(p, openWithItems(p), byKey ? this.cursorAnchor() : null);
   }
   // o from that menu: with its app, never $EDITOR.
   appPicked(cx, t = null) {
@@ -1027,6 +1084,8 @@ export class Files {
   sortBy(key, desc = null) {
     const now = this.sortNow();
     setShared(FILES_SORT, { key, desc: desc === null ? (now.key === key ? !now.desc : key !== "natural" && key !== "alpha") : desc });
+    // Sorted now, in the key's own handler: the render after it only draws.
+    if (!rendering()) this.resort();
   }
   // Ctrl-a: every row; Ctrl-r: the marks the other way round.
   markAll(invert) {
@@ -1160,26 +1219,50 @@ export class Files {
       clip: this.clip?.names.length ?? 0, local: !this.remote(), hidden: shared(FILES_HIDDEN) === true };
     this.openMenu(p);
   }
-  // A menu at the pointer, kept off the window's hint bar: it opens above
-  // Files' bottom edge, and scrolls when it's taller than the room there.
-  openMenu(p, items = menuItems(p)) {
-    const m = menuAt(menuHeight(items), this.pointer, this.bottom);
-    openOverlay({ mod: "ram", kind: "popup", width: 250, height: m.height, ...(m.at ? { at: m.at } : {}), props: { ...p, ...m.props } });
+  // A menu at the pointer (or AT, window px), kept off the window's hint
+  // bar: it opens above Files' bottom edge, and scrolls when it's taller
+  // than the room there.
+  openMenu(p, items = menuItems(p), at = null) {
+    const m = menuAt(menuHeight(items), at ?? this.pointer, this.bottom);
+    // As wide as its longest item, at least 250 (ui.js menuWidth()).
+    openOverlay({ mod: "ram", kind: "popup", width: menuWidth(items, 250), height: m.height, ...(m.at ? { at: m.at } : {}),
+      props: { ...p, ...m.props } });
   }
-  // Where the pointer is in the window, and Files' own bottom edge (window
-  // px), from every move: where a menu may open.
+  // Where the pointer is in the window, Files' own bottom edge, and where
+  // Files is in the window (its top left: a menu a key opens goes under the
+  // cursor's row), window px, from every move over the window (its root's).
   notePointer(e) {
     if (!e?.position) return;
     this.pointer = { x: e.position.x, y: e.position.y };
     const l = e.local_position, b = e.bounds;
     if (l && b && Number.isFinite(b.height)) this.bottom = e.position.y - l.y + b.height;
+    if (l && Number.isFinite(l.x) && Number.isFinite(l.y)) this.origin = { x: e.position.x - l.x, y: e.position.y - l.y };
+  }
+  // Where a menu a key opened goes (window px): under the cursor's row, at
+  // its name (NAME_X: the sizes the row is laid out with), as Rift's @ opens
+  // under its button (rift.js linkAnchor()); null before Files' place is
+  // known, or with the cursor's row off screen.
+  cursorAnchor() {
+    const o = this.origin, list = this.list(), i = this.cursorIndex(list);
+    if (!o || i < this.top || i >= this.top + this.fits) return null;
+    const z = Number(settings()?.zoom) || 1;
+    const y = TOP_H + CRUMB_H + HEAD_H + (i - this.top + 1) * ROW_H;
+    return { x: o.x + NAME_X * z, y: o.y + y * z };
+  }
+  // Under the machine button (the top row's first part, 6*U in), for @.
+  machineAnchor() {
+    const o = this.origin;
+    if (!o) return null;
+    const z = Number(settings()?.zoom) || 1;
+    return { x: o.x + 6 * U * z, y: o.y + ((TOP_H - 1 - 22 * U) / 2 + 22 * U) * z };
   }
   // The machine button's menu: this computer and every machine Herdr knows.
-  machineMenu(cx) {
+  // BYKEY: @ opened it: under the button, not wherever the pointer is.
+  machineMenu(cx, byKey = false) {
     cx?.stop_propagation?.();
     const machines = (this.view.machines ?? []).map(m => ({ name: m.name, state: m.state ?? null }));
     const p = { role: "file-menu", mode: "machines", machine: this.loc?.machine ?? null, machines };
-    this.openMenu(p);
+    this.openMenu(p, menuItems(p), byKey ? this.machineAnchor() : null);
   }
   // A question before something that can't be taken back easily (role
   // "file-ask"): a dialog with what it will do, the things it names, and Yes
@@ -1264,7 +1347,7 @@ export class Files {
       this.chord = null;
       if (k === "escape") { cx.notify(); return true; }
       const entry = entryOf(`${first} ${k}`);
-      if (!entry) { this.say(`${keyWord(first)} ${keyWord(k)} does nothing`, cx); return true; }
+      if (!entry) { this.say(`${keyText(first)} ${keyText(k)} does nothing`, cx); return true; }
       this.run(entry[1], cx);
       return true;
     }
@@ -1315,7 +1398,7 @@ export class Files {
         break;
       case "quit": this.quit(); break;
       case "open": this.openPicked(cx); break;
-      case "openwith": this.openWith(cx); break;
+      case "openwith": this.openWith(cx, true); break;
       case "preview": this.preview(cx); break;
       case "yank": this.yank("copy", cx); break;
       case "cut": this.yank("cut", cx); break;
@@ -1344,7 +1427,7 @@ export class Files {
       case "zoxide": this.jump("zoxide", cx); break;
       case "goto": this.startTyping("goto", cx, { title: "Go to", value: "" }); break;
       case "follow": this.follow(cx); break;
-      case "machines": this.machineMenu(cx); break;
+      case "machines": this.machineMenu(cx, true); break;
       case "terminal": this.terminalHere(); break;
       case "space": this.asSpace(); break;
       case "keys": openKeys("files", "files"); break;
@@ -1377,6 +1460,7 @@ export class Files {
     this.shown = true;
     if (key !== this.key0 || !this.sameLoc(loc, this.loc)) { this.key0 = key; this.dropTyping(); this.show(loc, cx); }
     else if (!this.watching && !this.loading && !this.remote()) this.watch(cx);
+    this.keepSorted(cx);
     const t = theme(), list = this.list(), kb = this.keyboard();
     this.shareBar(cx);
     const whichH = this.chord ? 1 + 4 * U + this.whichRows(width).rows.length * WHICH_ROW : 0;
@@ -1503,7 +1587,8 @@ export class Files {
         .child(div().flex_none().when(on, el => el.font_semibold()).child(label))
         .when(on, el => el.child(div().flex_none().text_size(9 * U).text_color(AMBER).child(sort.desc ? "\u25be" : "\u25b4")));
     };
-    return h_flex().id("files-head").h(HEAD_H).flex_none().pl(8 * U + MARK_W + ICON_W + 6 * U).pr(8 * U).gap(6 * U).items_center()
+    // "Name" sits over the rows' names (NAME_X in: past the mark, the icon and the gaps).
+    return h_flex().id("files-head").h(HEAD_H).flex_none().pl(NAME_X).pr(8 * U).gap(6 * U).items_center()
       .border_b(1).border_color(t.border)
       .child(head("natural", "Name", ", n"))
       .when(cols.size, el => el.child(head("size", "Size", ", s")))
@@ -1573,7 +1658,7 @@ export class Files {
     // them. A terminal it's dropped on types them; Files' own folders and
     // path parts move them (down(), moved(), dropOn()).
     const paths = marked && ctx.marked.length > 1 ? ctx.marked : [join(ctx.dir, name)];
-    const el = hint(h_flex().id(id).relative().h(ROW_H).flex_none().pr(8 * U).gap(6 * U).items_center().cursor_pointer()
+    const el = hint(h_flex().id(id).relative().h(ROW_H).flex_none().pr(8 * U).gap(ROW_GAP).items_center().cursor_pointer()
       .when(marked || here, x => x.bg(t.selected)).when(!marked && !here, x => x.hover(st => st.bg(t.hover)))
       .when(over, x => x.bg(AMBER + "26").border(1).border_color(AMBER))
       .when(dragged || clipped === "cut", x => x.opacity(0.45)), id, said)
@@ -1731,7 +1816,7 @@ export class Files {
     const id = `file-open:${e.name}`;
     return hint(div().id(id).size(16 * U).flex_none().flex().items_center().justify_center().rounded(2).text_color(t.muted)
       .cursor_pointer().hover(st => st.bg(t.hover).text_color(AMBER)), id,
-      `Open ${e.name} \u00b7 Click: text in $EDITOR (a new tab), anything else with its app`, "\u23ce", 1)
+      `Open ${e.name} \u00b7 Click: text in $EDITOR (a new tab), anything else with its app`, "enter", 1)
       .on_mouse_down("left", (ev, cx) => this.grab(ev, cx))
       .on_click((_ev, cx) => {
         cx.stop_propagation();
@@ -1744,11 +1829,11 @@ export class Files {
   // many rows as they need (yazi's which-key), at most WHICH_MAX of them so
   // the list keeps its room; the rest end in "…" (~ has them all).
   whichRows(width) {
-    const items = chordKeys(this.chord), size = 10 * U, room = width - 16 * U - textW(`${keyWord(this.chord)}\u2026`, size) - 10 * U;
+    const items = chordKeys(this.chord), size = 10 * U, room = width - 16 * U - textW(`${keyText(this.chord)}\u2026`, size) - 10 * U;
     const rows = [[]];
     let used = 0, left = 0;
     for (const [k, what] of items) {
-      const w = textW(keyWord(k), size) + 4 * U + textW(what, size) + 10 * U;
+      const w = textW(keyText(k), size) + 4 * U + textW(what, size) + 10 * U;
       if (used + w > room && rows.at(-1).length) {
         if (rows.length === WHICH_MAX) { left = items.length - rows.flat().length; break; }
         rows.push([]);
@@ -1764,11 +1849,11 @@ export class Files {
     return h_flex().id("files-which").flex_none().px(8 * U).py(2 * U).gap(10 * U).items_start()
       .border_t(1).border_color(AMBER)
       .child(div().flex_none().h(WHICH_ROW).flex().items_center().text_size(size).font_semibold().text_color(AMBER)
-        .child(`${keyWord(this.chord)}\u2026`))
+        .child(`${keyText(this.chord)}\u2026`))
       .child(v_flex().flex_1().min_w(0)
         .children(rows.map((row, k) => h_flex().id(`files-which-${k}`).h(WHICH_ROW).flex_none().gap(10 * U).items_center().overflow_hidden()
           .children(row.map(([key, what]) => h_flex().flex_none().gap(4 * U).items_center()
-            .child(div().text_size(size).font_semibold().text_color(CYAN).child(keyWord(key)))
+            .child(div().text_size(size).font_semibold().text_color(CYAN).child(keyText(key)))
             .child(div().text_size(size).text_color(t.muted).child(what))))
           .when(left > 0 && k === rows.length - 1, el => el.child(div().flex_none().text_size(size).text_color(t.dim)
             .child(`+${left} more (~)`))))));
@@ -1824,7 +1909,7 @@ export class Files {
   // it goes through the shared state, written only when it changes (a write
   // re-renders every mod).
   shareBar(cx) {
-    const next = this.keyboard() ? { badge: this.typing ? this.typing.title.toUpperCase() : this.chord ? `${keyWord(this.chord)}\u2026`
+    const next = this.keyboard() ? { badge: this.typing ? this.typing.title.toUpperCase() : this.chord ? `${keyText(this.chord)}\u2026`
       : this.visual ? (this.visual.mode === "unset" ? "UNMARK" : "VISUAL") : "FILES",
       keys: barKeys({ typing: this.typing?.kind ?? null, chord: this.chord, visual: this.visual?.mode, find: Boolean(this.find) }) } : null;
     const now = shared(FILES_BAR) ?? null;
@@ -1952,7 +2037,7 @@ export class FileAsk {
         .child(h_flex().flex_none().gap(8 * U).items_center()
           .child(button("file-ask-yes", danger ? "Delete" : "Yes", "y", true, true))
           .child(button("file-ask-no", "No", "n", false, false))))
-      .child(div().flex_none().px(12 * U).pb(6 * U).child(hintLine([["y", "yes"], ["n", "no"], ["Esc", "leave it"]])));
+      .child(div().flex_none().px(12 * U).pb(6 * U).child(hintLine([["y", "yes"], ["n", "no"], ["escape", "leave it"]])));
   }
 }
 
@@ -2023,7 +2108,7 @@ export class FilePreview {
     const where = `${m ? `${m}: ` : ""}${shownPath(parentOf(p.path), null, m ? null : home())}`;
     const facts = [p.size != null && Number.isFinite(p.size) ? bytes(p.size) : "", fullDate(p.mtime)].filter(Boolean).join(" \u00b7 ");
     const close = hint(div().id("file-preview-close").size(24 * U).flex_none().flex().items_center().justify_center().rounded(3)
-      .text_color(t.muted).cursor_pointer().hover(st => st.bg(t.hover).text_color(AMBER)), "file-preview-close", "Close the preview", "Esc")
+      .text_color(t.muted).cursor_pointer().hover(st => st.bg(t.hover).text_color(AMBER)), "file-preview-close", "Close the preview", "escape")
       .on_mouse_down("left", stop)
       .on_click((_e, cx) => { cx.stop_propagation(); this.leave(); })
       .child(svg("mods/pane/close.svg").size(14 * U));
@@ -2045,7 +2130,7 @@ export class FilePreview {
       .child(body)
       .when(this.cut, el => el.child(div().id("file-preview-cut").flex_none().px(14 * U).py(3 * U).text_size(10.5 * U).text_color(AMBER)
         .child("Showing the first 400 KB: \u23ce opens all of it")))
-      .child(div().flex_none().px(12 * U).pb(6 * U).child(hintLine([["\u23ce", "open"], ["o", "open with its app"], ["Esc", "close"]])));
+      .child(div().flex_none().px(12 * U).pb(6 * U).child(hintLine([["enter", "open"], ["o", "open with its app"], ["escape", "close"]])));
   }
 }
 
@@ -2078,6 +2163,8 @@ export class FileJump {
     this.handle = cx.focus_handle();
     cx.spawn(async cx => { await this.read(cx); cx.notify(); });
   }
+  // The keyboard back (main.js keepKeys()): to the field.
+  takeKeys() { this.input.focus(); }
   async read(cx) {
     const { kind, dir, machine } = this.p;
     const script = kind === "zoxide" ? ZOXIDE_SH : FD_SH;
@@ -2198,6 +2285,6 @@ export class FileJump {
       .child(head)
       .child(list)
       .child(div().flex_none().px(12 * U).pb(6 * U)
-        .child(hintLine([["\u2191\u2193", "move"], ["\u23ce", "go there"], ["Esc", "close"]])));
+        .child(hintLine([["up down", "move"], ["enter", "go there"], ["escape", "close"]])));
   }
 }

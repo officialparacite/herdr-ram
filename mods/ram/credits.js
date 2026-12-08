@@ -5,8 +5,8 @@
 // browser.
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { props, closeOverlay, openOverlay, theme } from "herdr";
-import { AMBER, CYAN, U, stop, textW, hint, hintLine } from "./ui.js";
+import { closeOverlay, openOverlay } from "herdr";
+import { AMBER, CYAN, U, stop, textW, hint, hintLine, keyText, props, theme } from "./ui.js";
 
 export const AUTHOR = "Srivatsa Kannan";
 export const REPO = "https://github.com/officialparacite/herdr-ram";
@@ -70,11 +70,11 @@ export class Credits {
         .child(div().flex_none().child(ARROW)))
       .child(space(6 * U))
       // The hint line, the close button at its end.
-      .child(hintLine([["Enter", "close"]], [hint(h_flex().id("credits-close").h(20 * U).px(7 * U).gap(5 * U).flex_none().items_center()
+      .child(hintLine([["enter", "close"]], [hint(h_flex().id("credits-close").h(20 * U).px(7 * U).gap(5 * U).flex_none().items_center()
         .rounded(2).border(1).border_color(t.input).cursor_pointer().hover(st => st.bg(t.hover)), "credits-close", "Close the credits (Enter or Esc too)")
         .on_mouse_down("left", stop)
         .on_click((_e, cx) => { cx.stop_propagation(); this.close(); })
-        .child(div().text_size(10 * U).font_semibold().text_color(AMBER).child("Esc"))
+        .child(div().text_size(10 * U).font_semibold().text_color(AMBER).child(keyText("escape")))
         .child(div().text_size(10.5 * U).text_color(t.muted).child("close"))]));
   }
 }

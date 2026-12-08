@@ -105,26 +105,12 @@
               "size": {
                 "weight": 1
               },
-              "min": 168,
+              "min": 190,
               "hidden": true,
               "content": {
                 "mod": "ram",
                 "props": {
                   "role": "rams"
-                }
-              }
-            },
-            {
-              "id": "ram-peek",
-              "type": "block",
-              "size": {
-                "px": 180
-              },
-              "hidden": true,
-              "content": {
-                "mod": "ram",
-                "props": {
-                  "role": "peek"
                 }
               }
             }

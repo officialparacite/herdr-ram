@@ -1,7 +1,119 @@
-// RAM's look and small shared helpers, used by main.js, all.js and hunk.js.
+// RAM's look and small shared helpers, used by every RAM file.
 import { div } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { keys, theme, shared, setShared, props, window, settings } from "herdr";
+import { keys as hostKeys, theme as hostTheme, shared as hostShared, setShared as hostSetShared, props as hostProps,
+  window as hostWindow, settings as hostSettings, spaces as hostSpaces, panes as hostPanes, terminals as hostTerminals,
+  agents as hostAgents, focused as hostFocused } from "herdr";
+import { writeKey, writeKeyWords } from "./keytext.js";
+
+// ---------------------------------------------------------------- one render's reads of Herdr
+
+// Every call of theme(), settings(), keys(), props(), window(), spaces(),
+// panes(), terminals(), agents(), focused() and shared() builds its answer
+// anew in Herdr (it converts its whole snapshot for each call: src/mods.rs
+// read()), and none of them can change while a render runs, so one render
+// asks each once: the first call in a render keeps its answer for the rest of
+// it (main.js render(): beginFrame(cx) before, endFrame() after; outside a
+// render, in a handler or a timer, every call asks Herdr). shared(key) is
+// kept until setShared(key) changes it, so every RAM file reads and writes
+// shared values through these two, never Herdr's own (verify.mjs checks).
+// What they answer is shared by all of that render: never changed in place.
+// once(key, work) keeps any other answer worked out from them the same way.
+// A render Herdr cuts off (at 50 ms: uncatchable, so its `finally` never
+// runs, nor endFrame()) leaves its frame here, and every copy of RAM shares
+// this module: another copy's handler would read that render's answers, its
+// props too. So a frame is over, whatever endFrame() says, once anything but
+// its own render reads: once Herdr's phase isn't "render" (the render's cx
+// says the phase of whatever call is running: "event" in a handler or in
+// init, "task" in a timer; every render of RAM's begins a frame of its own),
+// or once the frame is older than a render can be (FRAME_MS: Herdr cuts
+// every render off at 50 ms).
+export const FRAME_MS = 50;
+let frame = null;
+export function beginFrame(cx = null) { frame = { at: Date.now(), cx, kept: new Map() }; }
+export function endFrame() { frame = null; }
+// (A cx with no phase(): the frame's age alone decides.)
+const phaseOf = cx => { try { return cx.phase?.() ?? "render"; } catch (_) { return "none"; } };
+// The frame of the render under way, or null.
+function live() {
+  const f = frame;
+  if (!f) return null;
+  if (Date.now() - f.at >= FRAME_MS || (f.cx && phaseOf(f.cx) !== "render")) { frame = null; return null; }
+  return f;
+}
+// Whether a render is under way: Herdr stops a render at 50 ms, so work
+// that can take longer waits for a timer then.
+export const rendering = () => live() !== null;
+// The panes this render read (panes()), or undefined: what's worked out from
+// a list of panes is kept for the render only when it's that list (git.js).
+export const framePanes = () => live()?.kept.get("panes");
+export function once(key, work) {
+  const f = live();
+  if (!f) return work();
+  if (f.kept.has(key)) return f.kept.get(key);
+  const v = work();
+  f.kept.set(key, v);
+  return v;
+}
+// This copy's props, asked of Herdr now, never kept (init: Herdr hands a
+// layout's or an overlay's copy no props of its own there, so its role is
+// what props() says as it starts).
+export const ownProps = () => hostProps();
+export const theme = () => once("theme", hostTheme), settings = () => once("settings", hostSettings),
+  keys = () => once("keys", hostKeys), props = () => once("props", hostProps), window = () => once("window", hostWindow),
+  spaces = () => once("spaces", hostSpaces), panes = () => once("panes", hostPanes), terminals = () => once("terminals", hostTerminals),
+  agents = () => once("agents", hostAgents), focused = () => once("focused", hostFocused);
+export const shared = k => once(`shared\u0000${k}`, () => hostShared(k));
+export function setShared(k, v) {
+  frame?.kept.delete(`shared\u0000${k}`);
+  return hostSetShared(k, v);
+}
+
+// ---------------------------------------------------------------- timers that run only for something
+
+// Herdr enters its engine for every timer call, whatever the call finds
+// (herdr-shell scheduler.rs resume(): the window updated, a scope entered,
+// the script run, its jobs drained), so RAM's jobs run on a timer only when
+// they can find something: each copy's one timer (Ticker) is made for the
+// next time one of its jobs can. WAKE makes those timers (cx.timer.after);
+// the checks put their own in its place to run each job themselves
+// (verify.mjs), the idle bench one that names each timer by its job.
+export const WAKE = { after: (cx, ms, fn, _name) => cx.timer.after(ms, fn) };
+// A job that threw is run again this long after (with its copy's other
+// jobs), as the timers that ran every 250 ms before ran again after one.
+export const TICK_RETRY = 250;
+// A copy's job (NAME), FN(cx): run when woken, it says when it can find
+// something next (ms since the epoch; Infinity: only when woken again).
+// wake(cx, at): run at AT at the latest (now when left out); a run as soon
+// already stays. LAST: when it last ran.
+export class Ticker {
+  constructor(name, fn) { this.name = name; this.fn = fn; this.at = Infinity; this.task = null; this.last = 0; }
+  wake(cx, at = Date.now()) {
+    if (!(at < this.at)) return;
+    // (The new timer is made first, then kept, then the one before it
+    // cancelled: a call that throws, or that Herdr cuts off midway, leaves
+    // the one before running, or both, never neither: run() takes a timer
+    // made just before a cut-off as its own while it has none.)
+    const task = WAKE.after(cx, Math.max(0, at - Date.now()), cx => this.run(cx, task), this.name);
+    const before = this.task;
+    this.at = at;
+    this.task = task;
+    before?.cancel?.();
+  }
+  run(cx, task) {
+    if (this.task !== task && this.task !== null) return;
+    this.task = null;
+    this.at = Infinity;
+    this.last = Date.now();
+    // (A job that throws: run again a moment on; never sooner than a moment
+    // on either way: a job that can't do what it's due for yet waits.)
+    let next = Date.now() + TICK_RETRY;
+    try { next = this.fn(cx); }
+    finally { if (Number.isFinite(next)) this.wake(cx, Math.max(next, Date.now() + 20)); }
+  }
+  // Nothing to run until woken again (its copy closing).
+  stop() { this.task?.cancel?.(); this.task = null; this.at = Infinity; }
+}
 
 export const AMBER = "#ffb547", CYAN = "#6fe3d3", GOLD = "#c9a24a", GREEN = "#7dff9b", RED = "#ff5f6d";
 // Other machines (.rodata, read-only memory): their own color, so they never pass for spaces.
@@ -24,10 +136,38 @@ export const ADDR = i => "0x" + i.toString(16).toUpperCase().padStart(2, "0");
 // tab its space shows (dereferenced: clicking a tab turns its & into *).
 export const REF = (index, shown) => `${shown ? "*" : "&"}${index ?? "?"}`;
 export const stop = (_e, cx) => cx.stop_propagation();
-// About how wide some text is, in px: the fonts are monospace, ~0.6 em a character.
-export const textW = (text, size) => [...String(text ?? "")].length * size * 0.6;
-// How RAM writes a key: ^b for ctrl-b (short, as the user asked).
-export const terse = k => k.replace(/\bctrl-/g, "^");
+// About how wide some text is, in px: the fonts are monospace, ~0.6 em a character
+// (a character: a code point; only text with a surrogate pair counts them one by one).
+const PAIRS = /[\uD800-\uDFFF]/;
+export const textW = (text, size) => {
+  const s = String(text ?? "");
+  return (PAIRS.test(s) ? [...s].length : s.length) * size * 0.6;
+};
+// $EDITOR on a file ($1), for `sh -c`, as git runs it: the editor's value is
+// shell words (`code --wait` is code with --wait, a quoted path stays one),
+// the file stays one argument, and exec makes quitting the editor end its
+// tab. vi when $EDITOR isn't set.
+export const EDITOR_SH = 'eval "exec ${EDITOR:-vi} \\"\\$1\\""';
+// Whether this is a Mac (else RAM writes keys as Linux does).
+export const isMac = () => window()?.platform === "macos";
+// How RAM writes a key on screen, on this computer (keytext.js: every
+// surface writes keys this way): keyText("ctrl-b d") is ^b d, "cmd-c" ⌘C on
+// a Mac and Super-C on Linux; keyWords() as the search window writes them
+// (Ctrl-O). Text already written comes back as it is. Each key is written
+// once (a draw writes the same few keys again and again).
+const written = new Map();
+function remembered(how, k, mac) {
+  const id = `${how}${mac ? "m" : "l"}${k}`;
+  let w = written.get(id);
+  if (w === undefined) {
+    w = how === "w" ? writeKeyWords(k, mac) : writeKey(k, mac);
+    if (written.size >= 4096) written.clear();
+    written.set(id, w);
+  }
+  return w;
+}
+export const keyText = k => k ? remembered("s", String(k), isMac()) : "";
+export const keyWords = k => k ? remembered("w", String(k), isMac()) : "";
 
 // The space ^b w's navigate mode is on (the prefix bar shares it as
 // "navigate.space"), or null; marked in cyan in every list of spaces. One left
@@ -53,9 +193,12 @@ export const RET_DIM = AMBER + "88";
 // The key bar's mod (its NAME): its keys are keys.json's mod:<BAR> section.
 export const BAR = "ram-prefix";
 
-// The key that runs a command, from keys.json: a direct key, else the ctrl-b
-// prefix key then its second key ("ctrl-b :"). Empty when it has none.
-export function shortcut(command) {
+// The key that runs a command, from keys.json, as keys.json spells it: a
+// direct key, else the ctrl-b prefix key then its second key ("ctrl-b :"; of
+// a second key's spellings the plain one: < over shift-,). Empty when it has
+// none. keyText() writes it for the screen.
+export const shortcut = command => once(`shortcut\u0000${command}`, () => keyOf(command));
+function keyOf(command) {
   const all = keys();
   const direct = all.find(k => k.section === "global" && k.action === command);
   if (direct) return direct.keys;
@@ -63,21 +206,27 @@ export function shortcut(command) {
   const second = all.filter(k => k.section === `mod:${BAR}` && k.action === `${BAR}.${command}`).map(k => k.keys);
   if (!prefix || !second.length) return "";
   const plain = second.filter(k => !k.startsWith("shift-")).sort((a, b) => a.length - b.length)[0];
-  // One spelling per key, as the bar writes it: "shift-p" is P.
-  return `${prefix.keys} ${(plain ?? second[0]).replace(/^shift-([a-z])$/, (_, c) => c.toUpperCase())}`;
+  return `${prefix.keys} ${plain ?? second[0]}`;
 }
 
 // The key a terminal command has (keys.json's terminal or global section), as
-// RAM's right-click menu writes it: ⌘ cmd, ^ ctrl, ⌥ alt, ⇧ shift, and a letter
-// after ⌘ ⌥ or ⇧ in capitals (ctrl-shift-f is ^⇧F). Of several, the one the menu
-// shows: on a Mac the cmd- one, else the shortest ending in a letter. "" for none.
+// RAM writes it (keyText()). Of several, the one to show (shownKey()). "" for
+// none.
 export function terminalKey(command) {
   const all = keys().filter(k => (k.section === "terminal" || k.section === "global") && k.action === command).map(k => k.keys)
     .sort((a, b) => a.length - b.length);
-  const mac = window()?.platform === "macos";
-  const k = all.find(x => mac && x.startsWith("cmd-")) ?? all.find(x => /-[a-z]$/.test(x)) ?? all[0];
-  return k ? k.replace(/\bcmd-/g, "\u2318").replace(/\bctrl-/g, "^").replace(/\balt-/g, "\u2325").replace(/\bshift-/g, "\u21e7")
-    .replace(/([\u2318\u21e7\u2325])([a-z])$/, (_, m, c) => m + c.toUpperCase()) : "";
+  const k = shownKey(all, isMac());
+  return k ? keyText(k) : "";
+}
+// Of a command's keys (KS, shortest first), the one to show: on a Mac the
+// cmd- one; elsewhere none of the cmd- ones while it has another (Herdr's cmd-
+// is the Super key there, which the desktop keeps: Omarchy sends Super+C to a
+// terminal as Ctrl+Insert, so cmd-c never comes); then the shortest that ends
+// in a letter (ctrl-shift-c over ctrl-insert).
+export function shownKey(ks, mac) {
+  const pool = mac ? ks : ks.filter(k => !/(^|-)cmd-/.test(k));
+  const from = pool.length ? pool : ks;
+  return from.find(k => mac && k.startsWith("cmd-")) ?? from.find(k => /-[a-z]$/.test(k)) ?? from[0];
 }
 
 // A status light; it pulses while working or blocked (MOTION: the window is active).
@@ -115,11 +264,15 @@ export function finished(n, id = null) {
 // each of its renders the list follows what it drew (endHints()), so a part
 // that went away under the pointer (it never says it was left) goes, and one
 // whose words changed says the new ones. ALSO: the part's own hover handler,
-// if it has one (an element has one).
+// if it has one (an element has one). KEY: keys.json's spelling (or text
+// already written): the bar shows it as keyText() writes it.
 export const HINT = "ram.hint";
 // The item a menu has lit (under the pointer, or the keys'): its words and
 // key, for the window's hint bar, which a menu never covers (menuAt()).
 export const MENU_HINT = "ram.menu.hint";
+// When the side column last took the keyboard ({ at, n }: when, and a count):
+// a RAM dialog or menu open since before that takes it back (main.js keepKeys()).
+export const KB_TOOK = "ram.kb.took";
 // Where a menu (a popup CONTENT design px tall) opens so it never covers the
 // window's hint bar: at the pointer (window px), moved up as far as it must,
 // and never taller than the room above BOTTOM (window px: the panel's own
@@ -137,13 +290,36 @@ export function menuAt(content, pointer, bottom) {
   const y = Math.max(pad, Math.min(pointer.y, bottom - pad - h));
   return { height: h / z, at: { x: pointer.x, y }, props: tall > room ? { scroll: true, menuH: h / z } : {} };
 }
+// A menu of Herdr's shape (Rift's and Files' menus: rows of an icon, the
+// label, a tick for some, the key) as wide as its widest item needs, so no
+// label is cut: its text as GPUI measures it (0.6 em a character, rounded up
+// to whole px), the frame's border, the menu's padding, the row's padding
+// and gaps, and a little over for each length's rounding to the screen's
+// pixels. Never narrower than LEAST; a name or filter long enough to need
+// more than MENU_MOST is cut there (the hint bar has all its words).
+export const MENU_MOST = 560;
+export function menuWidth(items, least) {
+  const w = (text, size) => Math.ceil([...String(text ?? "")].length * size * 0.6);
+  const row = it => 14 + 9 + w(it.label, 12.8) + 9 + w(it.key, 11) + (it.on !== undefined ? 13 + 9 : 0);
+  const need = 2 + 2 * 5 + 2 * 8 + Math.max(0, ...items.map(row)) + 8;
+  return Math.max(least, Math.min(MENU_MOST, need));
+}
 // The hints' text size, on the bar and the dialogs' lines; hovered text is muted.
 export const HINT_TEXT = 11 * U;
-const copyOf = () => `${props()?.role ?? ""}@${props()?.overlay ?? ""}`;
 // The parts drawn with a hint in the render going on now, by id: { text, key }.
-let drawing = null;
+// DRAWER: which copy draws them (its dialog's overlay, or null; its
+// role@overlay, the hint list's FROM), asked once a render, at its first
+// hint (every hint of a render is its own copy's); outside one, each time.
+let drawing = null, drawer = null;
+function whose() {
+  if (drawer) return drawer;
+  const p = props(), w = { overlay: p?.overlay ?? null, from: `${p?.role ?? ""}@${p?.overlay ?? ""}` };
+  if (drawing) drawer = w;
+  return w;
+}
 export function hint(el, id, text, key = "", depth = 0, also = null) {
-  const overlay = props()?.overlay ?? null, from = copyOf();
+  const { overlay, from } = whose();
+  key = keyText(key);
   drawing?.set(id, { text, key });
   return el.on_hover((on, cx) => {
     also?.(on, cx);
@@ -153,10 +329,11 @@ export function hint(el, id, text, key = "", depth = 0, also = null) {
   });
 }
 // A copy's render: beginHints() before it, endHints(cx) after it.
-export function beginHints() { drawing = new Map(); }
+export function beginHints() { drawing = new Map(); drawer = null; }
 export function endHints(cx) {
-  const drawn = drawing, from = copyOf();
+  const drawn = drawing, { from } = whose();
   drawing = null;
+  drawer = null;
   if (!drawn) return;
   const fixed = () => {
     const now = shared(HINT) ?? [];
@@ -172,13 +349,14 @@ export function hintNow(overlay = null) {
   for (const x of shared(HINT) ?? []) if ((x.overlay ?? null) === overlay && (!best || x.depth >= best.depth)) best = x;
   return best;
 }
-// A key and what it does, as the bars write them: the key in amber.
+// A key and what it does, as the bars write them: the key (keyText()) in amber.
 export const keyPart = (k, what) => h_flex().flex_none().gap(5 * U).items_center()
-  .child(div().text_size(HINT_TEXT).font_semibold().text_color(AMBER).child(k))
+  .child(div().text_size(HINT_TEXT).font_semibold().text_color(AMBER).child(keyText(k)))
   .child(div().text_size(HINT_TEXT).text_color(theme().dim).child(what));
 // A dialog's own hint line, at its bottom: what the part under the pointer
-// says, else the dialog's main keys (KEYS: [key, what] pairs). EXTRA: parts
-// at its right end (the credits' close button).
+// says, else the dialog's main keys (KEYS: [key, what] pairs, a key as
+// keyPart() takes it). EXTRA: parts at its right end (the credits' close
+// button).
 export function hintLine(keysShown = [], extra = []) {
   const t = theme(), h = hintNow(props()?.overlay ?? null);
   const row = h_flex().id("ram-dialog-hint").h((extra.length ? 24 : 19) * U).flex_none().gap(10 * U).items_center().overflow_hidden()
@@ -203,8 +381,9 @@ export function ago(ms, now = Date.now()) {
   return `${Math.floor(s / 86400)}d`;
 }
 
-// /private/tmp and /tmp are the same folder on macOS (hunk reports the first),
-// and a folder is the same with or without its last slash.
+// /private/tmp and /tmp are the same folder on macOS (a program's own
+// folder may say the first), and a folder is the same with or without its
+// last slash.
 export const realDir = p => String(p ?? "").replace(/^\/private(?=\/(?:tmp|var)(?:\/|$))/, "").replace(/(.)\/+$/, "$1");
 export const sameDir = (a, b) => Boolean(a && b) && realDir(a) === realDir(b);
 

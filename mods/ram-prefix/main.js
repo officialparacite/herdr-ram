@@ -10,8 +10,8 @@
 // there is "ram-prefix.<command>[:<first argument>]": Herdr hands it to nextCommand()
 // below, the command runs, then the bar closes. Extras: "ram-prefix.passthrough"
 // types ctrl-b into the focused terminal, "ram-prefix.worktree" opens the
-// new-worktree dialog, and "ram-prefix.navigate" (^b w) is the Herdr TUI's
-// navigate mode (below).
+// new-worktree dialog, "ram-prefix.navigate" (^b w) is the Herdr TUI's navigate
+// mode and "ram-prefix.find" (^b r) finds a key by its words (both below).
 // Esc, any other key, or a click outside the bar closes it at once; a key runs once.
 //
 // Navigate mode (^b w): move round the window with single keys, each move shown at
@@ -27,11 +27,26 @@
 // dispatches a bound key as an action instead of to the key handlers). Only
 // unbound keys (Enter, the arrows, a typo) reach on_key_down. So in navigate mode
 // an action stands for the key it's bound to: j is pane.go:down there.
+//
+// Finding a key (^b r): the bar turns into a line you type in. The keys it
+// lists narrow as you type, by a fuzzy match (fzf's: the letters in order) on
+// each key's words (its area and label, as the bar shows them; words apart
+// match apart, in any order) or the key itself; the letters that matched are
+// lit, ↑↓ or ^j ^k choose, Enter (or a click) runs the chosen one exactly as
+// its key would, Esc closes. The line takes the keys RAM's search field does
+// (keytext.js editLine(): paste, a word, clear to the start, on a Mac and on
+// Linux). A key keys.json binds comes as its action here too, but while the
+// line is open the bar's own layer claims it first (on_action: the innermost
+// element that names an action handles it, before Herdr's window sends it to
+// nextCommand()), so it's typed in the order it came with the keys
+// on_key_down gets; one that reaches nextCommand() all the same is typed from
+// there. Keys are written as keytext.js writes them (as RAM does).
 
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { run, props, closeOverlay, openOverlay, nextCommand, keys, commands, focused, panes, hc, theme, shared,
-  setShared, spaces, terminals, exec, notify, home } from "herdr";
+  setShared, spaces, terminals, exec, notify, home, window, settings } from "herdr";
+import { writeKey, editLine } from "./keytext.js";
 
 // This mod's folder name: its keys.json section is mod:<NAME>, its actions <NAME>.<command>,
 // and the key that opens it mod.open:<NAME>. mods/ram/ui.js names it too (BAR).
@@ -225,10 +240,10 @@ const LABELS = {
   "pane.go": "focus", "pane.swap": "swap", "pane.split:right": "split right",
   "pane.split:down": "split down", "pane.close": "close pane", "pane.zoom": "zoom",
   "agent.next": "next", "agent.prev": "prev", "lazygit": "lazygit", "rg": "search",
-  "ram.meta": "SP\u25b8", "ram.space": "BP\u25b8", "ram.hunk": "hunk", "ram.follow": "follow", "ram.enter": "enter",
-  "ram.bp": "BP here", "ram.peek": "peek", "ram.changes": "rift", "ram.settings": "settings", "ram.credits": "credits",
+  "ram.meta": "SP\u25b8", "ram.space": "BP\u25b8", "ram.follow": "follow",
+  "ram.bp": "BP here", "ram.peek": "sticks", "ram.changes": "rift", "ram.settings": "settings", "ram.credits": "credits",
   "ram.files": "files", "ram.stack": "stack", "ram.clip": "clipboard",
-  "app.palette": "palette", "app.help": "all keys", "app.settings": "settings",
+  "app.palette": "palette", "app.help": "all keys", "find": "find a key", "app.settings": "settings",
   "layout.toggle:sidebar": "sidebar", "layout.switch": "layout", "app.zoom_in": "bigger",
   "app.zoom_out": "smaller", "app.zoom_reset": "normal size", "passthrough": "send ^b",
 };
@@ -236,33 +251,41 @@ const ORDER = Object.keys(LABELS);
 const rank = (id) => (ORDER.includes(id) ? ORDER.indexOf(id) : ORDER.length);
 // These merge into one hint: "h j k l  focus", "1…9  go to".
 const MERGED = new Set(["pane.go", "pane.swap", "tab.select"]);
-// How the bar writes a key, short as the user asked: ctrl-b is ^b.
-const terse = (k) => k.replace(/\bctrl-/g, "^");
+// How the bar writes a key: as RAM writes keys (keytext.js), short as the
+// user asked: ctrl-b is ^b, shift-t T.
+const keyOn = (k, mac) => writeKey(k, mac);
+const isMac = () => window()?.platform === "macos";
 
-// One spelling per key: "shift-t" -> "T", and "(" wins over "shift-9".
+// One spelling per key, as keys.json spells it: "(" wins over "shift-9", the
+// shortest plain one over the others; else the first (shift-t, written T).
 function shown(spellings) {
   const plain = spellings.filter((k) => !k.startsWith("shift-"));
-  if (plain.length) return plain.sort((a, b) => a.length - b.length)[0];
-  const k = spellings[0].slice("shift-".length);
-  return /^[a-z]$/.test(k) ? k.toUpperCase() : `shift-${k}`;
+  if (plain.length) return [...plain].sort((a, b) => a.length - b.length)[0];
+  return spellings[0];
 }
 
-function hints() {
+// The prefix actions the bar lists now, each with its spellings, in keys()
+// order: RAM's only while RAM shows, its P (the sticks) only in its SP view.
+function listed() {
   const byAction = new Map(); // action -> spellings, in keys() order
   for (const k of keys()) {
     if (k.section !== SECTION || !k.action.startsWith(ACTION)) continue;
     const action = k.action.slice(ACTION.length);
-    // The RAM layout's levels only mean something while it shows.
     if (action.startsWith("ram.") && shared("layout") !== "ram") continue;
+    if (action === "ram.peek" && shared("ram.zoom") !== "meta") continue;
     byAction.set(action, [...(byAction.get(action) ?? []), k.keys]);
   }
+  return byAction;
+}
+// The area an action's hint is in (AREAS: by its merged id).
+const areaOf = (id) => AREAS.find(([, re]) => re.test(id))[0];
+const mergedId = (action) => { const base = action.split(":")[0]; return MERGED.has(base) ? base : action; };
+
+function hints() {
   const items = new Map(); // label key -> { keys: [], label }
-  for (const [action, spellings] of byAction) {
-    const base = action.split(":")[0];
-    const id = MERGED.has(base) ? base : action;
-    // RAM's P hides what's under its terminal: in the SP view the sticks.
-    const label = id === "ram.peek" && shared("ram.zoom") === "meta" ? "sticks" : LABELS[id];
-    const item = items.get(id) ?? { id, keys: [], label: label ?? action.replace(/[._:]/g, " ") };
+  for (const [action, spellings] of listed()) {
+    const id = mergedId(action);
+    const item = items.get(id) ?? { id, keys: [], label: LABELS[id] ?? action.replace(/[._:]/g, " ") };
     item.keys.push(shown(spellings));
     items.set(id, item);
   }
@@ -277,6 +300,101 @@ function hints() {
   }).filter(([, rows]) => rows.length);
 }
 
+// ---------------------------------------------------------------- finding a key (^b r)
+
+// The finder's rows at once (the rest scroll), a row's height, and its key's
+// and its area's widths (px).
+export const FIND_ROWS = 10, FIND_ROW = 22;
+const FIND_KEY_W = 60, FIND_AREA_W = 64;
+// What a merged key's argument is in words: h is "focus left".
+const ARG_WORDS = { left: "left", right: "right", up: "up", down: "down" };
+
+// Every key the bar lists (but ^b r itself), a row each, in the bar's order
+// (by area, then label; h j k l are four rows), the nine "go to" keys last in
+// their area (first, they'd fill the line's whole list): { action, spellings,
+// key (as the bar writes it), words (its label: a merged key's with its
+// argument), area }.
+export function findRows(mac = isMac()) {
+  const rows = [];
+  for (const [action, spellings] of listed()) {
+    if (action === "find") continue;
+    const id = mergedId(action), arg = action.includes(":") ? action.slice(action.indexOf(":") + 1) : "";
+    const words = MERGED.has(id) ? `${LABELS[id]} ${ARG_WORDS[arg] ?? arg}` : LABELS[action] ?? action.replace(/[._:]/g, " ");
+    const area = areaOf(id);
+    rows.push({ action, spellings, key: keyOn(shown(spellings), mac), words, area, order: rows.length,
+      rank: AREAS.findIndex(([a]) => a === area) * 1000 + rank(id) + (id === "tab.select" ? ORDER.length : 0) });
+  }
+  return rows.sort((a, b) => a.rank - b.rank || a.order - b.order);
+}
+
+// Where the letters of TERM fall in TEXT, fzf's way: in order, in the
+// shortest stretch that holds them (from the first whole match, back from its
+// end); smart case: a capital in TERM makes it exact. Null when they aren't
+// all there, else { at: each letter's place, score }: letters next to each
+// other, at a word's start and early count more.
+export function fuzzy(term, text) {
+  const exact = /\p{Lu}/u.test(term), s = exact ? text : text.toLowerCase(), w = [...(exact ? term : term.toLowerCase())];
+  if (!w.length) return { at: [], score: 0 };
+  let i = 0, end = -1;
+  for (const c of w) { const j = s.indexOf(c, i); if (j < 0) return null; end = j; i = j + c.length; }
+  let k = w.length - 1, start = end;
+  for (let j = end; j >= 0 && k >= 0; j--) if (s.startsWith(w[k], j)) { start = j; k--; }
+  const at = [];
+  for (let n = 0, p = start; n < w.length; n++) { const j = s.indexOf(w[n], p); at.push(j); p = j + w[n].length; }
+  let score = 0;
+  at.forEach((j, n) => {
+    score += 1;
+    if (j === 0 || /[\s._:/-]/.test(s[j - 1])) score += 3;
+    if (n && at[n - 1] + w[n - 1].length === j) score += 2;
+  });
+  return { at, score: score - (at[at.length - 1] - at[0] + 1 - w.length) * 0.1 - at[0] * 0.01 };
+}
+
+// The rows that QUERY finds, best first: each of its words (spaces part them)
+// matches the row's words and area (fuzzy()); the query as the bar writes a
+// key (v, T, ^b, <, Space) puts that key's row first. A query that is only
+// a key's spelling in keys.json ("space", "shift-c") finds that key too, but
+// after the rows whose words have it: "space" is what the spaces' keys do.
+// An empty query: every row, in the bar's order. Each: { row, lit (the
+// places lit in "words area"), keyLit }.
+export function findMatches(rows, query) {
+  const q = query.trim(), terms = q.split(/\s+/).filter(Boolean);
+  if (!terms.length) return rows.map((row) => ({ row, lit: new Set(), keyLit: false, score: 0, tier: 1 }));
+  const out = [];
+  for (const row of rows) {
+    const text = `${row.words} ${row.area}`, keyLit = row.key === q || row.spellings.includes(q);
+    let score = 0;
+    const lit = new Set();
+    let all = true;
+    for (const term of terms) {
+      const m = fuzzy(term, text);
+      if (!m) { all = false; break; }
+      score += m.score;
+      const w = [...term];
+      m.at.forEach((j, n) => { for (let x = 0; x < w[n].length; x++) lit.add(j + x); });
+    }
+    // First the key as written (or spelled, its words matching too), then
+    // the rows its words find, then a key only spelled so.
+    const tier = keyLit && (row.key === q || all) ? 0 : all ? 1 : 2;
+    if (all || keyLit) out.push({ row, lit: all ? lit : new Set(), keyLit, score: all ? score : 0, tier });
+  }
+  return out.sort((a, b) => a.tier - b.tier || b.score - a.score || a.row.rank - b.row.rank || a.row.order - b.row.order);
+}
+
+// The key a bound action stands for, as a key event the line takes: of its
+// spellings the one character ("<" before "shift-,"), else a shifted letter
+// (its capital), else space; else the first, which types nothing (ctrl-b).
+export function typedEvent(spellings) {
+  const one = spellings.find((k) => [...k].length === 1);
+  if (one) return { key: one, keystroke: one, key_char: one, modifiers: {} };
+  const cap = spellings.find((k) => /^shift-[a-z]$/.test(k));
+  if (cap) return { key: cap.slice(6), keystroke: cap, key_char: cap.slice(6).toUpperCase(), modifiers: { shift: true } };
+  if (spellings.includes("space")) return { key: "space", keystroke: "space", key_char: " ", modifiers: {} };
+  const k = spellings[0] ?? "", held = k.split("-").slice(0, -1);
+  return { key: k.split("-").pop(), keystroke: k,
+    modifiers: { control: held.includes("ctrl"), alt: held.includes("alt"), shift: held.includes("shift"), platform: held.includes("cmd") } };
+}
+
 export default class Prefix extends View {
   init(_props, cx) {
     this.handle = cx.focus_handle();
@@ -284,6 +402,13 @@ export default class Prefix extends View {
     cx.timer.after(50, () => this.handle.focus());
     this.done = false;
     this.nav = null;
+    // The finder's line while ^b r has it open: { q, at (the cursor), pick (the
+    // chosen row), top (the first row shown), wheel }; else null.
+    this.finding = null;
+    // Opened to find a key (RAM's Keys button, a ⇧-click, opens the bar as
+    // its mod.json opens it, with props { find: true }: mod.open takes no
+    // props): it opens with its line, as ^b r leaves it.
+    if (props()?.find === true) this.startFind();
     cx.spawn(async (cx) => {
       for (;;) {
         const c = await nextCommand();
@@ -295,10 +420,12 @@ export default class Prefix extends View {
   }
 
   // A prefix key's action (see "How keys arrive" above). In navigate mode it
-  // stands for the key it's bound to.
+  // stands for the key it's bound to, and in the finder for what it types.
   dispatch(c, cx) {
-    if (this.nav) this.navKey(keysFor(c));
+    if (this.finding) this.findKey(typedEvent(keysFor(c)), cx);
+    else if (this.nav) this.navKey(keysFor(c));
     else if (c === "navigate") this.startNav();
+    else if (c === "find") this.startFind();
     else this.finish(c, cx);
   }
 
@@ -417,6 +544,120 @@ export default class Prefix extends View {
     setShared(NAV, null);
   }
 
+  // ---------------------------------------------------------------- finding a key (^b r)
+
+  // The line opens empty, every key listed and the first chosen; the rows are
+  // worked out as it's drawn, nothing before.
+  startFind() {
+    if (this.done || this.nav || this.finding) return;
+    this.finding = { q: "", at: 0, pick: 0, top: 0, wheel: 0, rows: null, memo: null };
+  }
+
+  // What the line finds now, best first (findMatches()); the rows are made
+  // once a finder (keys.json and the layout can't change under it), the
+  // matches again only when the line does.
+  found() {
+    const f = this.finding;
+    if (!f) return [];
+    f.rows ??= findRows(isMac());
+    if (f.memo?.q !== f.q) f.memo = { q: f.q, list: findMatches(f.rows, f.q) };
+    return f.memo.list;
+  }
+
+  // A key E in the line: Enter runs the chosen key, ↑↓ (^j ^k, PgUp PgDn) choose,
+  // the rest edit the line as RAM's search field does (keytext.js editLine()).
+  findKey(e, cx) {
+    const f = this.finding;
+    if (!f || this.done) return;
+    const ks = e.keystroke ?? e.key;
+    if (ks === "enter") { this.choose(this.found()[f.pick], cx); return; }
+    if (ks === "down" || ks === "ctrl-j") { this.findMove(1); return; }
+    if (ks === "up" || ks === "ctrl-k") { this.findMove(-1); return; }
+    if (ks === "pagedown") { this.findMove(FIND_ROWS); return; }
+    if (ks === "pageup") { this.findMove(-FIND_ROWS); return; }
+    // (Herdr closes the bar on Esc itself; one that comes here does the same.)
+    if (ks === "escape") { this.cancel(); return; }
+    const got = editLine(f.q, f.at, e, isMac(), () => cx?.read_from_clipboard?.() ?? "");
+    if (!got) return;
+    f.at = got.at;
+    if (got.value !== f.q) { f.q = got.value; f.pick = 0; f.top = 0; }
+  }
+
+  // The chosen row BY rows on (back when negative), within the list; the
+  // rows shown follow it.
+  findMove(by) {
+    const f = this.finding, n = this.found().length;
+    if (!f || !n) return;
+    f.pick = Math.max(0, Math.min(n - 1, f.pick + by));
+    if (f.pick < f.top) f.top = f.pick;
+    if (f.pick >= f.top + FIND_ROWS) f.top = f.pick - FIND_ROWS + 1;
+  }
+
+  // Runs M's key exactly as pressing it would: ^b w turns the bar into
+  // navigate mode, the rest run and the bar closes (finish()).
+  choose(m, cx) {
+    if (!m || this.done || !this.finding) return;
+    this.finding = null;
+    this.dispatch(m.row.action, cx);
+  }
+
+  // The finder drawn: the line (what's typed, its cursor, how many match and
+  // the keys), then the rows that fit (fixed, so the line never moves), the
+  // chosen one lit, the letters that matched in the accent (RAM's amber) as
+  // Files lights what it finds, a click running a row and the wheel choosing.
+  findView(t, mac, hint, badge) {
+    const f = this.finding, list = this.found(), n = list.length;
+    f.pick = Math.max(0, Math.min(f.pick, n - 1));
+    f.top = Math.max(0, Math.min(f.top, f.pick, n - FIND_ROWS));
+    if (f.pick >= f.top + FIND_ROWS) f.top = f.pick - FIND_ROWS + 1;
+    const wash = /^#[0-9a-f]{6}$/i.test(t.accent ?? "") ? `${t.accent}30` : t.selected;
+    // TEXT with the places in LIT lit, as pieces (the last one cut short).
+    const lit = (id, text, places, from = 0) => {
+      const parts = [];
+      for (const [k, c] of [...text].entries()) {
+        const on = places.has(from + k), last = parts[parts.length - 1];
+        if (last && last.on === on) last.s += c; else parts.push({ s: c, on });
+      }
+      return h_flex().id(id).min_w(0).overflow_hidden().children(parts.map((p, k) => div()
+        .when(k < parts.length - 1, (el) => el.flex_none()).when(k === parts.length - 1, (el) => el.min_w(0).truncate())
+        .when(p.on, (el) => el.text_color(t.accent).bg(wash).rounded(2)).child(p.s)));
+    };
+    const fit = 48, start = Math.max(0, Math.min(f.at - fit + 2, f.q.length - fit + 1)), q = f.q.slice(start, start + fit), at = f.at - start;
+    const caret = () => div().flex_none().w(1.5).h(16).bg(t.accent);
+    const line = h_flex().id("prefix-find-line").gap(10).items_center()
+      .child(badge(LABELS.find))
+      .child(h_flex().id("prefix-find-field").flex_1().min_w(0).items_center().overflow_hidden()
+        .when(!f.q, (el) => el.child(caret()).child(div().flex_none().pl(2).text_color(t.dim).child("type what it does, or its key")))
+        .when(Boolean(f.q), (el) => el.child(div().flex_none().text_color(t.foreground).child(q.slice(0, at)))
+          .child(caret()).child(div().flex_none().text_color(t.foreground).child(q.slice(at)))))
+      .child(div().id("prefix-find-count").flex_none().text_color(t.dim).child(`${n} of ${f.rows.length}`))
+      .children([{ keys: ["up down", "ctrl-j ctrl-k"], label: "choose" }, { keys: ["enter"], label: "run it" },
+        { keys: ["escape"], label: "close" }].map(hint));
+    const row = (m, i) => {
+      const r = m.row, on = i === f.pick, cut = [...r.words].length + 1;
+      return h_flex().id(`prefix-find-${i}`).h(FIND_ROW).flex_none().px(6).gap(12).items_center().rounded(4).cursor_pointer()
+        .when(on, (el) => el.bg(t.selected)).when(!on, (el) => el.hover((st) => st.bg(t.hover)))
+        .on_click((_e, cx) => { cx.stop_propagation(); this.choose(m, cx); if (!this.done) cx.notify(); })
+        .child(div().id(`prefix-find-key-${i}`).w(FIND_KEY_W).flex_none().flex().font_semibold().text_color(t.accent)
+          .child(div().flex_none().when(m.keyLit, (el) => el.bg(wash).rounded(2)).child(r.key)))
+        .child(lit(`prefix-find-words-${i}`, r.words, m.lit).flex_1().text_color(on ? t.foreground : t.muted ?? t.foreground))
+        .child(lit(`prefix-find-area-${i}`, r.area, m.lit, cut).w(FIND_AREA_W).flex_none().text_color(t.dim));
+    };
+    const rows = v_flex().id("prefix-find-list").h(FIND_ROWS * FIND_ROW).flex_none().overflow_hidden()
+      .on_scroll_wheel((e, cx) => {
+        const z = Number(settings()?.zoom) || 1, dy = e?.delta_lines ? e.delta_lines.y : (e?.delta?.y ?? 0) / (FIND_ROW * z);
+        f.wheel -= dy;
+        const by = Math.trunc(f.wheel);
+        if (!by) return;
+        f.wheel -= by;
+        this.findMove(by);
+        cx.notify();
+      })
+      .children(n ? list.slice(f.top, f.top + FIND_ROWS).map((m, k) => row(m, f.top + k))
+        : [div().id("prefix-find-none").h(FIND_ROW).flex_none().px(6).flex().items_center().text_color(t.dim).child("No key matches that")]);
+    return [line, rows];
+  }
+
   hide() {
     const id = props()?.overlay;
     if (id) closeOverlay(id);
@@ -425,8 +666,10 @@ export default class Prefix extends View {
   // When the bar goes (a key ran, Esc, a click outside), it must never act again,
   // and the layouts stop marking a space. Still navigating means Herdr closed it
   // for Esc (a popup's Esc never reaches on_key_down): back to where it started.
+  // The finder's line goes with it.
   async close() {
     this.done = true;
+    this.finding = null;
     if (this.nav) this.back();
     this.endNav();
   }
@@ -439,11 +682,11 @@ export default class Prefix extends View {
   }
 
   render(cx) {
-    const t = theme();
-    const prefix = terse(keys().find((k) => k.section === "global" && k.action === `mod.open:${NAME}`)?.keys ?? "ctrl-b");
+    const t = theme(), mac = isMac();
+    const prefix = keyOn(keys().find((k) => k.section === "global" && k.action === `mod.open:${NAME}`)?.keys ?? "ctrl-b", mac);
     const hint = (it) =>
       h_flex().gap(5).flex_none()
-        .child(div().text_color(t.accent).font_semibold().child(it.keys.map(terse).join(" ")))
+        .child(div().text_color(t.accent).font_semibold().child(it.keys.map((k) => keyOn(k, mac)).join(" ")))
         .child(div().text_color(t.foreground).child(it.label));
     const area = ([name, rows]) =>
       h_flex().gap(12).flex_none().items_center()
@@ -463,14 +706,21 @@ export default class Prefix extends View {
         .child(div().text_color(t.dim).child(`${tabs.indexOf(tab) + 1} of ${tabs.length}`)))
       .child(div().w(18))
       .children([{ keys: ["j k"], label: "space" }, { keys: ["h l"], label: "tab" }, { keys: ["H J K L"], label: "pane" },
-        { keys: ["Enter"], label: "stay" }, { keys: ["Esc"], label: "back" }].map(hint));
-    return v_flex()
+        { keys: ["enter"], label: "stay" }, { keys: ["escape"], label: "back" }].map(hint));
+    const layer = v_flex()
       .id("prefix-layer")
       .track_focus(this.handle)
       .on_key_down((e, cx) => {
         if (["shift", "control", "alt", "platform", "function"].includes(e.key)) return;
         if (this.done) return;
         const action = boundAction(e);
+        if (this.finding) {
+          cx.stop_propagation();
+          // A bound key comes as its action (on_action below, or dispatch()):
+          // taking it here too would type it twice.
+          if (!action) { this.findKey(e, cx); if (!this.done) cx.notify(); }
+          return;
+        }
         if (this.nav) {
           cx.stop_propagation();
           // A bound key (j, k) comes as its action, to dispatch(): acting here
@@ -481,9 +731,21 @@ export default class Prefix extends View {
         // Not a prefix key (Esc, a typo): close at once, so nothing typed next can act.
         if (!action) { cx.stop_propagation(); this.cancel(); return; }
         // A prefix key: Herdr hands it to nextCommand(). Should it not arrive, run
-        // it here, unless it started navigate mode meanwhile (^b w).
-        cx.timer.after(150, (tcx) => { if (!this.nav) this.dispatch(action, tcx); });
-      })
+        // it here, unless it started navigate mode or the finder meanwhile (^b w, ^b r).
+        cx.timer.after(150, (tcx) => { if (!this.nav && !this.finding) this.dispatch(action, tcx); });
+      });
+    // While the finder's line is open, a key keys.json binds here types what
+    // it stands for: the layer claims its action before Herdr's window would
+    // send it on (see "Finding a key" at the top). It goes where that action
+    // would go from nextCommand() (dispatch()): a key that comes before the
+    // bar is drawn again after the line has gone (a click on its navigate
+    // row) acts in what the bar is now.
+    if (this.finding) {
+      const typed = (e, cx) => { this.dispatch(String(e?.action ?? "").slice(ACTION.length), cx); if (!this.done) cx.notify(); };
+      for (const a of new Set(keys().filter((k) => k.section === SECTION && k.action.startsWith(ACTION)).map((k) => k.action)))
+        layer.on_action(a, typed);
+    }
+    return layer
       .on_mouse_down("left", (_e, cx) => { cx.stop_propagation(); if (this.nav) this.stay(); else this.cancel(); })
       // Popups size to their content, so the layer asks for more height than any
       // window has: Herdr clips it to the window, and justify_end puts the bar on
@@ -506,7 +768,9 @@ export default class Prefix extends View {
           .text_size(13)
           // Navigate mode has one row: the space it's on and its keys.
           .when(Boolean(this.nav), (el) => el.child(navRow()))
-          .when(!this.nav, (el) => el
+          // The finder: its line, then the keys it finds.
+          .when(Boolean(this.finding), (el) => el.children(this.findView(t, mac, hint, badge)))
+          .when(!this.nav && !this.finding, (el) => el
             .child(h_flex().gap(10).items_center()
               .child(badge(prefix))
               .child(div().text_color(t.dim).child("then a key · Esc cancels")))

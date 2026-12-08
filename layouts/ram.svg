@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="320" height="200" viewBox="0 0 320 200">
-  <!-- RAM in its SP view: the strip on top, the main stick (0x00 @, its d rift toggle) on the left,
+  <!-- RAM in its SP view: the strip on top, the main stick (0x00 @) on the left,
        the terminal, every space as a stick of memory under it, and the hint bar
        along the bottom. -->
   <rect width="320" height="200" fill="#060a08"/>
@@ -8,9 +8,9 @@
     <text x="210" y="4.5">0x0C00</text><text x="260" y="4.5">0x1000</text>
   </g>
 
-  <!-- The strip: the space you're in, its tabs, +, then the clipboard, the two
-       views by their pointers (SP▸, lit: this is the SP view; BP▸) and RAM's
-       settings (sliders). -->
+  <!-- The strip: the space you're in, its tabs, +, then the clipboard (plain:
+       nothing new on it, its editor closed) and the two views by their
+       pointers (SP▸, lit: this is the SP view; BP▸). -->
   <g font-family="monospace" font-size="4.2">
     <text x="7" y="14.6" fill="#6fe3d3">0x02</text><text x="18.5" y="14.6" fill="#ffb547">web</text>
   </g>
@@ -19,55 +19,69 @@
     <rect x="68" y="9" width="30" height="8" rx="0.8" fill="#0b130f" stroke="#24402f"/>
     <rect x="101" y="9" width="30" height="8" rx="0.8" fill="#0b130f" stroke="#24402f"/>
     <rect x="134" y="9" width="8" height="8" rx="0.8" fill="#0b130f" stroke="#2c4a38"/>
-    <rect x="265" y="9" width="8" height="8" rx="0.8" fill="#0b130f" stroke="#2c4a38"/>
-    <rect x="276" y="9" width="12" height="8" rx="0.8" fill="#2a2412" stroke="#ffb547"/>
-    <rect x="291" y="9" width="12" height="8" rx="0.8" fill="#0b130f" stroke="#2c4a38"/>
-    <rect x="306" y="9" width="8" height="8" rx="0.8" fill="#0b130f" stroke="#2c4a38"/>
+    <rect x="276" y="9" width="8" height="8" rx="0.8" fill="#0b130f" stroke="#2c4a38"/>
+    <rect x="287" y="9" width="12" height="8" rx="0.8" fill="#2a2412" stroke="#ffb547"/>
+    <rect x="302" y="9" width="12" height="8" rx="0.8" fill="#0b130f" stroke="#2c4a38"/>
   </g>
   <g font-family="monospace" font-size="3.8">
     <text x="33.5" y="14.4" fill="#ffb547">*1</text><text x="41" y="14.4" fill="#ffb547">claude</text>
     <text x="70.5" y="14.4" fill="#6f9a7e">&amp;2</text><text x="78" y="14.4" fill="#c8f7d3">zsh</text>
     <text x="103.5" y="14.4" fill="#6f9a7e">&amp;3</text><text x="111" y="14.4" fill="#c8f7d3">zsh</text>
     <text x="136.4" y="14.6" fill="#c8f7d3">+</text>
-    <text x="278.6" y="14.4" fill="#ffb547" font-size="3.6" font-weight="bold">SP▸</text>
-    <text x="293.6" y="14.4" fill="#ffffff" font-size="3.6" font-weight="bold">BP▸</text>
+    <text x="289.6" y="14.4" fill="#ffb547" font-size="3.6" font-weight="bold">SP▸</text>
+    <text x="304.6" y="14.4" fill="#ffffff" font-size="3.6" font-weight="bold">BP▸</text>
   </g>
-  <g transform="translate(266.8 10.8) scale(0.183)" fill="none" stroke="#9fc7aa" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+  <g transform="translate(277.8 10.8) scale(0.183)" fill="none" stroke="#9fc7aa" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
     <path d="M8.5 4.5H7a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-13a2 2 0 0 0-2-2h-1.5"/>
     <rect x="8.5" y="3" width="7" height="3" rx="1"/><path d="M8.5 11h7M8.5 14.5h7M8.5 18h4"/>
   </g>
-  <g transform="translate(307.8 10.8) scale(0.183)" fill="none" stroke="#9fc7aa" stroke-width="1.5" stroke-linecap="round">
-    <path d="M4 7h9M17 7h3M4 12h3M11 12h9M4 17h11M19 17h1"/>
-    <circle cx="15" cy="7" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="17" r="2"/>
-  </g>
   <line x1="0" y1="20.5" x2="320" y2="20.5" stroke="#24402f" stroke-width="0.5"/>
 
-  <!-- The main stick: every space's changed files (STACK) over every agent (HEAP). -->
-  <rect x="6" y="24" width="80" height="128" rx="1.2" fill="#0b1311" stroke="#6fe3d3" stroke-opacity="0.35" stroke-width="0.6"/>
-  <line x1="6" y1="32" x2="86" y2="32" stroke="#24402f" stroke-width="0.5"/>
-  <rect x="68.5" y="25.5" width="16" height="5.5" rx="0.6" fill="none" stroke="#2c4a38" stroke-width="0.5"/>
-  <rect x="79" y="34.2" width="5" height="5" rx="0.6" fill="none" stroke="#2c4a38" stroke-width="0.5"/>
-  <rect x="6.3" y="49" width="79.4" height="6" fill="#ffb547" fill-opacity="0.08"/>
-  <g font-family="monospace" font-size="3.8">
-    <text x="9" y="30" fill="#6fe3d3">0x00</text><text x="21" y="30" fill="#c8f7d3" font-weight="bold">@</text>
-    <text x="70" y="29.6" fill="#ffb547" font-size="3.2">d</text><text x="73.5" y="29.6" fill="#5f8a70" font-size="3.2">rift</text>
-    <text x="9" y="38.3" fill="#6f9a7e" font-size="3.2">STACK ↓  4</text><text x="80.4" y="38.6" fill="#c8f7d3" font-size="3.6">+</text>
-    <text x="9" y="46" fill="#6fe3d3">0x01</text><text x="21" y="46" fill="#c8f7d3">api</text><text x="80" y="46" fill="#7dff9b">✓</text>
-    <text x="6.8" y="53" fill="#6f9a7e" font-size="3">▾</text><text x="9.5" y="53" fill="#ffb547">0x02</text><text x="21.5" y="53" fill="#ffb547">web</text><text x="77" y="53" fill="#ffb547">±2</text>
-    <text x="13" y="59.5" fill="#ffb547" font-size="3.4">M</text><text x="17" y="59.5" fill="#6f9a7e" font-size="3.4">src/</text><text x="25.5" y="59.5" fill="#c8f7d3" font-size="3.4">app.ts</text><text x="64" y="59.5" fill="#7dff9b" font-size="3.2">+12</text><text x="72.5" y="59.5" fill="#ff5f6d" font-size="3.2">−3</text>
-    <text x="13" y="65.5" fill="#7dff9b" font-size="3.4">A</text><text x="17" y="65.5" fill="#c8f7d3" font-size="3.4">notes.md</text>
-    <text x="9" y="72" fill="#6fe3d3">0x03</text><text x="21" y="72" fill="#c8f7d3">ops</text><text x="74" y="72" fill="#ff5f6d">!1</text>
-    <text x="9" y="78.5" fill="#6fe3d3">0x04</text><text x="21" y="78.5" fill="#c8f7d3">docs</text><text x="77" y="78.5" fill="#7dff9b">↑1</text>
+  <!-- The side column's top: Stack | Rift (the stack shown: in the SP view
+       that is the main stick). -->
+  <rect x="7.5" y="23.6" width="77" height="6.2" rx="0.8" fill="none" stroke="#24402f" stroke-width="0.5"/>
+  <rect x="8.3" y="24.4" width="37.6" height="4.6" rx="0.6" fill="#18291f"/>
+  <g font-family="monospace" font-size="3.2" text-anchor="middle">
+    <text x="27.1" y="27.9" fill="#c8f7d3" font-weight="bold">Stack</text><text x="65" y="27.9" fill="#6f9a7e">Rift</text>
   </g>
-  <line x1="12" y1="95" x2="80" y2="95" stroke="#24402f" stroke-width="0.5" stroke-dasharray="1.6 1.6"/>
-  <rect x="6.3" y="113.5" width="79.4" height="6" fill="#2a0f14"/>
-  <g font-family="monospace" font-size="3.4">
+  <line x1="6" y1="31.6" x2="86" y2="31.6" stroke="#24402f" stroke-width="0.5"/>
+
+  <!-- The main stick: every space's changed files (STACK) over every agent (HEAP), two
+       halves of one height (each its clip below: y 50 to 84.25, and 87.25 to 121.5)
+       with the dashed divider halfway (y 85.75). Each scrolls on its own and clips
+       above the divider, as the app draws it: the tree's last row (0x04 docs) is cut
+       at its half's bottom, under its words; HEAP's rows sit on its label. -->
+  <defs>
+    <clipPath id="main-stack-half"><rect x="6" y="50" width="80" height="34.25"/></clipPath>
+    <clipPath id="main-heap-half"><rect x="6" y="87.25" width="80" height="34.25"/></clipPath>
+  </defs>
+  <rect x="6" y="34" width="80" height="118" rx="1.2" fill="#0b1311" stroke="#6fe3d3" stroke-opacity="0.35" stroke-width="0.6"/>
+  <line x1="6" y1="42" x2="86" y2="42" stroke="#24402f" stroke-width="0.5"/>
+  <rect x="79" y="44.2" width="5" height="5" rx="0.6" fill="none" stroke="#2c4a38" stroke-width="0.5"/>
+  <g font-family="monospace" font-size="3.8">
+    <text x="9" y="40" fill="#6fe3d3">0x00</text><text x="21" y="40" fill="#c8f7d3" font-weight="bold">@</text>
+    <text x="9" y="48.3" fill="#6f9a7e" font-size="3.2">STACK ↓  4</text><text x="80.4" y="48.6" fill="#c8f7d3" font-size="3.6">+</text>
+  </g>
+  <g font-family="monospace" font-size="3.8" clip-path="url(#main-stack-half)">
+    <rect x="6.3" y="56" width="79.4" height="6" fill="#ffb547" fill-opacity="0.08"/>
+    <text x="9" y="54.1" fill="#6fe3d3">0x01</text><text x="21" y="54.1" fill="#c8f7d3">api</text><text x="80" y="54.1" fill="#7dff9b">✓</text>
+    <text x="6.8" y="60.1" fill="#6f9a7e" font-size="3">▾</text><text x="9.5" y="60.1" fill="#ffb547">0x02</text><text x="21.5" y="60.1" fill="#ffb547">web</text><text x="77" y="60.1" fill="#ffb547">±2</text>
+    <text x="13" y="66.1" fill="#ffb547" font-size="3.4">M</text><text x="17" y="66.1" fill="#6f9a7e" font-size="3.4">src/</text><text x="25.5" y="66.1" fill="#c8f7d3" font-size="3.4">app.ts</text><text x="64" y="66.1" fill="#7dff9b" font-size="3.2">+12</text><text x="72.5" y="66.1" fill="#ff5f6d" font-size="3.2">−3</text>
+    <text x="13" y="72.1" fill="#7dff9b" font-size="3.4">A</text><text x="17" y="72.1" fill="#c8f7d3" font-size="3.4">notes.md</text>
+    <text x="9" y="78.1" fill="#6fe3d3">0x03</text><text x="21" y="78.1" fill="#c8f7d3">ops</text><text x="74" y="78.1" fill="#ff5f6d">!1</text>
+    <text x="9" y="84.1" fill="#6fe3d3">0x04</text><text x="21" y="84.1" fill="#c8f7d3">docs</text><text x="77" y="84.1" fill="#7dff9b">↑1</text>
+  </g>
+  <line x1="12" y1="85.75" x2="80" y2="85.75" stroke="#24402f" stroke-width="0.5" stroke-dasharray="1.6 1.6"/>
+  <g font-family="monospace" font-size="3.4" clip-path="url(#main-heap-half)">
+    <rect x="6.3" y="113.5" width="79.4" height="6" fill="#2a0f14"/>
     <rect x="9" y="101.6" width="2.6" height="2.6" fill="#7dff9b"/>
     <text x="13.5" y="104.2" fill="#ffb547">web</text><text x="27" y="104.2" fill="#ffb547">*1</text><text x="34" y="104.2" fill="#c8f7d3">claude</text><text x="66" y="104.2" fill="#7dff9b">Working</text>
     <rect x="9" y="108.1" width="2.6" height="2.6" fill="#5f8a70"/>
     <text x="13.5" y="110.7" fill="#6f9a7e">api</text><text x="27" y="110.7" fill="#6f9a7e">&amp;1</text><text x="34" y="110.7" fill="#c8f7d3">claude</text><text x="72" y="110.7" fill="#6f9a7e">Idle</text>
     <rect x="9" y="115.1" width="2.6" height="2.6" fill="#ff5f6d"/>
     <text x="13.5" y="117.7" fill="#6f9a7e">ops</text><text x="27" y="117.7" fill="#6f9a7e">&amp;1</text><text x="34" y="117.7" fill="#ffd0d4">claude</text><text x="62.5" y="117.7" fill="#ff5f6d">Needs you</text>
+  </g>
+  <g font-family="monospace" font-size="3.4">
     <text x="9" y="125" fill="#6f9a7e" font-size="3.2">HEAP ↑  3</text>
   </g>
   <line x1="6" y1="134" x2="86" y2="134" stroke="#24402f" stroke-width="0.5"/>
@@ -79,14 +93,26 @@
     <rect x="40.5" y="153" width="1.5" height="2.5"/><rect x="44" y="153" width="1.5" height="2.5"/><rect x="47.5" y="153" width="1.5" height="2.5"/><rect x="51" y="153" width="1.5" height="2.5"/><rect x="54.5" y="153" width="1.5" height="2.5"/><rect x="58" y="153" width="1.5" height="2.5"/><rect x="61.5" y="153" width="1.5" height="2.5"/><rect x="65" y="153" width="1.5" height="2.5"/><rect x="68.5" y="153" width="1.5" height="2.5"/><rect x="72" y="153" width="1.5" height="2.5"/><rect x="75.5" y="153" width="1.5" height="2.5"/><rect x="79" y="153" width="1.5" height="2.5"/>
   </g>
 
-  <!-- .rodata (other machines) and the keys. -->
+  <!-- .rodata (other machines) and the keys: Settings (a click: Herdr's, a
+       ⇧-click: RAM's, so ^b s|o), Keys (a click: every key, a ⇧-click: the ^b
+       bar's line that finds one, so ^b ?|r), Commands, Find. -->
   <line x1="6" y1="159" x2="86" y2="159" stroke="#24402f" stroke-width="0.5"/>
   <rect x="79" y="162" width="5" height="5" rx="0.6" fill="none" stroke="#2c4a38" stroke-width="0.5"/>
   <line x1="6" y1="172" x2="86" y2="172" stroke="#24402f" stroke-width="0.5"/>
   <g font-family="monospace" font-size="3.6">
     <text x="9" y="166.2" fill="#b68cff">.rodata</text><text x="26" y="166.2" fill="#6f9a7e">Add a machine</text><text x="80.4" y="166.4" fill="#c8f7d3">+</text>
-    <text x="9.5" y="184" fill="#6f9a7e">⚙ ^b s</text><text x="29" y="184" fill="#6f9a7e">⌨ ^b ?</text><text x="48.5" y="184" fill="#6f9a7e">⌕ ^b :</text>
+    <text x="12.6" y="184" fill="#6f9a7e">^b s|o</text><text x="33" y="184" fill="#6f9a7e">^b ?|r</text><text x="48.5" y="184" fill="#6f9a7e">⌕ ^b :</text>
     <text x="71.5" y="184" fill="#6f9a7e">^⇧F</text>
+  </g>
+  <!-- Settings: a gear (Herdr's mods/workspace-chrome/settings.svg), and Keys: a
+       keyboard (Herdr's frame/settings/keyboard.svg), as the app draws them:
+       paths, not the ⚙ and ⌨ characters (a monospace font without them, as the
+       Linux PC's, drew a bar and ran each one's keys into the next). -->
+  <g transform="translate(7.2 180.4) scale(0.17)" fill="none" stroke="#6f9a7e" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"/><circle cx="12" cy="12" r="3"/>
+  </g>
+  <g transform="translate(27.6 180.4) scale(0.17)" fill="none" stroke="#6f9a7e" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M6 12h.01M10 12h.01M14 12h.01M18 12h.01M7 16h10"/>
   </g>
   <!-- Find: text lines and a magnifier (mods/ram/find.svg). -->
   <g transform="translate(66.2 180.4) scale(0.17)" fill="none" stroke="#6f9a7e" stroke-width="1.5" stroke-linecap="round">
@@ -105,9 +131,22 @@
 
   <!-- Every space as a stick: STACK frames (each tab: &n, an arrow to its blocks;
        SP▸ on the one tab meta shows, a BP▸ on each space's work tab, white for the
-       space you work in), HEAP growing up, the git line and the gold pins. Narrowed
-       a little (from x 92) to leave room for the + on the right. -->
+       space you work in), HEAP growing up, the git line and the gold pins. STACK and
+       HEAP are two halves of one height (their clips: y 146 to 160.5, and 162 to 176.5)
+       with the dashed divider halfway (y 161.25); each scrolls and clips above the
+       divider, as the app draws it (web's &3 is cut at its half's bottom: its block's box
+       under its words). Narrowed a little (from x 92) to leave room for the + on the right. -->
   <g font-family="monospace" transform="matrix(0.959 0 0 1 3.772 0)">
+    <defs>
+      <clipPath id="stick-stack-halves">
+        <rect x="92" y="146" width="52" height="14.5"/><rect x="148" y="146" width="52" height="14.5"/>
+        <rect x="204" y="146" width="52" height="14.5"/><rect x="260" y="146" width="52" height="14.5"/>
+      </clipPath>
+      <clipPath id="stick-heap-halves">
+        <rect x="92" y="162" width="52" height="14.5"/><rect x="148" y="162" width="52" height="14.5"/>
+        <rect x="204" y="162" width="52" height="14.5"/><rect x="260" y="162" width="52" height="14.5"/>
+      </clipPath>
+    </defs>
     <rect x="92" y="133" width="52" height="58" rx="1" fill="#0b130f" stroke="#24402f" stroke-width="0.5"/>
     <rect x="148" y="133" width="52" height="58" rx="1" fill="#0f1c15" stroke="#ffb547" stroke-width="0.6"/>
     <rect x="204" y="133" width="52" height="58" rx="1" fill="#0b130f" stroke="#24402f" stroke-width="0.5" stroke-dasharray="1.6 1"/>
@@ -130,55 +169,59 @@
       <text x="94" y="179.5">HEAP ↑  1</text><text x="150" y="179.5">HEAP ↑  1</text>
       <text x="206" y="179.5">HEAP ↑  1</text><text x="262" y="179.5">HEAP ↑</text>
     </g>
+    <g clip-path="url(#stick-stack-halves)">
     <g font-size="2.8">
       <!-- 0x01 api: its BP (dim: not the space you work in) -->
-      <text x="94" y="150.3" fill="#6f9a7e" font-weight="bold">BP▸</text><text x="102" y="150.3" fill="#9fc7aa">*1</text>
-      <text x="102" y="156.3" fill="#6f9a7e">&amp;2</text>
+      <text x="94" y="149.9" fill="#6f9a7e" font-weight="bold">BP▸</text><text x="102" y="149.9" fill="#9fc7aa">*1</text>
+      <text x="102" y="155.2" fill="#6f9a7e">&amp;2</text>
       <!-- 0x02 web: SP on *1 (the tab meta shows), its BP on *2 (white: the space you work in) -->
-      <rect x="148.3" y="146.5" width="51.4" height="4.8" fill="#ffb547" fill-opacity="0.08"/>
-      <text x="150" y="150.3" fill="#ffb547" font-weight="bold">SP▸</text><text x="158" y="150.3" fill="#ffb547">*1</text>
-      <text x="150" y="156.3" fill="#ffffff" font-weight="bold">BP▸</text><text x="158" y="156.3" fill="#ffffff">*2</text>
-      <text x="158" y="162.3" fill="#6f9a7e">&amp;3</text>
+      <rect x="148.3" y="146.1" width="51.4" height="4.8" fill="#ffb547" fill-opacity="0.08"/>
+      <text x="150" y="149.9" fill="#ffb547" font-weight="bold">SP▸</text><text x="158" y="149.9" fill="#ffb547">*1</text>
+      <text x="150" y="155.2" fill="#ffffff" font-weight="bold">BP▸</text><text x="158" y="155.2" fill="#ffffff">*2</text>
+      <text x="158" y="160.5" fill="#6f9a7e">&amp;3</text>
       <!-- 0x03 ops, on another machine -->
-      <text x="206" y="150.3" fill="#6f9a7e" font-weight="bold">BP▸</text><text x="214" y="150.3" fill="#9fc7aa">*1</text>
+      <text x="206" y="149.9" fill="#6f9a7e" font-weight="bold">BP▸</text><text x="214" y="149.9" fill="#9fc7aa">*1</text>
       <!-- 0x04 docs -->
-      <text x="262" y="150.3" fill="#6f9a7e" font-weight="bold">BP▸</text><text x="270" y="150.3" fill="#9fc7aa">*1</text>
+      <text x="262" y="149.9" fill="#6f9a7e" font-weight="bold">BP▸</text><text x="270" y="149.9" fill="#9fc7aa">*1</text>
     </g>
     <g fill="none" stroke="#6f9a7e" stroke-width="0.35" stroke-linecap="round" stroke-linejoin="round">
-      <path d="M107 149.3H115M113.8 148.1L115 149.3L113.8 150.5"/><path d="M107 155.3H115M113.8 154.1L115 155.3L113.8 156.5"/>
-      <path d="M163 149.3H171M169.8 148.1L171 149.3L169.8 150.5"/><path d="M163 155.3H171M169.8 154.1L171 155.3L169.8 156.5"/>
-      <path d="M163 161.3H171M169.8 160.1L171 161.3L169.8 162.5"/>
-      <path d="M219 149.3H227M225.8 148.1L227 149.3L225.8 150.5"/>
-      <path d="M275 149.3H283M281.8 148.1L283 149.3L281.8 150.5"/>
+      <path d="M107 148.9H115M113.8 147.7L115 148.9L113.8 150.1"/><path d="M107 154.2H115M113.8 153L115 154.2L113.8 155.4"/>
+      <path d="M163 148.9H171M169.8 147.7L171 148.9L169.8 150.1"/><path d="M163 154.2H171M169.8 153L171 154.2L169.8 155.4"/>
+      <path d="M163 159.5H171M169.8 158.3L171 159.5L169.8 160.7"/>
+      <path d="M219 148.9H227M225.8 147.7L227 148.9L225.8 150.1"/>
+      <path d="M275 148.9H283M281.8 147.7L283 148.9L281.8 150.1"/>
     </g>
-    <circle cx="166" cy="149.3" r="0.9" fill="#7dff9b"/>
+    <circle cx="166" cy="148.9" r="0.9" fill="#7dff9b"/>
     <g stroke-width="0.35">
-      <rect x="117" y="147.4" width="15" height="3.8" rx="0.4" fill="#0f1c15" stroke="#2c4a38"/>
-      <rect x="117" y="153.4" width="13" height="3.8" rx="0.4" fill="#0f1c15" stroke="#2c4a38"/>
-      <rect x="173" y="147.4" width="15" height="3.8" rx="0.4" fill="#0f1c15" stroke="#ffb547"/>
-      <rect x="173" y="153.4" width="13" height="3.8" rx="0.4" fill="#0f1c15" stroke="#2c4a38"/>
-      <rect x="173" y="159.4" width="13" height="3.8" rx="0.4" fill="#0f1c15" stroke="#2c4a38"/>
-      <rect x="229" y="147.4" width="18" height="3.8" rx="0.4" fill="#2a0f14" stroke="#ff5f6d"/>
-      <rect x="285" y="147.4" width="13" height="3.8" rx="0.4" fill="#0f1c15" stroke="#2c4a38"/>
+      <rect x="117" y="147" width="15" height="3.8" rx="0.4" fill="#0f1c15" stroke="#2c4a38"/>
+      <rect x="117" y="152.3" width="13" height="3.8" rx="0.4" fill="#0f1c15" stroke="#2c4a38"/>
+      <rect x="173" y="147" width="15" height="3.8" rx="0.4" fill="#0f1c15" stroke="#ffb547"/>
+      <rect x="173" y="152.3" width="13" height="3.8" rx="0.4" fill="#0f1c15" stroke="#2c4a38"/>
+      <rect x="173" y="157.6" width="13" height="3.8" rx="0.4" fill="#0f1c15" stroke="#2c4a38"/>
+      <rect x="229" y="147" width="18" height="3.8" rx="0.4" fill="#2a0f14" stroke="#ff5f6d"/>
+      <rect x="285" y="147" width="13" height="3.8" rx="0.4" fill="#0f1c15" stroke="#2c4a38"/>
     </g>
     <g font-size="2.5">
-      <rect x="118" y="148.5" width="1.6" height="1.6" fill="#5f8a70"/><text x="120.5" y="150.2" fill="#c8f7d3">claude</text>
-      <rect x="118" y="154.5" width="1.6" height="1.6" fill="#5f8a70"/><text x="120.5" y="156.2" fill="#c8f7d3">zsh</text>
-      <rect x="174" y="148.5" width="1.6" height="1.6" fill="#7dff9b"/><text x="176.5" y="150.2" fill="#c8f7d3">claude</text>
-      <rect x="174" y="154.5" width="1.6" height="1.6" fill="#5f8a70"/><text x="176.5" y="156.2" fill="#c8f7d3">zsh</text>
-      <rect x="174" y="160.5" width="1.6" height="1.6" fill="#5f8a70"/><text x="176.5" y="162.2" fill="#c8f7d3">zsh</text>
-      <rect x="230" y="148.5" width="1.6" height="1.6" fill="#ff5f6d"/><text x="232.5" y="150.2" fill="#ffd0d4">claude</text>
-      <rect x="286" y="148.5" width="1.6" height="1.6" fill="#5f8a70"/><text x="288.5" y="150.2" fill="#c8f7d3">zsh</text>
+      <rect x="118" y="148.1" width="1.6" height="1.6" fill="#5f8a70"/><text x="120.5" y="149.8" fill="#c8f7d3">claude</text>
+      <rect x="118" y="153.4" width="1.6" height="1.6" fill="#5f8a70"/><text x="120.5" y="155.1" fill="#c8f7d3">zsh</text>
+      <rect x="174" y="148.1" width="1.6" height="1.6" fill="#7dff9b"/><text x="176.5" y="149.8" fill="#c8f7d3">claude</text>
+      <rect x="174" y="153.4" width="1.6" height="1.6" fill="#5f8a70"/><text x="176.5" y="155.1" fill="#c8f7d3">zsh</text>
+      <rect x="174" y="158.7" width="1.6" height="1.6" fill="#5f8a70"/><text x="176.5" y="160.4" fill="#c8f7d3">zsh</text>
+      <rect x="230" y="148.1" width="1.6" height="1.6" fill="#ff5f6d"/><text x="232.5" y="149.8" fill="#ffd0d4">claude</text>
+      <rect x="286" y="148.1" width="1.6" height="1.6" fill="#5f8a70"/><text x="288.5" y="149.8" fill="#c8f7d3">zsh</text>
+    </g>
     </g>
     <g stroke="#24402f" stroke-width="0.35" stroke-dasharray="1 1">
-      <line x1="96" y1="168" x2="140" y2="168"/><line x1="152" y1="168" x2="196" y2="168"/>
-      <line x1="208" y1="168" x2="252" y2="168"/><line x1="264" y1="168" x2="308" y2="168"/>
+      <line x1="96" y1="161.25" x2="140" y2="161.25"/><line x1="152" y1="161.25" x2="196" y2="161.25"/>
+      <line x1="208" y1="161.25" x2="252" y2="161.25"/><line x1="264" y1="161.25" x2="308" y2="161.25"/>
     </g>
-    <g font-size="2.6">
+    <g font-size="2.6" clip-path="url(#stick-heap-halves)">
       <rect x="94" y="171.4" width="1.6" height="1.6" fill="#5f8a70"/><text x="97" y="173.1" fill="#6f9a7e">*1</text><text x="101.5" y="173.1" fill="#c8f7d3">claude</text><text x="134" y="173.1" fill="#6f9a7e">Idle</text>
       <rect x="150" y="171.4" width="1.6" height="1.6" fill="#7dff9b"/><text x="153" y="173.1" fill="#ffb547">*1</text><text x="157.5" y="173.1" fill="#c8f7d3">claude</text><text x="186" y="173.1" fill="#7dff9b">Working</text>
       <rect x="204.3" y="169.6" width="51.4" height="4.6" fill="#2a0f14"/>
       <rect x="206" y="171.4" width="1.6" height="1.6" fill="#ff5f6d"/><text x="209" y="173.1" fill="#6f9a7e">*1</text><text x="213.5" y="173.1" fill="#ffd0d4">claude</text>
+    </g>
+    <g font-size="2.6">
       <text x="94" y="189.4" fill="#c8f7d3">main</text><text x="102" y="189.4" fill="#7dff9b">✓</text>
       <text x="150" y="189.4" fill="#c8f7d3">feat-x</text><text x="161" y="189.4" fill="#7dff9b">↑1</text><text x="166" y="189.4" fill="#ffb547">±2</text>
       <text x="206" y="189.4" fill="#c8f7d3">main</text><text x="214" y="189.4" fill="#ffb547">±1</text>
@@ -201,6 +244,6 @@
        part, what it is, what a click does and its key. -->
   <line x1="0" y1="194.7" x2="320" y2="194.7" stroke="#24402f" stroke-width="0.5"/>
   <g font-family="monospace" font-size="3">
-    <text x="4" y="198.6"><tspan fill="#ffb547" font-weight="bold">^b i</tspan><tspan dx="1.5" fill="#6f9a7e">BP view</tspan><tspan dx="3.6" fill="#ffb547" font-weight="bold">^b f</tspan><tspan dx="1.5" fill="#6f9a7e">follow</tspan><tspan dx="3.6" fill="#ffb547" font-weight="bold">^b I</tspan><tspan dx="1.5" fill="#6f9a7e">BP here</tspan><tspan dx="3.6" fill="#ffb547" font-weight="bold">^b d</tspan><tspan dx="1.5" fill="#6f9a7e">rift</tspan><tspan dx="3.6" fill="#ffb547" font-weight="bold">^b /</tspan><tspan dx="1.5" fill="#6f9a7e">search</tspan><tspan dx="3.6" fill="#ffb547" font-weight="bold">^b w</tspan><tspan dx="1.5" fill="#6f9a7e">navigate</tspan><tspan dx="3.6" fill="#ffb547" font-weight="bold">^b o</tspan><tspan dx="1.5" fill="#6f9a7e">settings</tspan><tspan dx="3.6" fill="#ffb547" font-weight="bold">^b ?</tspan><tspan dx="1.5" fill="#6f9a7e">all keys</tspan></text>
+    <text x="4" y="198.6"><tspan fill="#ffb547" font-weight="bold">^b i</tspan><tspan dx="1.5" fill="#6f9a7e">BP view</tspan><tspan dx="3.6" fill="#ffb547" font-weight="bold">^b f</tspan><tspan dx="1.5" fill="#6f9a7e">follow</tspan><tspan dx="3.6" fill="#ffb547" font-weight="bold">^b I</tspan><tspan dx="1.5" fill="#6f9a7e">BP here</tspan><tspan dx="3.6" fill="#ffb547" font-weight="bold">^b d</tspan><tspan dx="1.5" fill="#6f9a7e">rift</tspan><tspan dx="3.6" fill="#ffb547" font-weight="bold">^b /</tspan><tspan dx="1.5" fill="#6f9a7e">search</tspan><tspan dx="3.6" fill="#ffb547" font-weight="bold">^b w</tspan><tspan dx="1.5" fill="#6f9a7e">navigate</tspan><tspan dx="3.6" fill="#ffb547" font-weight="bold">^b s|o</tspan><tspan dx="1.5" fill="#6f9a7e">settings</tspan><tspan dx="3.6" fill="#ffb547" font-weight="bold">^b r</tspan><tspan dx="1.5" fill="#6f9a7e">find a key</tspan><tspan dx="3.6" fill="#ffb547" font-weight="bold">^b ?</tspan><tspan dx="1.5" fill="#6f9a7e">all keys</tspan></text>
   </g>
 </svg>

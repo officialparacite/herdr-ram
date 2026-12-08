@@ -33,12 +33,15 @@ const host = globalThis.__files = {
     // argument ""): never for real, so a test never takes what you copied.
     // A board with a name (the tests' own) runs for real.
     if (command === "osascript" && args[4] === "") return Promise.resolve({ code: 0, stdout: "ok\n", stderr: "" });
+    // RAM_TRASH points the scripts' Trash inside this test's own folder, and
+    // zoxide's list is in there too (_ZO_DATA_DIR, set with the folder): a
+    // program that would run without it, with your own list, stops here.
+    const env = { ...process.env, ...(host.trash ? { RAM_TRASH: host.trash } : {}) };
+    if (!env._ZO_DATA_DIR?.startsWith(`${TMP}/ram-files-e2e.`)) throw new Error(`${command} would run with your own zoxide list`);
     inflight++;
     let done = false;
     const over = () => { if (!done) { done = true; inflight--; } };
     return new Promise((resolve, reject) => {
-      // RAM_TRASH points the scripts' Trash inside this test's own folder.
-      const env = { ...process.env, ...(host.trash ? { RAM_TRASH: host.trash } : {}) };
       const p = spawn(command, args, { cwd: opts.cwd || process.env.HOME, env, stdio: ["ignore", "pipe", "pipe"] });
       const out = [], err = [];
       p.stdout.on("data", d => out.push(d));
@@ -85,6 +88,7 @@ const stub = url(`
   export const run = (name, args) => { host.calls.push({ name, args }); return null; };
   export const closeOverlay = () => null, openOverlay = spec => { host.overlays.push(spec); return "o1"; }, notify = () => "n1";
   export const home = () => process.env.HOME, keys = () => [], panes = () => [], focused = () => null, spaces = () => host.spaces;
+  export const terminals = () => [], agents = () => [];
   export const window = () => ({ active: true, platform: host.platform, buttons: false });
 `);
 host.platform = process.platform === "darwin" ? "macos" : "linux";
@@ -123,6 +127,12 @@ const root = mkdtempSync(join(TMP, "ram-files-e2e."));
 // is never touched.
 const TRASH = join(root, ".trash");
 host.trash = TRASH;
+// What the programs keep, in here too: zoxide's list (Files' go() runs its
+// real `zoxide add` for every folder shown), and no fzf options of yours (a
+// --history there would be written to).
+const ZOXIDE = join(root, ".zoxide");
+process.env._ZO_DATA_DIR = ZOXIDE;
+delete process.env.FZF_DEFAULT_OPTS; delete process.env.FZF_DEFAULT_OPTS_FILE;
 const at = (...p) => join(root, ...p);
 writeFileSync(at("plain.txt"), "hello\n");
 writeFileSync(at("with space.md"), "# hi\n");
@@ -207,6 +217,15 @@ try {
     await show(root);
     assert.deepEqual(files.list().map(e => e.name).slice(0, 5), ["empty", "link-to-sub", "locked", "sub", "-dash"]);
     assert(!files.list().some(e => e.name === ".hidden"));
+  });
+  await ok("programs keep what they keep in this test's folder: zoxide's list (_ZO_DATA_DIR), where Files' go() adds every folder shown, never yours", async () => {
+    const r = await host.exec("sh", ["-c", 'printf "%s" "$_ZO_DATA_DIR"']);
+    assert.equal(r.stdout, ZOXIDE, "the environment programs get here: zoxide's list in this test's own folder");
+    assert(ZOXIDE.startsWith(`${root}/`), "(inside it)");
+    if ((await host.exec("sh", ["-c", "command -v zoxide"])).code !== 0) return;
+    await show(at("sub"));
+    const q = await host.exec("zoxide", ["query", "--list"]);
+    assert(existsSync(ZOXIDE) && q.stdout.split("\n").includes(at("sub")), `Files' zoxide add went to this test's own list (${q.stdout.trim()})`);
   });
   await ok("Enter on a link to a text file: $EDITOR on it (file looks through the link)", async () => {
     host.platform = "linux";  // (anything else would go to xdg-open: none here, so nothing opens)
