@@ -21,8 +21,8 @@
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex, InputState, Input, ScrollHandle } from "gpui-base";
 import { exec, home, openOverlay, closeOverlay, readTextFile, writeTextFile } from "herdr";
-import { AMBER, CYAN, GREEN, RED, ROM, U, ADDR, textW, hint, hintLine, stop, marks, ago, menuAt, menuWidth, shareMenuHint,
-  theme, settings, shared, setShared, panes, spaces, window, props, agents, keyText, isMac } from "./ui.js";
+import { AMBER, CYAN, GREEN, RED, ROM, U, ADDR, textW, hint, hintLine, stop, marks, ago, commas, menuAt, menuWidth, shareMenuHint,
+  theme, settings, shared, setShared, panes, spaces, window, props, agents, keyText, isMac, errorWords } from "./ui.js";
 import { riftSpell, riftEntry, riftChordKeys, riftBarKeys, RIFT_CHORDS } from "./riftkeys.js";
 import { openKeys } from "./keys.js";
 import { splitMatches } from "./fileops.js";
@@ -112,6 +112,13 @@ export const MAX_OUT = 512 * 1024, UNDOS = 20, SNAPS = 5;
 // too). A pick whose files couldn't be written is tried again after
 // OUT_AGAIN_MS, at a draw (outFiles()).
 const WRITE_MAX = 1024 * 1024, PIECE = 100000, OUT_AGAIN_MS = 5000;
+// A pick that holds more than OUT_SOON (its lines' text, its files' diffs:
+// weight()) has its message built and hashed in a task after the draw, not
+// in the draw (outFiles()): Herdr cuts a draw off at 50 ms and a task at
+// 500 ms, and the JSON of a few thousand lines takes a draw's time and more
+// to build and hash in its engine (round 18, the PC's run: 3000 lines, a
+// JSON of 465 KB, its files never written).
+const OUT_SOON = 16 * 1024;
 // The picks whose file for a drag of lines is kept (outFiles()), and how far
 // a press moves before GPUI makes it a drag (div.rs DRAG_THRESHOLD, window px).
 const DRAGS_KEPT = 200, DRAG_FROM = 2;
@@ -167,7 +174,7 @@ const strokePx = (h, z, s) => Math.max(1, devicePx(h, z, s));
 // the scale not known yet, W itself.
 const ownWidth = (w, s) => s >= 1 ? Math.floor(Math.round(w * s) / s + 1e-6) : w;
 const minus = n => `\u2212${n}`;
-const count = (n, one, many = `${one}s`) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
+const count = (n, one, many = `${one}s`) => `${commas(n)} ${n === 1 ? one : many}`;
 const lastLine = s => String(s ?? "").trim().split("\n").pop() ?? "";
 const baseName = p => String(p ?? "").replace(/\/+$/, "").split("/").pop() ?? "";
 const cap = s => s ? s[0].toUpperCase() + s.slice(1) : s;
@@ -280,7 +287,7 @@ export const SWAP_SH = [...FILL,
 
 async function shRun(script, args, machine) {
   try { return await exec("sh", ["-c", script, "sh", ...args], { on: machine ?? null, timeout: 20000 }); }
-  catch (e) { return { code: -1, stdout: "", stderr: String(e?.message ?? e) }; }
+  catch (e) { return { code: -1, stdout: "", stderr: errorWords(e) }; }
 }
 // Rift's folder on MACHINE: { dir }, or { error }.
 export async function outDir(machine) {
@@ -329,7 +336,7 @@ async function put(script, dir, a, b, text, machine) {
     for (let i = 0; i < parts.length; i++) await writeTextFile(files[i], parts[i], null);
   } catch (e) {
     await shRun('rm -f -- "$@"', files, null);
-    return { code: 1, stdout: "", stderr: String(e?.message ?? e) };
+    return { code: 1, stdout: "", stderr: errorWords(e) };
   }
   return shRun(script, [t, parts.length > 1 ? "parts" : "", a, b, ...files.slice(1)], null);
 }
@@ -641,7 +648,7 @@ export class Rift {
     const fail = why => { if (!own) this.error = why; return { out: null, raw: null, why }; };
     let r = null;
     try { r = await exec(bin, [...args, "--json"], { on: machine ?? null, timeout: SCAN_MS }); }
-    catch (e) { return fail({ code: "exec", message: String(e?.message ?? e) }); }
+    catch (e) { return fail({ code: "exec", message: errorWords(e) }); }
     let out = null;
     try { out = JSON.parse(r.stdout || "null"); } catch (_) { out = null; }
     if (out?.kind === "error") return fail(this.said(out, machine));
@@ -983,7 +990,10 @@ export class Rift {
   // window is active).
   tick(cx) {
     const fresh = this.moved();
-    if (fresh) this.watchWho();
+    // (Who made a change, put down or forgotten here, after the draw that
+    // showed the change: drawn now, while Rift shows, not at the next draw
+    // something else asks for.)
+    if (fresh && this.watchWho() && this.shown) cx.notify();
     if (!this.shown) return Infinity;
     const now = Date.now();
     let next = Infinity;
@@ -1819,7 +1829,7 @@ export class Rift {
   // the agent's: the next drag of the pick gets another. Worked out once per
   // pick (the cursor passing a huge file costs one look, not one per frame);
   // a pick too big to send is said when it is sent (a copy, a drag), not as
-  // the cursor passes it.
+  // the cursor passes it. (A big pick is worked out after the draw: OUT_SOON.)
   outFiles(cx) {
     const p = this.picks();
     if (p.kind === "files" && p.files.some(r => !this.patchOf(r))) { this.readPatches(p.files, cx); return; }
@@ -1831,12 +1841,35 @@ export class Rift {
     // and less often each time it fails again.)
     if (this.outFail?.id === id && Date.now() < this.outFail.at + this.outFail.wait) return;
     this.outId = id;
+    if (this.weight(p) <= OUT_SOON) { this.outWork(p, id, cx); return; }
+    cx.spawn(async cx => {
+      // (After this draw, on a timer: a task's body runs inside the draw
+      // that starts it until its first wait.)
+      await new Promise(res => cx.timer.after(0, () => res()));
+      if (this.outId !== id) return;
+      const was = this.out;
+      this.outWork(p, id, cx);
+      if (this.out !== was) cx.notify();
+    });
+  }
+  // About how much pick P holds before its message is built: its lines'
+  // text (and a little for each line), its files' diffs.
+  weight(p) {
+    let n = 0;
+    if (p.kind === "lines") for (const r of p.lines) n += (this.lineOf(r)?.text?.length ?? 0) + 64;
+    if (p.kind === "files") for (const r of p.files) n += this.patchOf(r)?.length ?? 0;
+    return n;
+  }
+  // Pick P's files (outFiles()), its id ID, in the draw or in a task after
+  // it: its message built, hashed once, then written (a task of its own).
+  outWork(p, id, cx) {
     const code = this.codeOf(p), msg = this.messageOf(p);
     if (!msg) { this.out = null; return; }
     const text = JSON.stringify(msg, null, 2) + "\n";
     const machine = (p.kind === "lines" ? this.groups(p.lines)[0]?.e?.machine : p.files[0].r.machine) ?? null;
     if (text.length > MAX_OUT || code.length > MAX_OUT) { this.out = { id, big: true, machine }; return; }
-    const key = `${hash(text)}:${hash(code)}`, lines = p.kind === "lines";
+    const textHash = hash(text), codeHash = hash(code);
+    const key = `${textHash}:${codeHash}`, lines = p.kind === "lines";
     const codeText = code ? (code.endsWith("\n") ? code : `${code}\n`) : null;
     const dragKey = `${machine ?? ""}\u0000${key}`, dragPath = lines ? this.drags.get(dragKey) ?? null : null;
     const had = this.out?.key === key && this.out.machine === machine && this.out.path ? this.out : null;
@@ -1848,9 +1881,9 @@ export class Rift {
     cx.spawn(async cx => {
       const dir = await this.tmpDir(machine, cx, run);
       const [path, codePath, drag] = dir ? await Promise.all([
-        had?.path ?? this.write(dir, `rift-${hash(text)}.json`, text, machine, cx, false, run),
-        had?.codePath ?? (codeText ? this.write(dir, `rift-${hash(code)}${this.extOf(p)}`, codeText, machine, cx, false, run) : null),
-        lines ? dragPath ?? this.write(dir, `rift-lines-${hash(text)}.txt`, text, machine, cx, true, run) : null]) : [null, null, null];
+        had?.path ?? this.write(dir, `rift-${textHash}.json`, text, machine, cx, false, run),
+        had?.codePath ?? (codeText ? this.write(dir, `rift-${codeHash}${this.extOf(p)}`, codeText, machine, cx, false, run) : null),
+        lines ? dragPath ?? this.write(dir, `rift-lines-${textHash}.txt`, text, machine, cx, true, run) : null]) : [null, null, null];
       if (this.writing === key) this.writing = null;
       if (drag && !this.drags.has(dragKey)) {
         this.drags.set(dragKey, drag);
@@ -2883,7 +2916,8 @@ export class Rift {
   // between is known by its state's `since` (when it last changed):
   // working, or waiting on you, now; or not any more, its state changed
   // since Rift last looked (or done, unseen, the first time Rift sees it):
-  // working until then.
+  // working until then. Whether any file's agents changed (put down, or
+  // forgotten).
   watchWho() {
     const now = Date.now();
     const seen0 = this.agentsSeen ??= new Map(), listed = new Set();
@@ -2902,7 +2936,7 @@ export class Rift {
     for (const k of [...seen0.keys()]) if (!listed.has(k)) seen0.delete(k);
     const git = this.view.gitInfo;
     const looks = this.looksSeen = new Map();
-    if (!git?.git) return;
+    if (!git?.git) return false;
     // Each repository once (its machine and top), with every space that has
     // a folder in it. A place whose look isn't a repository's now (not in
     // yet, or a look that failed: one over ssh) keeps the one it had (HELD),
@@ -2921,6 +2955,7 @@ export class Rift {
     }
     this.repoOf = repoOf;
     const seen = new Set(), known = this.whoRepos ??= new Set(), logs = this.whoLogs ??= new Map();
+    let changed = false;
     for (const [rk, { g, ids, machine }] of repos) {
       // A repository seen the first time (Rift just started, a space opened
       // on it, its first look in): what it shows was there before.
@@ -2958,6 +2993,7 @@ export class Rift {
         const who = this.who.get(key) ?? new Map();
         for (const n of made) who.set(n, now);
         this.who.set(key, who);
+        changed = true;
       }
     }
     // A file that left git's list (nothing left to commit) forgets who made
@@ -2968,9 +3004,10 @@ export class Rift {
       const rk = key.slice(0, key.lastIndexOf("\u0000"));
       if (seen.has(key) || (held.has(rk) && !repos.has(rk))) continue;
       this.last.delete(key);
-      this.who.delete(key);
+      if (this.who.delete(key)) changed = true;
     }
     for (const rk of [...known]) if (!repos.has(rk) && !held.has(rk)) { known.delete(rk); logs.delete(rk); }
+    return changed;
   }
   // Every agent that changed F in root R since it last had nothing to
   // commit, as far as Rift saw it: [{ name, at }], the newest first ([]
@@ -4957,7 +4994,7 @@ export class Rift {
           `rift-name-${r.id}`)))
       // How many of its lines / finds, lit as what it finds is.
       .when(hits > 0, el => el.child(div().id(`rift-hits-${r.id}`).flex_none().px(3 * U).rounded(2).bg(AMBER + "30")
-        .text_size(9.5 * U).text_color(AMBER).child(hits.toLocaleString("en-US"))))
+        .text_size(9.5 * U).text_color(AMBER).child(commas(hits))))
       .when(back, el => el.child(div().id(`rift-back-${r.id}`).flex_none().text_size(10.5 * U).text_color(CYAN).child(redo ? "\u21b7" : "\u21b6")))
       .when(done, el => el.child(div().id(`rift-seen-${r.id}`).flex_none().text_size(10 * U).text_color(GREEN).child("\u2713")))
       .when(pct > 0, el => el.child(div().id(`rift-pct-${r.id}`).flex_none().text_size(9.5 * U).text_color(GREEN + "b0").child(`${pct}%`)))
@@ -5246,7 +5283,7 @@ export class Rift {
     const text = want === "code" ? d.code : d.json, held = d.has === "code" ? d.code : d.json;
     d.flight = want;
     const going = !d.machine && !overBytes(text, WRITE_MAX) && !overBytes(held, WRITE_MAX)
-      ? writeTextFile(d.path, text, held).then(() => ({ code: 0 }), e => ({ code: 1, stderr: String(e?.message ?? e) }))
+      ? writeTextFile(d.path, text, held).then(() => ({ code: 0 }), e => ({ code: 1, stderr: errorWords(e) }))
       : put(SWAP_SH, d.path.replace(/\/[^/]*$/, ""), d.path, "", text, d.machine);
     cx.spawn(async cx => {
       const r = await going;
@@ -5410,7 +5447,7 @@ export class Rift {
           .bg(RED + "33").text_size(9.5 * U).text_color(RED).child(f.failed.old ? "rift too old" : "search failed"), "rift-found-n", failedWords(f, q))))
         .when(Boolean(f?.known && !f.failed), el => el.child(hint(div().id("rift-found-n").flex_none().px(3 * U).rounded(2)
           .bg((f.n ? CYAN : RED) + "33").text_size(9.5 * U).text_color(f.n ? CYAN : RED)
-          .child(f.n ? `${f.n.toLocaleString("en-US")}${f.more ? "+" : ""}` : "0"), "rift-found-n", foundWords(f, q))))
+          .child(f.n ? `${commas(f.n)}${f.more ? "+" : ""}` : "0"), "rift-found-n", foundWords(f, q))))
         // (The clipboard dragged in, or lines dragged out: what letting go does, over the line typed.)
         .when(Boolean(this.clip?.over || this.dragging), el => this.dragOver(el, t));
     }
@@ -5460,7 +5497,7 @@ export class Rift {
       said = `${text} \u00b7 m reviews them, y copies the code, c j the JSON, c c the file's path \u00b7 Drag: to a terminal`;
     } else if (this.find) {
       const q = this.find.text, f = this.findTotal(q);
-      text = `find \u201c${q}\u201d: ${f.failed ? (f.failed.old ? "rift is older than RAM" : "search failed") : !f.known ? "looking\u2026"
+      text = `find \u201c${q}\u201d: ${f.failed ? (f.failed.old ? "rift is older than CATALYST" : "search failed") : !f.known ? "looking\u2026"
         : f.n ? `${linesWords(f)} in ${count(f.files, "file")}` : "nothing has it"} \u00b7 n N`;
       color = f.failed ? RED : AMBER;
       said = `${f.failed ? failedWords(f, q) : f.known ? foundWords(f, q) : `Finding \u201c${q}\u201d in the changes\u2026`} \u00b7 n N: the next, the one before`
@@ -5737,7 +5774,7 @@ const fileId = (p, r, f) => `rf:${p.s.id}\u0000${r.root}\u0000${f.path}`;
 const andList = list => list.length < 2 ? list.join("") : `${list.slice(0, -1).join(", ")} and ${list.at(-1)}`;
 // The find's count (findTotal()) in words: "12 lines in 3 files have
 // “let”" ("1,000+ lines": the program stops at its first thousand), or none.
-const linesWords = f => `${f.n.toLocaleString("en-US")}${f.more ? "+" : ""} ${f.n === 1 && !f.more ? "line" : "lines"}`;
+const linesWords = f => `${commas(f.n)}${f.more ? "+" : ""} ${f.n === 1 && !f.more ? "line" : "lines"}`;
 const foundWords = (f, q) => f.n
   ? `${linesWords(f)} in ${count(f.files, "file")} ${f.n === 1 && !f.more ? "has" : "have"} \u201c${q}\u201d${f.more ? " (the program stops at its first 1,000)" : ""}`
   : `Nothing in the changes has \u201c${q}\u201d`;
@@ -5746,7 +5783,7 @@ const foundWords = (f, q) => f.n
 // RAM asks of it (no such option, no such source) is older than RAM, and
 // the words say how to put in the new one.
 const grepFailure = (why, machine) => why?.code === "bad_args" && /^no such (option|source)\b/.test(String(why.message ?? ""))
-  ? { old: true, machine: machine ?? null, message: `rift on ${machine ?? "this machine"} is older than RAM`, help: NEW_RIFT }
+  ? { old: true, machine: machine ?? null, message: `rift on ${machine ?? "this machine"} is older than CATALYST`, help: NEW_RIFT }
   : { old: false, machine: machine ?? null, message: String(why?.message || "rift said nothing"), help: String(why?.help ?? "") };
 // The find's count with a search that failed (findTotal()'s failed), in
 // words: at least what the files read have, and why the others weren't searched.

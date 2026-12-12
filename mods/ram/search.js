@@ -37,7 +37,7 @@ import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { exec, readTextFile, writeTextFile, closeOverlay, openOverlay, run, notify, home } from "herdr";
 import { AMBER, CYAN, GREEN, RED, U, realDir, hint, hintLine, props, theme, shared, setShared, settings, panes, focused, spaces,
-  isMac, keyWords } from "./ui.js";
+  isMac, keyWords, commas, errorWords, NO_EDITOR, editorOn, editorTrouble, newTab } from "./ui.js";
 import { editLine, clearKey } from "./keytext.js";
 
 export const SEARCH_LAST = "ram.search.last";
@@ -250,10 +250,11 @@ export const UNDO_SH = [
   "mv -f -- \"$tmp\" \"$t\" || { rm -f -- \"$tmp\"; echo \"can't put it back\" >&2; exit 2; }",
   'rm -f -- "$keep"',
 ].join("\n");
-// $EDITOR at a line ($1) of a file ($2), as rg-fzf's ^e: the line first, which
-// every editor it knows takes (Fresh needs it so). The editor's words as git
-// reads them (ui.js EDITOR_SH), each argument one word, exec'd.
-export const EDIT_SH = 'eval "exec ${EDITOR:-vim} \\"+\\$1\\" \\"\\$2\\""';
+// The editor ($VISUAL, else $EDITOR) at a line ($1) of a file ($2), as
+// rg-fzf's ^e: the line first, which every editor it knows takes (Fresh
+// needs it so). The editor's words as git reads them (ui.js EDITOR_SH), each
+// argument one word, exec'd.
+export const EDIT_SH = '[ -n "${VISUAL:-$EDITOR}" ] || { ' + NO_EDITOR + '; }; eval "exec ${VISUAL:-$EDITOR} \\"+\\$1\\" \\"\\$2\\""';
 
 // RUN_SH's arguments for search ST, stopping OLD ({ pgid, dir }), searching
 // LIST's files instead of the folder when there is one; JSON: a replace's run.
@@ -891,7 +892,7 @@ export async function openSearch(s, from, fallback = "", mode = null) {
 
 const str = v => (typeof v === "string" ? v : "");
 const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
-const plural = (n, one, many = `${one}s`) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
+const plural = (n, one, many = `${one}s`) => `${commas(n)} ${n === 1 ? one : many}`;
 const lastLine = s => String(s ?? "").trim().split("\n").pop() ?? "";
 const locText = r => r.kind === "file" ? "" : r.kind === "line" ? `:${r.line}` : `:${r.line}:${r.col}`;
 // A file's path for a replace: whole, from the folder it was found from.
@@ -1007,7 +1008,7 @@ export class SearchView {
           made = { pgid, dir, want, meta: metaOf(st), json, q: st.q, rep: st.rep, pcre2: st.pcre2, case: st.case, word: st.word,
             literal: st.literal, cwd, chunk: 0, taken: 0, fresh: true };
         else error = String(r.stderr ?? "").trim().split("\n").pop() || "The search couldn't start.";
-      } catch (e) { error = String(e?.message ?? e); }
+      } catch (e) { error = errorWords(e); }
       this.starting = false;
       if (this.closed) { if (made) this.stop(made); return; }
       // Typed again meanwhile: the next run stops this one.
@@ -1100,7 +1101,7 @@ export class SearchView {
     switch (name) {
       case "files": case "lines": case "json": this.output(name, cx); return;
       case "copy": this.look.copy = !this.look.copy; return;
-      case "edit": this.edit(); return;
+      case "edit": this.edit(cx); return;
       case "mode":
         this.st.mode = this.st.mode === "content" ? "filename" : "content";
         // (Back in content mode with the replace row kept: invert and one per file off again.)
@@ -1285,13 +1286,24 @@ export class SearchView {
     this.finish();
   }
 
-  // ^e: $EDITOR at this line, in a new tab of the space, in the folder searched.
-  edit() {
+  // ^e: the editor at this line, in a new tab of the space, in the folder
+  // searched, once the terminal's machine says it has one (ui.js
+  // editorOn()); none: no tab, the window stays and says "no $EDITOR found".
+  edit(cx) {
     const r = this.rows[this.cursor];
-    if (!r || this.busy) return;
-    run("tab.new", { space: this.p.space, name: baseName(r.file), folder: this.rowsCwd(),
-      argv: ["exec", "sh", "-c", EDIT_SH, "sh", String(r.kind === "file" ? 1 : r.line), argPath(r.file)] });
-    this.finish();
+    if (!r || this.busy || this.editing) return;
+    const at = { space: this.p.space, name: baseName(r.file), folder: this.rowsCwd(),
+      argv: ["exec", "sh", "-c", EDIT_SH, "sh", String(r.kind === "file" ? 1 : r.line), argPath(r.file)] };
+    this.editing = true;
+    cx.spawn(async cx => {
+      let trouble = null;
+      try { trouble = editorTrouble(await editorOn(this.machine(), cx)); }
+      finally { this.editing = false; }
+      if (this.closed) return;
+      if (trouble) { this.say(trouble, "bad"); cx.notify(); return; }
+      newTab(at);
+      this.finish();
+    });
   }
 
   // ---------------------------------------------------------------- replace
@@ -1337,7 +1349,7 @@ export class SearchView {
     if (!this.current() || !this.shown?.json) { this.say("Still searching: a moment"); return; }
     const run = this.shown;
     if (all && !run.done) { this.say("Still searching: replace all waits for every line"); return; }
-    if (all && run.more) { this.say(`Over ${MAX_ROWS.toLocaleString("en-US")} lines: narrow the search to replace them all`); return; }
+    if (all && run.more) { this.say(`Over ${commas(MAX_ROWS)} lines: narrow the search to replace them all`); return; }
     const rows = (all ? this.rows : this.chosen()).filter(replaceable);
     if (!rows.length) {
       const old = (all ? this.rows : this.chosen()).some(r => r.json && r.subs?.length);
@@ -1410,10 +1422,10 @@ export class SearchView {
     const parts = planParts(rows, keep);
     const n = (this.seq += 1), base = `${dir}/plan-${n}`, kept = `${dir}/kept-${n}`;
     try { for (let k = 0; k < parts.length; k++) await writeTextFile(`${base}.${k}`, parts[k], null); }
-    catch (e) { return `its plan couldn't be written: ${String(e?.message ?? e)}`; }
+    catch (e) { return `its plan couldn't be written: ${errorWords(e)}`; }
     let r;
     try { r = await exec("sh", ["-c", REPLACE_SH, "sh", abs, kept, base, String(parts.length)], { timeout: 600000 }); }
-    catch (e) { return String(e?.message ?? e); }
+    catch (e) { return errorWords(e); }
     if (r.code === 3) return "it changed since the search";
     if (r.code === 4) return "it isn't text";
     if (r.code !== 0 || !r.stdout.trim()) return lastLine(r.stderr) || "it couldn't be replaced";
@@ -1458,7 +1470,7 @@ export class SearchView {
             const r = await exec("sh", ["-c", UNDO_SH, "sh", f.file, f.kept, f.sum], { timeout: 600000 });
             if (r.code === 3) why = "it changed since the replace";
             else if (r.code !== 0) why = lastLine(r.stderr) || "it couldn't be put back";
-          } catch (e) { why = String(e?.message ?? e); }
+          } catch (e) { why = errorWords(e); }
         }
         if (why) left.push(`${f.name} (${why})`); else back += 1;
       }
@@ -1602,7 +1614,7 @@ export class SearchView {
       const lines = r.stdout.split("\n");
       if (lines.at(-1) === "") lines.pop();
       return { a, b: a + lines.length - 1, lines, end: lines.length < b - a + 1 };
-    } catch (e) { return { a, b, lines: [], error: String(e?.message ?? e) }; }
+    } catch (e) { return { a, b, lines: [], error: errorWords(e) }; }
   }
 
   // What the list found in FILE, by line: [{ s, e, r }] (r: what a replace
@@ -1667,9 +1679,9 @@ export class SearchView {
       if (this.counts?.ver !== this.ver)
         this.counts = { ver: this.ver, m: this.rows.reduce((k, x) => k + (x.subs?.length ?? 0), 0), f: new Set(this.rows.map(x => x.file)).size };
       const { m, f } = this.counts;
-      return `${m.toLocaleString("en-US")}${more} ${m === 1 ? "match" : "matches"} in ${plural(f, "file")}${dots}`;
+      return `${commas(m)}${more} ${m === 1 ? "match" : "matches"} in ${plural(f, "file")}${dots}`;
     }
-    return `${n.toLocaleString("en-US")}${more} ${kind}${n === 1 ? "" : "s"}${dots}`;
+    return `${commas(n)}${more} ${kind}${n === 1 ? "" : "s"}${dots}`;
   }
 
   head(t) {
@@ -1872,7 +1884,7 @@ export class SearchView {
       .on_click((e, cx) => {
         this.ask = null;
         if (e?.modifiers?.platform || e?.modifiers?.control || e?.modifiers?.shift) this.pick(i);
-        else { this.cursor = i; if ((e?.click_count ?? 1) >= 2) this.edit(); }
+        else { this.cursor = i; if ((e?.click_count ?? 1) >= 2) this.edit(cx); }
         this.handle.focus();
         cx.notify();
       })

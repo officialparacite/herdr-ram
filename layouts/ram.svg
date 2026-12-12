@@ -8,28 +8,44 @@
     <text x="210" y="4.5">0x0C00</text><text x="260" y="4.5">0x1000</text>
   </g>
 
-  <!-- The strip: the space you're in, its tabs, +, then the clipboard (plain:
-       nothing new on it, its editor closed) and the two views by their
-       pointers (SP▸, lit: this is the SP view; BP▸). -->
+  <!-- The strip: CATALYST, bold, and beside it in cyan the number of the space
+       you're in (web's 0x02; its hint says the space), that space's tabs, +, then the CPU and memory
+       gauge (CPU over MEM, each a thin bar and its number: plain, CPU under
+       60%, the memory's pressure normal: a Mac colors it by that, Linux by
+       60%), the clipboard (plain: nothing new on it, its editor closed) and the
+       two views by their pointers (SP▸, lit: this is the SP view; BP▸). -->
   <g font-family="monospace" font-size="4.2">
-    <text x="7" y="14.6" fill="#6fe3d3">0x02</text><text x="18.5" y="14.6" fill="#ffb547">web</text>
+    <text x="7" y="14.6" fill="#ffb547" font-weight="bold">CATALYST</text><text x="29.2" y="14.6" fill="#6fe3d3" font-size="3.5">0x02</text>
   </g>
   <g stroke-width="0.6">
-    <rect x="31" y="9" width="34" height="8" rx="0.8" fill="#0f1c15" stroke="#ffb547"/>
-    <rect x="68" y="9" width="30" height="8" rx="0.8" fill="#0b130f" stroke="#24402f"/>
-    <rect x="101" y="9" width="30" height="8" rx="0.8" fill="#0b130f" stroke="#24402f"/>
-    <rect x="134" y="9" width="8" height="8" rx="0.8" fill="#0b130f" stroke="#2c4a38"/>
+    <rect x="41.5" y="9" width="34" height="8" rx="0.8" fill="#0f1c15" stroke="#ffb547"/>
+    <rect x="78.5" y="9" width="30" height="8" rx="0.8" fill="#0b130f" stroke="#24402f"/>
+    <rect x="111.5" y="9" width="30" height="8" rx="0.8" fill="#0b130f" stroke="#24402f"/>
+    <rect x="144.5" y="9" width="8" height="8" rx="0.8" fill="#0b130f" stroke="#2c4a38"/>
+    <rect x="247.5" y="9" width="26.7" height="8" rx="0.8" fill="#0b130f" stroke="#2c4a38"/>
     <rect x="276" y="9" width="8" height="8" rx="0.8" fill="#0b130f" stroke="#2c4a38"/>
     <rect x="287" y="9" width="12" height="8" rx="0.8" fill="#2a2412" stroke="#ffb547"/>
     <rect x="302" y="9" width="12" height="8" rx="0.8" fill="#0b130f" stroke="#2c4a38"/>
   </g>
   <g font-family="monospace" font-size="3.8">
-    <text x="33.5" y="14.4" fill="#ffb547">*1</text><text x="41" y="14.4" fill="#ffb547">claude</text>
-    <text x="70.5" y="14.4" fill="#6f9a7e">&amp;2</text><text x="78" y="14.4" fill="#c8f7d3">zsh</text>
-    <text x="103.5" y="14.4" fill="#6f9a7e">&amp;3</text><text x="111" y="14.4" fill="#c8f7d3">zsh</text>
-    <text x="136.4" y="14.6" fill="#c8f7d3">+</text>
+    <text x="44" y="14.4" fill="#ffb547">*1</text><text x="51.5" y="14.4" fill="#ffb547">claude</text>
+    <text x="81" y="14.4" fill="#6f9a7e">&amp;2</text><text x="88.5" y="14.4" fill="#c8f7d3">zsh</text>
+    <text x="114" y="14.4" fill="#6f9a7e">&amp;3</text><text x="121.5" y="14.4" fill="#c8f7d3">zsh</text>
+    <text x="146.9" y="14.6" fill="#c8f7d3">+</text>
     <text x="289.6" y="14.4" fill="#ffb547" font-size="3.6" font-weight="bold">SP▸</text>
     <text x="304.6" y="14.4" fill="#ffffff" font-size="3.6" font-weight="bold">BP▸</text>
+  </g>
+  <g font-family="monospace" font-size="2.6" fill="#6f9a7e">
+    <text x="249.3" y="12.1">CPU</text><text x="249.3" y="15.8">MEM</text>
+  </g>
+  <g fill="#18291f">
+    <rect x="255.4" y="10.68" width="9.23" height="0.92" rx="0.25"/><rect x="255.4" y="14.38" width="9.23" height="0.92" rx="0.25"/>
+  </g>
+  <g fill="#9fc7aa">
+    <rect x="255.4" y="10.68" width="3.14" height="0.92" rx="0.25"/><rect x="255.4" y="14.38" width="4.8" height="0.92" rx="0.25"/>
+  </g>
+  <g font-family="monospace" font-size="2.77" fill="#9fc7aa" text-anchor="end">
+    <text x="272.4" y="12.15">34%</text><text x="272.4" y="15.85">52%</text>
   </g>
   <g transform="translate(277.8 10.8) scale(0.183)" fill="none" stroke="#9fc7aa" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
     <path d="M8.5 4.5H7a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-13a2 2 0 0 0-2-2h-1.5"/>

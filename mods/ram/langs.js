@@ -13,9 +13,10 @@
 // and generated files (node_modules/, vendor/, lock files, *.min.js) never count.
 import { div } from "gpui-kit";
 import { h_flex, v_flex, ScrollHandle } from "gpui-base";
-import { exec, closeOverlay, run } from "herdr";
-import { AMBER, CYAN, U, stop, hint, hintLine, EDITOR_SH, props, theme, shared, setShared, settings } from "./ui.js";
+import { exec, closeOverlay, run, notify } from "herdr";
+import { AMBER, CYAN, U, stop, hint, hintLine, EDITOR_SH, editorOn, editorTrouble, props, theme, shared, setShared, settings, newTab } from "./ui.js";
 import { READ } from "./git.js";
+import { byText } from "./model.js";
 
 export const INCLUDE = "ram.lang.include";
 // Kinds that count without being included, as on GitHub.
@@ -156,11 +157,11 @@ export function summarize(files, include = []) {
     l.bytes += f.size; l.count += 1; l.files.push(f);
     by.set(f.key, l);
   }
-  const list = [...by.values()].sort((a, b) => b.bytes - a.bytes || b.count - a.count || a.name.localeCompare(b.name));
+  const list = [...by.values()].sort((a, b) => b.bytes - a.bytes || b.count - a.count || byText(a.name, b.name));
   const total = list.reduce((n, l) => n + l.bytes, 0);
   for (const l of list) {
     l.share = total ? l.bytes / total : 1 / list.length;
-    l.files.sort((a, b) => b.size - a.size || a.path.localeCompare(b.path));
+    l.files.sort((a, b) => b.size - a.size || byText(a.path, b.path));
   }
   return list;
 }
@@ -177,7 +178,7 @@ export function others(files, include = []) {
     o.bytes += f.size; o.count += 1;
     by.set(f.key, o);
   }
-  return [...by.values()].sort((a, b) => b.bytes - a.bytes || a.key.localeCompare(b.key));
+  return [...by.values()].sort((a, b) => b.bytes - a.bytes || byText(a.key, b.key));
 }
 
 // A language's share, as GitHub writes it: one decimal, "<0.1%" for less.
@@ -248,11 +249,20 @@ export async function readFiles(machine, top) {
   } catch (_) { return null; }
 }
 
-// A file in $EDITOR (vi without one; its words as git reads them, ui.js
-// EDITOR_SH), in a new tab at the repo's top, named after the file; quitting
-// the editor closes the tab.
-export function openFile(space, top, path) {
-  run("tab.new", { space, folder: top, name: base(path), argv: ["exec", "sh", "-c", EDITOR_SH, "sh", path] });
+// A file in the editor ($VISUAL, else $EDITOR; its words as git reads them,
+// ui.js EDITOR_SH), in a new tab at the repo's top, named after the file;
+// quitting the editor closes the tab. MACHINE (the space's) is asked first
+// whether it has one (ui.js editorOn()): none, no tab, RAM's notice says
+// "no $EDITOR found". Then DONE (the window closes: an exec of a closed
+// window's copy would go with it).
+export function openFile(space, top, path, machine, cx, done = null) {
+  cx.spawn(async cx => {
+    try {
+      const trouble = editorTrouble(await editorOn(machine ?? null, cx));
+      if (trouble) notify({ title: `Couldn't open ${base(path)}`, body: trouble, level: "error" });
+      else newTab({ space, folder: top, name: base(path), argv: ["exec", "sh", "-c", EDITOR_SH, "sh", path] });
+    } finally { done?.(); }
+  });
 }
 
 // The dialog (role "lang"; props: space, top, machine, repo, mode, lang). Modes:
@@ -324,12 +334,12 @@ export class LangView {
     const list = summarize(this.files, include);
     const one = this.mode === "files" ? list.find(l => l.name === this.lang) : null;
     if (one) {
-      const rows = one.files.map((f, k) => act(() => { openFile(p.space, p.top, f.path); close(); },
+      const rows = one.files.map((f, k) => act(cx => openFile(p.space, p.top, f.path, p.machine, cx, close),
         h_flex().id(`lang-file-${k}`).h(20 * U).flex_none().px(6 * U).gap(8 * U).items_center()
         .rounded(2).cursor_pointer().hover(st => st.bg(t.hover))
         .when(true, el => hint(el, `lang-file-${k}`, `${f.path}: ${sizeText(f.size)} \u00b7 Click: open it in $EDITOR, in a new tab`))
         .on_mouse_down("left", stop)
-        .on_click((_e, cx) => { cx.stop_propagation(); openFile(p.space, p.top, f.path); close(); })
+        .on_click((_e, cx) => { cx.stop_propagation(); openFile(p.space, p.top, f.path, p.machine, cx, close); })
         .child(div().flex_1().min_w(0).truncate().text_size(11.5 * U).text_color(t.foreground).child(f.path))
         .child(div().flex_none().text_size(10.5 * U).text_color(t.dim).child(sizeText(f.size)))));
       return box

@@ -24,6 +24,10 @@ const leftovers = () => readdirSync(TMP).filter(f => f.startsWith("ram-files-e2e
 const before = new Set(leftovers());
 
 // ---- Herdr's calls: exec for real, the rest recorded --------------------------------
+// Herdr puts the call's name before every host error's own words ("`herdr.exec`:
+// cannot run git: ..."; its v0.1.21 crates/herdr-shell/src/engine/quickjs/
+// host_modules.rs): these stand-ins' failures say it so.
+const hostError = (fn, e) => new Error(`\`herdr.${fn}\`: ${e?.message ?? e}`);
 let inflight = 0;
 const host = globalThis.__files = {
   props: {}, shared: new Map(), calls: [], overlays: [], spaces: [], inputs: [], clipboard: null, execs: [],
@@ -46,7 +50,7 @@ const host = globalThis.__files = {
       const out = [], err = [];
       p.stdout.on("data", d => out.push(d));
       p.stderr.on("data", d => err.push(d));
-      p.on("error", e => { over(); reject(new Error(`cannot run ${command}: ${e.message}`)); });
+      p.on("error", e => { over(); reject(hostError("exec", `cannot run ${command}: ${e.message}`)); });
       p.on("close", code => { over(); resolve({ code: code ?? -1, stdout: Buffer.concat(out).toString("utf8"), stderr: Buffer.concat(err).toString("utf8") }); });
     });
   },
@@ -105,6 +109,7 @@ function load(name) {
 }
 const O = await import(load("fileops.js"));
 const F = await import(load("files.js"));
+const UI = await import(load("ui.js"));
 // The tests' cx: a task's (good across awaits). A task that throws or
 // rejects fails the run (host.errors, checked after each step), as it would
 // be lost silently in the app.
@@ -133,6 +138,15 @@ host.trash = TRASH;
 const ZOXIDE = join(root, ".zoxide");
 process.env._ZO_DATA_DIR = ZOXIDE;
 delete process.env.FZF_DEFAULT_OPTS; delete process.env.FZF_DEFAULT_OPTS_FILE;
+// The shell RAM asks for the editor (ui.js EDITOR_ASK: $SHELL -l, then
+// EDITOR_ASK_AS: -l -i or -i): a stand-in that reads no file of yours (a
+// plain sh after its flags) and, as an rc file does (the owner's EDITOR is
+// set in ~/.zshrc only), sets the editor only when interactive
+// (EDITOR=$RC_EDITOR, true here), unless a check takes it away.
+const LOGIN = join(root, ".login-shell");
+writeFileSync(LOGIN, '#!/bin/sh\ni=\nwhile :; do case "$1" in -l) shift;; -i) i=1; shift;; *) break;; esac; done\n'
+  + '[ -n "$i" ] && [ -n "$RC_EDITOR" ] && EDITOR=$RC_EDITOR && export EDITOR\nexec /bin/sh "$@"\n', { mode: 0o755 });
+process.env.SHELL = LOGIN; process.env.RC_EDITOR = "true"; delete process.env.EDITOR; delete process.env.VISUAL;
 const at = (...p) => join(root, ...p);
 writeFileSync(at("plain.txt"), "hello\n");
 writeFileSync(at("with space.md"), "# hi\n");
@@ -233,6 +247,22 @@ try {
     await files.openFiles([at("link-to-file")], null, cx); await settle();
     assert.deepEqual(host.calls.map(c => [c.name, c.args?.argv?.at(-1)]), [["space.new", at("link-to-file")]]);
     host.platform = process.platform === "darwin" ? "macos" : "linux";
+  });
+  await ok("Enter on a text file with neither $VISUAL nor $EDITOR (the machine's shell asked for real, as a tab's starts too): no tab, \"no $EDITOR found\" said; $VISUAL alone is enough", async () => {
+    host.platform = "linux";
+    try {
+      assert(UI.editorsFound.get("") === "true", "(the editor only the interactive shell sets was found, and kept)");
+      delete process.env.RC_EDITOR; UI.editorsFound.clear();
+      host.calls = [];
+      await files.openFiles([at("plain.txt")], null, cx); await settle();
+      assert.deepEqual([host.calls, files.ran?.err], [[], "no $EDITOR found"], "no editor: no tab, said where a failed command is");
+      process.env.VISUAL = "true";
+      await files.openFiles([at("plain.txt")], null, cx); await settle();
+      assert.deepEqual(host.calls.map(c => c.name), ["space.new"], "$VISUAL set: the tab");
+    } finally {
+      delete process.env.VISUAL; process.env.RC_EDITOR = "true"; UI.editorsFound.clear();
+      host.platform = process.platform === "darwin" ? "macos" : "linux";
+    }
   });
   // Every action for real, with the Trash kept inside this folder (RAM_TRASH),
   // so nothing touches the real one. "b" is somewhere to paste into.

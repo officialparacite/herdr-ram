@@ -3,7 +3,7 @@ import { div } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { keys as hostKeys, theme as hostTheme, shared as hostShared, setShared as hostSetShared, props as hostProps,
   window as hostWindow, settings as hostSettings, spaces as hostSpaces, panes as hostPanes, terminals as hostTerminals,
-  agents as hostAgents, focused as hostFocused } from "herdr";
+  agents as hostAgents, focused as hostFocused, exec as hostExec, run as hostRun } from "herdr";
 import { writeKey, writeKeyWords } from "./keytext.js";
 
 // ---------------------------------------------------------------- one render's reads of Herdr
@@ -69,6 +69,46 @@ export function setShared(k, v) {
   return hostSetShared(k, v);
 }
 
+// ---------------------------------------------------------------- new tabs at the end
+
+// The owner (Dec 11 2026): "yes I want it at the end when I create". Herdr
+// puts a tab it shows right after the one its space shows (v0.1.21
+// src/model.rs add_tab; a tab made with focus: false goes last already).
+// Every tab made in CATALYST (^b c, the New menu, lazygit, an editor, Files'
+// terminals and commands) goes to the end of its space instead, unless RAM's
+// settings say "after this tab" (shared NEW_TABS "after"; anything else: at
+// the end). Herdr's run() only queues a command, and the New menu is Herdr's
+// own, so whoever makes one says first which space it's coming to and the
+// tabs that space has (shared NEW_TAB_WAIT: { [space id]: { tabs, at, ms } }),
+// and the strip's copy moves the new tab that space shows to its end once
+// Herdr has made it (main.js newTabsLast()). mods/prefix writes the same for
+// ^b c and ^b C (a mod can't import another's files).
+export const NEW_TABS = "ram.newtabs", NEW_TAB_WAIT = "ram.newtab.wait";
+// How long a space waits: for a tab made at once, and while the New menu can be open (you may pick nothing).
+export const NEW_TAB_MS = 10000, NEW_MENU_MS = 120000;
+export const newTabsLast = () => shared(NEW_TABS) !== "after";
+// Space SPACE (its id) is about to get one of CATALYST's tabs: said for the
+// strip (above), while RAM shows and the setting is "at the end"; whether it
+// was said. SELECT (R7, Dec 11 2026): RAM's own makers (all but the New
+// menu, Herdr's own) make theirs with focus: false, which Herdr puts last
+// without showing it (AGENTS.md "Tabs"), and the strip then shows it
+// (tab.select) instead of moving it: it never shows for a frame after the
+// tab you're in first.
+export function newTabWait(space, ms = NEW_TAB_MS, select = false) {
+  if (!space || shared("layout") !== "ram" || !newTabsLast()) return false;
+  const s = spaces().find(x => x.id === space), now = shared(NEW_TAB_WAIT);
+  if (!s) return false;
+  setShared(NEW_TAB_WAIT, { ...(now && typeof now === "object" ? now : {}),
+    [space]: { tabs: s.tabs.map(t => t.id), at: Date.now(), ms, ...(select ? { select: true } : {}) } });
+  return true;
+}
+// tab.new with ARGS, at the end of its space (ARGS.space) when the setting
+// says so: made there unseen (focus: false), then shown by the strip.
+export function newTab(args) {
+  if (newTabWait(args?.space, NEW_TAB_MS, true)) hostRun("tab.new", { ...args, focus: false });
+  else hostRun("tab.new", args);
+}
+
 // ---------------------------------------------------------------- timers that run only for something
 
 // Herdr enters its engine for every timer call, whatever the call finds
@@ -91,7 +131,7 @@ export class Ticker {
   wake(cx, at = Date.now()) {
     if (!(at < this.at)) return;
     // (The new timer is made first, then kept, then the one before it
-    // cancelled: a call that throws, or that Herdr cuts off midway, leaves
+    // cancelled: a call that throws, or that Herdr cuts off halfway, leaves
     // the one before running, or both, never neither: run() takes a timer
     // made just before a cut-off as its own while it has none.)
     const task = WAKE.after(cx, Math.max(0, at - Date.now()), cx => this.run(cx, task), this.name);
@@ -143,11 +183,128 @@ export const textW = (text, size) => {
   const s = String(text ?? "");
   return (PAIRS.test(s) ? [...s].length : s.length) * size * 0.6;
 };
-// $EDITOR on a file ($1), for `sh -c`, as git runs it: the editor's value is
-// shell words (`code --wait` is code with --wait, a quoted path stays one),
-// the file stays one argument, and exec makes quitting the editor end its
-// tab. vi when $EDITOR isn't set.
-export const EDITOR_SH = 'eval "exec ${EDITOR:-vi} \\"\\$1\\""';
+// No editor set (the owner, Dec 9 2026: "The $EDITOR uses it if it's set.
+// Otherwise just error message 'no $EDITOR found'"): no vi in its place.
+// Before a tab opens for one, its machine is asked (editorOn()), and with
+// none no tab opens: the opener says NO_EDITOR_WORDS where it says what went
+// wrong. A tab whose shell finds none all the same (its environment isn't
+// its login shell's) says so, and stays until Enter, so it can be read.
+export const NO_EDITOR_WORDS = "no $EDITOR found";
+export const NO_EDITOR = "printf '%s\\n' 'no $EDITOR found' 'Press Enter to close this tab.' >&2; read -r _; exit 127";
+// The editor on a file ($1), for `sh -c`, as git runs it: $VISUAL, else
+// $EDITOR; its value is shell words (`code --wait` is code with --wait, a
+// quoted path stays one), the file stays one argument, and exec makes
+// quitting the editor end its tab. NO_EDITOR when neither is set.
+export const EDITOR_SH = '[ -n "${VISUAL:-$EDITOR}" ] || { ' + NO_EDITOR + '; }; eval "exec ${VISUAL:-$EDITOR} \\"\\$1\\""';
+// The machine's answer to "which editor?" (editorOn()), asked first of its
+// login shell (${SHELL} -l, quick): it runs /bin/sh with the question in
+// RAM_ASK (so any shell, fish too, just runs a program), which prints a
+// newline, then ${VISUAL:-$EDITOR}: what the shell's own files print before
+// it is dropped with everything up to the last newline. A login shell that
+// isn't interactive doesn't read every file a tab's shell reads, though
+// (zsh -l reads ~/.zprofile, not ~/.zshrc, where many set EDITOR), so when
+// it finds none the machine is asked once more as a tab's shell starts
+// (EDITOR_ASK_AS). One exec an ask; each at most EDITOR_ASK_MS (an
+// interactive zsh with a prompt theme took 2-9 s on a busy Mac).
+export const EDITOR_ASK = 'RAM_ASK=\'printf "\\n%s" "${VISUAL:-$EDITOR}"\' exec "${SHELL:-/bin/sh}" -l -c \'/bin/sh -c "$RAM_ASK"\'';
+export const EDITOR_ASK_MS = 10000;
+// The second ask, in the shell as Herdr starts a tab's (it runs a tab's
+// argv in your interactive shell: a login one on a Mac and on other
+// machines, a plain interactive one on this computer when it's Linux):
+// FLAGS "-l -i" or "-i" (editorFlags()). TERM=dumb (a prompt theme starts
+// nothing), no keyboard (stdin /dev/null), and what an interactive shell
+// without a terminal says on stderr dropped.
+export const EDITOR_ASK_AS = flags => 'RAM_ASK=\'printf "\\n%s" "${VISUAL:-$EDITOR}"\' TERM=dumb exec "${SHELL:-/bin/sh}" '
+  + flags + ' -c \'/bin/sh -c "$RAM_ASK"\' < /dev/null 2> /dev/null';
+export const editorFlags = machine => machine || window()?.platform !== "linux" ? "-l -i" : "-i";
+// The machines whose shell answered in this run (each is asked once a run),
+// and the asks under way, by machine ("": this computer): an open meanwhile
+// waits for that ask instead of asking again (every copy of RAM shares
+// this module).
+const editorAnswered = new Set(), editorAsksOn = new Map();
+// The editors found, by machine, in shared EDITOR_FOUND ({ machine: editor
+// }), so one ask serves every copy, and kept with the shared state, so an
+// open after a restart takes the one kept while its machine is asked again
+// (this computer as RAM starts: editorEarly(); another machine at its first
+// open). An answer of none clears the one kept; a failed ask changes
+// nothing. One gone since is the tab's to say (NO_EDITOR). Read and
+// written as a Map is.
+export const EDITOR_FOUND = "ram.editor.found";
+const foundNow = () => { const v = shared(EDITOR_FOUND); return v && typeof v === "object" && !Array.isArray(v) ? v : {}; };
+const ownKey = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+export const editorsFound = {
+  get(m) { const v = foundNow(); return ownKey(v, m) && typeof v[m] === "string" && v[m] ? v[m] : undefined; },
+  set(m, editor) { setShared(EDITOR_FOUND, { ...foundNow(), [m]: editor }); },
+  delete(m) { const v = { ...foundNow() }; if (!ownKey(v, m)) return; delete v[m]; setShared(EDITOR_FOUND, v); },
+  clear() { setShared(EDITOR_FOUND, null); editorAnswered.clear(); },
+  get size() { return Object.keys(foundNow()).length; },
+};
+// While an ask has taken EDITOR_SLOW_MS, shared EDITOR_ASKING ({ id,
+// machine, at }) says so: the hint bar's words (editorAsking(); one left by
+// a copy that closed mid-ask is over once older than both asks could take).
+export const EDITOR_ASKING = "ram.editor.asking", EDITOR_SLOW_MS = 300;
+export const editorAsking = (v, now = Date.now()) => v && typeof v === "object" && v.id && now - (Number(v.at) || 0) < 2 * EDITOR_ASK_MS
+  ? `Asking ${v.machine ? `${v.machine}'s` : "your"} shell for $EDITOR\u2026` : null;
+let editorAsks = 0;
+// Machine M's shell asked ("": this computer), unless an ask of it is under
+// way (then that one's answer): first as a login shell, then, with none, as
+// a tab's shell starts. What it finds is kept for every copy; none clears
+// the one kept; a failed ask keeps nothing.
+function editorAsk(m) {
+  const under = editorAsksOn.get(m);
+  if (under) return under;
+  const ask = async script => {
+    const r = await hostExec("sh", ["-c", script], { ...(m ? { on: m } : {}), timeout: EDITOR_ASK_MS });
+    if (r?.code !== 0) return { editor: null, why: String(r?.stderr ?? "").trim().split("\n").pop() || `its shell ended with code ${r?.code}` };
+    return { editor: String(r.stdout ?? "").split("\n").pop().trim(), why: null };
+  };
+  const asked = async () => {
+    try {
+      let got = await ask(EDITOR_ASK);
+      if (got.editor === "") got = await ask(EDITOR_ASK_AS(editorFlags(m || null)));
+      if (got.editor !== null) editorAnswered.add(m);
+      if (got.editor) editorsFound.set(m, got.editor);
+      else if (got.editor === "") editorsFound.delete(m);
+      return got;
+    } catch (e) { return { editor: null, why: errorWords(e) }; }
+  };
+  // (The exec starts now; the ask is over for others once it answered,
+  // which is always after this line, even for an exec that throws at once.)
+  const p = asked().finally(() => { if (editorAsksOn.get(m) === p) editorAsksOn.delete(m); });
+  editorAsksOn.set(m, p);
+  return p;
+}
+// This computer's editor asked as RAM starts (the strip's copy, once a run:
+// one ask for every copy), behind, so the first open needn't wait: one
+// meanwhile waits for this ask, or takes the one kept from before.
+export function editorEarly() { if (!editorAnswered.has("")) editorAsk(""); }
+// Whether a terminal on MACHINE (null: this computer) has an editor, asked
+// of that machine before a tab opens for one: { editor } (its words, "":
+// neither $VISUAL nor $EDITOR set), or { editor: null, why } when an ask
+// itself failed (why in words). One kept answers at once (its machine not
+// yet asked in this run: asked again behind). CX (a task's): its timer puts
+// the ask on the hint bar once it's slow.
+export async function editorOn(machine = null, cx = null) {
+  const m = machine ?? "", known = editorsFound.get(m);
+  if (known) { if (!editorAnswered.has(m)) editorAsk(m); return { editor: known, why: null }; }
+  const id = `${Date.now()}:${++editorAsks}`;
+  let done = false, shown = false;
+  try {
+    cx?.timer?.after?.(EDITOR_SLOW_MS, () => {
+      if (done) return;
+      shown = true;
+      setShared(EDITOR_ASKING, { id, machine: machine ?? null, at: Date.now() });
+    });
+  } catch (_) { /* no hint: the ask goes on */ }
+  try { return await editorAsk(m); }
+  finally {
+    done = true;
+    if (shown && shared(EDITOR_ASKING)?.id === id) setShared(EDITOR_ASKING, null);
+  }
+}
+// What keeps a tab for the editor from opening (GOT: editorOn()'s answer),
+// in RAM's words for what went wrong; null when there's an editor.
+export const editorTrouble = got => got?.editor ? null : got?.why ? `couldn't ask for $EDITOR: ${got.why}` : NO_EDITOR_WORDS;
 // Whether this is a Mac (else RAM writes keys as Linux does).
 export const isMac = () => window()?.platform === "macos";
 // How RAM writes a key on screen, on this computer (keytext.js: every
@@ -260,7 +417,10 @@ export function finished(n, id = null) {
 // pointer is on, each { id, text, key, depth, overlay, from }: a part inside
 // another is one deeper, and a place's deepest shows (the panels' place, or a
 // dialog's). When the pointer comes onto a part, the parts as deep or deeper
-// are dropped, and so are other places'. FROM is the copy that drew it: after
+// are dropped (a part's leaving may never come: Herdr drops it while the
+// pointer is still inside the part's box, as after any key), but for deeper
+// ones it came onto in the same motion (entered: those are inside it), and
+// so are other places'. FROM is the copy that drew it: after
 // each of its renders the list follows what it drew (endHints()), so a part
 // that went away under the pointer (it never says it was left) goes, and one
 // whose words changed says the new ones. ALSO: the part's own hover handler,
@@ -317,19 +477,31 @@ function whose() {
   if (drawing) drawer = w;
   return w;
 }
+// The parts the pointer came onto in the motion going on, by id. One motion's
+// hover handlers run one after another, a part's before the part around it
+// (GPUI's bubble phase runs them in the reverse of the order they were
+// painted in, and a part's are painted before its children's: the vendored
+// gpui-pre's window.rs dispatch_mouse_event, div.rs paint; a part that moved
+// under a still pointer is told from paint, the part around it first), and
+// neither a timer nor a draw runs until they're all done: the first of them
+// after it ends it (each part come onto asks for a timer; a draw,
+// beginHints(); a part come onto with nothing new to show draws nothing).
+let entered = new Set();
 export function hint(el, id, text, key = "", depth = 0, also = null) {
   const { overlay, from } = whose();
   key = keyText(key);
   drawing?.set(id, { text, key });
   return el.on_hover((on, cx) => {
     also?.(on, cx);
+    if (on) { entered.add(id); cx.timer.after(0, () => { entered = new Set(); }); }
     const now = shared(HINT) ?? [], rest = now.filter(x => x.id !== id);
-    const next = on ? [...rest.filter(x => x.depth < depth && x.overlay === overlay), { id, text, key, depth, overlay, from }] : rest;
+    const next = on ? [...rest.filter(x => (x.depth < depth || (x.depth > depth && entered.has(x.id))) && x.overlay === overlay),
+      { id, text, key, depth, overlay, from }] : rest;
     if (JSON.stringify(next) !== JSON.stringify(now)) setShared(HINT, next);
   });
 }
 // A copy's render: beginHints() before it, endHints(cx) after it.
-export function beginHints() { drawing = new Map(); drawer = null; }
+export function beginHints() { drawing = new Map(); drawer = null; entered = new Set(); }
 export function endHints(cx) {
   const drawn = drawing, { from } = whose();
   drawing = null;
@@ -380,6 +552,17 @@ export function ago(ms, now = Date.now()) {
   if (s < 86400) return `${Math.floor(s / 3600)}h`;
   return `${Math.floor(s / 86400)}d`;
 }
+
+// A count as RAM writes it, its thousands parted by commas: 1,831. (Herdr's
+// engine has no locales: its toLocaleString("en-US") writes 1831.)
+export const commas = n => String(n).replace(/^-?\d+/, i => i.replace(/\B(?=(\d{3})+$)/g, ","));
+
+// What a failure says, for the person to read (E: what was thrown, or what a
+// promise was rejected with). Herdr puts the call's name before every host
+// error's own words (exec, readTextFile, writeTextFile, hc...: "`herdr.exec`:
+// comet-core took longer than 10 s and was stopped"; v0.1.21
+// crates/herdr-shell/src/engine/quickjs/host_modules.rs): only the words.
+export const errorWords = e => String(e?.message ?? e).replace(/^`[\w$/.-]+\.[\w$]+`: /, "");
 
 // /private/tmp and /tmp are the same folder on macOS (a program's own
 // folder may say the first), and a folder is the same with or without its

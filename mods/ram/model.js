@@ -1,6 +1,11 @@
 // Pure data mapping. Native unseen-done belongs to agents(), never to raw children.
 export const HISTORY_LIMIT = 64;
 export const HISTORY_AGE = 24 * 60 * 60 * 1000;
+// Two texts in RAM's one order, the same in Herdr's engine and in node: by
+// UTF-16 code unit, as < and sort() order them (localeCompare isn't the same
+// in both: Herdr's compares code points after NFC, node's by ICU's rules,
+// case aside, so "a" before "B" is 1 there and -1 in node).
+export const byText = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 export const normal = (status, child = false) => status === "error" ? "blocked"
   : child && status === "done" ? "idle" : status ?? null;
 
@@ -34,7 +39,7 @@ export function scene(spaceList, paneList, agentList, raw) {
     if (!added) break;
   }
   const blockers = list.filter(a => a.status === "blocked").sort((a, b) =>
-    (b.status_ms ?? 0) - (a.status_ms ?? 0) || a.address.localeCompare(b.address));
+    (b.status_ms ?? 0) - (a.status_ms ?? 0) || byText(a.address, b.address));
   const descendants = new Map();
   for (const a of list.filter(a => a.child)) {
     const seen = new Set();

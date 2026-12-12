@@ -43,10 +43,63 @@ export function command(t) {
   return { pid: fg.pid ?? t.pid ?? null, name: p.name || first || "command" };
 }
 
+// A terminal's command line, as the chip names it (comet.js trackLabel()):
+// its foreground program's argv, the program by its own name; "" unknown.
+export function commandLine(t) {
+  const fg = t?.foreground ?? {};
+  const argv = Array.isArray(fg.argv) && fg.argv.length ? fg.argv : Array.isArray(t?.argv) ? t.argv : [];
+  return execLine(argv);
+}
+// An argv as a command line: the program by its own name, then its words.
+export const execLine = argv => Array.isArray(argv) && argv.length ? [base(argv[0]), ...argv.slice(1).map(String)].join(" ") : "";
+
+// Commands comet saw start (R4h, Dec 11 2026; the owner: "heap takes time to
+// show right and comet shows in almost real time ... If something is faster
+// we should do that instead"): while comet's watcher runs, the strip's copy
+// asks comet-core which programs started in the terminals of the spaces
+// comet records (main.js execsJob()), each { pid, ppid, name, argv, argc, at,
+// ended } as comet-core gives it (NAME=… already hidden). A terminal whose
+// shell Herdr still has at its prompt (ATPROMPT) shows its shell's own child
+// (ppid: the shell, Herdr's foreground then) as its command at once (HELD:
+// { address: { pid, name, cmd, at, alive } }, main.js takeExecs()), in
+// PROCS with `comet: true`, until Herdr names what runs there (then it's
+// Herdr's, from when comet saw it start), an agent, or nothing runs: once
+// it ended (comet-core listed it ended), or Herdr, given time to name it,
+// still has the shell at its prompt (it ended before Herdr saw it, or it
+// was the prompt's own helper), it leaves at once, never kept as Done.
+// Herdr's terminals() stays the truth for which terminals there are.
+export function atPrompt(t) {
+  return Boolean(t && t.state !== "finished" && !agentish(t) && t.program?.shell === true
+    && !TOOL_LABELS.some(k => t.labels?.[k]) && Number.isInteger(t.foreground?.pid));
+}
+// Whether comet's exec E counts as a command (command()'s rules by its
+// name: not a program that waits for you, nor an interpreter alone, nor a
+// shell started with only its flags: Herdr has that one at its prompt too;
+// nor a hook the shell runs by itself, HOOKS).
+const SHELLS = new Set(["sh", "bash", "zsh", "dash", "fish", "ksh", "tcsh", "csh", "nu", "pwsh"]);
+// What a shell runs by itself at each prompt or cd, by the program and its
+// first word (null: any): mise's hook-env (every prompt and cd), zoxide's
+// add (a cd), starship (the prompt), direnv's export, atuin's history (before
+// and after each command), fnm's use (a cd). Herdr never has one in front.
+const HOOKS = new Map([["mise", ["hook-env", "hook-not-found"]], ["zoxide", ["add"]], ["starship", null], ["direnv", ["export"]],
+  ["atuin", ["history"]], ["fnm", ["use"]]]);
+export function execCounts(e) {
+  const first = base(e?.argv?.[0] ?? e?.name), name = base(e?.name), bare = s => s.replace(/[\d.]+$/, "");
+  if (!first && !name) return false;
+  const hook = HOOKS.has(first) ? HOOKS.get(first) : HOOKS.has(name) ? HOOKS.get(name) : undefined;
+  if (hook === null || hook?.includes(String(e?.argv?.[1] ?? ""))) return false;
+  if (WAITING.has(first) || WAITING.has(name) || WAITING.has(bare(first))) return false;
+  const alone = (Number(e?.argc) || e?.argv?.length || 0) <= 1, words = e?.argv ?? [], cut = Number(e?.argc) > words.length;
+  if ((SHELLS.has(bare(first)) || SHELLS.has(bare(name))) && !cut && words.slice(1).every(a => String(a).startsWith("-"))) return false;
+  return !((REPL.has(bare(first)) || REPL.has(bare(name))) && alone);
+}
+
 // The next PROCS from PREV (shared), TERMS (terminals()) and PANES. SHOWN: the
 // tab ids on screen now (their commands that ended are seen). LINES: the last
-// output lines read (Tail), kept with a command when it ends.
-export function track(prev, terms, paneList, shown, lines, now) {
+// output lines read (Tail), kept with a command when it ends. HELD: the
+// commands comet saw start that Herdr hasn't named yet (atPrompt()), by
+// terminal, or null.
+export function track(prev, terms, paneList, shown, lines, now, held = null) {
   const tabOf = new Map(paneList.filter(p => p.terminal).map(p => [p.terminal, p.tab]));
   const next = {};
   for (const t of terms) {
@@ -59,12 +112,22 @@ export function track(prev, terms, paneList, shown, lines, now) {
     if (agentish(t)) continue;
     const run = command(t), was = prev?.[t.address];
     if (run) {
-      next[t.address] = was && !was.done && was.pid === run.pid ? was
-        : { pid: run.pid, name: run.name, since: now, done: null, line: lines?.[t.address] ?? null };
+      // (One comet showed first is Herdr's now: its name and line, from when comet saw it start.)
+      const early = was && !was.done && was.comet ? was : null;
+      next[t.address] = was && !was.done && was.pid === run.pid && !early ? was
+        : { pid: run.pid, name: run.name, cmd: commandLine(t), since: early?.pid === run.pid ? early.since : now, done: null, line: lines?.[t.address] ?? null };
       continue;
     }
-    // Ended (or ended earlier) while you were looking at its tab: seen.
-    if (!was || shown.has(tab)) continue;
+    const e = held?.get(t.address);
+    if (e && atPrompt(t)) {
+      const early = was && !was.done && was.comet ? was : null;
+      next[t.address] = early && early.pid === e.pid && early.name === e.name && early.cmd === e.cmd ? early
+        : { pid: e.pid, name: e.name, cmd: e.cmd, since: early?.pid === e.pid ? early.since : e.at, done: null, line: lines?.[t.address] ?? null, comet: true };
+      continue;
+    }
+    // Ended (or ended earlier) while you were looking at its tab: seen. One
+    // only comet saw: it leaves (never Done).
+    if (!was || shown.has(tab) || was.comet) continue;
     next[t.address] = was.done ? was : { ...was, done: now, line: lines?.[t.address] ?? was.line ?? null };
   }
   return next;
@@ -96,7 +159,7 @@ export function procRows(state, spaceList, paneList, lines = {}, agents = null) 
     const s = where.s, at = where.i, tab = s.tabs[at];
     out.push({ address, pane: p.pane, space: s.id, space_name: s.name, machine: s.machine ?? null,
       tab: tab.id, tab_name: tab.name, tab_index: at + 1, status: e.done ? "done" : "working",
-      title: (e.done ? e.line : lines[address] ?? e.line) ?? "", program: { name: e.name },
+      title: (e.done ? e.line : lines[address] ?? e.line) ?? "", program: { name: e.name }, cmd: typeof e.cmd === "string" ? e.cmd : "",
       proc: true, child: false, since: e.since ?? 0, focused: false });
   }
   return out;

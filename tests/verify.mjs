@@ -14,11 +14,30 @@
 // Traveler or Night City layout, it checks their navigate marks too.
 import assert from "node:assert/strict";
 import { readFile, access, readdir } from "node:fs/promises";
-import { mkdtempSync, rmSync, realpathSync } from "node:fs";
+import { mkdtempSync, rmSync, realpathSync, mkdirSync, writeFileSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 // The strict Herdr stub (shared with bench-render.mjs and same-picture.mjs).
 import { STUB, harness } from "./stub.mjs";
+
+// Herdr's engine has no locales: there toLocaleString() writes a number as
+// toString() does (1831, never 1,831; a probe under herdr-app check, Dec
+// 2026: the PC's run saw Rift's "1831+"). Every check here runs with Herdr's.
+Number.prototype.toLocaleString = function () { return Number.prototype.toString.call(this); };
+// Nor does it collate: its localeCompare makes both texts NFC, then compares
+// them code point by code point, and answers -1, 0 or 1, whatever locale or
+// options it's given ("a" vs "B" is 1 there, -1 in node; a probe under
+// herdr-app check, Dec 2026). Every check here runs with Herdr's; node's own
+// (NODE_COLLATE) is kept for the checks that RAM's order is the same in both.
+const NODE_COLLATE = String.prototype.localeCompare;
+String.prototype.localeCompare = function (that) {
+  const a = [...String(this).normalize("NFC")], b = [...String(that).normalize("NFC")];
+  for (let i = 0; i < Math.min(a.length, b.length); i++) {
+    const d = a[i].codePointAt(0) - b[i].codePointAt(0);
+    if (d) return d < 0 ? -1 : 1;
+  }
+  return Math.sign(a.length - b.length);
+};
 
 // What a program these checks run keeps goes in this run's own folder, never
 // in your tools: zoxide's list (_ZO_DATA_DIR; Files' learn() runs zoxide add).
@@ -59,6 +78,19 @@ function editorRuns(argv, what, VAR = "EDITOR") {
   assert.deepEqual([two.status, two.stdout], [0, ["--wait", ...wants].map(a => `<${a}>`).join("")],
     `${what}: a $${VAR} with an argument (code --wait) runs that program with it, then the file`);
   assert.equal(own.stdout.trim(), String(own.pid), `${what}: the editor takes sh's place (exec), so quitting it ends the tab`);
+  // Neither $VISUAL nor $EDITOR set (the owner, Dec 9 2026: "The $EDITOR uses it if it's set. Otherwise just error
+  // message 'no $EDITOR found'"): no vi (or vim, or nano) in its place, stand-ins first on PATH would say so; the
+  // words on the tab, which waits for Enter so they can be read (here its input ends at once).
+  const none = spawnSync("sh", ["-c", argv[3], argv[4], ...args], { env: { PATH: `${viStandIns()}:${process.env.PATH}`, ...OWN_ENV }, encoding: "utf8", input: "" });
+  assert.deepEqual([none.status, none.stdout, none.stderr], [127, "", "no $EDITOR found\nPress Enter to close this tab.\n"],
+    `${what}: neither $VISUAL nor $EDITOR set: "no $EDITOR found" on the tab, no vi in its place (${JSON.stringify([none.stdout, none.stderr])})`);
+}
+// A folder of stand-ins for the editors a fallback would run (vi, vim, nano): each says it ran.
+function viStandIns() {
+  const dir = join(RUN_DIR, "vi-stand-ins");
+  mkdirSync(dir, { recursive: true });
+  for (const n of ["vi", "vim", "nano"]) writeFileSync(join(dir, n), `#!/bin/sh\necho "${n} ran: $*"\n`, { mode: 0o755 });
+  return dir;
 }
 // What same-picture.mjs runs with: everything this run has, and this run's own folder.
 const programEnv = extra => ({ ...process.env, ...OWN_ENV, ...extra });
@@ -173,7 +205,54 @@ async function load(path) {
 }
 const gitURL = await load("mods/ram/git.js");
 // The script every $EDITOR but the search window's and Files' runs (ui.js; editorRuns() runs it).
-const { EDITOR_SH } = await import(await load("mods/ram/ui.js"));
+const { EDITOR_SH, NO_EDITOR, editorsFound } = await import(await load("mods/ram/ui.js"));
+{
+  // Before a tab opens for the editor, RAM asks the terminal's machine for one (round 18, R3; the owner, Dec 10 2026:
+  // none, no tab): ${VISUAL:-$EDITOR} as its login shell ($SHELL -l) has them, in one exec. Run here for real, with a
+  // stand-in login shell that notes its arguments, talks as a login file may, and reads no login file of yours.
+  const UI = await import(await load("mods/ram/ui.js"));
+  const login = join(RUN_DIR, "login-shell"), said = join(RUN_DIR, "login-args");
+  writeFileSync(login, "#!/bin/sh\nprintf '%s\\n' \"$@\" > '" + said + "'\nprintf 'a login file talks'\n[ \"$1\" = -l ] && shift\nexec /bin/sh \"$@\"\n", { mode: 0o755 });
+  const ask = env => spawnSync("sh", ["-c", UI.EDITOR_ASK], { env: { PATH: process.env.PATH, ...OWN_ENV, SHELL: login, ...env }, encoding: "utf8" });
+  const one = ask({ EDITOR: "nvim -p" });
+  assert.deepEqual([one.status, one.stdout, readFileSync(said, "utf8").split("\n")[0]], [0, "a login file talks\nnvim -p", "-l"],
+    "the ask, for real: its login shell (-l) runs it; a newline, then the editor (what a login file says before it is dropped)");
+  assert.deepEqual([ask({ VISUAL: "code --wait", EDITOR: "vi" }).stdout.split("\n").pop(), ask({}).stdout.split("\n").pop()], ["code --wait", ""],
+    "$VISUAL before $EDITOR, as git reads them; neither: nothing");
+  // The second ask (round 18, R4: zsh -l reads ~/.zprofile, not ~/.zshrc, where the owner sets EDITOR), as a
+  // tab's shell starts: a stand-in shell that sets the editor only when interactive, as an rc file does, notes
+  // its arguments, TERM and what its stdin holds, and talks on stderr as an interactive shell without a terminal does.
+  const rc = join(RUN_DIR, "rc-shell"), rcSaid = join(RUN_DIR, "rc-args");
+  writeFileSync(rc, "#!/bin/sh\nprintf '%s\\n' \"$@\" \"TERM=${TERM-}\" > '" + rcSaid + "'\nIFS= read -r typed && printf 'stdin=%s\\n' \"$typed\" >> '" + rcSaid + "'\n"
+    + "printf 'zsh: no job control in this shell\\n' >&2\nprintf 'an rc file talks'\ni=\nwhile :; do case \"$1\" in -l) shift;; -i) i=1; shift;; *) break;; esac; done\n"
+    + "[ -n \"$i\" ] && EDITOR=nvim && export EDITOR\nexec /bin/sh \"$@\"\n", { mode: 0o755 });
+  const askAs = (flags, env = {}) => spawnSync("sh", ["-c", UI.EDITOR_ASK_AS(flags)], { env: { PATH: process.env.PATH, ...OWN_ENV, SHELL: rc, TERM: "xterm-256color", ...env },
+    input: "typed\n", encoding: "utf8" });
+  const first = spawnSync("sh", ["-c", UI.EDITOR_ASK], { env: { PATH: process.env.PATH, ...OWN_ENV, SHELL: rc, TERM: "xterm-256color" }, input: "typed\n", encoding: "utf8" });
+  assert.deepEqual([first.stdout.split("\n").pop(), readFileSync(rcSaid, "utf8").split("\n")], ["", ["-l", "-c", '/bin/sh -c "$RAM_ASK"', "TERM=xterm-256color", "stdin=typed", ""]],
+    "the first ask, for real: -l only, so an editor only an interactive shell sets isn't seen");
+  for (const flags of ["-l -i", "-i"]) {
+    const two = askAs(flags);
+    assert.deepEqual([two.status, two.stdout, two.stderr, readFileSync(rcSaid, "utf8").split("\n")],
+      [0, "an rc file talks\nnvim", "", [...flags.split(" "), "-c", '/bin/sh -c "$RAM_ASK"', "TERM=dumb", ""]],
+      `the second ask, for real (${flags}): TERM=dumb, stdin /dev/null (nothing typed reaches it), stderr dropped, the editor on the last line`);
+  }
+  assert.deepEqual([askAs("-l -i", { VISUAL: "code --wait" }).stdout.split("\n").pop(), UI.editorFlags("remote")], ["code --wait", "-l -i"],
+    "$VISUAL first there too; another machine: -l -i");
+  host.editorOut = "a login file talks\nLast login: Mon\nnvim -p";
+  assert.deepEqual(await UI.editorOn("remote"), { editor: "nvim -p", why: null }, "editorOn(): the last line, the rest a login file's");
+  host.editorOut = "a login file talks\n";
+  assert.deepEqual(await UI.editorOn(null), { editor: "", why: null }, "nothing after the last newline: no editor");
+  delete host.editorOut;
+  host.editorFails = "zsh: bad option";
+  assert.deepEqual([await UI.editorOn(null), UI.editorTrouble(await UI.editorOn(null)), UI.editorTrouble({ editor: "", why: null }), UI.editorTrouble({ editor: "hx", why: null })],
+    [{ editor: null, why: "zsh: bad option" }, "couldn't ask for $EDITOR: zsh: bad option", "no $EDITOR found", null], "a failed ask, and the words for each");
+  delete host.editorFails;
+  assert.deepEqual(host.editorAsks.slice(-5), ["remote", null, null, null, null], "each ask on its machine (none in the first: asked again as a tab's shell starts)");
+  editorsFound.clear();
+  host.editorAsks = [];
+}
+assert.equal(NO_EDITOR, "printf '%s\\n' 'no $EDITOR found' 'Press Enter to close this tab.' >&2; read -r _; exit 127", "(no $EDITOR: the owner's words, kept until Enter)");
 // RAM's jobs run on timers made through ui.js's WAKE (a copy's Ticker): here
 // those are kept (host.wakes: when each would run, its job) and never run by
 // themselves; a check runs a copy's jobs itself (tick(), gitJob() ...), as
@@ -214,6 +293,13 @@ const UIK = await import(await load("mods/ram/ui.js"));
 //    so a failure there is silent, as "d" was: its "yes" threw in render)
 // This cx (the tests') is the async kind: good anywhere but render.
 host.phase = "idle"; host.errors = [];
+// (R4f) Every notification of the run, whatever list a check keeps host.notes in now: the CATALYST check at the end
+// reads them all.
+{
+  let notes = host.notes;
+  host.allNotes = [notes];
+  Object.defineProperty(host, "notes", { get: () => notes, set: v => { notes = v; if (Array.isArray(v)) host.allNotes.push(v); }, enumerable: true, configurable: true });
+}
 const { cx, scoped, strictRender } = harness(host);
 // A part that lights on hover is redrawn at once only when GPUI keeps state
 // for it: it has an id, or a handler (Herdr's materializer then gives it
@@ -267,6 +353,9 @@ const CHECK_ICON = "mods/ram/icons/check.svg";
 // Every hint in a tree, written that way.
 const hintsIn = tree => flatten(tree).map(tip).filter(x => x !== undefined);
 const view = (role = {}) => { host.props = role; const v = new Ram(); v.init({}, cx); return v; };
+// (R6) A space's wait for one of CATALYST's tabs (shared ram.newtab.wait): the tabs it had; and the tabs it has.
+const waitedR6 = id => host.shared.get("ram.newtab.wait")?.[id]?.tabs;
+const tabsR6 = id => host.spaces.find(x => x.id === id)?.tabs.map(t => t.id);
 const layoutCalls = () => host.calls.filter(c => c.name.startsWith("layout."));
 // props() is one value in this fixture, so set each copy's own before it renders.
 // Every RAM copy's render runs as Herdr runs it: in the render phase, with a
@@ -275,6 +364,117 @@ strictRender(Ram);
 const R = (v, role) => { host.props = role; return v.render(cx); };
 // The hint bar's copy (role "hint": no timers, no command loop).
 const hintCopy = view({ role: "hint" });
+{
+  // The editor ask through editorOn() (round 18, R4): the second ask only after an empty first, as a tab's shell
+  // starts on each platform; a found editor kept per machine (the next open asks nothing), none or a failure not;
+  // a slow ask on the hint bar.
+  const UI = await import(await load("mods/ram/ui.js"));
+  const scripts = () => (host.editorScripts ?? []).map(x => x === UI.EDITOR_ASK ? "first" : x === UI.EDITOR_ASK_AS("-l -i") ? "-l -i" : x === UI.EDITOR_ASK_AS("-i") ? "-i" : x);
+  const fresh = () => { editorsFound.clear(); host.editorAsks = []; host.editorScripts = []; };
+  try {
+    fresh(); host.editor = ""; host.editorShell = "nvim";
+    assert.deepEqual([await UI.editorOn(null), scripts(), host.editorAsks], [{ editor: "nvim", why: null }, ["first", "-l -i"], [null, null]],
+      "a Mac: none in the login shell, then -l -i finds it");
+    assert.deepEqual([await UI.editorOn(null), scripts().length], [{ editor: "nvim", why: null }, 2], "the next open asks nothing");
+    assert.deepEqual([await UI.editorOn("remote"), scripts().slice(2), host.editorAsks.slice(2)], [{ editor: "nvim", why: null }, ["first", "-l -i"], ["remote", "remote"]],
+      "kept per machine: another machine is asked, -l -i there");
+    fresh(); host.platform = "linux";
+    assert.deepEqual([await UI.editorOn(null), await UI.editorOn("pc"), scripts()], [{ editor: "nvim", why: null }, { editor: "nvim", why: null }, ["first", "-i", "first", "-l -i"]],
+      "this computer on Linux: -i alone (a local tab's shell isn't a login one); another machine -l -i");
+    host.platform = "macos";
+    fresh(); host.editor = "hx"; delete host.editorShell;
+    assert.deepEqual([await UI.editorOn(null), scripts()], [{ editor: "hx", why: null }, ["first"]], "found at once: no second ask");
+    fresh(); host.editor = ""; host.editorShell = "";
+    assert.deepEqual([await UI.editorOn(null), await UI.editorOn(null), scripts()], [{ editor: "", why: null }, { editor: "", why: null }, ["first", "-l -i", "first", "-l -i"]],
+      "none either way: none, and asked again next time");
+    fresh(); host.editorFails = "zsh: bad option";
+    assert.deepEqual([await UI.editorOn(null), await UI.editorOn(null), scripts()], [{ editor: null, why: "zsh: bad option" }, { editor: null, why: "zsh: bad option" }, ["first", "first"]],
+      "a failed ask: no second ask, nothing kept (asked again)");
+    delete host.editorFails;
+    // A second ask that fails (host.editorShell null): why in words (its stderr is dropped), nothing kept.
+    fresh(); host.editor = ""; host.editorShell = null;
+    assert.deepEqual([await UI.editorOn(null), scripts(), editorsFound.size], [{ editor: null, why: "its shell ended with code 1" }, ["first", "-l -i"], 0],
+      "the second ask failing: said, nothing kept");
+  } finally { host.platform = "macos"; delete host.editorShell; delete host.editorFails; delete host.editor; }
+  {
+    // Slow: after EDITOR_SLOW_MS (300 ms) the hint bar says what the click waits for, over the pointer's words, and not
+    // after it answered; quick: nothing said.
+    fresh(); host.editor = "hx";
+    let fire = null, asked = [];
+    const tcx = { timer: { after: (ms, fn) => { asked.push(ms); fire = fn; } } };
+    let release; host.editorHold = new Promise(r => { release = r; });
+    const pending = UI.editorOn("remote", tcx);
+    assert.deepEqual([asked, host.shared.get(UI.EDITOR_ASKING) ?? null], [[300], null], "a timer for 300 ms; nothing said yet");
+    fire();
+    const said = host.shared.get(UI.EDITOR_ASKING);
+    host.shared.set("ram.hint", [{ id: "x", text: "a part's words", key: "", depth: 0, overlay: null, from: "@" }]);
+    assert.deepEqual([UI.editorAsking(said), textOf(R(hintCopy, { role: "hint" }))], ["Asking remote's shell for $EDITOR\u2026", ["Asking remote's shell for $EDITOR\u2026"]],
+      "slow: the hint bar says so, over the pointer's words");
+    release(); delete host.editorHold;
+    assert.deepEqual([await pending, host.shared.get(UI.EDITOR_ASKING), textOf(R(hintCopy, { role: "hint" }))], [{ editor: "hx", why: null }, null, ["a part's words"]],
+      "answered: gone");
+    host.shared.set("ram.hint", []);
+    fresh(); asked = [];
+    const quick = await UI.editorOn(null, tcx);
+    fire();
+    assert.deepEqual([quick, asked, host.shared.get(UI.EDITOR_ASKING)], [{ editor: "hx", why: null }, [300], null], "answered before 300 ms: nothing said");
+    asked = [];
+    await UI.editorOn(null, tcx);
+    assert.deepEqual(asked, [], "kept: no ask, no timer");
+    assert.deepEqual([UI.editorAsking({ id: "1", machine: null, at: Date.now() }), UI.editorAsking({ id: "1", machine: null, at: Date.now() - 2 * UI.EDITOR_ASK_MS }), UI.editorAsking(null)],
+      ["Asking your shell for $EDITOR\u2026", null, null], "this computer's words; one left by a copy that closed mid-ask is over in time");
+    fresh(); delete host.editor;
+  }
+  try {
+    // (Round 18, R4b.) One ask serves every copy: what it finds goes in shared ram.editor.found, and an open while an
+    // ask runs waits for that one (every copy shares ui.js). RAM's start asks this computer, behind (the strip's
+    // copy; not while herdr-app check runs init); a kept answer serves an open at once (one kept from before a
+    // restart: asked again behind, once a run); a later answer of none clears it; a failed ask changes nothing.
+    fresh(); host.editor = "hx";
+    let release; host.editorHold = new Promise(r => { release = r; });
+    host.checking = true; view({});
+    host.checking = false; view({ role: "side" });
+    // (R4c: waited for, so an ask that starts a moment late shows too; R4b's planted r4b-26 and r4b-27 lived on that.)
+    await settle();
+    assert.deepEqual(host.editorAsks, [], "herdr-app check runs init: nothing asked; nor does another copy as it starts");
+    view({});
+    await settle();
+    assert.deepEqual(host.editorAsks, [null], "RAM starts (the strip's copy): this computer asked, behind");
+    UI.editorEarly();
+    const meanwhile = UI.editorOn(null);
+    await settle();
+    assert.deepEqual(host.editorAsks, [null], "another start and an open meanwhile: no second ask (the open waits for this one)");
+    release(); delete host.editorHold;
+    assert.deepEqual([await meanwhile, host.shared.get(UI.EDITOR_FOUND), host.editorAsks], [{ editor: "hx", why: null }, { "": "hx" }, [null]],
+      "answered: the open has it; kept in shared state, for every copy");
+    UI.editorEarly();
+    assert.deepEqual([await UI.editorOn(null), host.editorAsks], [{ editor: "hx", why: null }, [null]], "then a start and an open ask nothing");
+    // Kept from before a restart (shared state outlives it; this run hasn't asked): an open takes it at once while
+    // its machine is asked again behind, and that answer replaces it.
+    const restart = kept => { fresh(); host.shared.set(UI.EDITOR_FOUND, kept); };
+    restart({ "": "vim", remote: "hx" }); host.editor = "nvim";
+    host.editorHold = new Promise(r => { release = r; });
+    const before = await UI.editorOn(null); await settle();
+    assert.deepEqual([before, host.editorAsks], [{ editor: "vim", why: null }, [null]], "kept from before a restart: at once, asked again behind");
+    view({});
+    assert.deepEqual(host.editorAsks, [null], "(the start meanwhile: that same ask)");
+    release(); delete host.editorHold; await settle();
+    assert.deepEqual([host.shared.get(UI.EDITOR_FOUND), await UI.editorOn(null), host.editorAsks], [{ "": "nvim", remote: "hx" }, { editor: "nvim", why: null }, [null]],
+      "its answer replaces the kept one; asked once a run");
+    const remote = await UI.editorOn("remote"); await settle();
+    assert.deepEqual([remote, host.editorAsks], [{ editor: "hx", why: null }, [null, "remote"]], "another machine's kept one: at once, asked at its first open");
+    assert.deepEqual([await UI.editorOn("remote"), host.editorAsks], [{ editor: "nvim", why: null }, [null, "remote"]], "(its answer kept; not asked again)");
+    // None later clears the kept one; a failed ask keeps it.
+    restart({ "": "vim" }); host.editor = ""; host.editorShell = "";
+    view({}); await settle();
+    assert.deepEqual([host.shared.get(UI.EDITOR_FOUND), host.editorAsks], [{}, [null, null]], "an answer of none (both asks): the kept one cleared");
+    restart({ "": "vim" }); host.editorFails = "zsh: bad option";
+    view({}); await settle();
+    const failed = await UI.editorOn(null); await settle();
+    assert.deepEqual([host.shared.get(UI.EDITOR_FOUND), failed, host.editorAsks], [{ "": "vim" }, { editor: "vim", why: null }, [null, null]],
+      "a failed ask: the kept one stays (and is asked again, behind)");
+  } finally { host.checking = false; delete host.editorHold; delete host.editorFails; delete host.editorShell; fresh(); delete host.editor; }
+}
 // A part's width as drawn, the least it takes: its w (or size), 0 for a flex_1 part (it takes
 // what's left), else its parts side by side (an h_flex adds them up with its gaps) or the
 // widest, plus padding and borders, capped by max_w. Text: 0.6 em a character (the fonts are
@@ -413,7 +613,22 @@ assert.equal(host.shared.get("ram.sp"), undefined, "SP is meta's: it hasn't show
 console.log("PASS: levels: meta and space, space by default; the map copy sizes the layout once per level; the space level keeps each space's BP");
 
 // ---- The strip (space level): the current space's tabs ------------------------------
-assert.deepEqual(textOf(withId(tree, "ram-strip-space")), ["0x01", "api"], "the strip starts with the space it shows");
+// (Round 18, the owner's name for RAM: the strip's top-left corner says CATALYST, in the look the
+// space's name had, instead of the space's address and name; its hint says the space you're in.
+// R4e, the owner: "the catalyst logo should be a bit bold. Beside it, it can still show the space
+// number": CATALYST in bold, and the space's number beside it as round 17 drew it before the name.)
+assert.deepEqual(textOf(withId(tree, "ram-strip-space")), ["CATALYST", "0x01"], "the strip starts with CATALYST and the space's number (not the space's name)");
+{
+  const corner = withId(tree, "ram-strip-space"), parts = corner.kids.filter(k => typeof k === "object");
+  assert.deepEqual([parts.length, op(parts[0], "text_color")?.[0], op(parts[0], "text_size")?.[0], op(parts[0], "font_bold") !== undefined,
+    op(parts[0], "font_semibold") !== undefined, op(parts[0], "truncate") !== undefined, op(corner, "max_w")?.[0], op(corner, "flex_none") !== undefined],
+    [2, "#ffb547", 12.5 * 1.25, true, false, true, 150 * 1.25, true],
+    "CATALYST in the space's name's look but bold (amber, 12.5 px a U), whole up to 150 px a U as the name was");
+  assert.deepEqual([idOf(parts[1]), op(parts[1], "text_color")?.[0], op(parts[1], "text_size")?.[0], op(parts[1], "flex_none") !== undefined,
+    op(parts[1], "font_bold") !== undefined || op(parts[1], "font_semibold") !== undefined, op(corner, "gap")?.[0]],
+    ["ram-strip-number", "#6fe3d3", 10.5 * 1.25, true, false, 6 * 1.25],
+    "beside it the space's number as round 17 drew it before the name (cyan, 10.5 px a U, plain, whole, 6 px a U apart)");
+}
 for (const tb of spaces[0].tabs) assert(withId(tree, `tabchip-${tb.id}`), tb.id);
 assert(!withId(tree, "tabchip-tab1-0"), "only the current space's tabs");
 assert.deepEqual(op(withId(tree, "tabchip-tab0-0"), "border_color"), ["#ffb547"], "the shown tab is amber");
@@ -463,19 +678,27 @@ assert.deepEqual(host.calls.at(-1), { name: "tab.rename", args: { id: "tab0-1" }
   const other = R(map, {});
   assert.deepEqual([textOf(withId(other, "ram-strip-space")), spaces[1].tabs.map(tb => Boolean(withId(other, `tabchip-${tb.id}`))),
     spaces[0].tabs.some(tb => withId(other, `tabchip-${tb.id}`)), tip(withId(other, "tab-new-s1"))?.startsWith("Push a frame: a new tab in web")],
-    [["0x02", "web"], [true, true], false, true], "web shown (the second space): its name, its own tabs and +, none of api's tabs");
+    [["CATALYST", "0x02"], [true, true], false, true], "web shown (the second space): CATALYST and its number, its own tabs and +, none of api's tabs");
+  assert.equal(tip(withId(other, "ram-strip-space")), "CATALYST \u00b7 you're in web (0x02) \u00b7 Click: credits  ^b R",
+    "its hint: CATALYST, the space you're in by its name and address, what a click does, the credits' key");
+  spaces.forEach((s, i) => { s.active = i === 2; });
+  const remote = R(map, {});
+  assert.deepEqual([textOf(withId(remote, "ram-strip-space")), tip(withId(remote, "ram-strip-space"))],
+    [["CATALYST", "0x03"], "CATALYST \u00b7 you're in ops (0x03) @remote \u00b7 Click: credits  ^b R"], "a space on another machine: its machine in the hint, as before");
   spaces.forEach((s, i) => { s.active = i === 0; });
   R(map, {}); await settle();
   host.shared.clear(); for (const [k, v] of sharedWas) host.shared.set(k, v);
 }
-// The views, top right: the clipboard's button, SP\u25b8 (the SP view) and BP\u25b8
+// The views, top right: the CPU and memory gauge (usage.js: its own checks
+// are with the clipboard's), the clipboard's button, SP\u25b8 (the SP view) and BP\u25b8
 // (the BP view), the one you're in lit, SP's mark amber and BP's white, and
 // nothing after them: RAM's settings are the side column's Settings button's
 // \u21e7-click now (round 17 part 3a1, C), so the strip's sliders button went.
 // b, P and follow are in the settings window (settings.js) and on their keys.
 const levels = textOf(withId(tree, "ram-levels"));
-assert.deepEqual(levels, ["mods/ram/icons/clipboard.svg", "SP\u25b8", "BP\u25b8"], levels);
-assert.deepEqual(withId(tree, "ram-levels").kids.map(idOf), ["ram-clip", "ram-level-meta", "ram-level-space"], "BP\u25b8 last");
+// (R4g: comet's icon left of the clipboard's, as comet is installed here: it always shows then, dim with nothing open.)
+assert.deepEqual(levels, ["CPU", "\u2026", "MEM", "\u2026", "mods/ram/comet.svg", "mods/ram/icons/clipboard.svg", "SP\u25b8", "BP\u25b8"], levels);
+assert.deepEqual(withId(tree, "ram-levels").kids.map(idOf), ["ram-usage", "ram-comet", "ram-clip", "ram-level-meta", "ram-level-space"], "BP\u25b8 last");
 assert(!withId(tree, "ram-settings-open") && !flatten(tree).some(n => n.kind === "svg" && n.kids[0] === "mods/ram/sliders.svg"),
   "no settings button on the strip (the side column's Settings opens RAM's with \u21e7)");
 assert.deepEqual(op(withId(tree, "ram-level-space"), "border_color"), ["#ffb547"], "the current view is lit");
@@ -903,6 +1126,42 @@ console.log("PASS: meta: the strip on top (tabs); under the terminal every space
   assert(textOf(withId(t2, "alloc-t2")).includes("Needs you"));
   inside(t2, 250, "wide");
   {
+    // A frame's &n fits its column on one line at 100 tabs and at 1000 (round 18's merge 2, as
+    // the PC's R10 did for HEAP's: "&100" at 11 * U needs 33 px, and the column was 26 * U,
+    // 32.5, so GPUI drew its last digit on a second line): as wide as the widest &n of the
+    // stick's frames (a character of the monospace font is 0.6 of its size; a whole px over
+    // that, for the rounding up of what's laid out), the same for each of its frames so their
+    // arrows line up; under 100, 26 * U as before; and every row still inside its stick, at the
+    // narrowest (160 px) too: the arrow and the blocks take what's left.
+    const api = spaces[0], second = api.tabs[1], indexWas = second.index;
+    const numCol = row => row?.kids.find(k => typeof k === "object" && k && k.kids?.some(x => typeof x === "string" && /^[&*]\d+$/.test(x)));
+    const cols = (t3, s) => s.tabs.map(tb => { const c = numCol(withId(t3, `frame-${tb.id}`)); assert(c, `(${tb.id}'s frame and its &n drawn)`); return c; });
+    const fits = col => { const text = col.kids.find(x => typeof x === "string"), size = op(col, "text_size")[0], w = op(col, "w")[0];
+      return { text, w, fits: w >= Math.ceil(text.length * 0.6 * size) + 1 }; };
+    const widths = (t3, list) => [...new Set(list.flatMap(s => cols(t3, s).map(c => op(c, "w")[0])))];
+    // (Each frame row measured itself: a half's rows are in its scroll area, flex_1, which inside()
+    // takes as no width.)
+    const rowsOver = t3 => { const w = op(withId(t3, "region-s0"), "w")[0];
+      return spaces.flatMap(s => s.tabs.map(tb => [tb.id, widthOf(withId(t3, `frame-${tb.id}`))])).filter(([, n]) => !(n <= w - 2 + 1e-9)); };
+    try {
+      for (const size of [{ width: 160 * 4 + 32 * 1.25 + 30 * 1.25 + 14 * 1.25 * 4, height: 340 }, { width: 1400, height: 340 }]) {
+        rams.size = size;
+        second.index = indexWas;
+        const t0 = RR();
+        assert.deepEqual([widths(t0, spaces), rowsOver(t0)], [[26 * 1.25], []], `every tab under 100 (${size.width} px): each frame's &n column 26 * U wide, as before, each frame row inside its stick`);
+        for (const tab of [100, 1000]) {
+          second.index = tab;
+          const t3 = RR(), mine = cols(t3, api).map(fits);
+          assert.deepEqual([mine.find(c => c.text.slice(1) === String(tab))?.fits, mine.every(c => c.fits), new Set(mine.map(c => c.w)).size, widths(t3, spaces.slice(1))],
+            [true, true, 1, [26 * 1.25]],
+            `${tab} tabs (${size.width} px): api's &${tab} fits its column on one line (${JSON.stringify(mine)}), each of its frames' as wide, the other sticks' as before`);
+          inside(t3, op(withId(t3, "region-s0"), "w")[0], `${tab} tabs, ${size.width} px`);
+          assert.deepEqual(rowsOver(t3), [], `${tab} tabs (${size.width} px): every frame row inside its stick's border (the arrow and the blocks take what &n leaves)`);
+        }
+      }
+    } finally { second.index = indexWas; rams.size = { width: 1400, height: 340 }; }
+  }
+  {
     // The gold pins under each stick and the main stick end inside its border wherever Herdr
     // lays them out (round 17 fix4c: they counted floor((w - 16) / 6), but a pin and its gap are
     // 3 * U each and their row 8 * U in from each side, so proj's stick's ran 14 points past its
@@ -1066,6 +1325,27 @@ assert(!withId(tree, "stack-tab0-0"), "tabs aren't in the stack any more");
 assert.deepEqual(textOf(withId(tree, "heap-t2")).slice(0, 2), ["&2", "Claude"]);
 assert.deepEqual(textOf(withId(tree, "heap-t1")).slice(0, 2), ["*1", "Claude"]);
 assert.equal(op(withId(tree, "heap-t1"), "h")[0], 26 * 1.25);
+// Its tab's column fits the tab's &n on one line, at 100 tabs and at 1000 (round 18, the PC's
+// R10: "&144" in a 30 px column drew its 4 on a second line): as wide as the widest one there
+// (a character of the monospace font is 0.6 of its size; a whole px over that, for the
+// rounding up of what's laid out), the same for every row so the names line up; under 100,
+// 30 px as before.
+{
+  const was = host.agents;
+  const refCols = t2 => sideHeapIds(t2).map(id => withId(t2, id).kids.find(k => typeof k === "object" && k.kids.some(x => typeof x === "string" && /^[&*]\d+$/.test(x))));
+  const sideHeapIds = t2 => flatten(withId(t2, "ram-heap")).map(idOf).filter(id => id?.startsWith("heap-"));
+  const fits = col => { const text = col.kids[0], size = op(col, "text_size")[0];
+    return { text, w: op(col, "w")[0], fits: op(col, "w")[0] >= Math.ceil(text.length * 0.6 * size) + 1 }; };
+  try {
+    assert.deepEqual([...new Set(refCols(R(side, { role: "side" })).map(c => op(c, "w")[0]))], [24 * 1.25], "every tab under 100: the column 30 px wide, as before");
+    for (const tab of [100, 1000]) {
+      host.agents = was.map(a => a.address === "t9" ? { ...a, tab_index: tab } : a);
+      const cols = refCols(R(side, { role: "side" })).map(fits);
+      assert.deepEqual([cols.find(c => c.text.slice(1) === String(tab))?.fits, cols.every(c => c.fits), new Set(cols.map(c => c.w)).size], [true, true, 1],
+        `${tab} tabs: its &${tab} fits its column on one line (${JSON.stringify(cols)}), every row's the same width`);
+    }
+  } finally { host.agents = was; }
+}
 const order = (t2, ...texts) => texts.map(x => flatten(t2).findIndex(n => n.kids.includes(x)));
 const ids = (t2, ...want) => want.map(id => flatten(t2).findIndex(n => idOf(n) === id));
 const [stackLabel, heapLabel] = order(tree, "STACK \u2193  4", "HEAP \u2191  5");
@@ -1732,6 +2012,38 @@ console.log("PASS: each level keeps its side column shown or hidden (b, ^b b), m
     try { await g.check(Z, cx); await new Promise(r => setTimeout(r, 80)); await settle(); } finally { host.execHook = null; }
     assert.deepEqual([g.git[Z], g.unsure.has(Z), [...new Set(host.execs.map(e => e.opts?.cwd))], host.watches], [null, false, ["/repo/z"], []],
       "status says it's a repository, then rev-parse that it isn't (its .git gone meanwhile): not a repository, nothing run in no folder");
+  }
+  {
+    // A worktree whose repository was deleted (round 18, the PC's R5: git 2.56 words it "gitfile
+    // does not point to a valid repository", which git.js took for unsure, so the folder got the
+    // fallback look every minute while the window was active): no repository, for good, in each
+    // git's words, as git says them (git 2.56.1, 2.17.6 to 2.45.4 and Apple's 2.54.0, run on such
+    // a worktree, Dec 2026; and no repository at all, or up to Linux's /tmp mount); another
+    // user's repository and the rest git refuses with stay unsure (looked at again by the clock).
+    const W = JSON.stringify([null, "/repo/gonewt"]);
+    const NO = [["git 2.56", "fatal: gitfile does not point to a valid repository: /repo/gonewt/.git\n"],
+      ["git 2.17 to 2.45", "fatal: not a git repository: /repo/main/.git/worktrees/gonewt\n"],
+      ["Apple's git 2.54", "fatal: not a git repository: (null)\n"],
+      ["no repository", "fatal: not a git repository (or any of the parent directories): .git\n"],
+      ["Linux's /tmp", "fatal: not a git repository (or any parent up to mount point /tmp)\nStopping at filesystem boundary (GIT_DISCOVERY_ACROSS_FILESYSTEM not set).\n"]];
+    const UNSURE = [["another user's", "fatal: detected dubious ownership in repository at '/repo/gonewt'\nTo add an exception for this directory, call:\n\n\tgit config --global --add safe.directory /repo/gonewt\n"],
+      ["a .git it can't open", "fatal: error opening '/repo/gonewt/.git': Permission denied\n"],
+      ["a .git that isn't a gitfile", "fatal: invalid gitfile format: /repo/gonewt/.git\n"],
+      ["a repository with a broken submodule (git 2.56: the submodule's .git, from the top)", "fatal: gitfile does not point to a valid repository: lib/sub/.git\n"],
+      ["a corrupt index", "error: bad signature 0x00000000\nfatal: index file corrupt\n"]];
+    const activeWas = host.active;
+    host.active = true;
+    try {
+      for (const [who, stderr, unsure] of [...NO.map(x => [...x, false]), ...UNSURE.map(x => [...x, true])]) {
+        host.execHook = (c, _a, o) => c === "git" && o?.cwd === "/repo/gonewt" ? { code: 128, stdout: "", stderr } : null;
+        const gw = new G();
+        try { await gw.check(W, cx); } finally { host.execHook = null; }
+        gw.keys = new Set([W]);
+        const due = gw.due(Date.now() + 61000);
+        assert.deepEqual([gw.git[W], gw.unsure.has(W), gw.common.looks.get(W)?.unsure, due.has(W)], [null, unsure, unsure, unsure],
+          `${who}: ${unsure ? "unsure: looked at again a minute on" : "not a repository, for good: no look a minute on (the window active)"}`);
+      }
+    } finally { host.active = activeWas; }
   }
   host.repoOut = null;
 }
@@ -2409,6 +2721,124 @@ console.log("PASS: Round 17 part 2c, G: Herdr's own write names in its home neve
     host.repoOut["/repo/h"].status = CLEAN;
     for (const g of trio) g.idle();
   }
+  // Round 18, the PC's R8 (scen-p5-25nd and its probe-idle-nd: 400 spaces, the SP view shown, the
+  // window inactive: ~6 renders a second for ~30 s, then none): a copy that comes to places it
+  // hasn't read yet, which other copies keep (the sticks shown for the first time, or again after
+  // spaces came while they were hidden), looked at each one itself, one after another (~28 s for
+  // 400 there, ~70 ms a git run), and every other copy took each look as it landed, a whole redraw
+  // at each of its ticks (every 250 ms while looks kept landing). It takes the looks a copy that
+  // keeps them made (one with them in view, not idle or closed: git.js kept()), and looks only at
+  // a place no such copy has looked at.
+  {
+    const common3 = new Common(), N3 = 40, MANY = "/many/";
+    const space3 = i => ({ id: `sm${i}`, name: `m${i}`, machine: null, folder: `${MANY}m${i}`, tabs: [] });
+    const sp3 = Array.from({ length: N3 }, (_, i) => space3(i)), keyOf = s => JSON.stringify([null, s.folder]);
+    // (Plain folders, as the PC's 400: git says each isn't a repository.)
+    const NOT = { code: 128, stdout: "", stderr: "fatal: not a git repository (or any of the parent directories): .git\n" };
+    const looksIn = () => host.execs.filter(e => e.command === "git" && e.args.includes("status") && String(e.opts?.cwd).startsWith(MANY)).map(e => e.opts.cwd);
+    // A copy's own cx, counting the draws it asks for.
+    const counting = () => { const c = { ...cx, n: 0, notify() { c.n++; } };
+      c.spawn = fn => { const p = fn(c); if (p?.then) p.catch(e => host.errors.push(e)); return { cancel() {} }; }; return c; };
+    const strip3 = new G({ polls: false, common: common3 }), side3 = new G({ polls: true, common: common3 });
+    host.execs = []; host.execHook = (c, a, o) => c === "git" && String(o?.cwd).startsWith(MANY) ? NOT : null;
+    for (const g of [strip3, side3]) g.saw(sp3, []);
+    strip3.tick(null, null, cx); await settle(); side3.tick(null, null, cx); await settle();
+    assert.deepEqual([looksIn().length, new Set(looksIn()).size, sp3.every(s => strip3.git[keyOf(s)] === null && side3.git[keyOf(s)] === null)], [N3, N3, true],
+      `(the strip's and the side column's copies: the ${N3} places looked at once, each not a repository)`);
+    // The sticks' copy, shown for the first time: its first draw and tick. Its looks, if any,
+    // land one at a time; the other copies tick between (every 250 ms: 40 ticks, 10 s).
+    const held = [];
+    host.execs = []; host.execHook = (c, a, o) => c === "git" && String(o?.cwd).startsWith(MANY) ? new Promise(r => held.push(() => r(NOT))) : null;
+    const sticks3 = new G({ polls: false, common: common3 }), [cs, cd] = [counting(), counting()];
+    // (Two draws before its tick, as Herdr may make.)
+    sticks3.saw(sp3, []); sticks3.saw(sp3, []); sticks3.tick(null, null, counting()); await settle();
+    for (let i = 0; i < 40; i++) { held.shift()?.(); await settle(); strip3.tick(null, null, cs); side3.tick(null, null, cd); await settle(); }
+    assert.deepEqual([looksIn().length, sp3.every(s => sticks3.git[keyOf(s)] === null && !sticks3.unsure.has(keyOf(s)))], [0, true],
+      `the sticks shown for the first time, with ${N3} places the other copies keep: no git run of their own, every place as those copies found it`);
+    assert.deepEqual([cs.n / 10, cd.n / 10], [0, 0], "the strip and the side column drawn again 0 times a second for it, over the 10 s after (each took a look a tick: 4 a second)");
+    // A place no copy has looked at yet (a new space, a new folder): looked at, once.
+    const fresh = space3(N3);
+    for (const g of [strip3, side3, sticks3]) g.saw([...sp3, fresh], []);
+    host.execHook = (c, a, o) => c === "git" && String(o?.cwd).startsWith(MANY) ? NOT : null;
+    sticks3.tick(null, null, cx); await settle(); strip3.tick(null, null, cx); side3.tick(null, null, cx); await settle();
+    assert.deepEqual([looksIn(), [strip3, side3, sticks3].map(g => g.git[keyOf(fresh)])], [[fresh.folder], [null, null, null]],
+      "a new place no copy has looked at: one look, every copy has it");
+    // Places whose latest look a copy made that doesn't keep them any more: looked at again by a
+    // copy new to them. That copy idle (the sticks hidden), closed, or the place out of its view.
+    const late = space3(N3 + 1);
+    host.execs = [];
+    sticks3.saw([...sp3, fresh, late], []); sticks3.tick(null, null, cx); await settle();
+    assert.deepEqual(looksIn(), [late.folder], "(the sticks' copy alone sees a place: it looks)");
+    sticks3.idle();
+    let newcomer = new G({ polls: false, common: common3 });
+    host.execs = []; newcomer.saw([late], []); newcomer.tick(null, null, cx); await settle();
+    assert.deepEqual(looksIn(), [late.folder], "its latest look by a copy that's idle now (the sticks hidden): a copy new to it looks itself");
+    newcomer.saw([], []); newcomer.tick(null, null, cx); await settle();
+    host.execs = []; let third = new G({ polls: false, common: common3 }); third.saw([late], []); third.tick(null, null, cx); await settle();
+    assert.deepEqual(looksIn(), [late.folder], "by a copy that has it out of view now (its spaces moved on): a copy new to it looks itself");
+    third.close();
+    host.execs = []; newcomer = new G({ polls: false, common: common3 }); newcomer.saw([late], []); newcomer.tick(null, null, cx); await settle();
+    assert.deepEqual(looksIn(), [late.folder], "by a copy that's closed: a copy new to it looks itself");
+    host.execs = []; third = new G({ polls: false, common: common3 }); third.saw([late], []); third.tick(null, null, cx); await settle();
+    assert.deepEqual([looksIn(), third.git[keyOf(late)]], [[], null], "by a copy that keeps it (in view, neither idle nor closed): taken, no look");
+    // A keeper that hasn't seen the spaces for over 30 s (one Herdr ended without its close(),
+    // as it may: crates/herdr-shell lifecycle.rs start_close()): a copy new to the place looks itself.
+    newcomer.sawAt -= 31000;
+    host.execs = []; let fourth = new G({ polls: false, common: common3 }); fourth.saw([late], []); fourth.tick(null, null, cx); await settle();
+    assert.deepEqual(looksIn(), [late.folder], "by a copy that hasn't seen the spaces for over 30 s: a copy new to it looks itself");
+    host.execHook = null;
+    for (const g of [strip3, side3, sticks3, newcomer, third, fourth]) g.idle();
+    // Something on its way where a copy comes to a place for the first time (round 18's review):
+    // the copy keeping it saw a command end there and looks; the look from before that doesn't
+    // do. (a) That look began before the newcomer's draw: it looks itself. (b) It began after:
+    // the newcomer waits for it and takes it as it lands. (c) It's due, not begun: it looks itself.
+    {
+      const R8D = "/repo/r8", K8 = JSON.stringify([null, R8D]), CLEAN8 = "# branch.oid abc\n# branch.head main\n";
+      const DIRTY8 = CLEAN8 + "1 .M N... 100644 100644 100644 h1 h2 a.ts\n";
+      host.repoOut = { ...(host.repoOut ?? {}), [R8D]: { top: R8D, common: `${R8D}/.git`, numstat: "1\t0\ta.ts\u0000", status: CLEAN8, ignored: "" } };
+      const s8 = [{ id: "s8", name: "r8", machine: null, folder: R8D, tabs: [{ id: "t8" }] }];
+      const at8 = busy => [{ pane: "p8", terminal: "x8", tab: "t8", cwd: R8D, status: null, program: busy ? { key: "cargo" } : { key: "zsh", shell: true } }];
+      const looks8 = () => host.execs.filter(e => e.command === "git" && e.args.includes("status") && e.opts?.cwd === R8D).length;
+      let hold8 = null;
+      const holding = () => { hold8 = null; host.execHook = (c, a, o) => c === "git" && a.includes("status") && o?.cwd === R8D && !hold8
+        ? new Promise(r => { hold8 = () => r({ code: 0, stdout: host.repoOut[R8D].status, stderr: "" }); }) : null; };
+      const common4 = new Common(), keeper = new G({ polls: false, common: common4 });
+      keeper.saw(s8, at8(true)); keeper.tick(null, null, cx); await settle();
+      assert.equal(keeper.git[K8]?.dirty, 0, "(the keeper: r8 clean, a command running there)");
+      // (a)
+      host.repoOut[R8D].status = DIRTY8; host.execs = []; holding();
+      keeper.saw(s8, at8(false)); keeper.tick(null, null, cx); await settle();
+      assert(hold8 && looks8() === 1, "(the command ended: the keeper looks, its look on its way)");
+      host.execHook = null;
+      const na = new G({ polls: false, common: common4 });
+      na.saw(s8, at8(false)); na.tick(null, null, cx); await settle();
+      hold8(); await settle();
+      assert.deepEqual([looks8(), na.git[K8]?.dirty, keeper.git[K8]?.dirty], [2, 1, 1],
+        "(a) the keeper's look began before the newcomer's draw: the newcomer looks itself, and has the change");
+      // (b)
+      host.repoOut[R8D].status = CLEAN8; host.execs = [];
+      const nb = new G({ polls: false, common: common4 });
+      nb.saw(s8, at8(false));
+      holding();
+      keeper.saw(s8, at8(true)); keeper.saw(s8, at8(false)); keeper.tick(null, null, cx); await settle();
+      assert(hold8, "(a command ran and ended again: the keeper's look on its way, begun after the newcomer's draw)");
+      host.execHook = null;
+      nb.tick(null, null, cx); await settle();
+      assert.deepEqual([looks8(), nb.deferred.has(K8)], [1, true], "(b) the newcomer waits for that look: none of its own");
+      hold8(); await settle(); await new Promise(r => setTimeout(r, 60)); await settle();
+      assert.deepEqual([looks8(), nb.git[K8]?.dirty, nb.deferred.size], [1, 0, 0], "(b) and takes it as it lands");
+      // (c)
+      host.repoOut[R8D].status = DIRTY8; host.execs = [];
+      keeper.saw(s8, at8(true)); keeper.saw(s8, at8(false));
+      assert(keeper.herdr.has(K8), "(the keeper drew a command's end there: a look due, its tick not come)");
+      const nc = new G({ polls: false, common: common4 });
+      nc.saw(s8, at8(false)); nc.tick(null, null, cx); await settle();
+      assert.deepEqual([looks8(), nc.git[K8]?.dirty], [1, 1], "(c) a look due by the keeper: the newcomer looks itself, and has the change");
+      keeper.tick(null, null, cx); await settle();
+      for (const g of [keeper, na, nb, nc]) g.idle();
+      delete host.repoOut[R8D];
+    }
+  }
   host.repoOut = null; host.execHook = null;
   for (const g of all) g.idle();
 }
@@ -2456,7 +2886,7 @@ console.log("PASS: Round 17 part 2c, I: one look a place for every copy");
   await g.check(K("old16", "/srv/o16"), cx); await g.check(K("old16", "/srv/o16"), cx); await settle();
   const said = host.notes.slice(notesWas);
   assert.deepEqual([g.git[K("old16", "/srv/o16")]?.dirty, host.versionAsks, said.map(n => [n.title, n.body, n.level])],
-    [1, [null, "old16"], [["old16's git is too old for RAM", "old16 has git 2.16.6; RAM needs git 2.17 or newer. Install a newer git there, or put one ahead of it on PATH.", "warning"]]],
+    [1, [null, "old16"], [["old16's git is too old for CATALYST", "old16 has git 2.16.6; CATALYST needs git 2.17 or newer. Install a newer git there, or put one ahead of it on PATH.", "warning"]]],
     "git 2.16 on old16: read (its dirty file), and said once, naming the machine, with what to do");
   const s16 = { id: "s16", name: "o16", machine: "old16", folder: "/srv/o16", tabs: [] };
   assert.deepEqual([g.summary(s16, []).repo?.top, Boolean(g.summary(s16, []).old)], ["/srv/o16", false], "(its repo is read: its git line as any)");
@@ -2464,7 +2894,7 @@ console.log("PASS: Round 17 part 2c, I: one look a place for every copy");
   await g.check(K("old11", "/srv/o11"), cx); await g.check(K("old11", "/srv/o11"), cx); await settle();
   const s11 = { id: "s11", name: "o11", machine: "old11", folder: "/srv/o11", tabs: [] }, sum11 = g.summary(s11, []);
   assert.deepEqual([g.git[K("old11", "/srv/o11")], sum11.old, sum11.tip, host.notes.slice(notesWas).length, host.versionAsks.filter(x => x === "old11").length],
-    [null, true, "old11 has git 2.11.4; RAM needs git 2.17 or newer", 2, 1],
+    [null, true, "old11 has git 2.11.4; CATALYST needs git 2.17 or newer", 2, 1],
     "git 2.11 on old11 (every read refused): its git line says it's too old (not \"Not a git repo\"), said once, its version asked once");
   // Its git updated: read as any, nothing more said.
   host.repoOut["/srv/o11"].git = "2.54.0"; host.gitVersions.old11 = "2.54.0";
@@ -2621,6 +3051,19 @@ assert(!hintsIn(at2).some(h => h.startsWith("Rift: what changed in every space")
     .filter(m => Number(m[1]) > 6 && Number(m[1]) < 86 && Number(m[2]) > 34 && Number(m[2]) < 42);
   assert.deepEqual(boxes.map(m => m[0]), [], "and no box drawn in it");
   assert(!svgText.includes("d rift toggle"), "its words neither");
+  // The drawing's strip starts with CATALYST too, bold, and beside it in cyan the number of the space it shows (web's
+  // 0x02: the main stick lights web, and its tabs are the strip's), as the strip draws it since R4e (R4f), before its
+  // first tab.
+  const tab1 = Number(svgText.match(/<rect x="([\d.]+)" y="9" width="[\d.]+" height="8" rx="0.8" fill="#0f1c15" stroke="#ffb547"\/>/)?.[1]);
+  const corner = [...svgText.matchAll(/<text x="([\d.]+)" y="([\d.]+)"[^>]*>([^<]*)<\/text>/g)]
+    .filter(m => Number(m[1]) < tab1 && Number(m[2]) > 9 && Number(m[2]) < 17).map(m => m[0]);
+  assert.deepEqual(corner, ['<text x="7" y="14.6" fill="#ffb547" font-weight="bold">CATALYST</text>', '<text x="29.2" y="14.6" fill="#6fe3d3" font-size="3.5">0x02</text>'],
+    "the drawing's corner: CATALYST bold in the name's amber, then the space's number in cyan");
+  assert(svgText.includes('<text x="9.5" y="60.1" fill="#ffb547">0x02</text><text x="21.5" y="60.1" fill="#ffb547">web</text>'),
+    "(the number is the space the drawing lights: web, 0x02)");
+  assert(Math.abs(3.5 / 4.2 - 10.5 / 12.5) < 0.01 && Math.abs(29.2 - (7 + 8 * 0.6 * 4.2) - 6 * 4.2 / 12.5) < 0.05,
+    "(the number's size and its gap as the strip's: 10.5 U to the name's 12.5, 6 U apart)");
+  assert(29.2 + 4 * 0.6 * 3.5 < tab1 && tab1 === 41.5, `(it ends before the first tab's chip, x ${tab1})`);
 }
 at2 = AS();
 // The main stick has no diff and no commit box of its own any more: they are
@@ -2703,6 +3146,20 @@ assert.equal(host.notes.length, 0);
     first.cwd = null; next.cwd = null;
     delete cmdMap.gitInfo.git[K("/repo/web")];
   }
+}
+{
+  // Herdr couldn't run herdr-app (R18-2): the card says Herdr's words, not the call's name Herdr puts
+  // before them ("`herdr.exec`: cannot run ..."), and nothing is left opening.
+  const hookWas = host.execHook;
+  host.execHook = (c, a, o) => c === "herdr-app" ? { then: (_ok, no) => no(new Error("cannot run herdr-app: No such file or directory (os error 2)")) }
+    : hookWas?.(c, a, o);
+  host.execs = []; host.notes = [];
+  try {
+    await send("git"); await settle();
+    assert.deepEqual([host.notes.map(n => [n.title, n.body, n.level]), host.shared.get("ram.opening")],
+      [[["Couldn't open lazygit", "cannot run herdr-app: No such file or directory (os error 2)", "error"]], null],
+      "herdr-app can't run: said in Herdr's words, nothing left opening");
+  } finally { host.execHook = hookWas; host.notes = []; host.execs = []; }
 }
 // Not a repo: GIT's dialog (role git-init) asks what lazygit would ask there, and
 // nothing opens yet.
@@ -3072,12 +3529,28 @@ console.log("PASS: ^b / and the space level's / search: the search window over t
   assert.equal(sv6.searchView.picked.size, 1);
   withId(R(sv6, props0), "search-row-0").handlers.on_click({ click_count: 1, modifiers: { platform: true } }, cx);
   assert.equal(sv6.searchView.picked.size, 0);
-  host.calls = []; host.closed = [];
-  withId(R(sv6, props0), "search-row-2").handlers.on_click({ click_count: 2, modifiers: {} }, cx);
+  // No editor on the terminal's machine (its login shell has neither
+  // $VISUAL nor $EDITOR: the owner, Dec 10 2026): no tab; the window stays
+  // and says so, in RAM's words for what went wrong.
+  host.calls = []; host.closed = []; host.editor = ""; host.editorAsks = []; editorsFound.clear();
+  withId(R(sv6, props0), "search-row-2").handlers.on_click({ click_count: 2, modifiers: {} }, cx); await settle(); await settle();
+  assert.deepEqual([host.calls.filter(c => c.name === "tab.new").length, host.closed, host.editorAsks, sv6.searchView.note],
+    [0, [], [null, null], { text: "no $EDITOR found", level: "bad" }], "no editor: no tab, the window stays and says \"no $EDITOR found\" (its machine asked, then asked as a tab's shell starts)");
+  host.editorFails = "zsh: no such file"; host.editorAsks = [];
+  withId(R(sv6, props0), "search-row-2").handlers.on_click({ click_count: 2, modifiers: {} }, cx); await settle();
+  assert.deepEqual([host.calls.filter(c => c.name === "tab.new").length, host.closed, sv6.searchView.note.text],
+    [0, [], "couldn't ask for $EDITOR: zsh: no such file"], "an ask that fails: no tab, said");
+  delete host.editorFails; delete host.editor;
+  const layoutR6 = host.shared.get("layout"); host.shared.set("layout", "ram"); host.shared.delete("ram.newtab.wait");
+  withId(R(sv6, props0), "search-row-2").handlers.on_click({ click_count: 2, modifiers: {} }, cx); await settle();
   assert.deepEqual(host.calls.at(-1), { name: "tab.new", args: { space: "s0", name: "main.rs", folder: "/repo/api",
-    argv: ["exec", "sh", "-c", S.EDIT_SH, "sh", "9", "src/main.rs"] } }, "a double-click opens it as ^e does, at its line");
-  assert.equal(S.EDIT_SH, 'eval "exec ${EDITOR:-vim} \\"+\\$1\\" \\"\\$2\\""', "the line first, as rg-fzf's ^e, the editor's words as git reads them");
+    argv: ["exec", "sh", "-c", S.EDIT_SH, "sh", "9", "src/main.rs"], focus: false } }, "a double-click opens it as ^e does, at its line (R7: in CATALYST unseen, focus: false; the strip shows it)");
+  assert.deepEqual(waitedR6("s0"), tabsR6("s0"), "(R6) in CATALYST its tab is waited for (to go at the end)");
+  host.shared.delete("ram.newtab.wait"); if (layoutR6 === undefined) host.shared.delete("layout"); else host.shared.set("layout", layoutR6);
+  assert.equal(S.EDIT_SH, '[ -n "${VISUAL:-$EDITOR}" ] || { ' + NO_EDITOR + '; }; eval "exec ${VISUAL:-$EDITOR} \\"+\\$1\\" \\"\\$2\\""',
+    "the line first, as rg-fzf's ^e, the editor's words as git reads them ($VISUAL, then $EDITOR); none: said, no vim");
   editorRuns(host.calls.at(-1).args.argv, "the search window's ^e");
+  editorRuns(host.calls.at(-1).args.argv, "the search window's ^e ($VISUAL first)", "VISUAL");
   assert.deepEqual(host.closed, ["o9"], "and the window closes");
   // Closing stops its run and keeps the search for this space.
   stops.length = 0;
@@ -3280,7 +3753,7 @@ console.log("PASS: the search window: results stream in from its run's files, ty
   T(); await settle();
   assert.deepEqual([runs, bats], [["/repo/web", "/repo/web/app"], [["/repo/web", "app/x.txt"]]], "the folder's search runs; the preview reads the repo's app/x.txt");
   assert.equal(sv.searchView.pv.get("/repo/web/app/x.txt")?.lines[0], "x", "kept by its whole path");
-  k("ctrl-e");
+  k("ctrl-e"); await settle();
   assert.deepEqual(host.calls.at(-1).args.folder, "/repo/web", "Ctrl-E opens it from where it was found");
   k("enter");
   assert.equal(host.clipboard, "x.txt", "Enter: its path from the folder you're in (the prompt's)");
@@ -3331,7 +3804,15 @@ console.log("PASS: the search window's options: \u2325v \u2325i \u2325p \u2325u 
   assert.equal(sv.searchView.rows.length, S.CHUNK + 3, "both chunks read in one look");
   assert.equal(sv.searchView.rows[7].file, "caf\ufffd.txt");
   host.execHook = hookBefore;
-  assert.equal(textOf(withId(T(), "search-count")).join(""), `${(S.CHUNK + 3).toLocaleString("en-US")}+ files`, "+: more than it kept");
+  assert.equal(textOf(withId(T(), "search-count")).join(""), `${UIK.commas(S.CHUNK + 3)}+ files`, "+: more than it kept");
+  {
+    // (Round 18, the PC's run: counts drawn without their commas in Herdr's engine.) A long list's
+    // count with its thousands parted by commas.
+    const rowsWas = sv.searchView.rows;
+    sv.searchView.rows = Array.from({ length: 1234 }, (_, i) => rowsWas[i % rowsWas.length]);
+    assert.equal(textOf(withId(T(), "search-count")).join(""), "1,234+ files", "1,234 files: written with its comma");
+    sv.searchView.rows = rowsWas;
+  }
   // Its size: as many rows as fit; the wheel scrolls (the cursor stays on screen),
   // page down jumps a screen.
   withId(T(), "search-list").handlers.on_size_change({ width: 700, height: 5 * 17 * 1.25 + 4 * 1.25 }, cx);
@@ -3641,8 +4122,34 @@ assert.deepEqual(S.STOP_SH.split("\n"), ['if [ -n "$1" ] && [ -d "$2" ] && [ ! -
   assert.equal(S.pathFor("/private/tmp/r/b.rs", "/tmp/r", "/tmp/r"), "b.rs", "a name given whole with /private");
   ({ v, k } = await fresh());
   host.calls = [];
-  k("ctrl-e");
+  k("ctrl-e"); await settle();
   assert.deepEqual(host.calls.at(-1)?.args?.argv, ["exec", "sh", "-c", S.EDIT_SH, "sh", "3", "./-dash.txt"]);
+  host.files = filesBefore;
+  host.execHook = null;
+}
+{
+  // Herdr's own failures (R18-2), in its words, not the call's name Herdr puts before them: the
+  // search's script stopped (it took too long), and a file's lines with no bat and a sed Herdr can't run.
+  const DIR = n => `/tmp/T/ram-search.H${String(n).padStart(5, "0")}`, refuse = words => ({ then: (_ok, no) => no(new Error(words)) });
+  let runs = 0;
+  host.execHook = (command, args) => {
+    if (command === "sh" && args[1] === S.RUN_SH) { runs++; return refuse("sh took longer than 30 s and was stopped"); }
+    if (command === "sh" && args[1] === S.STOP_SH) return { code: 0, stdout: "", stderr: "" };
+    if (command === "env" && args[1] === "bat") return { code: 127, stdout: "", stderr: "env: bat: No such file or directory\n" };
+    if (command === "sed") return refuse("cannot run sed: No such file or directory (os error 2)");
+    return null;
+  };
+  const filesBefore = host.files;
+  host.files = {};
+  host.shared.delete(S.SEARCH_LAST);
+  const p = { role: "search", at: 668, space: "s0", name: "api", machine: null, overlay: "o15", target: null, folder: "/repo/api", repo: "/repo/api" };
+  host.shared.set(S.SEARCH_TOP, 668);
+  const sv = view(p); await settle();
+  assert.deepEqual([runs, sv.searchView.error, textOf(R(sv, p)).includes("sh took longer than 30 s and was stopped")],
+    [1, "sh took longer than 30 s and was stopped", true], "the search couldn't run: Herdr's words, in the list");
+  assert.deepEqual(await sv.searchView.bat("src/a.rs", 1, 5, "/repo/api"), { a: 1, b: 5, lines: [], error: "cannot run sed: No such file or directory (os error 2)" },
+    "a file's lines Herdr can't show: its words");
+  host.props = p; sv.close(); await settle();
   host.files = filesBefore;
   host.execHook = null;
 }
@@ -3980,6 +4487,30 @@ console.log("PASS: the search window in ram-search's tab (a list, its terminal, 
     await feed(found());
   }
   assert.equal(rdirs.length, 1, "one folder for all of them");
+  {
+    // Herdr's own failures (R18-2), in its words, not the call's name Herdr puts before them: the
+    // plan can't be written (writeTextFile), the script can't run, undo's script can't run.
+    const refuse = words => ({ then: (_ok, no) => no(new Error(words)) }), writeWas = host.writeHook;
+    host.writeHook = (path, text, expected) => String(path).startsWith(`${RD}/plan-`) ? refuse("No space left on device (os error 28)")
+      : writeWas ? writeWas(path, text, expected) : undefined;
+    V().cursor = 2;
+    alt("alt-r"); await settle();
+    assert.equal(noteText(), "Skipped 1: \u00e9.ts (its plan couldn't be written: No space left on device (os error 28))", "its plan refused: Herdr's words");
+    host.writeHook = writeWas;
+    await feed(found());
+    replaceOut = refuse("sh took longer than 600 s and was stopped");
+    V().cursor = 2;
+    alt("alt-r"); await settle();
+    assert.equal(noteText(), "Skipped 1: \u00e9.ts (sh took longer than 600 s and was stopped)", "its script stopped: Herdr's words");
+    replaceOut = { code: 0, stdout: "1234 99\n", stderr: "" };
+    await feed(found());
+    undoOut = refuse("sh took longer than 600 s and was stopped");
+    V().cursor = 2;
+    alt("alt-r"); await settle(); alt("alt-z"); await settle();
+    assert.equal(noteText(), "Left 1 as it is: \u00e9.ts (sh took longer than 600 s and was stopped)", "undo's script stopped: Herdr's words");
+    undoOut = { code: 0, stdout: "", stderr: "" };
+    await feed(found());
+  }
   replaceOut = { code: 0, stdout: "1234 99\n", stderr: "" };
   // Nothing to change: the script isn't run.
   const nHelpers = helpers.length;
@@ -4079,7 +4610,7 @@ console.log("PASS: the search window in ram-search's tab (a list, its terminal, 
   assert.equal(noteText(), "Still searching: replace all waits for every line");
   host.files[`${DIR(runs.length)}/more`] = ""; host.files[`${DIR(runs.length)}/end`] = ""; await poll();
   alt("alt-a");
-  assert.equal(noteText(), `Over ${S.MAX_ROWS.toLocaleString("en-US")} lines: narrow the search to replace them all`);
+  assert.equal(noteText(), `Over ${UIK.commas(S.MAX_ROWS)} lines: narrow the search to replace them all`);
   assert.equal(V().ask, null);
   k("backspace"); await settle(); await feed(found());
   // Options: Alt-M match case, Alt-B whole words, Alt-L literal, each a button; the run gets them.
@@ -4982,6 +5513,28 @@ console.log("PASS: the search window's replace (Ctrl-R): ripgrep's JSON gives ea
   assert.deepEqual([lg.shareText(0.0001), lg.shareText(1), lg.sizeText(900), lg.sizeText(2048), lg.sizeText(3 * 1048576)],
     ["<0.1%", "100.0%", "900 B", "2.0 KB", "3.0 MB"]);
   assert.deepEqual([lg.visible("#292929"), lg.visible("#dea584")], ["#898989", "#dea584"], "the darkest colors are lifted to show on black");
+  // Ties (round 18): files of one size, languages of one size and count, the picker's kinds of
+  // one size come in RAM's one order (model.js byText(): by UTF-16 code unit), the same in
+  // Herdr's engine and in node. (They were sorted with localeCompare, which Herdr's engine
+  // answers by code point after NFC and node by ICU's rules, case aside: here Utils/ came after
+  // core/, in Herdr before it.) No file of RAM's sorts with localeCompare.
+  {
+    assert.equal("a".localeCompare("B"), 1, "(this run's localeCompare is Herdr's: \"a\" after \"B\", by code point)");
+    const tieTree = ["100644 blob u1       60\tcore/a.py", "100644 blob u2       60\tUtils/b.py", "100644 blob u3       60\tapi/c.py",
+      "100644 blob u4       60\tLICENSE", "100644 blob u5       60\tbin/run", "100644 blob u6       60\tCOPYING",
+      "100644 blob u7       40\tdocs/a.rst", "100644 blob u8       40\tnotes.txt", ""].join("\0");
+    const sorted = () => { const files = lg.parseTree(tieTree);
+      return [lg.summarize(files).map(l => [l.name, l.files.map(f => f.path)]), lg.others(files).map(o => o.key)]; };
+    const herdr = sorted(), was = String.prototype.localeCompare;
+    String.prototype.localeCompare = NODE_COLLATE;
+    let node;
+    try { node = sorted(); } finally { String.prototype.localeCompare = was; }
+    const want = [[["Python", ["Utils/b.py", "api/c.py", "core/a.py"]], ["no extension", ["COPYING", "LICENSE", "bin/run"]]], ["Text", "reStructuredText"]];
+    assert.deepEqual([herdr, node], [want, want], "ties in RAM's order (Python before no extension, Utils/ before api/ and core/, Text before reStructuredText), in Herdr's engine and in node alike");
+    for (const dir of ["mods/ram", `mods/${BAR}`, `mods/${BIG}`, `mods/${SMALL}`, "mods/ram-menu", "mods/ram-toast"])
+      for (const f of (await readdir(new URL(`${dir}/`, home))).filter(f => f.endsWith(".js")))
+        assert(!/\.localeCompare\s*\(/.test(await read(`${dir}/${f}`)), `${dir}/${f} sorts with no localeCompare (Herdr's engine collates otherwise than node: model.js byText())`);
+  }
   // The side column reads the repo on its tick (its one timer, woken as it
   // draws: round 17 part 2d2): git ls-tree at the repo's top, on its machine.
   host.shared.set("ram.zoom", "space"); host.shared.delete("ram.lang.include");
@@ -5142,12 +5695,25 @@ console.log("PASS: the search window's replace (Ctrl-R): ripgrep's JSON gives ea
   assert.deepEqual(textOf(withId(dt, "ram-dialog-hint")), ["\u2191\u2193", "choose", "\u23ce", "open in $EDITOR", "\u2190", "all languages", "Esc", "close"]);
   assert.equal(tip(withId(dt, "lang-file-0")), "src/main.rs: 1.2 KB \u00b7 Click: open it in $EDITOR, in a new tab");
   assert.equal(tip(withId(dt, "lang-back")), "All languages \u00b7 Click: back to the list  \u2190");
-  host.calls = []; host.closed = [];
+  // Neither $VISUAL nor $EDITOR on the space's machine (the owner, Dec 10
+  // 2026): no tab, RAM's notice says so, the dialog closes as a pick does.
+  host.calls = []; host.closed = []; host.notes = []; host.editor = ""; host.editorAsks = []; editorsFound.clear();
+  click(dt, "lang-file-1"); await settle(); await settle();
+  assert.deepEqual([host.calls, host.notes.map(n => [n.title, n.body, n.level]), host.closed, host.editorAsks],
+    [[], [["Couldn't open lib.rs", "no $EDITOR found", "error"]], ["oL"], [null, null]], "no editor: no tab, \"no $EDITOR found\" said, the dialog closed");
+  delete host.editor;
+  host.calls = []; host.closed = []; host.notes = [];
+  const layoutR6 = host.shared.get("layout"); host.shared.set("layout", "ram"); host.shared.delete("ram.newtab.wait");
   click(dt, "lang-file-1");
+  assert.deepEqual([host.calls, host.closed], [[], []], "(the machine asked first: nothing yet)");
+  await settle();
   assert.deepEqual(host.calls, [{ name: "tab.new", args: { space: "s0", folder: "/repo/api", name: "lib.rs",
-    argv: ["exec", "sh", "-c", EDITOR_SH, "sh", "src/lib.rs"] } }], "a file opens in $EDITOR in a new tab");
+    argv: ["exec", "sh", "-c", EDITOR_SH, "sh", "src/lib.rs"], focus: false } }], "a file opens in $EDITOR in a new tab (R7: unseen, focus: false; the strip shows it)");
+  assert.deepEqual(waitedR6("s0"), tabsR6("s0"), "(R6) in CATALYST its tab is waited for (to go at the end)");
+  host.shared.delete("ram.newtab.wait"); if (layoutR6 === undefined) host.shared.delete("layout"); else host.shared.set("layout", layoutR6);
   editorRuns(host.calls[0].args.argv, "LANG's file");
-  assert.deepEqual(host.closed, ["oL"], "and the dialog closes");
+  editorRuns(host.calls[0].args.argv, "LANG's file ($VISUAL first)", "VISUAL");
+  assert.deepEqual([host.closed, host.notes], [["oL"], []], "and the dialog closes");
   click(dt, "lang-back");
   assert(withId(R(dv, dprops("list")), "lang-row-0"), "← all: the list again");
   // The picker: a click includes a type in every repo's LANG; again leaves it out.
@@ -5201,7 +5767,7 @@ console.log("PASS: the search window's replace (Ctrl-R): ripgrep's JSON gives ea
     assert.deepEqual(rowsOf(nt, /^lang-file-\d+$/).map(n => textOf(n)), [["LICENSE", "300 B"], ["bin/deploy", "80 B"]],
       "their files, biggest first");
     host.calls = []; host.closed = [];
-    click(nt, "lang-file-1");
+    click(nt, "lang-file-1"); await settle();
     assert.deepEqual(host.calls, [{ name: "tab.new", args: { space: "s0", folder: "/repo/api", name: "deploy",
       argv: ["exec", "sh", "-c", EDITOR_SH, "sh", "bin/deploy"] } }], "one opens in $EDITOR, as any language's");
     const pv = view(dprops("ext")); await settle();
@@ -5335,6 +5901,19 @@ console.log("PASS: ^b g opens lazygit like GIT's click, at the repo (a folder th
   assert.deepEqual([textOf(withId(gt2, "git-error")), host.closed, textOf(withId(gt2, "git-create"))[1]],
     [["fatal: invalid initial branch name: 'a b'"], [], "Create a repo here"], "the error, the dialog, and Create again");
   initAnswer = { code: 0, stdout: "", stderr: "" };
+  {
+    // Herdr can't run git at all (R18-2): its words, not the call's name Herdr puts before them.
+    const hookWas = host.execHook;
+    host.execHook = (command, args, opts) => command === "git" && args[0] === "init"
+      ? { then: (_ok, no) => no(new Error("cannot run git: No such file or directory (os error 2)")) } : hookWas(command, args, opts);
+    gv = view(gp); await settle();
+    host.closed = [];
+    click(R(gv, gp), "git-create"); await settle();
+    gt2 = R(gv, gp);
+    assert.deepEqual([textOf(withId(gt2, "git-error")), host.closed], [["cannot run git: No such file or directory (os error 2)"], []],
+      "git couldn't be run: Herdr's words, and the dialog stays");
+    host.execHook = hookWas;
+  }
   // Open a recent repo: lazygit's list (but this folder and what isn't a repo any more).
   gv = view(gp); await settle();
   gkey("down");
@@ -5681,6 +6260,28 @@ raw.forEach((r, i) => { if (i < 10) r.status_ms = now - i * 1000; });
 show("s0", "tab0-0");
 host.shared.set("ram.bp", { s0: "tab0-0" }); host.shared.set("ram.frame", "s0"); host.shared.set("ram.sp", { space: "s0", tab: "tab0-0", pane: null });
 host.shared.set("ram.zoom", "space"); host.calls = [];
+// Round 18: two agents that began needing you in the same millisecond: follow takes SP to the
+// first by RAM's order of their addresses (model.js byText()), the same in Herdr's engine and in
+// node (it sorted them with localeCompare: by code point there, by ICU's rules, case aside, here).
+// The scene's blockers too (the first three blink), in the same order everywhere.
+{
+  const was = String.prototype.localeCompare, at = Date.now() - 5000;
+  const two = [["PC/t5", "s1", "web", "tab1-0"], ["laptop/t2", "s2", "ops", "tab2-0"]].map(([address, space, space_name, tab]) =>
+    ({ address, pane: `p-${address}`, space, space_name, tab, tab_name: "1", tab_index: 1, status: "blocked", title: "", program, focused: false }));
+  const tieScene = () => scene(spaces, panes, two, two.map(a => ({ address: a.address, status: "blocked", state: "live", status_ms: at, created_ms: 1, labels: {} })));
+  const picks = collate => {
+    String.prototype.localeCompare = collate;
+    try {
+      host.shared.set("ram.zoom", "meta"); host.shared.set("ram.follow", true); host.calls = [];
+      const d = tieScene();
+      view({}).follow(d, cx);
+      return [host.calls.filter(c => c.name === "agent.focus").map(c => c.args.terminal), d.blockers.map(a => a.address), [...d.blinking]];
+    } finally { String.prototype.localeCompare = was; host.shared.set("ram.follow", false); host.shared.set("ram.zoom", "space"); host.calls = []; }
+  };
+  const herdr = picks(was), node = picks(NODE_COLLATE);
+  assert.deepEqual([herdr, node], [[["PC/t5"], ["PC/t5", "laptop/t2"], ["PC/t5", "laptop/t2"]], [["PC/t5"], ["PC/t5", "laptop/t2"], ["PC/t5", "laptop/t2"]]],
+    "two agents asking in the same millisecond: follow goes to PC/t5 (RAM's order: code units), and the blockers in that order, in Herdr's engine and in node alike");
+}
 console.log("PASS: follow (the settings window, ^b f; the SP view only): SP to the agent waiting longest, waits while yours needs you, moves on once answered, never undoes your own pick, and goes straight back after the last answer (unless it closed or you moved), without missing an agent that asks again; in the BP view nothing moves, and coming back goes straight to the one waiting longest; SP\u25b8 turns red");
 
 // ---- RET: follow's return address, a dim mark on that frame while follow is away ------------
@@ -5813,10 +6414,10 @@ console.log("PASS: RET: while follow is away, a dim RET\u25b8 marks its return a
   pmTail.fn(cx); await settle();
   host.readOut = null;
   assert(tip(withId(pt, "heap-tB")).startsWith("Cargo: Running 48 tests \u00b7 web / 2 \u00b7 working") &&
-    tip(withId(pt, "heap-tB")).endsWith(" \u00b7 Click: peek at its output"), tip(withId(pt, "heap-tB")));
+    tip(withId(pt, "heap-tB")).endsWith(" \u00b7 Click: peek at its output \u00b7 Drag onto comet's icon: track it in comet \u00b7 Right-click: its menu"), tip(withId(pt, "heap-tB")));
   {
     const agentRow = flatten(pt).find(n => /^heap-t\d+$/.test(idOf(n) ?? ""));
-    assert(agentRow && tip(agentRow).endsWith(" \u00b7 Click: show it"), "an agent's row: a click shows it");
+    assert(agentRow && tip(agentRow).endsWith(" \u00b7 Click: show it \u00b7 Drag onto comet's icon: track it in comet \u00b7 Right-click: its menu"), "an agent's row: a click shows it");
   }
   // A click (or Enter) peeks at its output, over the tab you're on.
   host.calls = [];
@@ -5985,6 +6586,320 @@ console.log("PASS: RET: while follow is away, a dim RET\u25b8 marks its return a
 }
 console.log("PASS: commands in HEAP: a shell's command shows the moment it runs (not agents, sub-agents, tools or programs that wait for you), working with its last line, done until you look (or peek), and a click peeks at it; a program that runs as a plain process until its first report is an agent from then on (its command goes, never Done, in any copy, its tab on screen or not)");
 
+// ---- (R4h) HEAP's commands from comet-core while its watcher runs -------------------------------------------
+// (The owner, Dec 10 2026: "heap takes time to show right and comet shows in almost real time, so can we use that
+// underneath or no?") The strip's copy alone, on this Mac, while comet-core is there and something of comet's is open
+// (a mark, a space watched all the time, a comet pane), keeps one `comet-core execs [--after SEQ [--run RUN]] --wait
+// 20` call at a time: the first without --after, then --after the last answer's seq and --run its run once one
+// carried a run (cd6dce3, the engine installed, has none and refuses --run: bad_args); after no_engine, a refused
+// --after/--run or another run than the one asked about: afresh. watching false, an error, Linux, behind, nothing of
+// comet's open: Herdr's way alone, asked again when comet.mark or comet.always.at change or every 5 s, never in a
+// loop. A child of a terminal's shell (Herdr has it at its prompt) shows as its command at once (comet's name and
+// argv, NAME=… as comet-core hid it; not what the shell runs by itself, R4h2: its prompt's and a cd's hooks, its
+// first 2 s of setup), until Herdr names what runs there (then Herdr's, from when comet saw it
+// start), an agent, it's listed ended, or 1.5 s past its last sign of life with Herdr still at the prompt: it leaves,
+// never Done. The fake comet-core answers as cd6dce3 ("old": no run, --run refused) or as E6 ("run"), refuses what
+// the real one refuses, says no_engine while its engine is down and watching false while its watcher isn't running.
+{
+  const CM = await import(await load("mods/ram/comet.js")), pr = await import(await load("mods/ram/procs.js"));
+  const realNow = Date.now, savedShared = new Map(host.shared), hookWas = host.execHook, platformWas = host.platform;
+  let clock = realNow() - 5 * 60000;
+  Date.now = () => clock;
+  const tick = ms => { clock += ms; };
+  const BIN = "/home/tester/.local/bin/comet-core";
+  const X = { calls: [], mode: "old", run: 111, seq: 0, execs: [], watching: true, missing: false, hold: null };
+  const reply = o => ({ code: 0, stdout: JSON.stringify({ comet: 1, ...o }) + "\n", stderr: "" });
+  const refuse = (code, message, help = null) => ({ code: 1, stdout: JSON.stringify({ comet: 1, kind: "error", code, message, help, at: null }) + "\n", stderr: "" });
+  const fake = args => {
+    if (args[0] !== "execs") return refuse("bad_args", `no such command: ${args[0]}`);
+    if (X.mode === "noengine") return refuse("no_engine", "comet's engine isn't running (no socket)", "it runs as `comet-core serve`");
+    let after = null, run = null;
+    for (let i = 1; i < args.length; i += 2) {
+      const k = args[i], v = args[i + 1];
+      if (k === "--run" && X.mode === "old") return refuse("bad_args", "no such option: --run", "comet-core --help lists them");
+      if (!["--after", "--run", "--wait"].includes(k) || v === undefined) return refuse("bad_args", `no such option: ${k}`);
+      if (k !== "--wait" && !/^\d+$/.test(v)) return refuse("bad_args", `${k} wants a number, not ${v}`);
+      if (k === "--wait" && !/^\d+(\.\d+)?$/.test(v)) return refuse("bad_args", `--wait wants seconds, not ${v}`);
+      if (k === "--after") after = Number(v); else if (k === "--run") run = Number(v);
+    }
+    const runs = X.mode !== "old";
+    if (runs && run !== null && run !== X.run) after = null;
+    if (after !== null && after > X.seq) after = null;
+    const fresh = X.execs.filter(e => after === null || e.seq > after);
+    const skipped = after === null ? 0 : X.seq - after - fresh.length;
+    const head = { kind: "execs", seq: X.seq, ...(runs ? { run: X.run } : {}), at: Date.now(), watching: X.watching,
+      why: X.watching ? null : "comet's watcher isn't running: no comet view or space watched all the time wants it" };
+    return X.watching ? reply({ ...head, execs: fresh.map(e => ({ ...e })), skipped }) : reply({ ...head, execs: [], skipped: skipped + fresh.length });
+  };
+  host.execHook = (command, args, opts) => {
+    if (command !== BIN) return hookWas ? hookWas(command, args, opts) : undefined;
+    X.calls.push({ args, opts });
+    if (X.missing) return Promise.reject(new Error(`cannot run ${BIN}: No such file or directory (os error 2)`));
+    return X.hold ? X.hold.then(() => fake(args)) : Promise.resolve(fake(args));
+  };
+  const asked = () => X.calls.map(c => c.args.join(" "));
+  // An exec comet-core takes (in web &2's terminal tB unless said): numbered, at the clock's time now.
+  const born = (pid, ppid, argv, extra = {}) => {
+    const e = { seq: ++X.seq, at: Date.now(), pid, ppid, name: String(argv[0]).split("/").pop(), argv, argc: argv.length,
+      terminal: "tB", space: "s1", ended: null, ...extra };
+    X.execs.push(e);
+    return e;
+  };
+  const shellProg = { key: "shell", name: "zsh", shell: true, agent: false };
+  const term = { address: "tB", state: "live", created_ms: 9800, labels: {}, program: shellProg, foreground: { pid: 600, argv: ["zsh", "-i"] } };
+  raw.push(term);
+  panes.push({ pane: "pB", terminal: "tB", tab: "tab1-1", title: "zsh", status: null, focused: false, cwd: "/repo/web", program: shellProg });
+  const herdrSays = (program, argv, pid) => Object.assign(term, { program, foreground: { pid, argv } });
+  for (const k of ["ram.procs", "comet.mark", "comet.always.at", "comet.panes", "comet.open"]) host.shared.delete(k);
+  host.shared.set("ram.zoom", "space");
+  host.active = true; host.platform = "macos";
+  show("s0", "tab0-0");
+  try {
+    // ---- comet.js: the next call's arguments; an answer as RAM keeps it
+    assert.deepEqual([CM.execsArgs(null), CM.execsArgs({ seq: 7, run: null }), CM.execsArgs({ seq: 7, run: 1765400000123456 }), CM.execsArgs({ seq: -1, run: 5 })],
+      [["execs", "--wait", "20"], ["execs", "--after", "7", "--wait", "20"], ["execs", "--after", "7", "--run", "1765400000123456", "--wait", "20"], ["execs", "--wait", "20"]],
+      "the first without --after; --after the last seq, --run only once an answer carried one");
+    const kept = CM.execsOf({ watching: true, why: null, seq: 9, run: 5, skipped: 2, execs: [
+      { seq: 8, at: 1000, pid: 7, ppid: 6, name: "cargo", argv: ["cargo", "test"], argc: 2, terminal: "tB", space: "s1", ended: null },
+      { seq: 9, at: 1001, pid: "8", ppid: 6, name: "x", argv: [], terminal: "tB" }, { seq: 9, at: 1001, pid: 9, name: "y", argv: [] },
+      { seq: 9, at: 1002, pid: 10, ppid: null, name: "", argv: ["/bin/ls", "-l"], argc: 2, terminal: "tB", ended: 1003 }] });
+    assert.deepEqual(kept, { watching: true, why: null, seq: 9, run: 5, skipped: 2, list: [
+      { seq: 8, at: 1000, pid: 7, ppid: 6, name: "cargo", argv: ["cargo", "test"], argc: 2, terminal: "tB", space: "s1", ended: null },
+      { seq: 9, at: 1002, pid: 10, ppid: null, name: "ls", argv: ["/bin/ls", "-l"], argc: 2, terminal: "tB", space: null, ended: 1003 }] },
+      "an answer kept: entries with no terminal or no whole pid left out, a name from argv when it has none");
+    assert.equal(CM.execsOf({ watching: false, seq: 3, execs: [] }).run, null, "(cd6dce3's answer: no run)");
+    // ---- procs.js: which execs are commands, which terminals are at their prompt
+    const ex = (argv, argc = argv.length) => pr.execCounts({ name: String(argv[0]).split("/").pop(), argv, argc });
+    assert.deepEqual([ex(["cargo", "test"]), ex(["/usr/bin/git", "status"]), ex(["nvim", "x"]), ex(["less", "f"]), ex(["python3"]), ex(["python3.12", "x.py"]),
+      ex(["node"]), ex(["zsh"]), ex(["-zsh"]), ex(["zsh", "-l", "-i"]), ex(["bash", "build.sh"]), ex(["sh", "-c", "make"]), ex(["zsh", "-l"], 4), ex(["fzf"])],
+      [true, true, false, false, false, true, false, false, false, false, true, true, true, false],
+      "commands as command() counts them: not editors, pagers, fzf, an interpreter or a shell alone (a shell's script is one; a cut argv may hide one)");
+    // (R4h2) What a shell runs by itself at a prompt or a cd: mise's hook-env after every command (the owner's
+    // shell), zoxide's add on a cd, starship's prompt, direnv's export, atuin's history, fnm's use; typed, the same
+    // programs' other words are commands.
+    assert.deepEqual([ex(["/opt/homebrew/bin/mise", "hook-env", "--shell-pid", "600", "-s", "zsh", "--reason", "precmd"]), ex(["mise", "hook-not-found", "-s", "zsh", "--", "x"]),
+      ex(["zoxide", "add", "--", "/repo/web"]), ex(["starship", "prompt", "--status=0"]), ex(["direnv", "export", "zsh"]), ex(["atuin", "history", "start", "--", "make"]),
+      ex(["fnm", "use", "--silent-if-unchanged"]), ex(["mise", "install"]), ex(["zoxide", "query", "web"]), ex(["direnv", "allow"]), ex(["fnm", "install", "22"]),
+      pr.execCounts({ name: "mise", argv: [], argc: 3 })],
+      [false, false, false, false, false, false, false, true, true, true, true, true],
+      "a shell's own hooks (its prompt's, a cd's) are no command; those programs' other words are");
+    assert.deepEqual([pr.atPrompt(term), pr.atPrompt({ ...term, status: "idle" }), pr.atPrompt({ ...term, program: { key: "cargo", name: "Cargo" } }),
+      pr.atPrompt({ ...term, state: "finished" }), pr.atPrompt({ ...term, labels: { "ram.lazygit": "/r" } }), pr.atPrompt({ ...term, foreground: {} }), pr.atPrompt(undefined)],
+      [true, false, false, false, false, false, false], "at its prompt: a live shell Herdr names, no agent, no tool, its foreground's pid known");
+    {
+      // track() itself: a held command shows only while Herdr has that terminal's shell at its prompt.
+      const one = new Map([["tB", { pid: 1, name: "make", cmd: "make", at: 5, alive: 5 }]]), tabbed = [{ pane: "pB", terminal: "tB", tab: "tab1-1" }];
+      const nvim = { ...term, program: { key: "nvim", name: "Neovim", shell: false, agent: false }, foreground: { pid: 1, argv: ["nvim", "x"] } };
+      assert.deepEqual([pr.track({}, [term], tabbed, new Set(), {}, 9, one).tB?.comet, pr.track({}, [nvim], tabbed, new Set(), {}, 9, one).tB],
+        [true, undefined], "track(): held, shown while the shell is at its prompt; not once Herdr has another program in front (an editor: no command)");
+    }
+
+    // ---- When it asks: nothing of comet's open, Linux, behind, comet-core missing: nothing
+    const sv = view({});
+    sv.size = { width: 1600, height: 74 };
+    sv.ticks.stop();
+    sv.cometEngine = true;
+    assert.deepEqual([sv.execsJob(cx), asked()], [Infinity, []], "nothing of comet's open (no mark, none watched all the time, no comet pane): nothing asked, no time");
+    host.shared.set("comet.mark", { space: "s1", at: 5 });
+    host.platform = "linux";
+    assert.deepEqual([sv.execsJob(cx), asked()], [Infinity, []], "Linux (no watcher there): nothing");
+    host.platform = "macos"; host.active = false;
+    assert.deepEqual([sv.execsJob(cx), asked()], [Infinity, []], "the window behind: nothing");
+    host.active = true; sv.cometEngine = false;
+    assert.deepEqual([sv.execsJob(cx), asked()], [Infinity, []], "comet-core missing (its always answer said): nothing");
+    sv.cometEngine = true;
+    // ---- The first call, without --after, one at a time; cd6dce3's answer (no run)
+    let go = null;
+    X.hold = new Promise(r => { go = r; });
+    assert.equal(sv.execsJob(cx), Infinity, "(a call on its way: its landing wakes the timer)");
+    assert.deepEqual([asked(), X.calls[0]?.opts?.timeout], [["execs --wait 20"], 30000], "a mark: the first call, without --after, Herdr's wait 30 s (its own 20 and some)");
+    sv.execsJob(cx); tick(60000); sv.execsJob(cx); await settle();
+    assert.deepEqual(asked(), ["execs --wait 20"], "one call at a time, however long it waits");
+    tick(-60000);
+    X.hold = null; go(); await settle();
+    assert.deepEqual([sv.execsCursor, sv.execsOn], [{ seq: 0, run: null }, true], "cd6dce3's answer: its seq kept, no run");
+    sv.execsJob(cx); await settle();
+    assert.deepEqual(asked().slice(1), [], "the next one EXECS_GAP after the last landed, not at once");
+    tick(250); sv.execsJob(cx); await settle();
+    assert.deepEqual(asked().slice(1), ["execs --after 0 --wait 20"], "then --after its seq, no --run (cd6dce3 refuses it)");
+
+    // ---- A command typed in web &2 (tB's shell, pid 600): HEAP shows it at once, as comet-core names it
+    tick(1000);
+    const cargo = born(700, 600, ["cargo", "test", "--", "GITHUB_TOKEN=\u2026"]);
+    tick(250); sv.execsJob(cx); await settle();
+    let e = host.shared.get("ram.procs")?.tB;
+    assert.deepEqual(e && [e.pid, e.name, e.cmd, e.since, e.done, e.comet], [700, "cargo", "cargo test -- GITHUB_TOKEN=\u2026", cargo.at, null, true],
+      "the shell's child shows at once: comet's name and argv (NAME=\u2026 as comet-core hid it), from when comet saw it start");
+    assert.deepEqual([asked().at(-1), sv.execsCursor], ["execs --after 0 --wait 20", { seq: 1, run: null }], "(its seq kept for the next call)");
+    show("s1", "tab1-0");
+    const ps = view({ role: "side" });
+    ps.size = { width: 340, height: 900 };
+    assert.deepEqual(textOf(withId(R(ps, { role: "side" }), "heap-tB")), ["&2", "cargo", "", "Working"], "HEAP's row: working, before Herdr names it");
+    // Herdr catches up (its program, Cargo): Herdr's from then on, from when comet saw it start.
+    tick(300); herdrSays({ key: "cargo", name: "Cargo", shell: false, agent: false }, ["cargo", "test"], 700);
+    sv.trackProcs();
+    e = host.shared.get("ram.procs").tB;
+    assert.deepEqual([e.name, e.cmd, e.since, e.done, "comet" in e, sv.execsHeld.has("tB")], ["Cargo", "cargo test", cargo.at, null, false, false],
+      "Herdr names it: Herdr's name and command line, the start comet saw, comet's hold gone");
+    assert.deepEqual(textOf(withId(R(ps, { role: "side" }), "heap-tB")), ["&2", "Cargo", "", "Working"]);
+    tick(5000); herdrSays(shellProg, ["zsh", "-i"], 600); sv.trackProcs();
+    assert(host.shared.get("ram.procs").tB?.done, "it ends where you aren't looking: Done, Herdr's way (unchanged)");
+    show("s1", "tab1-1"); sv.trackProcs(); show("s1", "tab1-0");
+    assert.equal(host.shared.get("ram.procs").tB, undefined, "(seen)");
+
+    // ---- A quick one listed ended: nothing shows
+    tick(1000); born(701, 600, ["ls"], { ended: Date.now() + 5 });
+    tick(250); sv.execsJob(cx); await settle();
+    assert.deepEqual([host.shared.get("ram.procs").tB, sv.execsHeld.size], [undefined, 0], "listed ended: it leaves at once (nothing shows)");
+    // ---- (R4h2) What the shell runs by itself: a prompt's hook after a cd or an empty Enter (mise's hook-env, the
+    // owner's shell: after every command), a new terminal's setup: nothing shows (Herdr's way); a command typed later does
+    tick(1000); born(730, 600, ["/opt/homebrew/bin/mise", "hook-env", "--shell-pid", "600", "-s", "zsh", "--reason", "chpwd"]);
+    tick(20); born(731, 600, ["zoxide", "add", "--", "/repo/web"]);
+    tick(250); sv.execsJob(cx); await settle();
+    assert.deepEqual([host.shared.get("ram.procs").tB, sv.execsHeld.size], [undefined, 0], "a cd's hooks (mise's hook-env, zoxide's add): no command, nothing shows");
+    const madeWas = term.created_ms;
+    try {
+      term.created_ms = Date.now();
+      tick(300); born(732, 600, ["/opt/homebrew/bin/brew", "shellenv"]);
+      tick(1400); born(733, 600, ["gitstatusd-darwin-arm64", "-G", "v1.5.4"]);
+      tick(250); sv.execsJob(cx); await settle();
+      assert.deepEqual([host.shared.get("ram.procs").tB, sv.execsHeld.size], [undefined, 0], "a terminal's first 2 s (its shell's setup): nothing shows");
+      tick(51); const typed = born(734, 600, ["make", "lint"]);
+      tick(250); sv.execsJob(cx); await settle();
+      assert.deepEqual([host.shared.get("ram.procs").tB?.pid, typed.at - term.created_ms], [734, 2001], "2 s on: a command shows");
+      tick(1500); sv.execsJob(cx); await settle();
+      assert.equal(host.shared.get("ram.procs").tB, undefined, "(it leaves: Herdr never named it)");
+    } finally { term.created_ms = madeWas; }
+    // ---- One Herdr never names (it ended unseen, or the prompt's helper): 1.5 s on it leaves, never Done
+    tick(1000); const make = born(702, 600, ["make"]);
+    tick(250); sv.execsJob(cx); await settle();
+    assert.equal(host.shared.get("ram.procs").tB?.name, "make", "shown at once");
+    assert.equal(sv.execsJob(cx), Date.now() + 250, "(the job's next time: its next call, 250 ms on, before the held one's end)");
+    assert.equal(sv.heldDue(), make.at + 1500, "held until 1.5 s past its start");
+    tick(make.at + 1500 - Date.now() - 1); sv.trackProcs();
+    assert.equal(host.shared.get("ram.procs").tB?.name, "make", "(a moment before: still there)");
+    tick(1); sv.execsJob(cx); await settle();
+    assert.deepEqual([host.shared.get("ram.procs").tB, sv.execsHeld.size], [undefined, 0], "Herdr still at the prompt 1.5 s on: it leaves (its tab off screen: never Done)");
+    // ---- A program it starts says it still runs
+    tick(1000); const make2 = born(703, 600, ["make", "-j8"]);
+    tick(250); sv.execsJob(cx); await settle();
+    tick(900); born(704, 703, ["cc", "-c", "a.c"]);
+    tick(100); sv.execsJob(cx); await settle();
+    tick(1600 - (Date.now() - make2.at)); sv.trackProcs();
+    assert.deepEqual([host.shared.get("ram.procs").tB?.name, host.shared.get("ram.procs").tB?.cmd], ["make", "make -j8"],
+      "its child's exec 1 s on: still shown 1.6 s after it started (not the child's name)");
+    tick(1500); sv.execsJob(cx); await settle();
+    assert.equal(host.shared.get("ram.procs").tB, undefined, "1.5 s after that child: gone");
+    // ---- Not this shell's child, an agent's terminal, not a command, a pipe, a new program in the held process
+    tick(1000); born(705, 999, ["rustc", "x.rs"]); born(706, 1, ["cargo", "build"], { terminal: "t6" });
+    born(707, 600, ["nvim", "x"]); born(708, 600, ["python3"]); born(709, 600, ["zsh", "-l"]);
+    tick(250); sv.execsJob(cx); await settle();
+    assert.deepEqual([host.shared.get("ram.procs").tB, host.shared.get("ram.procs").t6, sv.execsHeld.size], [undefined, undefined, 0],
+      "another process's child, an agent's terminal (t6: its row stays the agent's), an editor, a REPL, a shell: none");
+    assert.deepEqual(textOf(withId(R(ps, { role: "side" }), "heap-t6")).at(-1), "Needs you", "(the agent's row unchanged)");
+    tick(1000); born(710, 600, ["cargo", "test"]); tick(3); born(711, 600, ["tee", "log"]);
+    tick(250); sv.execsJob(cx); await settle();
+    assert.deepEqual([host.shared.get("ram.procs").tB?.pid, host.shared.get("ram.procs").tB?.cmd], [710, "cargo test"], "a pipe: its first program");
+    tick(1500); sv.execsJob(cx); await settle();
+    tick(1000); const env = born(712, 600, ["env", "FOO=\u2026", "cargo", "build"]);
+    tick(250); sv.execsJob(cx); await settle();
+    assert.equal(host.shared.get("ram.procs").tB?.cmd, "env FOO=\u2026 cargo build", "env first, as comet-core names it");
+    tick(20); born(712, 600, ["cargo", "build"]);
+    tick(250); sv.execsJob(cx); await settle();
+    e = host.shared.get("ram.procs").tB;
+    assert.deepEqual([e.pid, e.name, e.cmd, e.since], [712, "cargo", "cargo build", env.at], "the same process's new program takes its place, from its start");
+    tick(20); born(712, 600, ["cargo", "build"], { ended: Date.now() });
+    tick(250); sv.execsJob(cx); await settle();
+    assert.equal(host.shared.get("ram.procs").tB, undefined, "that process listed ended: gone at once");
+    // ---- An engine with runs (E6) installed meanwhile: an answer with a run never asked about is answered afresh
+    X.mode = "run";
+    tick(250); sv.execsJob(cx); await settle();
+    const s0 = X.seq;
+    assert.deepEqual([asked().at(-1), sv.execsCursor], [`execs --after ${s0} --wait 20`, null],
+      "the first answer with a run after an --after without one: asked again afresh (its numbers may not be the ones asked about)");
+    tick(250); sv.execsJob(cx); await settle();
+    assert.deepEqual([asked().at(-1), sv.execsCursor], ["execs --wait 20", { seq: s0, run: 111 }], "afresh: its seq and run kept");
+    tick(250); sv.execsJob(cx); await settle();
+    assert.equal(asked().at(-1), `execs --after ${s0} --run 111 --wait 20`, "then --after and --run");
+    // serve starts again (another run, numbers from 1): answered as without --after, then afresh.
+    X.run = 222; X.seq = 0; X.execs = [];
+    tick(1000); born(720, 600, ["cargo", "check"]);
+    tick(250); sv.execsJob(cx); await settle();
+    assert.deepEqual([asked().at(-1), sv.execsCursor, host.shared.get("ram.procs").tB?.name], [`execs --after ${s0} --run 111 --wait 20`, null, "cargo"],
+      "a restart: the answer's run isn't the one asked about: its command shown, the next call afresh");
+    tick(250); sv.execsJob(cx); await settle();
+    tick(250); sv.execsJob(cx); await settle();
+    assert.deepEqual(asked().slice(-2), ["execs --wait 20", "execs --after 1 --run 222 --wait 20"], "afresh, then --after the new run's seq with its run");
+    tick(1500); sv.execsJob(cx); await settle();
+    // ---- The watcher stops: Herdr's way; asked again when comet.mark or comet.always.at change, or 5 s on
+    X.watching = false;
+    tick(250); sv.execsJob(cx); await settle();
+    const n = X.calls.length;
+    assert.deepEqual([sv.execsOn, sv.execsCursor], [false, { seq: 1, run: 222 }], "watching false: its seq and run kept");
+    for (let i = 0; i < 5; i++) { tick(500); sv.execsJob(cx); await settle(); }
+    assert.equal(X.calls.length, n, "no call for 2.5 s (never in a loop)");
+    assert.equal(sv.execsJob(cx), sv.execsDone + 5000, "(its next time: 5 s after the last)");
+    host.shared.set("comet.always.at", Date.now());
+    sv.execsJob(cx); await settle();
+    assert.equal(X.calls.length, n + 1, "comet.always.at changed: asked again at once");
+    host.shared.set("comet.mark", { space: "s1", at: 6 });
+    sv.execsJob(cx); await settle();
+    assert.equal(X.calls.length, n + 2, "comet.mark changed: asked again at once");
+    tick(4999); sv.execsJob(cx); await settle();
+    assert.equal(X.calls.length, n + 2, "(4999 ms on: not yet)");
+    tick(1); sv.execsJob(cx); await settle();
+    assert.equal(X.calls.length, n + 3, "5 s on: asked again");
+    X.watching = true;
+    tick(5000); sv.execsJob(cx); await settle();
+    assert.deepEqual([sv.execsOn, asked().at(-1)], [true, "execs --after 1 --run 222 --wait 20"], "it runs again: its cursor goes on");
+    // ---- no_engine: afresh after it; a refused --run (an older engine back): afresh, without --run
+    X.mode = "noengine";
+    tick(250); sv.execsJob(cx); await settle();
+    assert.deepEqual([sv.execsOn, sv.execsCursor], [false, null], "no_engine: Herdr's way, and the next call afresh");
+    X.mode = "run"; X.run = 333; X.seq = 0; X.execs = [];
+    tick(5000); sv.execsJob(cx); await settle();
+    assert.deepEqual([asked().at(-1), sv.execsCursor], ["execs --wait 20", { seq: 0, run: 333 }], "5 s on: afresh");
+    X.mode = "old";
+    tick(250); sv.execsJob(cx); await settle();
+    assert.deepEqual([asked().at(-1), sv.execsOn, sv.execsCursor], ["execs --after 0 --run 333 --wait 20", false, null], "--run refused (bad_args): Herdr's way, the next call afresh");
+    tick(5000); sv.execsJob(cx); await settle();
+    assert.deepEqual([asked().at(-1), sv.execsCursor], ["execs --wait 20", { seq: 0, run: null }], "afresh: no --run (that engine has none)");
+    // ---- comet-core gone: Herdr's way, asked again only 5 s on
+    X.missing = true;
+    tick(250); sv.execsJob(cx); await settle();
+    const m = X.calls.length;
+    tick(2500); sv.execsJob(cx); await settle();
+    assert.deepEqual([sv.execsOn, X.calls.length], [false, m], "comet-core missing: no call before 5 s");
+    X.missing = false;
+    // ---- The strip's own timer runs it, beside comet's own job (its other jobs quiet here)
+    {
+      const quiet = ["gitJob", "layoutJob", "clipJob", "tailsJob", "usageJob"], n0 = X.calls.length;
+      let comets = 0;
+      for (const j of quiet) sv[j] = () => Infinity;
+      sv.cometJob = () => { comets++; return Infinity; };
+      try { tick(5000); sv.tick(cx); await settle(); } finally { for (const j of quiet) delete sv[j]; delete sv.cometJob; }
+      assert.deepEqual([X.calls.length, sv.execsOn, comets], [n0 + 1, true, 1], "the strip's tick runs the execs job, and comet's own job (open, always) beside it");
+    }
+    // ---- Nothing of comet's open again: nothing asked, no timer (no hold either)
+    host.shared.delete("comet.mark");
+    tick(5000);
+    const m2 = X.calls.length;
+    assert.deepEqual([sv.execsJob(cx), X.calls.length], [Infinity, m2], "the mark cleared (nothing of comet's open): nothing asked, no time");
+    // ---- Every call: comet-core by its full path, execs with only these options
+    assert(X.calls.every(c => /^execs( --after \d+( --run \d+)?)? --wait 20$/.test(c.args.join(" ")) && c.opts?.timeout === 30000), asked().join(" | "));
+    // ---- Other copies never ask (the strip's copy alone keeps what's held)
+    assert.deepEqual([ps.execsHeld, view({ role: "rams" }).execsHeld], [undefined, undefined], "the side column's and the sticks' copies hold nothing, ask nothing");
+  } finally {
+    Date.now = realNow;
+    host.execHook = hookWas; host.platform = platformWas;
+    raw.splice(raw.indexOf(term), 1);
+    panes.splice(panes.findIndex(p => p.pane === "pB"), 1);
+    host.shared.clear(); for (const [k, v] of savedShared) host.shared.set(k, v);
+    show("s0", "tab0-0");
+  }
+}
+console.log("PASS: (R4h) HEAP's commands from comet-core while its watcher runs: the strip's copy alone, on this Mac, in front, while comet-core is there and something of comet's is open, one comet-core execs call at a time (the first without --after, then --after the last seq, --run once an answer carried a run; afresh after no_engine, a refused --run or another run), Herdr's way while the watcher isn't running (asked again when comet.mark or comet.always.at change, or 5 s on); a shell's child shows at once as comet names it until Herdr names it (Herdr's then, from comet's start), it's listed ended, or 1.5 s past its last sign of life (never Done); not another process's child, an agent's terminal, an editor, a REPL or a shell, nor what a shell runs by itself (a prompt's or a cd's hooks: mise's hook-env, zoxide's add; a new terminal's setup, its first 2 s); a pipe's first program; a process's new program");
+
 // ---- SP and BP: the two levels' places ------------------------------------------------------
 // SP (shared ram.sp) is the tab meta shows: there's one, and it jumps. Each space has a
 // BP (ram.bp), its work tab, which the space level shows in it; the space you work in
@@ -6081,7 +6996,8 @@ console.log("PASS: commands in HEAP: a shell's command shows the moment it runs 
   const eset = view(ESET);
   const EW = () => R(eset, ESET);
   click(EW(), "settings-section-1");
-  assert.deepEqual(flatten(EW()).map(idOf).filter(id => /^settings-row-/.test(id ?? "")), ["settings-row-follow"], "Behavior: follow mode alone");
+  assert.deepEqual(flatten(EW()).map(idOf).filter(id => /^settings-row-/.test(id ?? "")), ["settings-row-follow", "settings-row-newtabs"],
+    "Behavior: follow mode, then (R6) new tabs");
   assert(!withId(EW(), "settings-enter") && !textOf(EW()).some(x => /Open tools in the BP view|\^b e\b/.test(x)), "no e row, no ^b e");
   assert.equal(keysFile[`mod:${BAR}`].e, undefined, "e after ^b is free");
   host.shared.delete("ram.enter");
@@ -6267,18 +7183,39 @@ console.log("PASS: tool tabs: lazygit's shows in the BP view (GIT lit, a chip th
   assert(host.stopped, "the column keeps the key");
   press("j");
   assert.deepEqual(outlined(KS()), ["stack-s0"], "j too");
-  assert.deepEqual(textOf(withId(KS(), "ram-kb-keys")), ["\u2191\u2193", "move", "\u23ce", "show", "r", "rename", "Esc", "back"]);
+  assert.deepEqual(textOf(withId(KS(), "ram-kb-keys")), ["\u2191\u2193", "move", "\u23ce", "show", "r", "rename", "Esc", "back"],
+    "(R5) a space's row: no M for comet (no key marks one: its right-click's Watch in comet does)");
   host.calls = [];
   press("enter");
   assert.deepEqual(host.calls, [{ name: "tab.select", args: { id: "tab0-0" } }], "Enter: what a click does (api at its BP)");
   press("r");
   assert.deepEqual(host.calls.at(-1), { name: "space.rename", args: { id: "s0" } }, "r renames");
+  // (R5) M on a STACK row does nothing (the owner, Dec 10 2026: "remove all the keybinds for comet. We'll set proper
+  // keybinds, once I'm happy with the design"; the row's right-click marks it, its Watch in comet): \u21e7M as Herdr
+  // gives it (key "m", keystroke "shift-m", the character M) and Caps Lock's m alike: no pick for the strip (shared
+  // ram.comet.do), nothing run, the key not kept, the keyboard where it was.
+  const noM = (row, where) => {
+    const doWas = host.shared.get("ram.comet.do");
+    host.shared.delete("ram.comet.do"); host.calls = [];
+    for (const [ev, how] of [[{ key: "m", keystroke: "shift-m", key_char: "M", modifiers: { shift: true } }, "\u21e7M"], [{ key: "m", keystroke: "m", key_char: "M", modifiers: { shift: false } }, "Caps Lock's m"]]) {
+      host.stopped = false;
+      withId(KS(), "ram-side").handlers.on_key_down(ev, cx);
+      assert.deepEqual([host.shared.get("ram.comet.do"), host.calls, host.stopped, outlined(KS())], [undefined, [], false, [row]],
+        `(R5) ${how} on ${where}: nothing (no pick for comet, nothing run, the key not kept, the keyboard on the row)`);
+    }
+    if (doWas === undefined) host.shared.delete("ram.comet.do"); else host.shared.set("ram.comet.do", doWas);
+  };
+  noM("stack-s0", "api's STACK row");
   press("k"); press("up"); press("up");
   assert.deepEqual(outlined(KS()), ["ram-rg"], "k and up go back, and stop at the first");
   to("heap-t2");
   host.calls = [];
   press("enter");
   assert.deepEqual(host.calls, [{ name: "agent.focus", args: { terminal: "t2" } }], "a heap row: that agent");
+  // (R5) M on a HEAP row does nothing either (its right-click's Track in comet, or a drag onto comet's icon or a comet
+  // pane, tracks it).
+  assert.deepEqual(textOf(withId(KS(), "ram-kb-keys")), ["\u2191\u2193", "move", "\u23ce", "show", "Esc", "back"], "(R5) a HEAP row: no M for comet");
+  noM("heap-t2", "a HEAP row");
   to("ram-git");
   host.execs = [];
   press("enter"); await settle();
@@ -6361,6 +7298,8 @@ console.log("PASS: tool tabs: lazygit's shows in the BP view (GIT lit, a chip th
   await take("focus");
   to("all-space-s0");
   assert(textOf(withId(KS(), "ram-kb-keys")).includes("fold"), "a space with files can fold");
+  assert.deepEqual(textOf(withId(KS(), "ram-kb-keys")).filter(x => x === "M" || x === "mark" || x === "track"), [], "(R5) the main stick's space row: no M for comet");
+  noM("all-space-s0", "the main stick's api row");
   press("left");
   assert(!withId(KS(), "all-file-s0:src/app.ts"), "\u2190 folds it");
   press("left");
@@ -6377,6 +7316,9 @@ console.log("PASS: tool tabs: lazygit's shows in the BP view (GIT lit, a chip th
   host.calls = [];
   press("enter");
   assert.deepEqual(host.calls, [{ name: "tab.select", args: { id: "tab1-0" } }], "Enter: web at its BP (SP goes there)");
+  to("all-heap-t2");
+  assert.deepEqual(textOf(withId(KS(), "ram-kb-keys")), ["\u2191\u2193", "move", "\u23ce", "show", "Esc", "back"], "(R5) the main stick's HEAP row: no M for comet");
+  noM("all-heap-t2", "the main stick's HEAP row");
   press("escape");
   host.shared.set("ram.zoom", "space");
   // The strip, the sticks and the hint bar hand the keyboard straight back.
@@ -6417,8 +7359,10 @@ console.log("PASS: keyboard: \"focus\" gives the side column the keyboard (^b h,
   assert.deepEqual([lv.langView.mode, lv.langView.lang, lit(LV())], ["files", "Shell", ["lang-file-0"]], "Enter: its files");
   host.calls = []; host.closed = [];
   lkey("enter");
+  assert.deepEqual([host.calls, host.closed], [[], []], "(Enter: the machine asked first, the window open until it answers)");
+  await settle();
   assert.deepEqual(host.calls.at(-1), { name: "tab.new", args: { space: "s0", folder: "/repo/api", name: "build.sh",
-    argv: ["exec", "sh", "-c", EDITOR_SH, "sh", "build.sh"] } }, "Enter on a file: $EDITOR");
+    argv: ["exec", "sh", "-c", EDITOR_SH, "sh", "build.sh"], focus: false } }, "Enter on a file: $EDITOR (R7: unseen, focus: false)");
   assert.deepEqual(host.closed, ["oK"]);
   lkey("left");
   assert.deepEqual([lv.langView.mode, lit(LV())], ["list", ["lang-row-0"]], "\u2190: every language again");
@@ -6658,13 +7602,23 @@ console.log("PASS: keys: C, < >, { }, I, P, s and o are bound after ^b (e is fre
   // opens them, and the press stays there (on the strip it would start a window drag).
   {
     const st = R(map, {}), name = withId(st, "ram-strip-space");
-    assert.equal(tip(name), "0x01 api \u00b7 Click: credits  ^b R", "the name says what a click does");
+    assert.equal(tip(name), "CATALYST \u00b7 you're in api (0x01) \u00b7 Click: credits  ^b R", "CATALYST says where you are and what a click does");
     assert(op(name, "cursor_pointer"), "and looks clickable");
     host.overlays = []; host.stopped = false;
     name.handlers["on_mouse_down:left"]({}, cx);
     assert(host.stopped, "a press on it doesn't drag the window");
     click(st, "ram-strip-space");
     assert.deepEqual(host.overlays, [DIALOG], "the credits, a dialog with no height (Herdr fits it to what's in it)");
+    // The SP view's strip the same (the strip is one copy, in both views).
+    const sharedWas = new Map(host.shared);
+    host.shared.set("ram.zoom", "meta");
+    try {
+      const sp = R(map, {}), corner = withId(sp, "ram-strip-space");
+      assert.deepEqual([textOf(corner), tip(corner)], [["CATALYST", "0x01"], "CATALYST \u00b7 you're in api (0x01) \u00b7 Click: credits  ^b R"], "in the SP view too");
+      host.overlays = [];
+      click(sp, "ram-strip-space");
+      assert.deepEqual(host.overlays, [DIALOG], "and its click opens the credits there too");
+    } finally { host.shared.clear(); for (const [k, v] of sharedWas) host.shared.set(k, v); R(map, {}); }
   }
   // ^b R: the strip's copy opens them (the key bar sends ram.credits; RAM hears "credits").
   host.waiting = [];
@@ -6672,20 +7626,33 @@ console.log("PASS: keys: C, < >, { }, I, P, s and o are bound after ^b (e is fre
   host.overlays = [];
   host.waiting.at(-1)("credits"); await settle();
   assert.deepEqual(host.overlays, [DIALOG], "^b R opens the same dialog");
-  // The dialog: what RAM is, who made it, its license and its address, nothing else
-  // (NOTICE lists what it builds on).
+  // The dialog: what RAM is, its copyright (it names who made it) and license, and its address,
+  // nothing else (NOTICE lists what it builds on; R4e, the owner: no "Made by" line, "Since the
+  // copyright already includes my name").
   const props0 = { role: "credits", overlay: "oCr" };
   const cv = view(props0);
   assert(cv.creditsView.handle.is_focused(), "it takes the keyboard");
   const ct = R(cv, props0);
   assert.equal(op(withId(ct, "ram-credits"), "track_focus")?.[0], cv.creditsView.handle, "with its root, so Enter reaches it");
-  assert.deepEqual(textOf(ct), ["RAM", "a Herdr layout", "Made by", "Srivatsa Kannan", "Copyright 2026 Srivatsa Kannan \u00b7 Apache License 2.0",
-    "github.com/officialparacite/herdr-ram", "\u2197", "\u23ce", "close", "Esc", "close"], "only these, in this order");
+  const ENTRY = ["cat\u00b7a\u00b7lyst", "(noun)", "A force that provokes or speeds significant action.", "Built to accelerate your best work."];
+  assert.deepEqual(textOf(ct), ["CATALYST", "a Herdr layout", ...ENTRY, "Copyright 2026 Srivatsa Kannan \u00b7 Apache License 2.0",
+    "github.com/officialparacite/herdr-ram", "\u2197", "\u23ce", "close", "Esc", "close"],
+    "only these, in this order (under the title: CATALYST as a dictionary has it, and its line)");
+  {
+    // A dictionary's entry: the word bold, its part of speech dim; what it means and the line on their own lines.
+    const entry = withId(ct, "credits-entry"), [word, kind] = entry.kids.filter(k => typeof k === "object");
+    assert.deepEqual([textOf(word), op(word, "font_bold") !== undefined, op(word, "text_color")?.[0], textOf(kind), op(kind, "text_color")?.[0],
+      op(kind, "font_bold"), textOf(withId(ct, "credits-means")), textOf(withId(ct, "credits-built"))],
+      [[ENTRY[0]], true, host.colors.foreground, [ENTRY[1]], host.colors.dim, undefined, [ENTRY[2]], [ENTRY[3]]],
+      "cat\u00b7a\u00b7lyst bold, (noun) dim; then what it means, then the line it was built to");
+  }
   // Its hint line along the bottom: its key, and its close button at the end.
   assert.deepEqual(textOf(withId(ct, "ram-dialog-hint")), ["\u23ce", "close", "Esc", "close"]);
   assert.equal(idOf(withId(ct, "ram-dialog-hint").kids.at(-1)), "credits-close", "the close button ends the line");
   assert(op(withId(ct, "ram-dialog-hint"), "h")[0] >= op(withId(ct, "credits-close"), "h")[0] + 2 * 1.25 + 1, "and has room for it");
-  assert.deepEqual(textOf(withId(ct, "credits-author")), ["Srivatsa Kannan"], "the real name");
+  assert.deepEqual([withId(ct, "credits-author"), flatten(ct).filter(n => textOf(n).includes("Made by")).length,
+    textOf(ct).filter(x => x.includes("Srivatsa Kannan"))], [undefined, 0, ["Copyright 2026 Srivatsa Kannan \u00b7 Apache License 2.0"]],
+    "no Made by line: the real name once, in the copyright line, as it was");
   // As wide as its longest line, no wider: every line fits inside its padding and
   // border (nothing truncates), and the longest leaves less than 10 px.
   const inner = C.CREDITS_W - 2 - 2 * 14 * 1.25, widths = withId(ct, "ram-credits").kids.map(part => widthOf(part));
@@ -6696,9 +7663,9 @@ console.log("PASS: keys: C, < >, { }, I, P, s and o are bound after ^b (e is fre
   host.urls = []; host.stopped = false;
   click(ct, "credits-repo");
   assert.deepEqual(host.urls, [C.REPO], "the address opens in the browser");
-  assert(host.stopped && tip(withId(ct, "credits-repo")) === "RAM's repo \u00b7 Click: open it in your browser");
+  assert(host.stopped && tip(withId(ct, "credits-repo")) === "CATALYST's repo \u00b7 Click: open it in your browser");
   withId(ct, "credits-repo").handlers.on_hover(true, cx);
-  assert.deepEqual(textOf(withId(R(cv, props0), "ram-dialog-hint")), ["RAM's repo \u00b7 Click: open it in your browser", "Esc", "close"],
+  assert.deepEqual(textOf(withId(R(cv, props0), "ram-dialog-hint")), ["CATALYST's repo \u00b7 Click: open it in your browser", "Esc", "close"],
     "on the address: its hint on the line, the close button still at its end");
   withId(ct, "credits-repo").handlers.on_hover(false, cx);
   assert.equal(C.REPO, "https://github.com/officialparacite/herdr-ram");
@@ -6717,7 +7684,99 @@ console.log("PASS: keys: C, < >, { }, I, P, s and o are bound after ^b (e is fre
   }
   host.props = {};
 }
-console.log("PASS: credits: a click on the strip's space name or ^b R opens them (RAM, who made it, its license and its address, which opens in the browser), as wide as their longest line; Close, Enter and Esc close them");
+console.log("PASS: credits: a click on the strip's space name or ^b R opens them (RAM, its copyright and license, no Made by line, and its address, which opens in the browser), as wide as their longest line; Close, Enter and Esc close them");
+
+// ---- CATALYST on screen (round 18, R4f; the owner: "The project is called CATALYST right. So it should say that
+// instead"): no word any mod RAM ships draws or notifies names RAM (every string of mods/ram, mods/prefix, mods/ram-menu
+// and mods/ram-toast: the ids, folders, shared keys and commands stay ram, lower case, and comments may say RAM), and
+// the words that said RAM say CATALYST. (Every notification this run makes is read at the end too.)
+{
+  // A JS source's strings: its quoted ones and its template literals' text (each piece between ${...}), comments and
+  // regular expressions left out. A quoted string that runs past its line means the scan lost its place (a / taken
+  // for the wrong thing): it throws, rather than read code as words.
+  const jsStrings = (src, file) => {
+    const out = [], tpl = [], n = src.length;
+    let i = 0, depth = 0, prev = "";
+    const word = () => /([A-Za-z_$][\w$]*)\s*$/.exec(src.slice(Math.max(0, i - 12), i))?.[1] ?? "";
+    const text = (from, ends) => {
+      let j = from, t = "";
+      while (j < n && !ends(j)) { if (src[j] === "\\") { t += src.slice(j, j + 2); j += 2; } else t += src[j++]; }
+      return [t, j];
+    };
+    const line = () => src.slice(0, i).split("\n").length;
+    while (i < n) {
+      const c = src[i];
+      if (c === "/" && src[i + 1] === "/") { const j = src.indexOf("\n", i); i = j < 0 ? n : j; continue; }
+      if (c === "/" && src[i + 1] === "*") { const j = src.indexOf("*/", i + 2); i = j < 0 ? n : j + 2; continue; }
+      if (c === '"' || c === "'") {
+        const [t, j] = text(i + 1, k => src[k] === c);
+        assert(!t.includes("\n"), `${file}: a ${c} string runs past its line at line ${line()}: the scan lost its place`);
+        out.push(t); i = j + 1; prev = c; continue;
+      }
+      if (c === "`" || (c === "}" && tpl.length && tpl.at(-1) === depth)) {
+        if (c === "}") tpl.pop();
+        const [t, j] = text(i + 1, k => src[k] === "`" || (src[k] === "$" && src[k + 1] === "{"));
+        out.push(t);
+        if (src[j] === "$") { tpl.push(depth); i = j + 2; prev = "{"; } else { i = j + 1; prev = "`"; }
+        continue;
+      }
+      if (c === "/" && (!prev || "(,=:[!&|?{};+-*%<>~^".includes(prev) || ["return", "typeof", "case", "in", "of", "void", "delete", "throw", "new", "else", "do"].includes(word()))) {
+        let j = i + 1, cls = false;
+        while (j < n && src[j] !== "\n") { const d = src[j]; if (d === "\\") { j += 2; continue; } if (d === "[") cls = true; else if (d === "]") cls = false; else if (d === "/" && !cls) break; j++; }
+        assert.equal(src[j], "/", `${file}: a regular expression runs past its line at line ${line()}: the scan lost its place`);
+        i = j + 1; while (/[a-z]/.test(src[i] ?? "")) i++; prev = "/"; continue;
+      }
+      if (c === "{") depth++;
+      else if (c === "}") depth--;
+      if (!/\s/.test(c)) prev = c;
+      i++;
+    }
+    assert.equal(tpl.length, 0, `${file}: a template literal never ends`);
+    return out;
+  };
+  // (The scan itself: what it keeps and what it leaves out.)
+  assert.deepEqual(jsStrings('const a = "x RAM"; // RAM\n/* RAM */ const r = /["\']RAM/g, b = `t ${f("in")} RAM ${{ k: 1 }.k} end`, d = 4 / 2, e = \'q\';', "(a test's)"),
+    ["x RAM", "t ", "in", " RAM ", " end", "q"], "(the scan: strings and template text, not comments or regular expressions)");
+  const files = [];
+  for (const dir of ["mods/ram", `mods/${BAR}`, "mods/ram-menu", "mods/ram-toast"])
+    for (const f of (await readdir(new URL(`${dir}/`, home))).filter(f => f.endsWith(".js")).sort()) files.push(`${dir}/${f}`);
+  const said = new Map();
+  for (const f of files) said.set(f, jsStrings(await read(f), f));
+  const total = [...said.values()].reduce((a, x) => a + x.length, 0);
+  assert(files.length >= 25 && files.includes("mods/ram-toast/main.js") && files.includes("mods/ram-menu/main.js") && total > 9000, `(every mod RAM ships: ${files.length} files, ${total} strings)`);
+  const ram = [...said].flatMap(([f, list]) => list.filter(x => /\bRAM\b/.test(x)).map(x => `${f}: ${x}`));
+  assert.deepEqual(ram, [], `no string in a mod RAM ships names RAM (it says CATALYST):\n  ${ram.join("\n  ")}`);
+  // (Nor does ram-search, the search window's command, say RAM to anyone: its words are its comments.)
+  const rs = (await read("mods/ram/ram-search")).split("\n").filter(l => !/^\s*#/.test(l));
+  assert(!rs.some(l => /\bRAM\b/.test(l)), "ram-search says RAM nowhere but its comments");
+  // What said RAM and says CATALYST now, each in its file (the credits' title is STRIP_NAME, the strip's word).
+  const BECAME = [
+    ["mods/ram/credits.js", "CATALYST"], ["mods/ram/credits.js", "CATALYST's repo \\u00b7 Click: open it in your browser"],
+    ["mods/ram/settings.js", "CATALYST"], ["mods/ram/settings.js", "Where CATALYST takes you, and when."],
+    ["mods/ram/settings.js", "it answered in a way CATALYST doesn't read"], ["mods/ram/comet.js", "it answered in a way CATALYST doesn't read"],
+    ["mods/ram/keys.js", "CATALYST"], ["mods/ram/keys.js", "CATALYST's settings"], ["mods/ram/keys.js", "the pane to the left (in CATALYST: the side column)"],
+    [`mods/${BAR}/main.js`, "CATALYST"], ["mods/ram/filekeys.js", "CATALYST"],
+    ["mods/ram/git.js", "'s git is too old for CATALYST"], ["mods/ram/git.js", "; CATALYST needs git "], ["mods/ram/git.js", " has a git older than 2.15; CATALYST needs git "],
+    ["mods/ram/main.js", "CATALYST edits and drags up to "], ["mods/ram/main.js", "CATALYST's "],
+    ["mods/ram/main.js", "Settings: Herdr's and CATALYST's \\u00b7 Click: Herdr's settings \\u00b7 \\u21e7-click: CATALYST's settings (each view's side column and sticks, follow, notifications)"],
+    ["mods/ram/rift.js", "rift is older than CATALYST"], ["mods/ram/rift.js", " is older than CATALYST"],
+    ["mods/ram/usage.js", " wasn't started in one of your terminals: CATALYST only shows it (stopping a system's program is risky)"],
+  ];
+  const missing = BECAME.filter(([f, x]) => !said.get(f).includes(x)).map(([f, x]) => `${f}: ${x}`);
+  assert.deepEqual(missing, [], `what said RAM says CATALYST:\n  ${missing.join("\n  ")}`);
+  assert.equal(said.get("mods/ram/filekeys.js").filter(x => x === "CATALYST").length, 3, "Files' own three (@, t t, t s) under CATALYST in the key list");
+  // (R5) No string in a mod RAM ships names a key for comet (the owner, Dec 10 2026: "remove all the keybinds for
+  // comet"): no ^b M (nor ctrl-b M, \u21e7M), no "M on a" row, no shift-m, no prefix.monitor; the words say the mouse way.
+  const cometKeys = [...said].flatMap(([f, list]) => list.filter(x => /\^b M\b|ctrl-b M\b|\u21e7M\b|\\u21e7M\b|\bM on a\b|shift-m\b|prefix\.monitor/.test(x)).map(x => `${f}: ${x}`));
+  assert.deepEqual(cometKeys, [], `(R5) no string names a key for comet:\n  ${cometKeys.join("\n  ")}`);
+  for (const [f, x] of [["mods/ram/main.js", " \\u00b7 A STACK row's right-click marks one"],
+    ["mods/ram/settings.js", "Which spaces the space monitor keeps watching while it's closed (comet's icon in the strip opens it)."]])
+    assert(said.get(f).includes(x), `(R5) ${f} says the mouse way: ${x}`);
+  assert(said.get("mods/ram/main.js").some(x => /Right-click: show, dock/.test(x)), "(R5: the scan sees the icon's words)");
+  assert(said.get("mods/ram/credits.js").includes("CATALYST") && (await read("mods/ram/credits.js")).includes("textW(STRIP_NAME, TITLE)")
+    && (await read("mods/ram/credits.js")).includes(".text_color(CYAN).child(STRIP_NAME))"), "(the credits' title is the strip's word, its width counted with it)");
+}
+console.log("PASS: CATALYST on screen (R4f): no string in any mod RAM ships (mods/ram, prefix, ram-menu, ram-toast) names RAM (R5: nor a key for comet; the comet icon's and the Monitor section's words say the mouse way); the credits' title, the settings' corner, the key list's and the ^b bar's group, Files' own keys, git's, rift's, the clipboard's, the gauge's and comet-core's words, and the Settings button's hint say CATALYST");
 
 // ---- Find: the bottom row's fourth button, Herdr's find bar in the terminal you're in -----------
 {
@@ -6769,7 +7828,7 @@ console.log("PASS: credits: a click on the strip's space name or ^b R opens them
   const row = t => flatten(t).find(n => n.kids.some(k => idOf(k) === "ram-settings"));
   let kt = R(side, { role: "side" });
   assert.deepEqual(row(kt).kids.map(idOf), ["ram-settings", "ram-keys", "ram-commands", "ram-find"], "on Settings, Keys and Commands' line, last");
-  assert.deepEqual(row(kt).kids.map(tip), ["Settings: Herdr's and RAM's \u00b7 Click: Herdr's settings \u00b7 \u21e7-click: RAM's settings"
+  assert.deepEqual(row(kt).kids.map(tip), ["Settings: Herdr's and CATALYST's \u00b7 Click: Herdr's settings \u00b7 \u21e7-click: CATALYST's settings"
     + " (each view's side column and sticks, follow, notifications)  ^b s|o", "Keys: every key \u00b7 Click: all keys \u00b7 \u21e7-click: find a key  ^b ?|r",
     "Commands: every command \u00b7 Click: the palette  ^b :",
     "Find: search this terminal (its screen and scrollback) \u00b7 Click: the find bar  ^\u21e7F"]);
@@ -6881,7 +7940,7 @@ console.log("PASS: Find: the bottom row's fourth button opens Herdr's find bar i
       assert.deepEqual(row.kids.map(idOf), ["ram-settings", "ram-keys", "ram-commands", "ram-find"], `${where}: Settings first, at the bottom left`);
       const st = withId(t, "ram-settings");
       assert.deepEqual(textOf(st), ["mods/workspace-chrome/settings.svg", "^b s|o"], `${where}: its gear and both its keys`);
-      assert.equal(tip(st), "Settings: Herdr's and RAM's \u00b7 Click: Herdr's settings \u00b7 \u21e7-click: RAM's settings"
+      assert.equal(tip(st), "Settings: Herdr's and CATALYST's \u00b7 Click: Herdr's settings \u00b7 \u21e7-click: CATALYST's settings"
         + " (each view's side column and sticks, follow, notifications)  ^b s|o", `${where}: its hint says both`);
       host.calls = []; host.overlays = []; host.stopped = false;
       st.handlers.on_click({ click_count: 1, modifiers: mods() }, cx);
@@ -7065,7 +8124,7 @@ host.props = { overlay: "o1" };
 host.shared.set("layout", "ram");
 const bar = new Prefix(); bar.init({}, cx2);
 let barText = textOf(bar.render(cx2));
-assert(barText.includes("RAM") && barText.includes("SP\u25b8") && !barText.some(x => /hunk|enter|peek/.test(x)), barText);
+assert(barText.includes("CATALYST") && barText.includes("SP\u25b8") && !barText.some(x => /hunk|enter|peek/.test(x)), barText);
 assert(!barText.includes("meta"), "the views by their pointers' marks, not meta and space (the next check: m SP\u25b8, i BP\u25b8)");
 assert(barText.includes("follow") && barText.includes("f") && barText.includes("rift") && barText.includes("d"), "f follow, d rift");
 {
@@ -7095,10 +8154,10 @@ assert(!barText.includes("changes") && !barText.includes("diff"), "the bar says 
 assert(barText.includes("^b") && !barText.some(x => /ctrl-b/.test(x)), `the bar writes the prefix as ^b: ${barText}`);
 assert(barText.includes("send ^b"), "even the passthrough");
 assert(barText.includes("git") && barText.includes("g") && barText.includes("lazygit"), "git: g lazygit");
-assert(barText.indexOf("git") < barText.indexOf("RAM"), "git before RAM's own keys");
+assert(barText.indexOf("git") < barText.indexOf("CATALYST"), "git before RAM's own keys (under CATALYST)");
 host.shared.set("layout", "traveler");
 barText = textOf(bar.render(cx2));
-assert(!barText.includes("RAM") && !barText.includes("meta") && !barText.includes("BP here"), barText);
+assert(!barText.includes("CATALYST") && !barText.includes("RAM") && !barText.includes("meta") && !barText.includes("BP here"), barText);
 assert(barText.includes("new\u2026") && barText.includes("move \u2190"), "C, < > and { } work in every layout");
 assert(barText.includes("git") && barText.includes("lazygit"), "g lazygit shows in every layout");
 assert(barText.includes("^b") && !barText.some(x => /ctrl-b/.test(x)), "every layout's bar says ^b");
@@ -7257,6 +8316,198 @@ assert(barText.includes("search") && barText.includes("/") && !barText.includes(
 }
 host.focused = null;
 console.log("PASS: the ^b bar (every layout) lists g lazygit and / search (they work everywhere), C, < > and { }, and RAM's keys under RAM only while RAM shows");
+// ---- (R6) New tabs at the end (the owner, Dec 11 2026: "yes I want it at the end when I create"). Herdr puts a tab it
+// shows right after the one its space shows (v0.1.21 src/model.rs add_tab); every tab made in CATALYST goes to the end
+// of its space. Herdr's run() only queues, and the New menu is Herdr's, so whoever makes one first says which space
+// it's coming to and the tabs that space has (shared ram.newtab.wait), and the strip's copy moves the new tab that
+// space shows to the end (tab.move, 1 = first) once Herdr has made it; a tab made with focus: false (not shown) stays,
+// last already. RAM's settings: "New tabs: at the end | after this tab" (shared ram.newtabs; "after": Herdr's place).
+{
+  const WAIT = "ram.newtab.wait", UI6 = await import(await load("mods/ram/ui.js"));
+  const spacesWas = host.spaces, layoutWas = host.shared.get("layout"), execHookWas = host.execHook;
+  const waitOf = id => host.shared.get(WAIT)?.[id];
+  const fresh = (w, ms) => Boolean(w) && Math.abs(w.at - Date.now()) < 2000 && w.ms === ms;
+  const runBar6 = (c, f) => { host.calls = []; host.overlays = []; host.focused = f; const b = new prefixMod.default(); b.init({}, cx2); b.finish(c); };
+  const IN_API = { space: "s0", tab: "tab0-0", pane: "p0", terminal: "t1" }, IN_WEB = { space: "s1", tab: "tab1-0", pane: "p5", terminal: "t6" };
+  try {
+    host.shared.set("layout", "ram"); host.shared.delete(WAIT); host.shared.delete("ram.newtabs");
+    // ^b c: the shown space waits (Herdr's tab.new with no space makes it there), then Herdr's tab.new as before.
+    runBar6("tab.new", IN_API);
+    assert.deepEqual([host.calls, Object.keys(host.shared.get(WAIT) ?? {}), waitOf("s0")?.tabs, fresh(waitOf("s0"), 10000)],
+      [[{ name: "tab.new", args: { focus: false } }], ["s0"], ["tab0-0", "tab0-1"], true], "^b c in CATALYST: api (shown) waits 10 s for its tab, with the tabs it has (R7: made unseen)");
+    // ^b C: the space you're in waits while the New menu can be open (2 minutes: you may pick nothing).
+    host.shared.delete(WAIT);
+    runBar6("newmenu", IN_WEB);
+    assert.deepEqual([host.calls, host.overlays.map(o => o.mod), waitOf("s1")?.tabs, fresh(waitOf("s1"), 120000)],
+      [[{ name: "space.select", args: { id: "s1" } }], ["new-menu"], ["tab1-0", "tab1-1"], true], "^b C: web waits while its New menu can be open");
+    // Another wait keeps the ones already there.
+    runBar6("tab.new", IN_API);
+    assert.deepEqual(Object.keys(host.shared.get(WAIT)).sort(), ["s0", "s1"], "two spaces can wait at once");
+    // Outside CATALYST, or with "after this tab": nothing waits, and Herdr's tab.new is as it was.
+    for (const [lay, setting] of [["traveler", undefined], ["ram", "after"]]) {
+      host.shared.delete(WAIT); host.shared.set("layout", lay);
+      if (setting) host.shared.set("ram.newtabs", setting);
+      runBar6("tab.new", IN_API);
+      const calls = host.calls;
+      runBar6("newmenu", IN_WEB);
+      host.calls = []; UI6.newTab({ space: "s2", folder: "/srv" });
+      assert.deepEqual([calls, host.calls, host.shared.get(WAIT)], [[{ name: "tab.new", args: {} }], [{ name: "tab.new", args: { space: "s2", folder: "/srv" } }], undefined],
+        `${lay}${setting ? `, ${setting}` : ""}: nothing waits`);
+    }
+    host.shared.set("layout", "ram"); host.shared.set("ram.newtabs", "end"); host.shared.delete(WAIT);
+    // RAM's own (ui.js newTab: Files, LANG, search): the wait, then tab.new with the arguments as given; "end" is the end too.
+    host.calls = []; UI6.newTab({ space: "s2", folder: "/srv", name: "make" });
+    assert.deepEqual([host.calls, waitOf("s2")?.tabs, fresh(waitOf("s2"), 10000)], [[{ name: "tab.new", args: { space: "s2", folder: "/srv", name: "make", focus: false } }],
+      ["tab2-0", "tab2-1"], true], "newTab: ops waits, then tab.new");
+    UI6.newTab({ space: "s3" });
+    assert.deepEqual([Object.keys(host.shared.get(WAIT)).sort(), waitOf("s2")?.tabs], [["s2", "s3"], ["tab2-0", "tab2-1"]], "newTab: another space's wait keeps ops's");
+    host.shared.delete("ram.newtabs"); host.shared.delete(WAIT);
+    host.calls = []; UI6.newTab({ space: "sGone" });
+    assert.deepEqual([host.calls.length, host.shared.get(WAIT)], [1, undefined], "a space Herdr doesn't list: no wait");
+    // The strip's copy: the space's new tab, the one it shows, moved to its end; the wait over.
+    host.focused = IN_API;
+    const sv6 = view({}); await settle();
+    const tabsAre = (id, list) => { host.spaces = host.spaces.map(s => s.id !== id ? s : { ...s, tabs: list.map((t, i) => ({ id: t.replace(/[*~]/g, ""), name: String(i + 1),
+      named: false, index: i + 1, active: t.endsWith("*"), settled: t.endsWith("~"), status: null })) }); };
+    const moves = () => { host.calls = []; R(sv6, {}); return host.calls.filter(c => c.name === "tab.move").map(c => c.args); };
+    const wait = (id, ago = 0, ms = 10000, tabs = ["tab0-0", "tab0-1"]) => ({ [id]: { tabs, at: Date.now() - ago, ms } });
+    host.spaces = spacesWas; host.shared.set(WAIT, wait("s0"));
+    assert.deepEqual([moves(), waitOf("s0")?.tabs], [[], ["tab0-0", "tab0-1"]], "not made yet: nothing moves, api still waits");
+    tabsAre("s0", ["tab0-0", "tabN*", "tab0-1"]);
+    assert.deepEqual([moves(), host.shared.get(WAIT)], [[{ id: "tabN", index: 3 }], null], "made after the tab you were on: moved to the end (3 of 3), the wait over");
+    tabsAre("s0", ["tab0-0", "tab0-1", "tabN*"]);
+    assert.deepEqual(moves(), [], "(drawn again once it's there: nothing more)");
+    // Settled tabs count (tab.move's places are every tab's).
+    tabsAre("s0", ["tab0-0", "tabN*", "tab0-1~"]); host.shared.set(WAIT, wait("s0", 0, 10000, ["tab0-0", "tab0-1"]));
+    assert.deepEqual(moves(), [{ id: "tabN", index: 3 }], "after a settled tab too: the very end");
+    // Made with focus: false (not shown): left where Herdr put it (last); made last already: nothing; either way the wait is over.
+    for (const [list, what] of [[["tab0-0*", "tab0-1", "tabZ"], "a tab not shown (focus: false)"], [["tab0-0*", "tab0-1", "tabZ", "tabY"], "two not shown"],
+      [["tab0-0", "tab0-1", "tabN*"], "made last already"]]) {
+      tabsAre("s0", list); host.shared.set(WAIT, wait("s0"));
+      assert.deepEqual([moves(), host.shared.get(WAIT)], [[], null], `${what}: nothing moves, the wait over`);
+    }
+    // Too old (10 s for a tab made at once), the New menu's 2 minutes, a gone space, an odd value: only the fresh one acts.
+    tabsAre("s0", ["tab0-0", "tabN*", "tab0-1"]);
+    host.shared.set(WAIT, wait("s0", 10001));
+    assert.deepEqual([moves(), host.shared.get(WAIT)], [[], null], "a wait older than 10 s: gone, nothing moves");
+    host.shared.set(WAIT, wait("s0", 60000, 120000));
+    assert.deepEqual([moves(), host.shared.get(WAIT)], [[{ id: "tabN", index: 3 }], null], "the New menu's, a minute on: still moves it");
+    host.shared.set(WAIT, { ...wait("sGone"), s1: null, s2: { tabs: "x", at: Date.now(), ms: 10000 } });
+    assert.deepEqual([moves(), host.shared.get(WAIT)], [[], null], "a gone space, odd values: dropped");
+    host.shared.set(WAIT, "x");
+    assert.deepEqual([moves(), host.shared.get(WAIT)], [[], "x"], "not an object: left alone (never breaks the strip)");
+    // Two spaces waiting: the one whose tab came is done, the other still waits.
+    host.shared.set(WAIT, { ...wait("s0"), ...wait("s1", 0, 120000, ["tab1-0", "tab1-1"]) });
+    assert.deepEqual([moves(), Object.keys(host.shared.get(WAIT) ?? {}), waitOf("s1")?.ms], [[{ id: "tabN", index: 3 }], ["s1"], 120000],
+      "api's tab moved; web still waits");
+    // "after this tab" meanwhile: every wait goes, nothing moves.
+    host.shared.set(WAIT, wait("s0")); host.shared.set("ram.newtabs", "after");
+    assert.deepEqual([moves(), host.shared.get(WAIT)], [[], null], "after this tab: Herdr's place, the waits gone");
+    host.shared.delete("ram.newtabs");
+    // Only the strip's copy moves tabs (one copy acts).
+    host.shared.set(WAIT, wait("s0"));
+    const side6 = view({ role: "side" }); await settle();
+    host.calls = []; R(side6, { role: "side" });
+    assert.deepEqual([host.calls.filter(c => c.name === "tab.move"), waitOf("s0")?.tabs], [[], ["tab0-0", "tab0-1"]], "the side column's copy: nothing");
+    host.spaces = spacesWas; host.shared.delete(WAIT);
+    // The strip's + (the New menu, in that space): it waits while the menu can be open.
+    host.calls = []; host.overlays = [];
+    click(R(sv6, {}), "tab-new-s0");
+    assert.deepEqual([host.calls.filter(c => c.name === "space.select"), host.overlays.map(o => o.mod), waitOf("s0")?.tabs, fresh(waitOf("s0"), 120000)],
+      [[{ name: "space.select", args: { id: "s0" } }], ["new-menu"], ["tab0-0", "tab0-1"], true], "the strip's +: api waits while its New menu can be open");
+    host.shared.delete(WAIT);
+    // lazygit (asked of Herdr with herdr-app do tab.new): the space waits before Herdr is asked.
+    let seen = "none";
+    host.execHook = (command, args) => { if (command === "herdr-app" && args[1] === "tab.new") seen = waitOf("s0") ?? null; return undefined; };
+    host.shared.delete("ram.opening");
+    sv6.openToolAt(host.spaces[0], cx, "lazygit", "/repo/api"); await settle();
+    assert.deepEqual([seen?.tabs, fresh(seen, 10000)], [["tab0-0", "tab0-1"], true], "lazygit: api waits before herdr-app do tab.new");
+  } finally {
+    host.spaces = spacesWas; host.execHook = execHookWas; host.focused = null;
+    host.shared.delete(WAIT); host.shared.delete("ram.newtabs"); host.shared.delete("ram.opening"); host.shared.delete("ram.tool.made");
+    if (layoutWas === undefined) host.shared.delete("layout"); else host.shared.set("layout", layoutWas);
+  }
+}
+console.log("PASS: (R6) new tabs at the end: ^b c, ^b C, the strip's +, lazygit and RAM's newTab() say which space waits (in CATALYST, unless after this tab); the strip's copy moves the tab that space shows to its end, once, and leaves a tab made with focus: false");
+// ---- (R7) RAM's own new tabs made unseen, then shown (Dec 11 2026): ^b c, lazygit, the clipboard's editor and ui.js
+// newTab() (Files, LANG, search) make theirs with focus: false, which Herdr puts last without showing it (AGENTS.md
+// "Tabs"), their wait marked select; the strip's copy then shows the tab made (tab.select {id}, the newest, unless one
+// made shows already), so no tab shows for a frame after the one you're in first. The New menu (Herdr's own: ^b C and
+// the strip's +) keeps R6's move. With "after this tab", or outside CATALYST, nothing changes from Herdr's way.
+{
+  const WAIT = "ram.newtab.wait", UI7 = await import(await load("mods/ram/ui.js"));
+  const spacesWas = host.spaces, layoutWas = host.shared.get("layout"), execHookWas = host.execHook;
+  const waitOf = id => host.shared.get(WAIT)?.[id];
+  const runBar7 = (c, f) => { host.calls = []; host.overlays = []; host.focused = f; const b = new prefixMod.default(); b.init({}, cx2); b.finish(c); };
+  const IN_API = { space: "s0", tab: "tab0-0", pane: "p0", terminal: "t1" }, IN_WEB = { space: "s1", tab: "tab1-0", pane: "p5", terminal: "t6" };
+  try {
+    host.shared.set("layout", "ram"); host.shared.delete(WAIT); host.shared.delete("ram.newtabs");
+    // ^b c: made unseen, its wait marked select.
+    runBar7("tab.new", IN_API);
+    assert.deepEqual([host.calls, waitOf("s0")?.select, waitOf("s0")?.tabs, waitOf("s0")?.ms], [[{ name: "tab.new", args: { focus: false } }], true, ["tab0-0", "tab0-1"], 10000],
+      "^b c in CATALYST: tab.new {focus: false} (Herdr puts it last, unseen), the wait marked select");
+    // ^b C and the strip's +: Herdr's New menu, R6's move (no select).
+    host.shared.delete(WAIT);
+    runBar7("newmenu", IN_WEB);
+    assert.deepEqual([host.overlays.map(o => o.mod), waitOf("s1")?.select, waitOf("s1")?.ms], [["new-menu"], undefined, 120000], "^b C: the New menu waits as before, no select (R6's move)");
+    // ui.js newTab() (Files, LANG, search): focus: false and select.
+    host.shared.delete(WAIT); host.calls = [];
+    UI7.newTab({ space: "s2", folder: "/srv", name: "make" });
+    assert.deepEqual([host.calls, waitOf("s2")?.select], [[{ name: "tab.new", args: { space: "s2", folder: "/srv", name: "make", focus: false } }], true], "newTab(): focus: false, select");
+    // "after this tab", or outside CATALYST: Herdr's way (focus as Herdr has it, no wait).
+    for (const [lay, setting] of [["ram", "after"], ["traveler", undefined]]) {
+      host.shared.delete(WAIT); host.shared.set("layout", lay);
+      if (setting) host.shared.set("ram.newtabs", setting); else host.shared.delete("ram.newtabs");
+      runBar7("tab.new", IN_API);
+      const bar = host.calls;
+      host.calls = []; UI7.newTab({ space: "s2", folder: "/srv" });
+      assert.deepEqual([bar, host.calls, host.shared.get(WAIT), UI7.newTabWait("s2", 10000, true)],
+        [[{ name: "tab.new", args: {} }], [{ name: "tab.new", args: { space: "s2", folder: "/srv" } }], undefined, false],
+        `${lay}${setting ? `, ${setting}` : ""}: tab.new as Herdr has it, no wait (newTabWait says it wrote none)`);
+    }
+    host.shared.set("layout", "ram"); host.shared.delete("ram.newtabs"); host.shared.delete(WAIT);
+    // lazygit and the clipboard's editor (herdr-app do tab.new): --focus false at the end; with "after this tab", none.
+    const asked = [];
+    host.execHook = (command, args) => { if (command === "herdr-app" && args[1] === "tab.new") asked.push(args); return undefined; };
+    host.focused = IN_API;
+    const sv7 = view({}); await settle();
+    host.shared.delete("ram.opening");
+    sv7.openToolAt(host.spaces[0], cx, "lazygit", "/repo/api"); await settle();
+    assert.deepEqual([asked.at(-1)?.slice(-2), waitOf("s0")?.select], [["--focus", "false"], true], "lazygit: herdr-app do tab.new --focus false, the wait marked select");
+    host.shared.set("ram.newtabs", "after"); host.shared.delete(WAIT); host.shared.delete("ram.opening");
+    sv7.openToolAt(host.spaces[1], cx, "lazygit", "/repo/web"); await settle();
+    assert.deepEqual([asked.length, asked.at(-1)?.slice(0, 4), asked.at(-1)?.includes("--focus"), host.shared.get(WAIT)], [2, ["do", "tab.new", "--space", "s1"], false, undefined],
+      "after this tab: lazygit as Herdr makes it (shown), no wait");
+    host.shared.delete("ram.newtabs"); host.shared.delete(WAIT); host.shared.delete("ram.opening");
+    // The strip's copy: a select wait's tab is shown (tab.select), never moved; the wait over.
+    const tabsAre = (id, list) => { host.spaces = host.spaces.map(s => s.id !== id ? s : { ...s, tabs: list.map((t, i) => ({ id: t.replace(/[*~]/g, ""), name: String(i + 1),
+      named: false, index: i + 1, active: t.endsWith("*"), settled: t.endsWith("~"), status: null })) }); };
+    const acts = () => { host.calls = []; R(sv7, {}); return host.calls.filter(c => c.name === "tab.move" || c.name === "tab.select").map(c => [c.name, c.args]); };
+    const wait = (id, extra = {}, ago = 0) => ({ [id]: { tabs: ["tab0-0", "tab0-1"], at: Date.now() - ago, ms: 10000, select: true, ...extra } });
+    host.spaces = spacesWas; host.shared.set(WAIT, wait("s0"));
+    assert.deepEqual([acts(), waitOf("s0")?.select], [[], true], "not made yet: nothing, api still waits");
+    tabsAre("s0", ["tab0-0*", "tab0-1", "tabZ"]);
+    assert.deepEqual([acts(), host.shared.get(WAIT)], [[["tab.select", { id: "tabZ" }]], null], "made (last, unseen): shown by tab.select, not moved; the wait over");
+    tabsAre("s0", ["tab0-0*", "tab0-1", "tabZ", "tabY"]); host.shared.set(WAIT, wait("s0"));
+    assert.deepEqual(acts(), [["tab.select", { id: "tabY" }]], "two made: the newest shown");
+    tabsAre("s0", ["tab0-0", "tab0-1", "tabZ*"]); host.shared.set(WAIT, wait("s0"));
+    assert.deepEqual([acts(), host.shared.get(WAIT)], [[], null], "one made shows already: nothing, the wait over");
+    tabsAre("s0", ["tab0-0*", "tab0-1", "tabZ"]); host.shared.set(WAIT, wait("s0")); host.shared.set("ram.newtabs", "after");
+    assert.deepEqual([acts(), host.shared.get(WAIT)], [[["tab.select", { id: "tabZ" }]], null], "after this tab meanwhile: still shown (it was made unseen)");
+    host.shared.delete("ram.newtabs");
+    host.shared.set(WAIT, wait("s0", {}, 10001));
+    assert.deepEqual([acts(), host.shared.get(WAIT)], [[], null], "a wait older than 10 s: gone, nothing shown");
+    // A select wait beside a move wait (the New menu's, in web): each its own way.
+    tabsAre("s1", ["tab1-0", "tabN*", "tab1-1"]);
+    host.shared.set(WAIT, { ...wait("s0"), s1: { tabs: ["tab1-0", "tab1-1"], at: Date.now(), ms: 120000 } });
+    assert.deepEqual([acts(), host.shared.get(WAIT)], [[["tab.move", { id: "tabN", index: 3 }], ["tab.select", { id: "tabZ" }]], null], "api's shown, web's New-menu tab moved to its end");
+  } finally {
+    host.spaces = spacesWas; host.execHook = execHookWas; host.focused = null;
+    host.shared.delete(WAIT); host.shared.delete("ram.newtabs"); host.shared.delete("ram.opening"); host.shared.delete("ram.tool.made");
+    if (layoutWas === undefined) host.shared.delete("layout"); else host.shared.set("layout", layoutWas);
+  }
+}
+console.log("PASS: (R7) RAM's own new tabs made unseen, then shown: ^b c, lazygit, the clipboard's editor and newTab() (Files, LANG, search) make theirs with focus: false (a wait marked select), the strip's copy shows the newest made (tab.select), never moves it; the New menu keeps R6's move; after this tab, or outside CATALYST, Herdr's way");
 // ^b w: navigate mode, as in the Herdr TUI, each move shown at once: j/k through the
 // spaces (the layout's own list marks the one it's on), h/l through that space's
 // tabs, H J K L the panes; Enter stays, Esc goes back. No picker.
@@ -7586,7 +8837,7 @@ console.log("PASS: ^b w is navigate mode, each move shown at once: j/k the space
     // Every row: one per action, its words the bar's label (a merged one's with its argument).
     const all = b.finding.rows.map(r => [r.key, r.words, r.area]);
     for (const want of [["h", "focus left", "panes"], ["J", "swap down", "panes"], ["v", "split right", "panes"], ["-", "split down", "panes"],
-      ["w", "navigate", "spaces"], ["g", "lazygit", "git"], ["/", "search", "search"], ["d", "rift", "RAM"], ["Space", "layout", "app"],
+      ["w", "navigate", "spaces"], ["g", "lazygit", "git"], ["/", "search", "search"], ["d", "rift", "CATALYST"], ["Space", "layout", "app"],
       ["^b", "send ^b", "app"], ["9", "go to 9", "tabs"], ["(", "prev", "spaces"]])
       assert(all.some(r => JSON.stringify(r) === JSON.stringify(want)), `a row ${want.join(" ")}`);
   }
@@ -7629,7 +8880,7 @@ console.log("PASS: ^b w is navigate mode, each move shown at once: j/k the space
   await clear(b); await type(b, "T");
   assert.deepEqual(rowsOf(b)[0], ["T", "rename", "tabs"], "T (shift-t): rename the tab first");
   await clear(b); await type(b, "SP");
-  assert.deepEqual([rowsOf(b), textOf(withId(b.render(cx2), "prefix-find-count"))], [[["m", "SP\u25b8", "RAM"]], [`1 of ${N}`]],
+  assert.deepEqual([rowsOf(b), textOf(withId(b.render(cx2), "prefix-find-count"))], [[["m", "SP\u25b8", "CATALYST"]], [`1 of ${N}`]],
     "a capital makes the match exact (smart case): SP finds SP\u25b8 alone");
   await clear(b); await type(b, "space");
   // A word is what a key does (round 17 batch 5, the review's 2): space lists the spaces'
@@ -7804,7 +9055,7 @@ console.log("PASS: ^b w is navigate mode, each move shown at once: j/k the space
   }
   // RAM's own (in RAM): d is Rift.
   b = fb(); await deliver(b, "find"); await type(b, "rift");
-  assert.deepEqual(rowsOf(b)[0], ["d", "rift", "RAM"]);
+  assert.deepEqual(rowsOf(b)[0], ["d", "rift", "CATALYST"]);
   await press(b, "enter");
   assert.deepEqual([host.calls, host.closed], [[{ name: "ram.changes", args: {} }], ["oF"]], "d: Rift (RAM hears ram.changes)");
   // One whose command waits for git (lazygit outside RAM): the bar stays up
@@ -7882,7 +9133,7 @@ console.log("PASS: ^b w is navigate mode, each move shown at once: j/k the space
       b = fb(); await deliver(b, "find");
       const ram = layoutName === "ram", want = listedN(ram, ram && zoom === "meta");
       assert.equal(b.render(cx2) && b.finding.rows.length, want, `${layoutName} ${zoom}: ${want} keys`);
-      assert.equal(b.finding.rows.some(r => r.area === "RAM"), ram, `${layoutName}: RAM's keys only in RAM`);
+      assert.equal(b.finding.rows.some(r => r.area === "CATALYST"), ram, `${layoutName}: RAM's keys only in RAM`);
       assert.equal(b.finding.rows.some(r => r.action === "ram.peek"), ram && zoom === "meta", "P (the sticks) only in RAM's SP view");
       await type(b, "split down");
       assert.deepEqual(rowsOf(b)[0], ["-", "split down", "panes"], `${layoutName}: it finds`);
@@ -8034,10 +9285,11 @@ if (await has("mods/night-city/main.js"))
   assert.equal(op(withId(t, "ram-settings"), "track_focus")?.[0], sv.settingsView.handle, "its root has the keys");
   // As Herdr's own Settings: what it is and the sections on the left, each with its
   // icon (the shown one raised, its icon amber), the section's settings on the right.
-  assert.deepEqual(textOf(withId(t, "settings-sections")), ["Settings", "RAM", "mods/ram/view.svg", "View", "mods/ram/behavior.svg", "Behavior",
-    "frame/settings/bell.svg", "Notifications"]);
+  assert.deepEqual(textOf(withId(t, "settings-sections")), ["Settings", "CATALYST", "mods/ram/view.svg", "View", "mods/ram/behavior.svg", "Behavior",
+    "frame/settings/bell.svg", "Notifications", "mods/ram/comet.svg", "Monitor"]);
   assert.deepEqual([op(withId(t, "settings-section-0"), "bg")[0], op(withId(t, "settings-section-1"), "bg")[0]], [host.colors.raised, "#00000000"]);
-  assert.equal(op(withId(t, "settings-page"), "max_w")[0], 700 * 1.25, "its rows keep to a width that reads well");
+  assert(withId(t, "settings-page").kids.length > 3 && withId(t, "settings-page").kids.every(k => op(k, "max_w")?.[0] === 700 * 1.25),
+    "its rows keep to a width that reads well (each part of the page, the scroll area's own children)");
   // View: each view's group, the one you're in marked; a row each, with what it
   // does, its key and its box (ticked: Herdr's check icon).
   const page = () => textOf(withId(SW(), "settings-page"));
@@ -8047,7 +9299,7 @@ if (await has("mods/night-city/main.js"))
     "BP VIEW", "current", "Side column", "The space you work in: its stack, heap, machines, git and languages.", "^b b", CHECK_ICON],
     "everything shows to start with (no peek strip row: it went, round 17 part 3a1, H)");
   const row = id => withId(SW(), `settings-row-${id}`), on = id => textOf(withId(SW(), `settings-${id}`)).includes(CHECK_ICON);
-  const IDS = ["side-meta", "sticks", "side-space", "follow", "alerts"];
+  const IDS = ["side-meta", "sticks", "side-space", "follow", "newtabs", "alerts"];
   const outlined = () => IDS.filter(id => row(id)?.kids.some(k => typeof k === "object" && op(k, "absolute") && op(k, "border_color")?.[0] === "#6fe3d3"));
   assert.deepEqual(outlined(), ["side-meta"], "the keyboard starts on the first row (outlined in cyan)");
   assert.deepEqual([op(row("sticks"), "border_b")[0], op(row("sticks"), "border_color")[0]], [1, "#00000000"], "a group's last row has no line under it");
@@ -8102,16 +9354,58 @@ if (await has("mods/night-city/main.js"))
   key("j");
   assert.deepEqual(outlined(), ["sticks"]);
   key("l");
-  assert.deepEqual(page(), ["Behavior", "Where RAM takes you, and when.", "SP VIEW", "current",
-    "Follow mode", "When an agent needs you, SP jumps to it (the one waiting longest first), then back once you've answered.", "^b f", CHECK_ICON],
-    "follow mode alone (no Open tools in the BP view: tools open in the view you're in)");
+  assert.deepEqual(page(), ["Behavior", "Where CATALYST takes you, and when.", "SP VIEW", "current",
+    "Follow mode", "When an agent needs you, SP jumps to it (the one waiting longest first), then back once you've answered.", "^b f", CHECK_ICON,
+    "BOTH VIEWS", "New tabs", "Where a tab you make goes in its space: at the end, or right after the tab you're on (as Herdr puts it).",
+    "at the end", "after this tab"],
+    "follow mode (no Open tools in the BP view: tools open in the view you're in), then (R6) new tabs for both views: a choice, no key, no box");
   assert.deepEqual(outlined(), ["follow"], "a new section starts at its first row");
   key("j");
-  assert.deepEqual(outlined(), ["follow"], "its one row: j stays there");
+  assert.deepEqual(outlined(), ["newtabs"], "j: new tabs");
+  key("j");
+  assert.deepEqual(outlined(), ["newtabs"], "the last row: j stays there");
+  key("k");
+  assert.deepEqual(outlined(), ["follow"], "k: follow mode again");
   key("enter");
   assert.equal(host.shared.get("ram.follow"), false, "Enter ticks follow off");
   key("space", "space");
   assert.equal(host.shared.get("ram.follow"), true, "Space ticks it too");
+  // (R6) New tabs: one choice, at the end first (and as it starts); a click on a part picks it, on the rest of its row
+  // (or Enter, Space) the other one; the words of the part under the pointer on the hint line, else the row's.
+  {
+    const part = id => withId(SW(), `settings-newtabs-${id}`);
+    const lit6 = () => ["end", "after"].filter(id => op(part(id), "bg")?.[0] === "#ffb547");
+    assert.deepEqual([host.shared.get("ram.newtabs"), lit6(), textOf(withId(SW(), "settings-newtabs")), textOf(row("newtabs")).includes(CHECK_ICON)],
+      [undefined, ["end"], ["at the end", "after this tab"], false], "at the end to start with: its part lit (amber), no box");
+    assert.equal(tip(row("newtabs")), "New tabs: at the end \u00b7 Click: after this tab", "the row's words, no key");
+    assert.deepEqual([tip(part("end")), tip(part("after"))], ["New tabs at the end of their space (chosen)",
+      "New tabs right after the tab you're on, as Herdr puts them \u00b7 Click: choose it"], "each part's words");
+    host.stopped = false;
+    click(SW(), "settings-newtabs-after");
+    assert.deepEqual([host.shared.get("ram.newtabs"), lit6(), host.stopped, outlined()], ["after", ["after"], true, ["newtabs"]],
+      "a click on after this tab: picked, the click kept there, the keyboard on its row");
+    click(SW(), "settings-newtabs-after");
+    assert.equal(host.shared.get("ram.newtabs"), "after", "again: it stays (a pick, not a switch)");
+    assert.deepEqual([tip(row("newtabs")), tip(part("end")), tip(part("after"))], ["New tabs: after this tab \u00b7 Click: at the end",
+      "New tabs at the end of their space \u00b7 Click: choose it", "New tabs right after the tab you're on, as Herdr puts them (chosen)"]);
+    click(SW(), "settings-row-newtabs");
+    assert.deepEqual([host.shared.get("ram.newtabs"), lit6()], ["end", ["end"]], "a click on the rest of the row: the other one");
+    key("enter");
+    assert.equal(host.shared.get("ram.newtabs"), "after", "Enter on it: the other one");
+    key("space", "space");
+    assert.equal(host.shared.get("ram.newtabs"), "end", "Space too");
+    click(SW(), "settings-newtabs-end");
+    assert.equal(host.shared.get("ram.newtabs"), "end", "a click on the chosen one: it stays");
+    row("newtabs").handlers.on_hover(true, cx); part("after").handlers.on_hover(true, cx);
+    assert.deepEqual(textOf(withId(SW(), "ram-dialog-hint")), ["New tabs right after the tab you're on, as Herdr puts them \u00b7 Click: choose it"],
+      "over a part: its words on the hint line");
+    part("after").handlers.on_hover(false, cx);
+    assert.deepEqual(textOf(withId(SW(), "ram-dialog-hint")), ["New tabs: at the end \u00b7 Click: after this tab"], "over the rest of the row: the row's");
+    row("newtabs").handlers.on_hover(false, cx);
+    host.shared.delete("ram.newtabs");
+    key("k");
+    assert.deepEqual(outlined(), ["follow"]);
+  }
   // Notifications: agent notifications (both views), on to start with.
   key("right");
   assert.deepEqual(page(), ["Notifications", "What pops up to tell you something.", "BOTH VIEWS",
@@ -8124,12 +9418,21 @@ if (await has("mods/night-city/main.js"))
   assert.equal(tip(row("alerts")), "Agent notifications: off \u00b7 Click: turn it on", "(no key in its hint)");
   click(SW(), "settings-row-alerts");
   assert.deepEqual([host.shared.get("ram.alerts"), on("alerts")], [true, true], "a click turns them on again");
+  // Then Monitor (comet's: its own block, next), the last.
+  host.execHook = command => command === "/home/tester/.local/bin/comet-core"
+    ? { code: 0, stdout: '{"comet":1,"kind":"always","spaces":[]}\n', stderr: "" } : undefined;
   key("right");
-  assert.deepEqual(page()[0], "Notifications", "the last section stays");
+  assert.deepEqual(page()[0], "Monitor", "Monitor after Notifications");
+  key("right");
+  assert.deepEqual(page()[0], "Monitor", "the last section stays");
+  await settle();
+  host.execHook = null;
+  key("h");
+  assert.deepEqual([page()[0], outlined()], ["Notifications", ["alerts"]]);
   key("h");
   assert.deepEqual([page()[0], outlined()], ["Behavior", ["follow"]], "back a section, at its first row");
   key("j");
-  assert.deepEqual(outlined(), ["follow"]);
+  assert.deepEqual(outlined(), ["newtabs"]);
   key("h");
   assert.deepEqual([page()[0], outlined()], ["View", ["side-meta"]], "back at its first row");
   key("left");
@@ -8159,7 +9462,2078 @@ if (await has("mods/night-city/main.js"))
   host.layout = null; host.props = {};
   host.shared.clear(); for (const [k, v] of saved) host.shared.set(k, v);
 }
-console.log("PASS: settings window (\u21e7-click on the side column's Settings, ^b o), laid out as Herdr's Settings: View has each view's side column (b) and the SP view's sticks (P; no peek strip), Behavior follow mode (f; no e), Notifications agent notifications (both views), each a row with what it does, its key and its box; a click or Enter ticks, the keys move, b P f tick what they change in the view you're in (P in the SP view only), the other view's column is kept for it; its hint line; its close button; a newer window closes it");
+console.log("PASS: settings window (\u21e7-click on the side column's Settings, ^b o), laid out as Herdr's Settings: View has each view's side column (b) and the SP view's sticks (P; no peek strip), Behavior follow mode (f; no e), Notifications agent notifications (both views), then Monitor (the next block), each a row with what it does, its key and its box; a click or Enter ticks, the keys move, b P f tick what they change in the view you're in (P in the SP view only), the other view's column is kept for it; its hint line; its close button; a newer window closes it");
+
+// ---- RAM's settings window, Monitor: the spaces comet watches all the time (round 18, comet) -------
+// Comet is the space monitor, a layout of its own (the strip's comet icon opens it; R5: no key). Its engine, comet-core, keeps which
+// spaces it watches all the time (comet's always.json); RAM runs it by its full path
+// (~/.local/bin/comet-core: Herdr's PATH may not have ~/.local/bin): `always` lists them, `always
+// ID on|off` changes one, each answer one JSON line ({"comet":1,"kind":"always","spaces":[...]}),
+// a refusal {"comet":1,"kind":"error",...} with exit 1 (comet's contract). The section: a row per
+// space of this machine (its name, its folder, a box under "Watch all the time"); another machine's
+// says the monitor watches this machine only and can't be ticked. The fake comet-core here answers
+// as the contract says and refuses anything else.
+{
+  Object.assign(host, { spaces, panes, agents: agentList, raw });
+  const saved = new Map(host.shared), folders = spaces.map(s => s.folder), keysWas = host.keys;
+  host.layout = JSON.parse(JSON.stringify(layout));
+  host.shared.set("ram.zoom", "space");
+  // (s2, ops, is on the machine "remote"; docs' folder is beside the home, not in it.)
+  spaces[0].folder = "/home/tester/Repos/api"; spaces[1].folder = ""; spaces[2].folder = "/srv/ops"; spaces[3].folder = "/home/tester2/docs";
+  const BIN = "/home/tester/.local/bin/comet-core";
+  // What it keeps (on), every call (calls: its arguments and exec's options), and what a test makes
+  // it do: not there (missing: Herdr can't start it), Herdr's other refusals (refusal; readRefusal:
+  // reads only), every call refused as with a broken always.json (broken), changes refused as
+  // comet-core refuses a file it can't write (setFails: err.rs io(), the path and the system's
+  // words), a refusal with help (helpful: today's comet-core gives always's refusals none; a later
+  // one may), an answer of another kind (odd: a newer comet's), a crash (crash: no answer, a panic
+  // on stderr), each answer held until a test lets it go (hold: a promise; held() makes one), and the
+  // answer's why (comet's engine-always dea8acb on: null when serve takes always.json, else why not, a
+  // sentence; undefined: an older engine's answer, which has none).
+  const CC = { on: ["s1"], calls: [], missing: false, refusal: null, readRefusal: null, broken: false, setFails: false, helpful: false,
+    odd: false, crash: false, hold: null, why: undefined };
+  const answer = o => ({ code: 0, stdout: JSON.stringify({ comet: 1, ...o }) + "\n", stderr: "" });
+  const refuse = (code, message, help = null) =>
+    ({ code: 1, stdout: JSON.stringify({ comet: 1, kind: "error", code, message, help, at: null }) + "\n", stderr: "" });
+  const cometCore = args => {
+    if (CC.crash) return { code: 101, stdout: "", stderr: "\nthread 'main' panicked at core/src/main.rs:12:5:\nalways.json is a folder\n"
+      + "note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n" };
+    if (CC.odd) return { code: 0, stdout: JSON.stringify({ comet: 2, kind: "always", spaces: [] }) + "\n", stderr: "" };
+    if (CC.broken) return refuse("bad_settings", "always.json: expected value at line 1 column 1");
+    if (CC.helpful) return refuse("bad_settings", "always.json: unknown field `spaces2`", "its one field is spaces");
+    const why = CC.why === undefined ? {} : { why: CC.why };
+    if (args.length === 1 && args[0] === "always") return answer({ kind: "always", spaces: [...CC.on], ...why });
+    if (args.length === 3 && args[0] === "always" && (args[2] === "on" || args[2] === "off")) {
+      if (CC.setFails) return refuse("io", "/home/tester/.config/comet/always.json.tmp: Permission denied (os error 13)");
+      CC.on = CC.on.filter(x => x !== args[1]);
+      if (args[2] === "on") CC.on.push(args[1]);
+      return answer({ kind: "always", spaces: [...CC.on], ...why });
+    }
+    return refuse("bad_args", args[0] === "always" ? "comet-core always [ID on|off]" : `no such command: ${args[0]}`);
+  };
+  host.execHook = (command, args, opts) => {
+    if (command !== BIN) return undefined;
+    CC.calls.push({ args, opts });
+    if (CC.missing) return Promise.reject(new Error(`cannot run ${BIN}: No such file or directory (os error 2)`));
+    if (CC.refusal) return Promise.reject(new Error(CC.refusal));
+    if (CC.readRefusal && args.length === 1) return Promise.reject(new Error(CC.readRefusal));
+    return CC.hold ? CC.hold.then(() => cometCore(args)) : Promise.resolve(cometCore(args));
+  };
+  let letGo = null;
+  const held = () => {
+    let go = null;
+    const p = new Promise(r => { go = r; });
+    CC.hold = p;
+    letGo = () => { if (CC.hold === p) CC.hold = null; go(); };
+    return letGo;
+  };
+  const asked = () => CC.calls.map(c => c.args.join(" "));
+  try {
+    const open = overlay => {
+      const at = Date.now() + Math.random();
+      host.shared.set("ram.settings.top", at);
+      const P = { role: "settings", at, overlay }, sv = view(P);
+      const SW = () => R(sv, P);
+      const key = (k, keystroke = k) => { host.stopped = false; withId(SW(), "ram-settings").handlers.on_key_down({ key: k, keystroke }, cx); };
+      return { sv, SW, key, page: () => textOf(withId(SW(), "settings-page")) };
+    };
+    let w = open("oMon");
+    const { sv, SW, key, page } = w;
+    const scrolled = () => sv.settingsView.scroll.asked.at(-1);
+    const row = id => withId(SW(), `settings-row-monitor-${id}`);
+    const ticked = id => textOf(withId(SW(), `settings-monitor-${id}`)).includes(CHECK_ICON);
+    const outlined = () => ["s0", "s1", "s2", "s3"].filter(id => row(id)?.kids.some(k => typeof k === "object" && op(k, "absolute")
+      && op(k, "border_color")?.[0] === "#6fe3d3"));
+    // (R5: no key opens it, so the line says the mouse way.)
+    const ABOUT = "Which spaces the space monitor keeps watching while it's closed (comet's icon in the strip opens it).";
+    assert.deepEqual(textOf(withId(SW(), "settings-sections")).slice(-4), ["frame/settings/bell.svg", "Notifications", "mods/ram/comet.svg", "Monitor"],
+      "Monitor, beside View, Behavior and Notifications, with its icon (comet's circle and its dotted trail)");
+    assert.deepEqual(asked(), [], "nothing asked of comet-core before the section shows");
+    for (let i = 0; i < 3; i++) SW();
+    assert.deepEqual(asked(), [], "(nor by drawing)");
+    // It shows (l, l, l: View, Behavior, Notifications, Monitor): comet-core always, once, in a task;
+    // the window is drawn again once its answer is in (the task's own redraw: nothing else draws it).
+    held();
+    key("l"); key("l");
+    assert.deepEqual(asked(), [], "Behavior and Notifications ask nothing");
+    const phases = [];
+    const hookWas = host.execHook;
+    host.execHook = (c, a, o) => { if (c === BIN) phases.push(host.phase); return hookWas(c, a, o); };
+    let drawn = 0;
+    const counting = { ...cx, notify() { drawn++; }, spawn: fn => cx.spawn(() => fn(counting)) };
+    host.stopped = false;
+    withId(SW(), "ram-settings").handlers.on_key_down({ key: "l", keystroke: "l" }, counting);
+    host.execHook = hookWas;
+    assert.deepEqual([asked(), phases], [["always"], ["event"]], "as it shows: comet-core always, once (from the key's handler: never in a draw)");
+    assert.deepEqual(CC.calls[0].opts, { timeout: 10000 }, "on this machine (no other), with a time limit");
+    assert.deepEqual(page(), ["Monitor", ABOUT, "Reading which spaces comet watches\u2026"], "until it answers: its line says so, and no rows");
+    assert.equal(op(withId(SW(), "settings-said"), "text_color")?.[0], host.colors.dim, "(in the dim gray)");
+    for (let i = 0; i < 3; i++) SW();
+    assert.deepEqual(asked(), ["always"], "not again on every draw");
+    const drawnBefore = drawn;
+    letGo(); await settle();
+    assert.equal(drawn, drawnBefore + 1, "its answer in: drawn again");
+    // Its rows: this Mac's spaces (name, folder; ticked: watched all the time), then the other machine's.
+    const ROWS = ["Monitor", ABOUT, "THIS MAC", "WATCH ALL THE TIME", "api", "~/Repos/api", "web", "~", CHECK_ICON, "docs", "/home/tester2/docs",
+      "OTHER MACHINES", "ops", "On remote: the monitor watches this Mac only."];
+    assert.deepEqual(page(), ROWS, "a row per space: its name, its folder (~ the home; a folder beside it as it is), a box; another machine's says the monitor watches this Mac only");
+    assert.deepEqual([withId(SW(), "settings-said"), ticked("s0"), ticked("s1"), ticked("s3"), withId(SW(), "settings-monitor-s2")],
+      [undefined, false, true, false, undefined], "web watched all the time (comet-core's word); ops has no box");
+    assert.deepEqual(outlined(), ["s0"], "the keyboard starts on the first row");
+    {
+      // Nothing past an edge in a narrow window: the heading's name gives way, the words over the boxes don't.
+      const parts = flatten(withId(SW(), "settings-group-0"));
+      assert.deepEqual([op(parts.find(n => n.kids.includes("THIS MAC")), "truncate") !== undefined,
+        op(parts.find(n => n.kids.includes("WATCH ALL THE TIME")), "flex_none") !== undefined], [true, true],
+        "the heading: its name cut short at the edge, the words over the boxes whole");
+    }
+    for (let i = 0; i < 3; i++) SW();
+    assert.deepEqual(asked(), ["always"], "nor on the draws once it's answered");
+    {
+      // Long names and folders wrap inside the row (GPUI breaks a word too long for its line): never
+      // cut short, so the keyboard reads them whole too, and never past the edge.
+      const col = flatten(row("s0")).find(n => n.kind === "v_flex");
+      const texts = flatten(col).filter(n => n.kids.some(k => typeof k === "string"));
+      assert.deepEqual([op(col, "flex_1") !== undefined, op(col, "min_w")?.[0], texts.map(n => op(n, "truncate") !== undefined)], [true, 0, [false, false]],
+        "a space's name and folder wrap, in a column that gives way (never cut short, never past the edge)");
+      spaces[1].folder = "/home/tester";
+      assert.equal(textOf(row("s1"))[1], "~", "the home itself: ~");
+      spaces[1].folder = "";
+    }
+    assert.deepEqual([tip(row("s0")), tip(row("s1")), tip(row("s2"))],
+      ["api (~/Repos/api): watched only while its monitor is open \u00b7 Click: watch it all the time",
+        "web (~): watched all the time \u00b7 Click: watch it only while its monitor is open",
+        "ops is on remote: the monitor watches this Mac only"], "each row's hint: what it is, and what a click does (no key: nothing after ^b ticks one)");
+    assert.deepEqual([op(row("s0"), "cursor_pointer") !== undefined, op(row("s2"), "cursor_pointer") !== undefined], [true, false],
+      "ops' row isn't drawn as clickable");
+    // A click anywhere on a row ticks it, at once; comet-core changes it, then is read again.
+    held();
+    CC.calls = []; host.stopped = false; host.shared.delete("comet.always.at");
+    click(SW(), "settings-row-monitor-s0");
+    assert(host.stopped, "the click stays on the row");
+    assert.deepEqual([ticked("s0"), asked()], [true, ["always s0 on"]], "a click on api's row: ticked at once, comet-core always s0 on");
+    assert.equal(tip(row("s0")), "api (~/Repos/api): watched all the time \u00b7 Click: watch it only while its monitor is open");
+    assert.equal(host.shared.has("comet.always.at"), false, "(comet.always.at not yet: comet-core hasn't answered)");
+    const changedAt = Date.now();
+    letGo(); await settle();
+    assert.deepEqual([asked(), CC.on, ticked("s0"), ticked("s1")], [["always s0 on", "always"], ["s1", "s0"], true, true],
+      "then read again: what it says now");
+    const stamp = host.shared.get("comet.always.at");
+    assert(typeof stamp === "number" && stamp >= changedAt && stamp <= Date.now(),
+      `the change made: shared comet.always.at says when (RAM's strip and comet's monitor ask comet-core again) (${stamp})`);
+    // The keyboard: j k reach every row (the other machine's too), Enter or Space ticks.
+    CC.calls = [];
+    key("j");
+    assert.deepEqual(outlined(), ["s1"], "j: the next row");
+    // (The keyboard's row is brought into view, so many spaces scroll: the page's own children are
+    // its title 0, its line 1, THIS MAC 2, api 3, web 4, docs 5, OTHER MACHINES 6, ops 7.)
+    assert.equal(scrolled(), 4, "web's row brought into view");
+    assert.deepEqual([op(withId(SW(), "settings-page"), "track_scroll")?.[0] === sv.settingsView.scroll,
+      op(withId(SW(), "settings-page"), "overflow_y_scrollbar") !== undefined], [true, true], "(the page is the scroll area that handle moves)");
+    key("enter"); await settle();
+    assert.deepEqual([asked(), CC.on, ticked("s1")], [["always s1 off", "always"], ["s0"], false], "Enter: web off, then read again");
+    assert(host.stopped, "the keys stay in the window");
+    key("space", "space"); await settle();
+    assert.deepEqual([CC.on, ticked("s1")], [["s0", "s1"], true], "Space: on again");
+    key("j"); key("j");
+    assert.deepEqual([outlined(), scrolled()], [["s2"], 7], "the keyboard reaches the other machine's row (in view)");
+    CC.calls = [];
+    const threw = [];
+    for (const k of [["enter"], ["space", "space"]]) { try { key(...k); } catch (e) { threw.push(String(e?.message ?? e)); } }
+    await settle();
+    assert.deepEqual([asked(), ticked("s0"), ticked("s1"), ticked("s3"), threw], [[], true, true, false, []],
+      "Enter and Space there: nothing (it can't be ticked)");
+    key("j");
+    assert.deepEqual(outlined(), ["s2"], "the last row stays");
+    key("k"); key("k");
+    assert.deepEqual([outlined(), scrolled()], [["s1"], 4], "k: back up");
+    drawn = 0;
+    withId(SW(), "settings-row-monitor-s2").handlers.on_click({}, counting);
+    assert.deepEqual([asked(), outlined(), drawn], [[], ["s2"], 1], "a click on ops: nothing asked; the keyboard goes there, drawn again at once");
+    // Not on every draw, but each time the section shows again.
+    for (let i = 0; i < 3; i++) SW();
+    assert.deepEqual(asked(), [], "drawn again: nothing asked");
+    key("h");
+    assert.deepEqual([page()[0], asked(), scrolled()], ["Notifications", [], 0], "h: Notifications from its top, nothing asked");
+    key("l"); await settle();
+    assert.deepEqual([page()[0], asked(), outlined()], ["Monitor", ["always"], ["s0"]], "shown again: read again, from its first row");
+    CC.calls = [];
+    click(SW(), "settings-section-2"); click(SW(), "settings-section-3"); await settle();
+    assert.deepEqual(asked(), ["always"], "a click on the section too");
+    click(SW(), "settings-section-3"); await settle();
+    assert.deepEqual(asked(), ["always"], "(a click on it while it shows: nothing new)");
+    // One call at a time: a tick while a read is out waits for it, and that read's answer (from
+    // before the tick) doesn't undo the tick on screen; two ticks one after the other (two changes
+    // at once could each write always.json over the other's).
+    CC.calls = []; CC.on = ["s1"];
+    held();
+    key("h"); key("l");
+    const first = letGo;
+    assert.deepEqual(asked(), ["always"], "(shown again: a read out)");
+    click(SW(), "settings-row-monitor-s3");
+    assert.deepEqual([ticked("s3"), asked()], [true, ["always"]], "docs ticked at once; comet-core waits for the read out");
+    held();
+    first(); await settle();
+    assert.deepEqual([asked(), ticked("s3"), ticked("s0")], [["always", "always s3 on"], true, false],
+      "the read answered (from before the tick: docs isn't in it), docs still shows ticked; then its change");
+    click(SW(), "settings-row-monitor-s0"); click(SW(), "settings-row-monitor-s1");
+    assert.deepEqual([asked(), ticked("s0"), ticked("s1")], [["always", "always s3 on"], true, false], "two more ticks: shown at once, asked one at a time");
+    letGo(); await settle();
+    assert.deepEqual([asked(), CC.on], [["always", "always s3 on", "always s0 on", "always s1 off", "always"], ["s3", "s0"]],
+      "each change after the one before, then one read");
+    assert.deepEqual([ticked("s0"), ticked("s1"), ticked("s3")], [true, false, true], "the boxes as comet-core has them now");
+    // Two ticks of one row before comet-core answers the first: the row shows the second, also once
+    // the first is answered, until its own answer.
+    CC.calls = [];
+    held();
+    click(SW(), "settings-row-monitor-s0"); click(SW(), "settings-row-monitor-s0");
+    assert.deepEqual([asked(), ticked("s0")], [["always s0 off"], true], "off, then on again: shown on; the first change out");
+    const firstOff = letGo;
+    held();
+    firstOff(); await settle();
+    assert.deepEqual([asked(), ticked("s0"), CC.on], [["always s0 off", "always s0 on"], true, ["s3"]],
+      "the first answered (api off): the row still shows the second tick, which is out now");
+    letGo(); await settle();
+    assert.deepEqual([asked(), ticked("s0"), CC.on], [["always s0 off", "always s0 on", "always"], true, ["s3", "s0"]], "then its own answer, and a read");
+    // A change comet-core refuses: said on the section's line, plainly; the row shows what it says after.
+    CC.calls = []; CC.setFails = true;
+    click(SW(), "settings-row-monitor-s3"); await settle();
+    const refused = "comet-core couldn't change docs: ~/.config/comet/always.json.tmp: Permission denied (os error 13)";
+    assert.deepEqual([asked(), ticked("s3"), textOf(withId(SW(), "settings-said"))], [["always s3 off", "always"], true, [refused]],
+      "refused: the box back as comet-core has it, and why on the section's line (the home written ~)");
+    assert.deepEqual([op(withId(SW(), "settings-said"), "text_color")?.[0], op(withId(SW(), "settings-said"), "truncate")], ["#ff5f6d", undefined],
+      "in red, wrapping (never cut short: the keyboard reads it whole too)");
+    key("k");
+    assert.deepEqual([outlined(), scrolled()], [["s1"], 5], "(the section's line among the page's children: the rows one further down)");
+    key("j");
+    key("h"); key("l"); await settle();
+    assert.deepEqual([textOf(withId(SW(), "settings-said")), ticked("s3")], [[refused], true], "shown again: still said (that change didn't happen)");
+    CC.setFails = false;
+    click(SW(), "settings-row-monitor-s3"); await settle();
+    assert.deepEqual([ticked("s3"), withId(SW(), "settings-said")], [false, undefined], "the next tick that works: the line goes");
+    // A read refused (always.json broken): said; the rows it had stay, as comet-core said them last.
+    CC.broken = true; CC.calls = [];
+    key("h"); key("l"); await settle();
+    const unread = "comet-core couldn't say which spaces it watches: always.json: expected value at line 1 column 1";
+    assert.deepEqual([asked(), textOf(withId(SW(), "settings-said")), ticked("s0")], [["always"], [unread], true],
+      "a read refused: why on the section's line, the rows as comet-core said them last");
+    // A tick then: the change and the read after it both refused; the line says the first, the tick's.
+    host.shared.delete("comet.always.at");
+    click(SW(), "settings-row-monitor-s1"); await settle();
+    assert.deepEqual([asked(), textOf(withId(SW(), "settings-said")), ticked("s1")],
+      [["always", "always s1 on", "always"], ["comet-core couldn't change web: always.json: expected value at line 1 column 1"], false],
+      "what went wrong first: the change");
+    assert.equal(host.shared.has("comet.always.at"), false, "a change comet-core refused: no comet.always.at (nothing changed)");
+    CC.broken = false;
+    click(SW(), "settings-row-monitor-s1"); await settle();
+    assert.deepEqual([withId(SW(), "settings-said"), ticked("s1")], [undefined, true], "a tick that works: the line goes");
+    click(SW(), "settings-row-monitor-s1"); await settle();
+    assert.equal(ticked("s1"), false, "(web off again)");
+    // A refusal with help: both said.
+    CC.helpful = true;
+    key("h"); key("l"); await settle();
+    assert.deepEqual(textOf(withId(SW(), "settings-said")),
+      ["comet-core couldn't say which spaces it watches: always.json: unknown field `spaces2` (its one field is spaces)"], "a refusal's help, after it");
+    CC.helpful = false;
+    // An answer RAM doesn't read (a newer comet's), and a crash (no answer: its panic, without its note).
+    CC.odd = true;
+    key("h"); key("l"); await settle();
+    assert.deepEqual(textOf(withId(SW(), "settings-said")), ["comet-core couldn't say which spaces it watches: it answered in a way CATALYST doesn't read"],
+      "shown again: what it says now (an answer of another kind: a newer comet's, {\"comet\":2})");
+    CC.odd = false; CC.crash = true;
+    key("h"); key("l"); await settle();
+    assert.deepEqual(textOf(withId(SW(), "settings-said")),
+      ["comet-core couldn't say which spaces it watches: thread 'main' panicked at core/src/main.rs:12:5: always.json is a folder"],
+      "no answer: what it wrote on stderr, without its note: line (a Rust panic)");
+    CC.crash = false;
+    // (R18-2, the PC's run: the line said "`herdr.exec`: comet-core took longer than 10 s and was
+    // stopped".) Herdr puts the call's name before every host error's own words (its v0.1.21
+    // crates/herdr-shell/src/engine/quickjs/host_modules.rs), and so does the stub: RAM shows the words
+    // (ui.js errorWords()), here and wherever it says what a host call said.
+    assert.deepEqual([UIK.errorWords(new Error("`herdr.exec`: comet-core took longer than 10 s and was stopped")),
+      UIK.errorWords(new Error("`herdr.writeTextFile`: `x.y`: z")), UIK.errorWords("`fs/promises.readFile`: gone"),
+      UIK.errorWords(new Error("`git`: not a call's name")), UIK.errorWords(new Error("plain words")), UIK.errorWords(null)],
+      ["comet-core took longer than 10 s and was stopped", "`x.y`: z", "gone", "`git`: not a call's name", "plain words", "null"],
+      "errorWords(): the words after Herdr's `module.function`: (one, at the start), anything else as it is");
+    // Herdr's own refusals: it couldn't start it for another reason, or it took too long.
+    CC.refusal = `cannot run ${BIN}: Permission denied (os error 13)`;
+    key("h"); key("l"); await settle();
+    assert.deepEqual(textOf(withId(SW(), "settings-said")), ["comet-core couldn't run: Permission denied (os error 13)"],
+      "Herdr couldn't run it: its words, comet-core named without its path");
+    CC.refusal = `${BIN} took longer than 10 s and was stopped`;
+    key("h"); key("l"); await settle();
+    assert.deepEqual(textOf(withId(SW(), "settings-said")), ["comet-core took longer than 10 s and was stopped"], "its time limit, in Herdr's words");
+    CC.refusal = null;
+    key("h"); key("l"); await settle();
+    assert.equal(withId(SW(), "settings-said"), undefined, "answered again: the line goes");
+    // A change that works, and the read after it refused (it took too long): the row shows the
+    // change's own answer (the list after it), and the line why the read failed.
+    CC.calls = []; CC.readRefusal = `${BIN} took longer than 10 s and was stopped`;
+    click(SW(), "settings-row-monitor-s3"); await settle();
+    assert.deepEqual([asked(), ticked("s3"), textOf(withId(SW(), "settings-said"))],
+      [["always s3 on", "always"], true, ["comet-core took longer than 10 s and was stopped"]], "docs on, as the change answered; the read's failure said");
+    CC.readRefusal = null;
+    key("h"); key("l"); await settle();
+    assert.deepEqual([withId(SW(), "settings-said"), ticked("s3")], [undefined, true], "a read that works: the read's line goes");
+    // A read out that will fail, and the section shown again meanwhile: the read after it works,
+    // and the line goes with it (what's said is what comet-core says now).
+    {
+      let first = true;
+      const hookWas = host.execHook;
+      host.execHook = (c, a, o) => {
+        if (c !== BIN || a.length !== 1 || !first) return hookWas(c, a, o);
+        first = false; CC.calls.push({ args: a, opts: o });
+        held();
+        return CC.hold.then(() => { throw new Error(`${BIN} took longer than 10 s and was stopped`); });
+      };
+      try {
+        CC.calls = [];
+        key("h"); key("l");
+        key("h"); key("l");
+        assert.deepEqual(asked(), ["always"], "shown twice: one read out, one to come");
+        letGo(); await settle();
+        assert.deepEqual([asked(), withId(SW(), "settings-said")], [["always", "always"], undefined], "the second read worked: nothing said");
+      } finally { host.execHook = hookWas; }
+    }
+    // A change Herdr couldn't run: its words (nothing ran, so no space is named).
+    CC.refusal = `cannot run ${BIN}: Permission denied (os error 13)`;
+    click(SW(), "settings-row-monitor-s3"); await settle();
+    assert.deepEqual([textOf(withId(SW(), "settings-said")), ticked("s3")], [["comet-core couldn't run: Permission denied (os error 13)"], true],
+      "the change Herdr couldn't run: said, and docs as it was");
+    CC.refusal = null;
+    click(SW(), "settings-row-monitor-s3"); await settle();
+    assert.deepEqual([withId(SW(), "settings-said"), ticked("s3")], [undefined, false], "(docs off, the line gone)");
+    // comet-core gone meanwhile: a tick finds it missing; the rows go, one line says comet isn't installed.
+    CC.missing = true; CC.calls = [];
+    click(SW(), "settings-row-monitor-s0"); await settle();
+    const MISSING = "Comet isn't installed: there's no program at ~/.local/bin/comet-core.";
+    assert.deepEqual([asked(), page()], [["always s0 off", "always"], ["Monitor", ABOUT, MISSING]], "no comet-core: one line, no rows");
+    assert.equal(op(withId(SW(), "settings-said"), "text_color")?.[0], host.colors.muted, "(not an error: in gray)");
+    CC.calls = [];
+    key("enter"); key("j"); key("enter");
+    assert.deepEqual([asked(), page()], [[], ["Monitor", ABOUT, MISSING]], "nothing to tick");
+    // Installed again: shown again, the rows are back and the line goes.
+    CC.missing = false;
+    key("h"); key("l"); await settle();
+    assert.deepEqual([page().slice(0, 4), withId(SW(), "settings-said"), ticked("s0")], [ROWS.slice(0, 4), undefined, true], "comet-core back: its rows");
+    CC.missing = true;
+    // A window opened without it: the same, from its first read.
+    w = open("oMon2");
+    w.key("l"); w.key("l"); w.key("l"); await settle();
+    assert.deepEqual(w.page(), ["Monitor", ABOUT, MISSING], "a window opened without comet-core: one line, no rows");
+    // A window opened while always.json is broken: the error, and no rows (there's nothing to show).
+    CC.missing = false; CC.broken = true;
+    w = open("oMon3");
+    w.key("l"); w.key("l"); w.key("l"); await settle();
+    assert.deepEqual(w.page(), ["Monitor", ABOUT, unread], "refused from the start: no rows");
+    CC.broken = false;
+    // On Linux: this computer.
+    host.platform = "linux";
+    w = open("oMon4");
+    w.key("l"); w.key("l"); w.key("l"); await settle();
+    assert.deepEqual(w.page().slice(2, 4).concat(w.page().slice(-3)), ["THIS COMPUTER", "WATCH ALL THE TIME",
+      "OTHER MACHINES", "ops", "On remote: the monitor watches this computer only."], "on Linux: this computer");
+    host.platform = "macos";
+    // (R5) A keys.json that still binds the bar's old monitor (^b M): the section's line names no key all the same.
+    host.keys = [...keysWas, { section: `mod:${BAR}`, keys: "shift-m", action: `${BAR}.monitor` }];
+    assert.equal(w.page()[1], ABOUT, "(R5) the section's line: the mouse way, no key, whatever keys.json binds");
+    host.keys = keysWas;
+    // The window's own hint line: a row's words, in gray.
+    withId(w.SW(), "settings-row-monitor-s3").handlers.on_hover(true, cx);
+    assert.deepEqual(textOf(withId(w.SW(), "ram-dialog-hint")), ["docs (/home/tester2/docs): watched only while its monitor is open \u00b7 Click: watch it all the time"],
+      "the window's hint line: the row's words (no key)");
+    withId(w.SW(), "settings-row-monitor-s3").handlers.on_hover(false, cx);
+    {
+      // (R4d) comet-core serve won't take always.json (the always answer's why: null when it takes it, else why not,
+      // a sentence with no path in it): one warning line, as comet's own settings window warns about settings.json,
+      // in amber, a warning icon, the sentence and where to look for the fix. An older engine's answer (no why) and a
+      // why of null show none.
+      const WHY = "always.json belongs to another account", WORDS = `${WHY} \u00b7 comet-core doctor says how to fix it`;
+      const warnOf = () => withId(w.SW(), "settings-warning");
+      const on = id => textOf(withId(w.SW(), `settings-monitor-${id}`)).includes(CHECK_ICON);
+      const again = async () => { w.key("h"); w.key("l"); await settle(); };
+      CC.calls = []; CC.on = ["s1"]; CC.why = undefined;
+      w = open("oMonWhy");
+      w.key("l"); w.key("l"); w.key("l"); await settle();
+      assert.deepEqual([warnOf(), w.page().slice(0, 3)], [undefined, ["Monitor", ABOUT, "THIS MAC"]], "an older engine's answer (no why): no warning");
+      CC.why = null; await again();
+      assert.deepEqual([asked().at(-1), warnOf()], ["always", undefined], "why null (serve takes always.json): none");
+      CC.why = WHY; await again();
+      assert.deepEqual(w.page().slice(0, 6), ["Monitor", ABOUT, "mods/ram/icons/alert.svg", WORDS, "THIS MAC", "WATCH ALL THE TIME"],
+        "why: one warning line under the section's own, its icon, the sentence and comet-core doctor; the rows as before");
+      const words = withId(w.SW(), "settings-warning-text");
+      assert.deepEqual([op(words, "text_color")?.[0], op(words, "truncate"), op(words, "flex_1") !== undefined, op(words, "min_w")?.[0],
+        op(warnOf(), "border_color")?.[0], withId(w.SW(), "settings-said")], ["#ffb547", undefined, true, 0, "#ffb54773", undefined],
+        "in amber, wrapping (never cut short: the keyboard reads it whole too), outlined; nothing on the section's line");
+      assert.equal(tip(warnOf()), `comet-core won't take always.json: ${WORDS}`, "its hint says which file");
+      assert.deepEqual([on("s0"), on("s1")], [false, true], "(web ticked, api not: the rows as comet-core says)");
+      // (The page's own children: its title 0, its line 1, the warning 2, THIS MAC 3, api 4, web 5.)
+      w.key("j");
+      assert.equal(w.sv.settingsView.scroll.asked.at(-1), 5, "the keyboard's row brought into view, the warning counted");
+      w.key("k");
+      // A read refused meanwhile: the warning and the rows as comet-core said them last, the refusal on the line.
+      CC.broken = true; await again();
+      assert.deepEqual([textOf(warnOf()).at(-1), textOf(withId(w.SW(), "settings-said"))], [WORDS, [unread]],
+        "a read refused: the warning as comet-core said it last, the refusal on the section's line");
+      CC.broken = false;
+      // A change's answer says why too: fixed meanwhile (null), the warning goes with that answer.
+      CC.why = null; CC.calls = [];
+      click(w.SW(), "settings-row-monitor-s0"); await settle();
+      assert.deepEqual([asked(), warnOf(), on("s0")],
+        [["always s0 on", "always"], undefined, true], "fixed: the change and the read after it say null, the warning goes");
+      // A change answered (fixed: null) and the read after it refused: the change's answer is the last word, so the
+      // warning goes with it.
+      CC.why = WHY; await again();
+      CC.why = null; CC.readRefusal = `${BIN} took longer than 10 s and was stopped`; CC.calls = [];
+      click(w.SW(), "settings-row-monitor-s0"); await settle();
+      assert.deepEqual([asked(), warnOf(), textOf(withId(w.SW(), "settings-said"))], [["always s0 off", "always"], undefined, ["comet-core took longer than 10 s and was stopped"]],
+        "a change's answer says null, the read after it refused: the warning goes all the same");
+      CC.readRefusal = null; await again();
+      // Words with the home in them written ~ (comet-core says none; as RAM writes comet-core's other words).
+      CC.why = "/home/tester/.config/comet can be changed by other accounts (mode 777)"; await again();
+      assert.equal(textOf(withId(w.SW(), "settings-warning-text"))[0], "~/.config/comet can be changed by other accounts (mode 777) \u00b7 comet-core doctor says how to fix it",
+        "the home written ~");
+      // A why that says nothing, or isn't words: none.
+      for (const odd of ["", "  ", 7, { why: "x" }, ["x"]]) {
+        CC.why = odd; await again();
+        assert.equal(warnOf(), undefined, `why ${JSON.stringify(odd)}: none`);
+      }
+      // comet-core gone: no warning (the one line says comet isn't installed); back with its why: the warning again.
+      CC.why = WHY; await again();
+      CC.missing = true; await again();
+      assert.deepEqual([warnOf(), w.page()], [undefined, ["Monitor", ABOUT, MISSING]], "comet-core gone: its one line, no warning");
+      CC.missing = false; await again();
+      assert.equal(textOf(warnOf()).at(-1), WORDS, "back: the warning again");
+      // Only Monitor warns: the other sections show none.
+      w.key("h");
+      assert.deepEqual([w.page()[0], warnOf()], ["Notifications", undefined], "Notifications: no warning");
+      CC.why = undefined; CC.on = ["s1"];
+    }
+    // Every call: comet-core by its full path, always or always ID on|off, nothing else.
+    assert(CC.calls.every(c => c.args[0] === "always" && (c.args.length === 1 || (c.args.length === 3 && ["on", "off"].includes(c.args[2])))),
+      "only always and always ID on|off");
+    assert.deepEqual(host.execs.filter(e => /comet/.test(e.command) && e.command !== BIN), [], "never comet-core by its name (Herdr's PATH)");
+  } finally {
+    host.execHook = null; host.platform = "macos"; host.keys = keysWas;
+    spaces.forEach((s, i) => { s.folder = folders[i]; });
+    host.layout = null; host.props = {};
+    host.shared.clear(); for (const [k, v] of saved) host.shared.set(k, v);
+  }
+}
+console.log("PASS: settings window, Monitor (round 18, comet): a row per space of this Mac (name, folder, a box under Watch all the time) from ~/.local/bin/comet-core always, read in a task as the section shows (not on every draw); a click or Enter/Space ticks at once, comet-core always ID on|off, then read again, one call at a time; another machine's space says the monitor watches this Mac only and can't be ticked; without comet-core one line says comet isn't installed; comet-core's and Herdr's refusals said plainly on the section's line; this computer on Linux");
+
+// ---- Monitor over the real comet-core, when there's one -----------------------------------------
+// The section's exact calls run for real (COMET_CORE names the program, else ~/.local/bin/comet-core;
+// with neither, skipped), comet's settings in this run's own folder ($COMET_CONFIG, $COMET_STATE:
+// never yours), and the section reads what it really answers: a fake that accepts what the real
+// one refuses would hide a call that never works.
+{
+  const { homedir } = await import("node:os");
+  const { existsSync, writeFileSync, readFileSync, mkdirSync, chmodSync } = await import("node:fs");
+  const real = process.env.COMET_CORE || join(homedir(), ".local/bin/comet-core");
+  if (!existsSync(real)) console.log(`SKIPPED: the Monitor section over the real comet-core (none at ${process.env.COMET_CORE ? "COMET_CORE" : "~/.local/bin/comet-core"})`);
+  else {
+    const config = join(RUN_DIR, "comet-config"), state = join(RUN_DIR, "comet-state");
+    mkdirSync(config, { recursive: true }); mkdirSync(state, { recursive: true });
+    const env = { ...process.env, ...OWN_ENV, COMET_CONFIG: config, COMET_STATE: state, COMET_RUN: join(RUN_DIR, "comet-run") };
+    // (ANSWERS: what comet-core answered each call, its first stdout line, beside RAN.)
+    const BIN = "/home/tester/.local/bin/comet-core", ran = [], answers = [];
+    const saved = new Map(host.shared);
+    Object.assign(host, { spaces, panes, agents: agentList, raw });
+    host.layout = JSON.parse(JSON.stringify(layout));
+    host.execHook = (command, args, opts) => {
+      if (command !== BIN) return undefined;
+      ran.push(args.join(" "));
+      const r = spawnSync(real, args, { env, encoding: "utf8", timeout: opts?.timeout ?? 30000 });
+      answers.push(r.error ? null : String(r.stdout ?? "").trim().split("\n")[0]);
+      if (r.error) return Promise.reject(new Error(`cannot run ${BIN}: ${r.error.message}`));
+      return Promise.resolve({ code: r.status ?? -1, stdout: r.stdout, stderr: r.stderr });
+    };
+    try {
+      const at = Date.now() + Math.random();
+      host.shared.set("ram.settings.top", at);
+      const P = { role: "settings", at, overlay: "oReal" }, sv = view(P), SW = () => R(sv, P);
+      const key = k => withId(SW(), "ram-settings").handlers.on_key_down({ key: k, keystroke: k }, cx);
+      const ticked = id => textOf(withId(SW(), `settings-monitor-${id}`)).includes(CHECK_ICON);
+      // (A boolean: a recorded tree answers every name, `then` too, so a promise of one never settles.)
+      const until = async test => { for (let i = 0; i < 200 && !test(); i++) await new Promise(r => setTimeout(r, 10)); return Boolean(test()); };
+      key("l"); key("l"); key("l");
+      assert(await until(() => withId(SW(), "settings-row-monitor-s0")), `its rows, from the real answer (${textOf(withId(SW(), "settings-page")).join(" | ")})`);
+      assert.deepEqual([ticked("s0"), ticked("s1"), withId(SW(), "settings-said")], [false, false, undefined], "nothing watched all the time yet");
+      click(SW(), "settings-row-monitor-s1");
+      assert(await until(() => ran.length === 3), "the change, then the read");
+      assert.deepEqual([ran, ticked("s1"), JSON.parse(readFileSync(join(config, "always.json"), "utf8")).spaces], [["always", "always s1 on", "always"], true, ["s1"]],
+        "always s1 on, for real: in its always.json, and read back");
+      click(SW(), "settings-row-monitor-s1");
+      assert(await until(() => ran.length === 5) && !ticked("s1"), "and off again");
+      writeFileSync(join(config, "always.json"), "{ broken");
+      key("h"); key("l");
+      assert(await until(() => withId(SW(), "settings-said")), "a broken always.json: said");
+      assert(/^comet-core couldn't say which spaces it watches: .*always\.json/.test(textOf(withId(SW(), "settings-said"))[0]),
+        `in comet-core's own words: ${textOf(withId(SW(), "settings-said"))[0]}`);
+      // A change it can't write (its folder read-only): refused by comet-core, always.json as it was, and the line
+      // comet-core's own words for that very answer, whatever they are (they named its temp file, always.json.tmp,
+      // then .always.json.<pid>-<n>-<ns>.tmp; since comet main dea8acb always.json itself), after RAM's "couldn't
+      // change web: ", its help in brackets, the home written ~ (settings.js comet()); the box as it was.
+      const before = '{"spaces": []}\n';
+      writeFileSync(join(config, "always.json"), before);
+      key("h"); key("l");
+      assert(await until(() => !withId(SW(), "settings-said")), "(read again: the line goes)");
+      chmodSync(config, 0o555);
+      try {
+        click(SW(), "settings-row-monitor-s1");
+        assert(await until(() => withId(SW(), "settings-said") && ran.at(-1) === "always" && ran.at(-2) === "always s1 on"), "a change it can't write: said");
+        const no = (() => { try { return JSON.parse(answers.at(-2) ?? "null"); } catch (_) { return null; } })();
+        assert.deepEqual([no?.comet, no?.kind, typeof no?.message, readFileSync(join(config, "always.json"), "utf8")], [1, "error", "string", before],
+          `comet-core refused that change, always.json as it was (it answered: ${answers.at(-2)})`);
+        const words = `${no.message}${no.help ? ` (${no.help})` : ""}`.split(BIN.replace(".local/bin/comet-core", "")).join("~/");
+        assert.equal(textOf(withId(SW(), "settings-said"))[0], `comet-core couldn't change web: ${words}`, "in comet-core's own words");
+        assert(!ticked("s1"), "and web as comet-core has it (not watched)");
+      } finally { chmodSync(config, 0o755); }
+    } finally {
+      host.execHook = null; host.layout = null; host.props = {};
+      host.shared.clear(); for (const [k, v] of saved) host.shared.set(k, v);
+    }
+    console.log("PASS: the Monitor section over the real comet-core: always, always ID on and off, a broken always.json and a change it can't write answered for real, in this run's own folder, and read as the section reads them");
+  }
+}
+
+// ---- ^b M gone: no key for comet (round 18, R5) --------------------------------------------------
+// The owner, Dec 10 2026: "remove all the keybinds for comet. We'll set proper keybinds, once I'm happy with the
+// design." So keys.json binds nothing of comet's (^b M, the bar's monitor, went), the bar lists no comet entry and its
+// finder has none, in every layout and with comet's layout there, and RAM's key list (^b ?) has no row for it. Comet's
+// layout opens from the strip's comet icon (its click, its menu's Show: the mark's block below); its own ← CATALYST
+// goes back to shared comet.back, which ^b Space still keeps (the layout it leaves); the bar closing over comet's
+// layout still hands comet the keyboard back (comet.kb).
+{
+  const SECTION = keysFile[`mod:${BAR}`];
+  assert.equal(SECTION["shift-m"], undefined, "(R5) ^b M: no binding");
+  const cometKeys = Object.entries(keysFile).flatMap(([sec, m]) => Object.entries(m).filter(([, a]) => /monitor|comet/i.test(String(a))).map(([k, a]) => `${sec} ${k}: ${a}`));
+  assert.deepEqual(cometKeys, [], "(R5) no key in keys.json runs the monitor or anything of comet's");
+  assert(Object.keys(SECTION).length > 50 && SECTION.m === `${BAR}.ram.meta`, "(the bar's other keys as they were: ^b m the SP view)");
+  const layoutWas = host.shared.get("layout"), backWas = host.shared.get("comet.back"), focusedWas = host.focused;
+  Object.assign(host, { spaces, panes, agents: agentList, raw });
+  host.focused = { space: "s0", tab: "tab0-0", pane: "p0", terminal: "t1" };
+  const runBar = c => {
+    host.calls = []; host.events = []; host.notes = []; host.props = { overlay: "oM" };
+    const b = new prefixMod.default(); b.init({}, cx2); b.finish(c);
+    return b;
+  };
+  try {
+    host.layouts = ["main", "comet", "night-city", "ram", "traveler"];
+    // ^b Space (the next layout) keeps the one it leaves, so comet reached that way goes back to it (comet's ←
+    // CATALYST reads comet.back); from comet it keeps nothing (comet.back stays where comet came from).
+    host.shared.set("layout", "ram"); host.shared.delete("comet.back");
+    runBar("layout.switch");
+    assert.deepEqual([host.calls, host.shared.get("comet.back")], [[{ name: "layout.switch", args: {} }], "ram"], "^b Space from RAM: comet.back is ram");
+    host.shared.set("layout", "traveler");
+    runBar("layout.switch");
+    assert.equal(host.shared.get("comet.back"), "traveler", "^b Space from Traveler: traveler");
+    host.shared.set("layout", "comet");
+    runBar("layout.switch");
+    assert.deepEqual([host.calls, host.shared.get("comet.back")], [[{ name: "layout.switch", args: {} }], "traveler"], "^b Space from the monitor: comet.back as it was");
+    host.shared.delete("layout");
+    runBar("layout.switch");
+    assert.equal(host.shared.get("comet.back"), "traveler", "the shown layout unknown: comet.back left alone");
+    // (R5) The bar, comet's layout there, in every layout (RAM, Traveler, comet's): no M monitor among the spaces' keys,
+    // nothing of comet's anywhere in it.
+    for (const lay of ["ram", "traveler", "comet"]) {
+      host.shared.set("layout", lay); host.props = { overlay: "oM2" };
+      const b = new Prefix(); b.init({}, cx2);
+      const said = textOf(b.render(cx2)), sp = said.slice(said.indexOf("spaces"), said.indexOf("panes"));
+      assert(sp.length > 4 && !sp.includes("M") && !said.some(x => /monitor|comet/i.test(x)), `(R5) in ${lay}: no M monitor (${said.join(" ")})`);
+    }
+    // (R5) Its finder (^b r): no row for it, by its words or its key.
+    host.shared.set("layout", "ram");
+    host.props = { overlay: "oM3", find: true };
+    const f = new Prefix(); f.init({}, cx2);
+    f.render(cx2);
+    assert(f.finding.rows.length > 30 && !f.finding.rows.some(r => r.action === "monitor" || r.key === "M" || /monitor|comet/i.test(r.words)),
+      "(R5) the finder: no row for comet (no monitor, no M)");
+    f.finding.q = "comet"; f.finding.at = 5;
+    assert.deepEqual(f.found().filter(x => /monitor|comet/i.test(x.row.words)).map(x => x.row.action), [], "(R5) comet typed: nothing of comet's found");
+    // (R5) RAM's key list (^b ?): no row for it.
+    const KV = await import(await load("mods/ram/keys.js"));
+    const rows = KV.keyRows(keyList, "", null, true).flatMap(g => g.rows);
+    assert(rows.length > 50, `(the key list: ${rows.length} rows)`);
+    assert.deepEqual(rows.filter(r => r.keys === "^b M" || /space monitor|comet/i.test(r.what)).map(r => `${r.keys} ${r.what}`), [], "(R5) RAM's key list: no ^b M, nothing of comet's");
+    assert.deepEqual(KV.keyRows(keyList, "monitor", null, true).flatMap(g => g.rows.map(r => r.keys)), [], "(R5) monitor typed in the key list: no row");
+    {
+      // The bar closing over the monitor hands it the keyboard back (round 18's merge 2; comet's
+      // contract: shared comet.kb, an object { at }, which the monitor takes the keyboard back on
+      // when its at is newer, and a plain number it ignores): however the bar goes while the shown
+      // layout is comet (a key that ran, Esc, a click outside it, a typo, navigate mode's or the
+      // finder's Esc), comet.kb is { at: now }; in any other layout, or none known, it's left alone.
+      const realNow = Date.now, kbWas = host.shared.get("comet.kb");
+      let clock = 1765000000000;
+      Date.now = () => clock;
+      const layerOf = b => withId(b.render(cx2), "prefix-layer");
+      const ways = [
+        ["a key that ran (^b n)", async b => { b.finish("tab.next"); await b.close(); }],
+        ["Esc (Herdr closes it)", async b => { await b.close(); }],
+        ["a click outside the bar", async b => { layerOf(b).handlers["on_mouse_down:left"]({}, cx2); await b.close(); }],
+        ["a key it doesn't know", async b => { layerOf(b).handlers.on_key_down({ key: "f12", keystroke: "f12", modifiers: {} }, cx2); await b.close(); }],
+        ["navigate mode's Esc", async b => { b.dispatch("navigate", cx2); await b.close(); }],
+        ["the finder's Esc", async b => { b.dispatch("find", cx2); await b.close(); }]];
+      try {
+        for (const [how, closeIt] of ways) {
+          host.shared.set("layout", "comet"); host.shared.set("comet.kb", { at: 1 }); host.props = { overlay: "oKb" };
+          clock += 1000;
+          const b = new Prefix(); b.init({}, cx2);
+          assert.deepEqual(host.shared.get("comet.kb"), { at: 1 }, `(over the monitor, the bar open: comet.kb as it was, ${how})`);
+          await closeIt(b);
+          assert.deepEqual(host.shared.get("comet.kb"), { at: clock }, `the bar over the monitor, closed by ${how}: comet.kb { at: now }, an object`);
+        }
+        for (const lay of ["ram", "traveler", undefined]) {
+          if (lay === undefined) host.shared.delete("layout"); else host.shared.set("layout", lay);
+          host.shared.set("comet.kb", { at: 1 }); host.props = { overlay: "oKb2" };
+          clock += 1000;
+          const b = new Prefix(); b.init({}, cx2);
+          b.finish("tab.next"); await b.close();
+          assert.deepEqual(host.shared.get("comet.kb"), { at: 1 }, `the bar closing in ${lay ?? "no layout known"}: comet.kb left alone`);
+        }
+      } finally {
+        Date.now = realNow;
+        if (kbWas === undefined) host.shared.delete("comet.kb"); else host.shared.set("comet.kb", kbWas);
+      }
+    }
+  } finally {
+    host.layouts = undefined; host.focused = focusedWas; host.props = {};
+    if (layoutWas === undefined) host.shared.delete("layout"); else host.shared.set("layout", layoutWas);
+    if (backWas === undefined) host.shared.delete("comet.back"); else host.shared.set("comet.back", backWas);
+  }
+}
+console.log("PASS: ^b M gone (round 18, R5: no key for comet): keys.json binds nothing of comet's, the bar (comet's layout there, in every layout) lists no M monitor and its finder has no row for it, RAM's key list has none; ^b Space still keeps the layout it leaves in comet.back; the bar closing over the monitor sets comet.kb { at } (the monitor takes the keyboard back), elsewhere nothing");
+
+// ---- Comet's mark: the space comet shows, from RAM's STACK and comet's icon in the strip (round 18, the mark) ------
+// (Comet's contract, Dec 10 2026, ~03:45: the owner's "let's use mark".) Shared comet.mark, { space, at } or null, is the
+// one space comet shows (its layout and every pane); no mark, the plain grid. Whoever moves it runs `comet-core close
+// --space OLD` (unless OLD is watched all the time) then `comet-core open --space NEW` (comet.js moveMark()), then
+// writes it; clearing it closes OLD and the monitor's panes (by their ids). In RAM: the marked space's row shows comet's
+// icon (the BP view's STACK, the main stick, the sticks with room); a space row's right-click (RAM's ram-menu, space
+// tab) has "Watch in comet", or "Stop watching in comet" on the marked one; no key marks one (R5: the side column's own
+// block checks M does nothing; the strip still takes a toggle pick, kept for the keys to come). The strip shows comet's icon while a space is
+// marked or any is watched all the time (comet-core always, asked every 10 s while the window is in front), a red dot
+// for alerts not yet seen in the marked space and those watched all the time (comet.open's counts); a click: comet's
+// layout; a right-click: Show, Dock, Clear the mark (R6: no keys of their own, comet's keys on hold; a click, or
+// ↑↓ and Enter), then the spaces with alerts (a pick marks it); a drag docks it (the drag's own checks went with the list of open
+// monitors: what's left of them is docking, checked here by the menu's Dock). comet.show is gone. The fake comet-core
+// answers open, open --space ID, close --space ID and always as the contract says, refuses anything else (bad_args),
+// says no_engine while its engine is down and no_space for a space it doesn't know.
+{
+  const CM = await import(await load("mods/ram/comet.js")), MENU = await import(await load("mods/ram-menu/main.js"));
+  const UG = await import(await load("mods/ram/usage.js"));
+  const savedShared = new Map(host.shared), realNow = Date.now, wasHook = host.execHook, focusedWas = host.focused, panesWere = [...panes];
+  // (The clock held and moved by hand, well in the past: see the icon's block before this round.)
+  let clock = realNow() - 10 * 60000;
+  Date.now = () => clock;
+  const tick = ms => { clock += ms; };
+  Object.assign(host, { spaces, panes, agents: agentList, raw });
+  for (const k of ["comet.open", "comet.mark", "comet.back", "comet.panes", "comet.always.at", "ram.comet.do", "ram.menu.hint", "ram.hint", "ram.tool.made",
+    "ram.kb.took", "ram.goto", "navigate.space"]) host.shared.delete(k);
+  host.shared.set("ram.zoom", "space"); host.shared.set("layout", "ram");
+  host.layouts = ["main", "comet", "ram"];
+  host.focused = { space: "s0", tab: "tab0-0", pane: "p0", terminal: "t1" };
+  host.active = true; host.keyboard = null;
+  host.freshShared = true;
+  const BIN = "/home/tester/.local/bin/comet-core";
+  const CC = { open: [], always: [], engine: true, calls: [], refuseOpen: null, refuseClose: null };
+  const answer = () => ({ code: 0, stdout: JSON.stringify({ comet: 1, kind: "open", spaces: CC.open.map(s => ({ ...s })) }) + "\n", stderr: "" });
+  const refuse = (code, message, help = null) =>
+    ({ code: 1, stdout: JSON.stringify({ comet: 1, kind: "error", code, message, help, at: null }) + "\n", stderr: "" });
+  const fake = args => {
+    const [cmd, ...rest] = args, id = rest.length === 2 && rest[0] === "--space" && rest[1] ? rest[1] : null;
+    if (cmd === "always" && !rest.length) return { code: 0, stdout: JSON.stringify({ comet: 1, kind: "always", spaces: [...CC.always] }) + "\n", stderr: "" };
+    if ((cmd === "open" && (!rest.length || id)) || (cmd === "close" && id)) {
+      if (!CC.engine) return refuse("no_engine", "no socket at /home/tester/.local/state/comet/sock", "start it with comet-core serve");
+      if (id && !spaces.some(s => s.id === id) && !CC.open.some(s => s.id === id)) return refuse("no_space", `no space ${id}`);
+      if (cmd === "open" && id && CC.refuseOpen) return refuse(CC.refuseOpen, "a test's refusal");
+      if (cmd === "close" && id && CC.refuseClose) return refuse(CC.refuseClose, "a folder couldn't be read");
+      if (cmd === "open" && id && !CC.open.some(s => s.id === id))
+        CC.open.push({ id, name: spaces.find(s => s.id === id)?.name ?? id, since: Date.now(), unseen: 0 });
+      if (cmd === "close") CC.open = CC.open.filter(s => s.id !== id);
+      return answer();
+    }
+    return refuse("bad_args", "comet-core open [--space ID] | close --space ID | always [ID on|off]");
+  };
+  host.execHook = (command, args, opts) => {
+    if (command !== BIN) return undefined;
+    CC.calls.push({ args, opts });
+    return Promise.resolve(fake(args));
+  };
+  const asked = () => CC.calls.map(c => c.args.join(" "));
+  const listed = (...xs) => ({ at: Date.now(), spaces: xs.map(([id, name, unseen = 0]) => ({ id, name, unseen })) });
+  const ran = [];
+  let madePanes = 0;
+  host.onRun = (name, args) => {
+    ran.push({ name, args });
+    if (name === "pane.focus") host.keyboard = null;
+    if (name !== "pane.split" || args?.mod !== "comet") return;
+    const pane = { pane: `pM${++madePanes}`, terminal: null, mod: "comet", tab: panes.find(p => p.pane === args.pane)?.tab ?? null, title: "comet", focused: true };
+    setTimeout(() => panes.push(pane), 0);
+  };
+  const settleLong = async (n = 160) => { for (let i = 0; i < n; i++) await new Promise(r => setTimeout(r, 0)); };
+  try {
+    // ---- The fake refuses what the contract doesn't have
+    for (const a of [["open", "--space"], ["close"], ["always", "s0"], ["mark", "--space", "s0"], ["show", "--space", "s0"]])
+      assert.equal(JSON.parse(fake(a).stdout).code, "bad_args", `the fake refuses ${a.join(" ")}`);
+
+    // ---- comet.js: the mark's value, keys as typed (Caps Lock), the runner
+    assert.deepEqual([CM.markOf({ space: "s1", at: 5 }), CM.markOf({ space: "" }), CM.markOf(null), CM.markOf("s1"), CM.markOf({ at: 1 })],
+      [{ space: "s1", at: 5 }, null, null, null, null], "comet.mark: { space, at } with a space's id, else no mark");
+    // (R6: the menu's ↵ | Q went, comet's keys on hold: no key table, no item with a key.)
+    assert.deepEqual([CM.COMET_KEYS, CM.keysOf, CM.keyPicks, CM.typedKey], [undefined, undefined, undefined, undefined], "(R6) no key table for comet's menu");
+    for (const p of [{ mark: { id: "s1", name: "web", unseen: 1, gone: false }, alerts: [{ id: "s2", name: "ops", unseen: 1 }] }, { mark: null, alerts: [] }])
+      assert.deepEqual(CM.cometItems(p).filter(x => x.key !== "" || x.keys.length).map(x => x.id), [], "(R6) no item has a key");
+    const steps = [];
+    const runner = got => async args => { steps.push(args.join(" ")); return got(args); };
+    const ok = args => ({ spaces: [{ id: args[2], name: args[2], unseen: 0 }], since: new Map() });
+    let m = await CM.moveMark("s0", "s1", new Set(), runner(ok));
+    assert.deepEqual([steps.splice(0), m.mark, m.closeError, m.openError], [["close --space s0", "open --space s1"], { space: "s1", at: clock }, null, null],
+      "a move: the old space closed, then the new one opened, then the mark");
+    m = await CM.moveMark("s0", "s1", new Set(["s0"]), runner(ok));
+    assert.deepEqual([steps.splice(0), m.mark?.space], [["open --space s1"], "s1"], "the old one watched all the time: not closed (it stays open)");
+    m = await CM.moveMark("s0", null, new Set(["s0"]), runner(ok));
+    assert.deepEqual([steps.splice(0), m.mark], [["close --space s0"], null], "clearing closes it all the same");
+    m = await CM.moveMark(null, "s2", new Set(), runner(ok));
+    assert.deepEqual([steps.splice(0), m.mark?.space], [["open --space s2"], "s2"], "no mark before: only the open");
+    m = await CM.moveMark("s2", "s2", new Set(), runner(ok));
+    assert.deepEqual([steps.splice(0), m.mark], [[], undefined], "the same space: nothing asked, nothing changed");
+    m = await CM.moveMark("s9", "s1", new Set(), runner(args => args[0] === "close" ? { error: "no space s9", code: "no_space", ran: true } : ok(args)));
+    assert.deepEqual([steps.splice(0), m.mark?.space, m.gone, m.closeError, m.openError], [["close --space s9", "open --space s1"], "s1", null, null, null],
+      "a close answered no_space (Herdr no longer has it) is a close");
+    m = await CM.moveMark("s9", null, new Set(), runner(() => ({ error: "no space s9", code: "no_space", ran: true })));
+    assert.deepEqual([steps.splice(0), m.mark, m.gone, m.closeError], [["close --space s9"], null, "s9", null], "clearing one comet-core doesn't know: cleared, gone from comet.open");
+    const io = () => ({ error: "a folder couldn't be read", code: "io", ran: true }), noEngine = () => ({ error: "no socket", code: "no_engine", ran: true });
+    m = await CM.moveMark("s0", "s1", new Set(), runner(args => args[0] === "close" ? io() : ok(args)));
+    assert.deepEqual([steps.splice(0), m.mark?.space, m.closeError, m.openError], [["close --space s0", "open --space s1"], "s1", "a folder couldn't be read", null],
+      "a move whose close is refused: made all the same (as the monitor's), the refusal said");
+    m = await CM.moveMark("s0", null, new Set(), runner(io));
+    assert.deepEqual([steps.splice(0), m.mark, m.closeError], [["close --space s0"], undefined, "a folder couldn't be read"],
+      "a clear comet-core refuses: nothing changes, said (the monitor's Q: it stays open)");
+    m = await CM.moveMark("s0", null, new Set(), runner(noEngine));
+    assert.deepEqual([steps.splice(0), m.mark, m.closeError], [["close --space s0"], null, null], "a clear with the engine down: cleared (nothing is watched)");
+    m = await CM.moveMark("s0", "s1", new Set(), runner(args => args[0] === "open" ? noEngine() : ok(args)));
+    assert.deepEqual([steps.splice(0), m.mark?.space, m.openError], [["close --space s0", "open --space s1"], "s1", "comet's engine isn't running: no socket"],
+      "an open refused: marked all the same (as the monitor's: it shows why and opens it again), said");
+    m = await CM.moveMark("s0", "s1", new Set(["s0"]), runner(args => args[0] === "open" ? { missing: true } : ok(args)));
+    assert.deepEqual([steps.splice(0), m.mark?.space, m.openError], [["open --space s1"], "s1", "comet-core isn't installed (there's no program at ~/.local/bin/comet-core)"],
+      "comet-core missing: the same, in its words (the old one watched all the time: not closed)");
+
+    // ---- The icon: while a space is marked or any is watched all the time (not for comet.open alone)
+    const sv = view({});
+    sv.size = { width: 1600, height: 74 };
+    sv.ticks.stop();
+    const SV = () => R(sv, {});
+    const icon = () => withId(SV(), "ram-comet");
+    host.shared.set("comet.open", listed(["s0", "api", 2]));
+    // (R4g) Comet installed (its layout here), nothing marked or watched all the time, no comet pane: the icon all the
+    // same, dim, its hint saying nothing's open (comet.open alone opens nothing: the list of open monitors went).
+    // (R5: no key after it: ^b M went.)
+    const IDLE = "comet: nothing open \u00b7 Click: comet's layout \u00b7 Right-click: its menu \u00b7 Drag onto the terminals: pick a side of the terminal you're on to dock it there";
+    const iconColor = () => flatten(icon()).find(n => n?.kids?.[0] === "mods/ram/comet.svg")?.ops.find(([k]) => k === "text_color")?.[1];
+    assert.deepEqual([Boolean(icon()), tip(icon()), iconColor(), Boolean(withId(icon(), "ram-comet-dot"))], [true, IDLE, host.colors.dim, false],
+      "comet.open lists a space, nothing marked or watched all the time: the icon, dim, nothing open in its hint, no red dot");
+    assert.deepEqual(withId(SV(), "ram-levels").kids.map(idOf), ["ram-usage", "ram-comet", "ram-clip", "ram-level-meta", "ram-level-space"], "(the strip: the icon left of the clipboard's)");
+    // The job: comet-core always once while the window is in front, then again only when shared comet.always.at
+    // changes (comet's contract, Dec 10 2026, ~05:30: whoever changes which spaces are watched all the time writes it);
+    // open only while the icon shows.
+    CC.calls = []; host.active = false;
+    assert.equal(sv.cometJob(cx), Infinity, "the window behind: nothing asked");
+    assert.deepEqual(asked(), [], "(nothing)");
+    host.active = true;
+    sv.cometJob(cx); await settle();
+    assert.deepEqual(asked(), ["always"], "in front: which spaces are watched all the time (no open: nothing marked or watched all the time)");
+    tick(5000); sv.cometJob(cx); await settle();
+    assert.deepEqual(asked(), ["always"], "5 s on: nothing again");
+    CC.always = ["s1"];
+    tick(60000); assert.equal(sv.cometJob(cx), Infinity, "(nothing due by the clock)"); await settle();
+    assert.deepEqual([asked(), tip(icon())], [["always"], IDLE], "a minute on, comet.always.at as it was: not asked again (no 10 s pace), the icon still says nothing's open");
+    // comet.always.at changes (the monitor's W, a settings window): the strip's draw sees it and wakes its timer, which asks.
+    // (The wakes a draw asks of the strip's timer, ms from now: the others its draw asks are later.)
+    const wakesIn = draw => {
+      const got = [];
+      sv.ticks.wake = (c, at = Date.now()) => { got.push(at - clock); return Object.getPrototypeOf(sv.ticks).wake.call(sv.ticks, c, at); };
+      try { draw(); } finally { delete sv.ticks.wake; sv.ticks.stop(); }
+      return got;
+    };
+    const unchanged = wakesIn(SV);
+    host.shared.set("comet.always.at", clock);
+    const changed = wakesIn(SV);
+    assert(!unchanged.some(ms => ms <= 0) && changed.some(ms => ms <= 0),
+      `comet.always.at changed: the strip's draw wakes its timer now (${JSON.stringify([unchanged, changed])})`);
+    sv.cometJob(cx); await settle();
+    assert.deepEqual(asked(), ["always", "always"], "then always again");
+    const again = wakesIn(SV);
+    assert(!again.some(ms => ms <= 0), `once a change: the next draw wakes nothing now (${JSON.stringify(again)})`);
+    // An ask that failed (round 18, R3): asked again each time the window comes back to the front; one that worked,
+    // only when comet.always.at changes.
+    {
+      const always = () => asked().filter(a => a === "always").length;
+      const hookWas = host.execHook;
+      host.execHook = (command, args, opts) => command === BIN && args[0] === "always"
+        ? (CC.calls.push({ args, opts }), Promise.resolve({ code: 101, stdout: "", stderr: "thread 'main' panicked" })) : hookWas(command, args, opts);
+      host.shared.set("comet.always.at", clock + 1);
+      sv.cometJob(cx); await settle();
+      host.execHook = hookWas;
+      assert.deepEqual([always(), [...sv.cometAlways]], [3, ["s1"]], "an ask that fails: what was known kept");
+      sv.cometJob(cx); await settle();
+      assert.equal(always(), 3, "the window in front all along: not asked again");
+      assert(!wakesIn(SV).some(ms => ms <= 0), "(its draw wakes nothing now)");
+      host.active = false; SV(); assert.equal(sv.cometJob(cx), Infinity, "(behind: nothing due)"); await settle();
+      assert.equal(always(), 3, "behind: nothing asked");
+      host.active = true;
+      const back = wakesIn(SV);
+      assert(back.some(ms => ms <= 0), `back in front after a failed ask: the strip's draw wakes its timer now (${JSON.stringify(back)})`);
+      sv.cometJob(cx); await settle();
+      assert.equal(always(), 4, "and it asks again");
+      host.active = false; SV(); sv.cometJob(cx); host.active = true; SV(); sv.cometJob(cx); await settle();
+      assert.equal(always(), 4, "that one answered: back in front again, nothing asked");
+      // (As it was before: two asks, the icon's first open still to come.)
+      CC.calls.splice(2); sv.cometAt = undefined;
+    }
+    assert(icon(), "web watched all the time: the icon");
+    sv.cometJob(cx); await settle();
+    assert.deepEqual(asked().slice(2), ["open"], "while the icon shows: open too (the alerts)");
+    tick(2000); sv.cometJob(cx); await settle();
+    assert.deepEqual(asked().slice(2), ["open", "open"], "every 2 s");
+    {
+      // (Ported in round 18, R3, from the icon's block before the mark.) comet-core can't say which spaces are open:
+      // the icon dims, its hint says why; it can again: as before.
+      const plain = iconColor();
+      CC.engine = false; tick(2000); sv.cometJob(cx); await settle();
+      const dimmed = iconColor();
+      assert(plain && dimmed && dimmed !== plain && tip(icon()).includes("comet's engine isn't running"),
+        `comet-core can't say which are open: the icon dims, its hint says why (${plain} -> ${dimmed})`);
+      CC.engine = true; tick(2000); sv.cometJob(cx); await settle();
+      assert.equal(iconColor(), plain, "it can again: as before");
+    }
+    // What comet-core says goes into comet.open only when it changed (an equal list keeps its at: nothing redraws).
+    CC.open = [{ id: "s1", name: "web", since: 1, unseen: 1 }];
+    const same = listed(["s1", "web", 1]);
+    host.shared.set("comet.open", same);
+    tick(2000); sv.cometJob(cx); await settle();
+    assert.equal(host.shared.get("comet.open").at, same.at, "the same list again: comet.open as it was (its at kept)");
+    CC.open[0].unseen = 3;
+    tick(2000); sv.cometJob(cx); await settle();
+    assert.deepEqual([host.shared.get("comet.open").spaces, host.shared.get("comet.open").at], [[{ id: "s1", name: "web", unseen: 3 }], clock],
+      "a count changed: written, now");
+    host.shared.set("comet.open", listed(["s0", "api", 2]));
+    assert.equal(withId(icon(), "ram-comet-dot"), undefined, "api's alerts: neither marked nor watched all the time, no red dot");
+    host.shared.set("comet.open", listed(["s0", "api", 2], ["s1", "web", 1]));
+    assert(withId(icon(), "ram-comet-dot"), "web (watched all the time) has an alert: the red dot");
+    assert.equal(tip(icon()), "Comet: no space marked (it shows the plain grid) \u00b7 Watched all the time: web (1 new alert) \u00b7 Click: comet's layout"
+      + " \u00b7 Right-click: show, dock, or mark a space with alerts \u00b7 A STACK row's right-click marks one \u00b7 Drag onto the terminals: pick a side of the terminal you're on to dock it there",
+      "(R5) its hint: no mark, what's watched all the time and its alerts, a click, a right-click, how to mark one (a STACK row's right-click, no M), a drag, no key");
+    host.shared.set("comet.open", listed(["s0", "api", 2], ["s1", "web", 0]));
+    assert.equal(tip(icon()), "Comet: no space marked (it shows the plain grid) \u00b7 Watched all the time: web \u00b7 Click: comet's layout"
+      + " \u00b7 Right-click: show, dock \u00b7 A STACK row's right-click marks one \u00b7 Drag onto the terminals: pick a side of the terminal you're on to dock it there",
+      "(R5) no alerts: the right-click's list without them, then how to mark one");
+    CC.always = []; sv.cometAlways = new Set();
+    host.shared.set("comet.mark", { space: "s3", at: clock });
+    host.shared.set("comet.open", listed(["s3", "docs", 0], ["s0", "api", 4]));
+    assert(icon() && !withId(icon(), "ram-comet-dot"), "docs marked, no alert of its own: the icon, no dot (api's 4 aren't the mark's)");
+    host.shared.set("comet.open", listed(["s3", "docs", 3]));
+    assert(withId(icon(), "ram-comet-dot"), "the marked space's alerts: the red dot");
+    assert.equal(tip(icon()), "Comet shows docs (3 new alerts), the space marked \u00b7 Click: comet's layout \u00b7 Right-click: show, dock, clear the mark"
+      + " \u00b7 Drag onto the terminals: pick a side of the terminal you're on to dock it there", "the mark in words (R5: nothing on how to mark one, no key)");
+    host.shared.set("comet.mark", { space: "", at: clock });
+    assert.equal(tip(icon()), IDLE, "a mark without a space is none: nothing open (R4g: the icon, dim)");
+
+    // ---- Nothing past the strip's edge: the gauge gives way first, then the icon (ported from the icon's block before the mark)
+    {
+      host.shared.set("comet.mark", { space: "s0", at: clock });
+      const fit = (width, buttons = false) => {
+        sv.size = { width, height: 74 };
+        host.buttons = buttons; host.platform = buttons ? "linux" : "macos";
+        try {
+          const t2 = SV(), row = withId(t2, "ram-strip").kids[1], parts = row.kids.filter(k => typeof k === "object");
+          const need = (op(row, "pl")?.[0] ?? 0) + (op(row, "pr")?.[0] ?? 0) + parts.reduce((s, k) => s + widthOf(k), 0) + (op(row, "gap")?.[0] ?? 0) * (parts.length - 1);
+          const g = withId(t2, "ram-usage");
+          return { need, tabs: width - need, comet: Boolean(withId(t2, "ram-comet")), form: g ? Object.entries(UG.GAUGE_W).find(([, w]) => w === op(g, "w")?.[0])?.[0] : null };
+        } finally { host.buttons = false; host.platform = "macos"; }
+      };
+      // Narrower and narrower: what the strip's right end draws at each width.
+      const steps = [], forms = {};
+      for (let w = 1000; w >= 300; w -= 1) {
+        const f = fit(w), k = `${f.form} ${f.comet ? "icon" : "none"}`;
+        forms[w] = f.form;
+        if (steps.at(-1)?.[1] !== k) steps.push([w, k]);
+      }
+      assert.deepEqual(steps.map(x => x[1]), ["full icon", "numbers icon", "tiny icon", "null icon", "null none"],
+        `a space marked: the gauge whole, without its bars, its numbers alone, gone; then the icon (${JSON.stringify(steps)})`);
+      const over = [];
+      for (let w = 300; w <= 900; w += 3) for (const buttons of [false, true]) {
+        const f = fit(w, buttons);
+        if ((f.form || f.comet) && (f.need > w + 1e-9 || f.tabs < 48 * 1.25 - 1e-6)) over.push(`${w}${buttons ? " (Linux's buttons)" : ""}: ${f.need} (${f.form}, ${f.comet})`);
+      }
+      assert.deepEqual(over, [], "wherever the icon or the gauge is drawn, the row fits and the tabs keep their least");
+      // No mark, none watched all the time (R4g): comet installed, the icon stays, dim, and gives way at the same widths
+      // (the gauge the same forms); not installed (no comet layout, comet-core not there), no icon: the gauge has its
+      // room back (a bigger form where the icon took its room, never a smaller one).
+      host.shared.delete("comet.mark");
+      const idleSteps = [];
+      for (let w = 1000; w >= 300; w -= 1) {
+        const f = fit(w), k = `${f.form} ${f.comet ? "icon" : "none"}`;
+        if (idleSteps.at(-1)?.[1] !== k) idleSteps.push([w, k]);
+      }
+      assert.deepEqual(idleSteps, steps, "nothing open, comet installed: the icon (dim) and the gauge give way at the same widths as with a mark");
+      const engineWas = sv.cometEngine;
+      host.layouts = ["main", "ram"]; sv.cometLookAt = undefined; sv.cometEngine = false;
+      const rank = f => ["full", "numbers", "tiny", null].indexOf(f), smaller = [], bigger = [];
+      for (let w = 300; w <= 1000; w += 1) {
+        const f = fit(w).form;
+        if (rank(f) > rank(forms[w])) smaller.push(w);
+        if (rank(f) < rank(forms[w])) bigger.push(w);
+      }
+      const gone = steps.find(x => x[1] === "null icon")[0];
+      assert.deepEqual([smaller, bigger.includes(gone), bigger.length > 0], [[], true, true],
+        `(not installed, no icon: the gauge has its room back, as before; at ${gone} px its ${fit(gone).form} form again)`);
+      host.layouts = ["main", "comet", "ram"]; sv.cometLookAt = undefined; sv.cometEngine = engineWas;
+      sv.size = { width: 1600, height: 74 };
+    }
+
+    // ---- A click: comet's layout (no comet.show any more)
+    host.shared.set("comet.mark", { space: "s3", at: clock });
+    host.calls = []; host.notes = [];
+    click(SV(), "ram-comet");
+    assert.deepEqual([host.shared.get("comet.back"), host.calls, host.shared.has("comet.show")],
+      ["ram", [{ name: "layout.switch", args: { name: "comet" } }], false], "a click: comet.back is RAM, then comet's layout (it shows the mark); no comet.show");
+
+    // ---- A right-click: the menu (head, Show, Dock, Clear the mark, then the spaces with alerts)
+    CC.always = ["s1", "s2"]; sv.cometAlways = new Set(["s1", "s2"]);
+    host.shared.set("comet.open", listed(["s3", "docs", 1], ["s1", "web", 2], ["s2", "ops", 0]));
+    host.overlays = [];
+    withId(SV(), "ram-comet").handlers["on_mouse_down:right"]({ button: "right", position: { x: 1300, y: 40 }, modifiers: {} }, cx);
+    const spec = host.overlays.at(-1);
+    assert.deepEqual([spec?.mod, spec?.kind, spec?.props?.role, spec?.props?.mark?.id, spec?.props?.alerts?.map(s => s.id)],
+      ["ram", "popup", "comet-menu", "s3", ["s1"]], "the menu at the pointer: the mark's, and the spaces watched all the time with alerts (web; ops has none)");
+    const popup = (P, overlay) => { const Q = { ...P, overlay }, v = view(Q); return { v, Q, T: () => R(v, Q) }; };
+    const rows = p => flatten(p.T()).filter(x => /^comet-mi-\d+$/.test(idOf(x) ?? ""));
+    const rowText = p => rows(p).map(r => textOf(r).filter(x => x && !x.endsWith(".svg")).join(" "));
+    const keyIn = (p, e) => { host.stopped = false; withId(p.T(), "ram-comet-menu").handlers.on_key_down({ modifiers: {}, ...e }, cx); };
+    let pm = popup(spec.props, "oMark1");
+    assert.deepEqual(rowText(pm), ["docs", "Show", "Dock beside the terminal", "Clear the mark", "web", "Close every comet"],
+      "its rows (R4f: Close every comet last), no key column (R6)");
+    assert(!flatten(pm.T()).some(n => op(n, "text_size")?.[0] === 11), "(R6) nothing drawn in the key column's size");
+    assert(flatten(rows(pm)[0]).some(x => op(x, "bg")?.[0] === "#ff5f6d") && flatten(rows(pm)[4]).some(x => op(x, "bg")?.[0] === "#ff5f6d")
+      && !flatten(rows(pm)[1]).some(x => op(x, "bg")?.[0] === "#ff5f6d"), "the head and web: their red dots");
+    keyIn(pm, { key: "q", keystroke: "q", key_char: "Q" });
+    assert.deepEqual([host.shared.get("ram.comet.do"), host.stopped], [undefined, false], "Caps Lock's q (the character Q): nothing, the key not kept");
+    keyIn(pm, { key: "q", keystroke: "q", key_char: "q" });
+    assert.equal(host.shared.get("ram.comet.do"), undefined, "a plain q: nothing");
+    // ⇧Q: the pick (unmark docs), which the strip takes: comet-core close docs, no mark, the panes showing docs closed by
+    // id (comet's part PS: each pane shows its record's point, else the space it sits in; R4e).
+    panes.push({ pane: "pQ1", terminal: null, mod: "comet", tab: "tab3-0", title: "comet" }, { pane: "pQ2", terminal: null, mod: "comet", tab: "tab1-0", title: "comet" },
+      { pane: "pQ3", terminal: null, mod: "comet", tab: "tab3-1", title: "comet" }, { pane: "pQ4", terminal: null, mod: "comet", tab: "tab0-0", title: "comet" },
+      { pane: "pQ5", terminal: null, mod: "comet", tab: "tab3-0", title: "comet" });
+    const keptQ = { k3: { pane: "pQ3", space: "s3", beside: "p3", point: "s1" }, k4: { pane: "pQ4", space: "s3", beside: "p0" },
+      k5: { pane: "pQ5", space: "s3", beside: "p3", closed: true } };
+    host.shared.set("comet.panes", { k1: { pane: "pQ1", space: "s0", beside: "p3" }, k2: { pane: "pQ2", space: null, beside: "p1", point: "s3" }, ...keptQ,
+      k6: { pane: "pGone", space: "s3", beside: "p0" } });
+    CC.open = [{ id: "s3", name: "docs", since: 1, unseen: 1 }]; CC.calls = []; ran.length = 0;
+    keyIn(pm, { key: "q", keystroke: "shift-q", key_char: "Q", modifiers: { shift: true } });
+    assert.deepEqual([host.shared.get("ram.comet.do"), host.stopped], [undefined, false], "(R6) \u21e7Q: nothing, the key not kept");
+    keyIn(pm, { key: "Q", keystroke: "Q", key_char: "Q" });
+    assert.deepEqual([host.shared.get("ram.comet.do"), host.stopped], [undefined, false], "(R6) Q as typed: nothing");
+    withId(pm.T(), "comet-mi-3").handlers.on_click({}, cx);
+    assert.deepEqual([host.shared.get("ram.comet.do")?.action, host.shared.get("ram.comet.do")?.space], ["unmark", "s3"], "a click on Clear the mark: unmark docs");
+    SV(); await settleLong();
+    assert.deepEqual([asked(), host.shared.get("comet.mark"), host.shared.get("comet.open")?.spaces], [["close --space s3"], null, []],
+      "the strip: comet-core close docs (even watched all the time it would), no mark, comet.open from its answer");
+    assert.deepEqual([ran.filter(c => c.name === "pane.close").map(c => c.args), host.shared.get("comet.panes")], [[{ pane: "pQ1" }, { pane: "pQ2" }], keptQ],
+      "the panes showing docs closed by their ids (one sitting in it, one pointed at it), the others kept as they are (one in docs pointed at web, "
+      + "one in api docked when docs was marked, one closed), the gone entry dropped");
+    for (const id of ["pQ1", "pQ2", "pQ3", "pQ4", "pQ5"]) panes.splice(panes.findIndex(p => p.pane === id), 1);
+    host.shared.delete("comet.panes");
+    // A pick of a space with alerts marks it: the old one closed unless watched all the time, the new one opened.
+    host.shared.set("comet.mark", { space: "s0", at: clock }); CC.open = [{ id: "s0", name: "api", since: 1, unseen: 0 }]; CC.calls = [];
+    pm = popup({ role: "comet-menu", mark: { id: "s0", name: "api", unseen: 0, gone: false }, alerts: [{ id: "s1", name: "web", unseen: 2 }] }, "oMark2");
+    keyIn(pm, { key: "down" }); keyIn(pm, { key: "down" }); keyIn(pm, { key: "down" }); keyIn(pm, { key: "enter" });
+    assert.deepEqual([host.shared.get("ram.comet.do")?.action, host.shared.get("ram.comet.do")?.space], ["mark", "s1"], "Enter on web: mark it");
+    tick(1); SV(); await settleLong();
+    assert.deepEqual([asked(), host.shared.get("comet.mark")], [["close --space s0", "open --space s1"], { space: "s1", at: clock }],
+      "api closed (not watched all the time), web opened, then the mark");
+    // Show and Dock.
+    pm = popup({ role: "comet-menu", mark: { id: "s1", name: "web", unseen: 0, gone: false }, alerts: [] }, "oMark3");
+    host.calls = [];
+    keyIn(pm, { key: "enter" }); tick(1); SV(); await settle();
+    assert.deepEqual(host.calls.filter(c => c.name === "layout.switch"), [{ name: "layout.switch", args: { name: "comet" } }], "Show (Enter): comet's layout");
+    ran.length = 0; host.shared.delete("comet.panes");
+    pm = popup({ role: "comet-menu", mark: { id: "s1", name: "web", unseen: 0, gone: false }, alerts: [] }, "oMark4");
+    host.shared.delete("ram.comet.do");
+    keyIn(pm, { key: "\\", keystroke: "shift-\\", key_char: "|", modifiers: { shift: true } }); tick(1); SV(); await settleLong();
+    assert.deepEqual([host.shared.get("ram.comet.do"), ran.filter(c => c.name === "pane.split"), host.stopped], [undefined, [], false], "(R6) |: nothing, the key not kept");
+    withId(pm.T(), "comet-mi-2").handlers.on_click({}, cx); tick(1); SV(); await settleLong();
+    const split = ran.find(c => c.name === "pane.split");
+    assert.deepEqual([split?.args?.mod, split?.args?.pane, Object.keys(split?.args?.props ?? {}), ran.map(c => c.name).slice(0, 2)],
+      ["comet", "p0", ["dock", "space"], ["pane.split", "pane.focus"]], "a click on Dock: a comet pane beside the terminal you're in, its props the dock token and its space, the keyboard back at once");
+    // (R4f, comet's part PS: a docked pane shows its own space: api's, where p0 sits, while web is marked.)
+    assert.equal(split?.args?.props?.space, "s0", "its props: the space it sits in (api, p0's tab's), not the one marked (web)");
+    const rec = Object.values(host.shared.get("comet.panes") ?? {});
+    assert.deepEqual(rec, [{ pane: `pM${madePanes}`, space: "s0", beside: "p0" }], "once Herdr has made it: kept in comet.panes, with the space it sits in (api), not the mark (web)");
+    assert.equal(CM.cometItems({ mark: { id: "s1", name: "web", unseen: 0, gone: false }, alerts: [] }).find(x => x.id === "dock")?.tip,
+      "Dock comet beside the terminal you're in, as a pane: it shows the space it sits in (Herdr's pane dots then move it within its tab)",
+      "Dock's words: the pane shows the space it sits in");
+    panes.splice(panes.findIndex(p => p.pane === `pM${madePanes}`), 1); host.shared.delete("comet.panes");
+    // One comet pane a tab: Dock where the tab has one gives that one the keyboard instead.
+    panes.push({ pane: "pT1", terminal: null, mod: "comet", tab: "tab0-0", title: "comet" });
+    host.shared.set("comet.panes", { kT: { pane: "pT1", space: "s1", beside: "p0" } });
+    ran.length = 0;
+    sv.cometDock(cx); await settleLong();
+    assert.deepEqual(ran.map(c => [c.name, c.args?.pane]), [["pane.focus", "pT1"]], "this tab has comet already: that pane gets the keyboard, no second one");
+    panes.splice(panes.findIndex(p => p.pane === "pT1"), 1); host.shared.delete("comet.panes");
+    // A dock whose pane never comes (Herdr's run() only queues the split), and a split Herdr refuses outright (ported).
+    {
+      const onRunWas = host.onRun, afterMs = [], realAfter = cx.timer.after;
+      cx.timer.after = (ms, fn) => { afterMs.push(ms); return realAfter(ms, fn); };
+      try {
+        // Not there in 2 s (40 looks, 50 ms apart): nothing kept, said (the keyboard went back with the split).
+        host.onRun = (name, args) => { ran.push({ name, args }); if (name === "pane.focus") host.keyboard = null; };
+        ran.length = 0; host.notes = []; host.shared.delete("comet.panes");
+        sv.cometDock(cx); await settleLong(400);
+        assert.deepEqual([ran.map(c => c.name), host.notes.map(x => [x.title, x.body]), host.shared.get("comet.panes"), afterMs.filter(ms => ms === 50).length],
+          [["pane.split", "pane.focus"], [["Couldn't dock comet", "Its pane didn't come in 2 s (Herdr says why when it can't split a pane)."]], undefined, 40],
+          "no pane in 2 s: 40 looks, nothing kept, said (the keyboard back already, with the split)");
+        // A split Herdr refuses (run() throws): said in its words, nothing else (no look, the keyboard not moved).
+        host.onRun = (name, args) => { if (name === "pane.split") throw new Error("pane.split: refused (a test's)"); return onRunWas(name, args); };
+        ran.length = 0; host.notes = []; host.calls = []; afterMs.length = 0;
+        sv.cometDock(cx); await settleLong();
+        assert.deepEqual([host.calls.map(c => c.name), host.notes.map(x => [x.title, x.body]), host.shared.get("comet.panes"), afterMs.filter(ms => ms === 50).length],
+          [["pane.split"], [["Couldn't dock comet", "pane.split: refused (a test's)"]], undefined, 0], "a split Herdr refuses: said in its words, nothing else");
+      } finally { cx.timer.after = realAfter; host.onRun = onRunWas; }
+    }
+    // A drag of the icon let go outside the strip docks it as Dock does (GPUI's order: the window's observers, then the timers).
+    {
+      const STRIP = { x: 0, y: 0, width: 2000, height: 92.5 }, ICON = { x: 1290, y: 30, width: 32.5, height: 32.5 };
+      const pressIcon = (x = 1300, y = 40) => withId(SV(), "ram-comet").handlers["on_mouse_down:left"]({ button: "left", position: { x, y },
+        local_position: { x: x - ICON.x, y: y - ICON.y }, bounds: ICON, click_count: 1, modifiers: {} }, cx);
+      const moveTo = (x, y) => withId(SV(), "ram-strip").handlers.on_window_mouse_move({ position: { x, y }, local_position: { x, y }, bounds: STRIP,
+        pressed_button: "left", modifiers: {} }, cx);
+      const release = (x, y) => withId(SV(), "ram-strip").handlers["on_window_mouse_up:left"]({ button: "left", position: { x, y },
+        local_position: { x: x - STRIP.x, y: y - STRIP.y }, bounds: STRIP, click_count: 1, modifiers: {} }, cx);
+      ran.length = 0; host.overlays = [];
+      pressIcon(); moveTo(1300, 300);
+      assert.equal(host.shared.get("ram.menu.hint")?.text, "Dragging comet: let go over the terminals, then pick the side to dock it on"
+        + " \u00b7 Let go on the strip, or press Esc: nothing happens", "a drag: what letting go does, on the hint bar (R7: the compass)");
+      release(1300, 300); await settleLong();
+      assert.deepEqual([ran.filter(c => c.name === "pane.split"), host.overlays.map(o => o.props?.role), host.shared.get("ram.menu.hint")], [[], ["comet-compass"], null],
+        "(R7) let go below the strip: the docking compass, nothing docked yet (its words gone)");
+      ran.length = 0; host.overlays = [];
+      pressIcon(); moveTo(1300, 300); release(1300, 50); await settleLong();
+      assert.deepEqual([ran.filter(c => c.name === "pane.split"), host.overlays], [[], []], "let go on the strip: nothing, no compass");
+      // Esc, or any key, while dragging (ported): the drag stops, the keyboard back to the terminal, nothing where it's let go.
+      for (const [k, extra] of [["escape", {}], ["x", { key_char: "x" }]]) for (const end of ["a terminal", "the icon"]) {
+        host.calls = []; pressIcon(); moveTo(1300, 300);
+        assert.equal(host.keyboard, sv.cometKeys, "(dragging: the icon has the keyboard, so Esc doesn't reach the terminal's program)");
+        host.stopped = false;
+        withId(SV(), "ram-comet").handlers.on_key_down({ key: k, keystroke: k, modifiers: {}, ...extra }, cx);
+        assert.deepEqual([host.stopped, sv.cometDrag, host.calls, host.shared.get("ram.menu.hint")], [true, null, [{ name: "pane.focus", args: { pane: "p0" } }], null],
+          `${k}: the drag stops, the keyboard back, the key goes nowhere else`);
+        // (Back on the icon, GPUI's click comes with the release: no click either.)
+        if (end === "the icon") { release(1300, 40); click(SV(), "ram-comet"); } else release(900, 500);
+        await settleLong();
+        assert.equal(host.calls.length, 1, `${k}, then let go over ${end}: nothing`);
+      }
+      host.calls = []; pressIcon(); release(1300, 40); click(SV(), "ram-comet"); await settleLong();
+      assert.deepEqual(host.calls, [{ name: "layout.switch", args: { name: "comet" } }], "after a drag a key stopped, the next press is a click again");
+      // A modifier alone (\u21e7) is no key.
+      host.calls = []; pressIcon(); moveTo(1300, 300);
+      withId(SV(), "ram-comet").handlers.on_key_down({ key: "shift", keystroke: "shift", modifiers: { shift: true } }, cx);
+      assert(sv.cometDrag?.moved, "\u21e7 alone: still dragging");
+      withId(SV(), "ram-comet").handlers.on_key_down({ key: "escape", keystroke: "escape", modifiers: {} }, cx);
+      release(900, 500); await settleLong();
+      assert.equal(sv.cometDrag, null, "(then Esc: over)");
+    }
+    // ---- (R7) The docking compass (the owner's example 12, Dec 11 2026): the icon's drag let go over the terminals opens a
+    // round popup (comet.js CometCompass): four arrows round comet's icon; pointing at one lights it (amber) and the hint
+    // bar names its side; with one pane in the tab the arrow's half of the terminals block lights too (Herdr gives mods
+    // no pane's place: the popup covers the block, see-through, its place worked out from the strip, the side column,
+    // the sticks and the hint bar: main.js terminalsBox()); with several, only the arrow (the hint bar says so). A click
+    // docks comet on that side of the terminal you're on: right and down Herdr's own splits; left and up the split, then
+    // pane.swap {target: that terminal} (the new pane is the tab's focused one), then the keyboard back to it. Esc, or a
+    // click outside the arrows, docks nothing.
+    {
+      const STRIP = { x: 0, y: 0, width: 2000, height: 92.5 }, ICON = { x: 1290, y: 30, width: 32.5, height: 32.5 };
+      const pressIcon = (x = 1300, y = 40) => withId(SV(), "ram-comet").handlers["on_mouse_down:left"]({ button: "left", position: { x, y },
+        local_position: { x: x - ICON.x, y: y - ICON.y }, bounds: ICON, click_count: 1, modifiers: {} }, cx);
+      const drop = (x, y, strip = STRIP) => {
+        host.overlays = [];
+        pressIcon();
+        withId(SV(), "ram-strip").handlers.on_window_mouse_move({ position: { x, y }, local_position: { x, y }, bounds: strip, pressed_button: "left", modifiers: {} }, cx);
+        withId(SV(), "ram-strip").handlers["on_window_mouse_up:left"]({ button: "left", position: { x, y }, local_position: { x: x - strip.x, y: y - strip.y },
+          bounds: strip, click_count: 1, modifiers: {} }, cx);
+      };
+      const hb7 = view({ role: "hint" }), side7 = view({ role: "side" }), rams7 = view({ role: "rams" });
+      const seeHint = B => withId(R(hb7, { role: "hint" }), "ram-hint").handlers["on_window_mouse_up:left"]({ button: "left", position: { x: 5, y: B.y + 5 },
+        local_position: { x: 5, y: 5 }, bounds: B, click_count: 1, modifiers: {} }, cx);
+      const sizeOf = (v, role, root, width, height) => withId(R(v, { role }), root).handlers.on_size_change({ width, height }, cx);
+      const LAY = (sideHidden, ramsHidden) => ({ id: "ram-root", type: "column", children: [{ id: "ram-map", type: "block" },
+        { id: "ram-work", type: "row", children: [{ id: "sidebar", type: "block", hidden: sideHidden, size: { px: 340 } },
+          { id: "ram-main", type: "column", children: [{ id: "ram-terminals", type: "block" }, { id: "ram-rams", type: "block", hidden: ramsHidden }] }] },
+        { id: "ram-hint", type: "block" }] });
+      const CC7 = await import(await load("mods/ram/comet.js"));
+      const words = () => host.shared.get("ram.menu.hint")?.text ?? null;
+      const NONE = "Docking comet: point at a side of the terminal you're on, click to dock it there \u00b7 Esc or a click outside: nothing";
+      const MANY = " \u00b7 This tab has several panes: only the arrow lights (Herdr tells mods no pane's place)";
+      const layoutWas = host.layout, lagWas = host.layoutLag, zoomWas = host.zoom, onRunWas = host.onRun;
+      const others = panes.filter(p => p.tab === "tab0-0" && p.pane !== "p0");
+      const without = () => { for (const p of others) { const i = panes.indexOf(p); if (i >= 0) panes.splice(i, 1); } };
+      const dropMade = () => { const i = panes.findIndex(p => p.pane === `pM${madePanes}`); if (i >= 0) panes.splice(i, 1); host.shared.delete("comet.panes"); };
+      try {
+        host.layoutLag = true; host.zoom = undefined; host.layout = LAY(false, true);
+        without();
+        seeHint({ x: 0, y: 900, width: 2000, height: 26 });
+        sizeOf(side7, "side", "ram-side", 340, 790); sizeOf(rams7, "rams", "ram-rams", 1626, 300);
+        assert.deepEqual(panes.filter(p => p.tab === "tab0-0").map(p => p.pane), ["p0"], "(one pane in api's first tab: p0)");
+        ran.length = 0; drop(1300, 300); await settleLong();
+        let spec = host.overlays.at(-1);
+        // (The block: x 12 + 340 + 10, y 92.5 + 8; right 2000 - 12, bottom 900 - 8; the round at the pointer within it.)
+        assert.deepEqual([host.overlays.length, spec?.mod, spec?.kind, spec?.frame, spec?.at, spec?.width, spec?.height, spec?.props],
+          [1, "ram", "popup", "none", { x: 362, y: 100.5 }, 1626, 791.5, { role: "comet-compass", one: true, area: { width: 1626, height: 791.5 }, mid: { x: 938, y: 199.5 } }],
+          "(R7) one pane, let go over the terminals: the compass covers the terminals block (below the strip, right of the side column, above the hint bar), the round where it was let go");
+        assert.deepEqual(ran.filter(c => c.name !== "pane.focus"), [], "nothing docked yet");
+        let pc = popup(spec.props, "oC1");
+        let T = pc.T(), root = withId(T, "ram-comet-compass"), round = withId(T, "ram-compass-round");
+        assert.deepEqual([op(root, "w")?.[0], op(root, "h")?.[0], op(root, "bg"), op(round, "left")?.[0], op(round, "top")?.[0], op(round, "size")?.[0], withId(T, "ram-compass-half")],
+          [1626, 791.5, undefined, 862, 123.5, 152, undefined], "the popup as big as the block, see-through, the round (152) centred where it was let go; no half lit yet");
+        assert.deepEqual(CC7.COMPASS_SIDES.map(([s]) => textOf(withId(T, `ram-compass-${s}`))[0]), ["\u2191", "\u2192", "\u2193", "\u2190"], "its four arrows: \u2191 \u2192 \u2193 \u2190");
+        assert.equal(words(), NONE, "the hint bar: what it is (nothing lit)");
+        const halves = { left: [0, 0, 813, 791.5], right: [813, 0, 813, 791.5], up: [0, 0, 1626, 395.75], down: [0, 395.75, 1626, 395.75] };
+        const where = { left: "left of", right: "right of", up: "above", down: "below" };
+        for (const side of ["left", "right", "up", "down"]) {
+          withId(pc.T(), `ram-compass-${side}`).handlers.on_hover(true, cx);
+          T = pc.T();
+          const half = withId(T, "ram-compass-half"), arrow = withId(T, `ram-compass-${side}`);
+          assert.deepEqual([["left", "top", "w", "h"].map(k => op(half, k)?.[0]), op(half, "border_color")?.[0], op(half, "bg")?.[0], op(arrow, "border_color")?.[0],
+            op(arrow, "text_color")?.[0], words()], [halves[side], "#ffb547", "#ffb5471f", "#ffb547", "#ffb547", `Click: dock comet ${where[side]} the terminal you're on`],
+            `pointing at ${side}: the arrow amber, the block's ${side} half lit (comet's pane goes there), the hint bar names the side`);
+          assert(CC7.COMPASS_SIDES.every(([s]) => s === side || op(withId(T, `ram-compass-${s}`), "border_color")?.[0] !== "#ffb547"), `(${side}: only that arrow lit)`);
+          withId(pc.T(), `ram-compass-${side}`).handlers.on_hover(false, cx);
+        }
+        T = pc.T();
+        assert.deepEqual([withId(T, "ram-compass-half"), words()], [undefined, NONE], "pointing away: nothing lit, the words back");
+        // A click on each arrow: that side's dock (the strip takes it as it takes the menu's Dock).
+        for (const [side, along, swap] of [["right", "right", false], ["down", "down", false], ["left", "right", true], ["up", "down", true]]) {
+          dropMade(); ran.length = 0; host.closed = []; host.notes = [];
+          pc = popup(spec.props, `oC-${side}`);
+          withId(pc.T(), `ram-compass-${side}`).handlers.on_hover(true, cx);
+          host.stopped = false;
+          withId(pc.T(), `ram-compass-${side}`).handlers.on_click({}, cx);
+          assert.deepEqual([host.shared.get("ram.comet.do")?.action, host.shared.get("ram.comet.do")?.side, host.closed, words(), host.stopped],
+            ["dock", side, [`oC-${side}`], null, true], `a click on ${side}: dock on that side, the compass closed, its words gone`);
+          tick(1); SV(); await settleLong();
+          const split = ran.find(c => c.name === "pane.split");
+          assert.deepEqual([ran.map(c => c.name), split?.args?.direction, split?.args?.pane, split?.args?.mod, Object.keys(split?.args?.props ?? {}),
+            ran.find(c => c.name === "pane.swap")?.args ?? null, ran.at(-1)?.args],
+            [swap ? ["pane.split", "pane.swap", "pane.focus"] : ["pane.split", "pane.focus"], along, "p0", "comet", ["dock", "space"], swap ? { target: "p0" } : null, { pane: "p0" }],
+            `docked ${side}: ${swap ? `split ${along}, then the new pane (the tab's focused one) swapped with p0 by pane.swap {target}, ` : `Herdr's split ${along}, `}the keyboard back to p0`);
+          assert.deepEqual(Object.values(host.shared.get("comet.panes") ?? {}), [{ pane: `pM${madePanes}`, space: "s0", beside: "p0" }], `(${side}: kept in comet.panes as Dock keeps it)`);
+        }
+        dropMade();
+        // Esc (Herdr closes the popup: close()), a click on it off the arrows: nothing docked, the words gone.
+        pc = popup(spec.props, "oC-esc"); pc.T();
+        withId(pc.T(), "ram-compass-left").handlers.on_hover(true, cx); pc.T();
+        host.shared.delete("ram.comet.do"); ran.length = 0; host.closed = [];
+        pc.v.close(cx); SV(); await settleLong();
+        assert.deepEqual([words(), host.shared.get("ram.comet.do"), ran], [null, undefined, []], "Esc (or a click outside it, Herdr's): nothing docked, its words gone");
+        pc = popup(spec.props, "oC-off"); pc.T();
+        withId(pc.T(), "ram-comet-compass").handlers.on_click({}, cx); SV(); await settleLong();
+        assert.deepEqual([host.closed, words(), host.shared.get("ram.comet.do"), ran], [["oC-off"], null, undefined, []], "a click on it off the arrows: closed, nothing docked");
+        // A swap Herdr refuses: said, the keyboard back all the same.
+        host.onRun = (name, args) => { if (name === "pane.swap") { ran.push({ name, args }); throw new Error("pane.swap: no target pane (a test's)"); } return onRunWas(name, args); };
+        ran.length = 0; host.notes = [];
+        sv.cometDock(cx, "left"); await settleLong();
+        assert.deepEqual([ran.map(c => c.name), host.notes.map(n => [n.title, n.body])], [["pane.split", "pane.swap", "pane.focus"],
+          [["Couldn't dock comet on the left", "pane.swap: no target pane (a test's)"]]], "a swap Herdr refuses: said, the keyboard still given back");
+        host.onRun = onRunWas; dropMade();
+        // A side the strip doesn't know (an old pick): right, as the menu's Dock.
+        ran.length = 0;
+        host.shared.set("ram.comet.do", { at: clock, n: 9001, action: "dock", side: "diagonal" }); tick(1); SV(); await settleLong();
+        assert.deepEqual(ran.filter(c => c.name.startsWith("pane.") && c.name !== "pane.focus").map(c => [c.name, c.args.direction ?? null]), [["pane.split", "right"]], "an odd side: right");
+        dropMade();
+        // Let go over the side column (outside the block): the round alone at the pointer.
+        drop(100, 300); await settleLong(); spec = host.overlays.at(-1);
+        assert.deepEqual([spec?.at, spec?.width, spec?.height, spec?.props], [{ x: 24, y: 224 }, 152, 152, { role: "comet-compass", one: true }],
+          "let go outside the terminals block: the round alone, centred on the pointer");
+        pc = popup(spec.props, "oC-out"); withId(pc.T(), "ram-compass-left").handlers.on_hover(true, cx); T = pc.T();
+        assert.deepEqual([op(withId(T, "ram-comet-compass"), "w")?.[0], withId(T, "ram-compass-half"), words()], [152, undefined, "Click: dock comet left of the terminal you're on"],
+          "(no block: no half to light)");
+        pc.v.close(cx);
+        // The side column hidden, the sticks shown (the SP view): from the row's padding, above the sticks.
+        host.layout = LAY(true, false);
+        drop(1300, 300); await settleLong(); spec = host.overlays.at(-1);
+        assert.deepEqual([spec?.at, spec?.width, spec?.height], [{ x: 12, y: 100.5 }, 1976, 483.5], "no side column, the sticks shown: the block from the padding to above the sticks (900 - 8 - 300 - 8)");
+        // Zoomed (1.25): window px from design px (the sizes the copies saw divided by the zoom; the gaps scaled).
+        host.zoom = 1.25; host.layout = LAY(false, true);
+        sizeOf(side7, "side", "ram-side", 425, 990);
+        drop(1300, 300); await settleLong(); spec = host.overlays.at(-1);
+        assert.deepEqual([spec?.at, spec?.width, spec?.height, spec?.props?.mid], [{ x: 452.5, y: 102.5 }, 1226, 630, { x: 678, y: 158 }],
+          "zoom 1.25: the block's place in window px, its size and the round's middle in design px");
+        host.zoom = undefined; sizeOf(side7, "side", "ram-side", 340, 790);
+        // Several panes: only the arrow lights, and the hint bar says so.
+        panes.push(...others);
+        drop(1300, 300); await settleLong(); spec = host.overlays.at(-1);
+        assert.deepEqual([spec?.at, spec?.width, spec?.props], [{ x: 1224, y: 224 }, 152, { role: "comet-compass", one: false }], "several panes in the tab: the round alone at the pointer");
+        pc = popup(spec.props, "oC-many"); T = pc.T();
+        assert.equal(words(), NONE + MANY, "its words: only the arrow lights, and why");
+        withId(pc.T(), "ram-compass-up").handlers.on_hover(true, cx); T = pc.T();
+        assert.deepEqual([withId(T, "ram-compass-half"), op(withId(T, "ram-compass-up"), "border_color")?.[0], words()], [undefined, "#ffb547", "Click: dock comet above the terminal you're on" + MANY],
+          "pointing at \u2191: the arrow lit, no half");
+        pc.v.close(cx);
+        // The helpers: the side's words; the round kept inside the block; a block too small for it.
+        assert.deepEqual([CC7.compassSide("left"), CC7.compassSide("toString"), CC7.compassSide(null), CC7.compassArea({ width: 151, height: 400 }),
+          CC7.compassMid({ x: 5, y: 9999 }, { width: 400, height: 300 }), CC7.compassMid(null, { width: 400, height: 300 })],
+          ["left", null, null, null, { x: 76, y: 224 }, { x: 200, y: 150 }], "compassSide, compassArea (the round must fit), compassMid (a radius inside the edges)");
+      } finally {
+        host.layout = layoutWas; host.layoutLag = lagWas; host.zoom = zoomWas; host.onRun = onRunWas;
+        for (const p of others) if (!panes.includes(p)) panes.push(p);
+        dropMade(); host.shared.delete("ram.comet.do"); host.shared.delete("ram.menu.hint");
+      }
+    }
+    console.log("PASS: (R7) the docking compass: comet's icon let go over the terminals opens a round popup at the pointer (four arrows round comet's icon); pointing at one lights it and the hint bar names its side; with one pane the popup covers the terminals block (its place from the strip, the side column, the sticks and the hint bar, zoom scaled) and the arrow's half lights; with several, only the arrow (said); a click docks: right and down split, left and up split then pane.swap {target}, the keyboard back; Esc or a click off the arrows docks nothing");
+    // No mark: Clear can't be picked; Show and Dock can (the plain grid; a pane follows the mark later).
+    pm = popup({ role: "comet-menu", mark: null, alerts: [{ id: "s2", name: "ops", unseen: 1 }] }, "oMark5");
+    assert.deepEqual(rowText(pm), ["No space marked", "Show", "Dock beside the terminal", "Clear the mark", "ops", "Close every comet"], "no mark: its rows");
+    host.shared.delete("ram.comet.do");
+    withId(pm.T(), "comet-mi-3").handlers.on_click({}, cx);
+    assert.equal(host.shared.get("ram.comet.do"), undefined, "no mark: a click on Clear the mark clears nothing");
+    // The menu never covers the hint bar (ported): its top, as the hint bar's copy last saw itself (a release in the window).
+    {
+      const hb = view({ role: "hint" }), HB = { x: 0, y: 700, width: 2000, height: 32.5 };
+      const seeBar = B => withId(R(hb, { role: "hint" }), "ram-hint").handlers["on_window_mouse_up:left"]({ button: "left", position: { x: 5, y: B.y + 5 },
+        local_position: { x: 5, y: 5 }, bounds: B, click_count: 1, modifiers: {} }, cx);
+      const right = (x, y) => withId(SV(), "ram-comet").handlers["on_mouse_down:right"]({ button: "right", position: { x, y }, modifiers: {} }, cx);
+      const markWas = host.shared.get("comet.mark"), openWas = host.shared.get("comet.open"), alwaysWas = sv.cometAlways;
+      try {
+        seeBar(HB);
+        host.shared.set("comet.mark", { space: "s1", at: clock });
+        sv.cometAlways = new Set(["s0", "s2", "s3"]);
+        host.shared.set("comet.open", listed(["s1", "web", 1], ["s0", "api", 2], ["s2", "ops", 3], ["s3", "docs", 4]));
+        host.overlays = [];
+        right(1300, 650);
+        const low = host.overlays.at(-1), items = CM.cometItems(low.props);
+        assert(items.length === 8 && low.at.y + low.height <= HB.y - 8 + 1e-9 && low.height === CM.cometMenuHeight(items),
+          `a right-click near the bottom: moved up, whole, above the hint bar (${JSON.stringify([items.length, low.at, low.height])})`);
+        host.zoom = 2;
+        right(1300, 650);
+        const zoomed = host.overlays.at(-1);
+        assert(zoomed.at.y + zoomed.height * 2 <= HB.y - 8 + 1e-9 && !zoomed.props.scroll, `at zoom 2 too (${JSON.stringify([zoomed.at, zoomed.height])})`);
+        // A short window (the hint bar's top at 300 px): taller than the room above it, it scrolls.
+        const HB2 = { ...HB, y: 300 };
+        seeBar(HB2);
+        right(1300, 250);
+        const big = host.overlays.at(-1);
+        assert(big.at.y >= 8 && big.at.y + big.height * 2 <= HB2.y - 8 + 1e-9, `above the bar (${JSON.stringify([big.at, big.height])})`);
+        assert(big.props.scroll === true && big.props.menuH === big.height, "taller than the room above the bar: it scrolls");
+        const tall = popup(big.props, "oTall");
+        assert.deepEqual([op(withId(tall.T(), "ram-comet-menu"), "h")?.[0], op(withId(tall.T(), "ram-comet-menu"), "overflow_y_scroll") !== undefined],
+          [big.height, true], "(drawn that tall, scrolling)");
+      } finally {
+        host.zoom = undefined; seeBar(HB);
+        host.shared.set("comet.mark", markWas); host.shared.set("comet.open", openWas); sv.cometAlways = alwaysWas;
+      }
+    }
+    // ---- The menu's words fit (ported): as wide as its longest row (Herdr's frame, its padding, the icon, a dot, the key)
+    {
+      const cut = [];
+      [{ mark: { id: "s0", name: "a-space-with-a-long-name-for-its-repo", unseen: 3, gone: false },
+        alerts: [{ id: "s9", name: "gone-space-name", unseen: 1 }, { id: "s1", name: "a-second-space-named-at-length", unseen: 12 }] },
+      { mark: { id: "s9", name: "gone-space-name", unseen: 0, gone: true }, alerts: [] },
+      { mark: null, alerts: [{ id: "s1", name: "web", unseen: 1 }] }].forEach((p, k) => {
+        const W = CM.cometMenuWidth(CM.cometItems(p)), P = { role: "comet-menu", overlay: `oFit-${k}`, ...p }, v = view(P), tree = R(v, P);
+        const root = withId(tree, "ram-comet-menu"), size = op(root, "text_size")[0], pad = op(root, "p")[0];
+        for (const r of flatten(tree).filter(x => /^comet-mi-\d+$/.test(idOf(x) ?? ""))) {
+          const need = needOf(r, size), room = W - 2 - 2 * pad;
+          if (need + 4 > room) cut.push(`${k}: "${textOf(r).filter(x => !x.endsWith(".svg"))[0]}" needs ${need + 4} of ${room}`);
+        }
+      });
+      assert.deepEqual(cut, [], `no cut words in the icon's menu:\n  ${cut.join("\n  ")}`);
+      host.shared.delete("ram.menu.hint");
+    }
+
+    // ---- a toggle pick through the strip (R5: no key sends one now, M went; kept for the keys to come)
+    host.shared.set("comet.mark", { space: "s1", at: clock }); CC.open = [{ id: "s1", name: "web", since: 1, unseen: 0 }]; CC.always = []; sv.cometAlways = new Set();
+    CC.calls = [];
+    host.shared.set("ram.comet.do", { at: clock, n: "t-1", action: "toggle", space: "s2" }); tick(1); SV(); await settleLong();
+    assert.deepEqual([asked(), host.shared.get("comet.mark")?.space], [["close --space s1", "open --space s2"], "s2"], "a toggle on ops: the mark moves there");
+    CC.calls = [];
+    host.shared.set("ram.comet.do", { at: clock, n: "t-2", action: "toggle", space: "s2" }); tick(1); SV(); await settleLong();
+    assert.deepEqual([asked(), host.shared.get("comet.mark")], [["close --space s2"], null], "a toggle again on it: cleared (closed)");
+    CC.calls = [];
+    host.shared.set("comet.mark", { space: "s0", at: clock });
+    host.shared.set("ram.comet.do", { at: clock, n: "t-3", action: "unmark", space: "s2" }); tick(1); SV(); await settleLong();
+    assert.deepEqual([asked(), host.shared.get("comet.mark")?.space], [[], "s0"], "Stop watching a space no longer marked: nothing");
+    // Two moves asked at once: one at a time, each against the mark as it is by then.
+    CC.open = [{ id: "s0", name: "api", since: 1, unseen: 0 }]; CC.calls = [];
+    sv.cometMark("mark", "s1", cx); sv.cometMark("mark", "s3", cx); await settleLong();
+    assert.deepEqual([asked(), host.shared.get("comet.mark")?.space], [["close --space s0", "open --space s1", "close --space s1", "open --space s3"], "s3"],
+      "two moves: in order, one at a time");
+    // The engine down: the move made all the same (the monitor's way), the open's refusal said.
+    CC.engine = false; CC.calls = []; host.notes = [];
+    sv.cometMark("mark", "s1", cx); await settleLong();
+    assert.deepEqual([asked(), host.shared.get("comet.mark")?.space, host.notes.map(x => x.title)],
+      [["close --space s3", "open --space s1"], "s1", ["Comet couldn't open web (marked: comet shows why)"]], "no engine: marked, said");
+    CC.engine = true;
+    // A clear comet-core refuses (a folder it couldn't read): the mark stays, said; a move all the same, said.
+    CC.refuseClose = "io"; CC.calls = []; host.notes = [];
+    sv.cometMark("unmark", "s1", cx); await settleLong();
+    assert.deepEqual([asked(), host.shared.get("comet.mark")?.space, host.notes.map(x => [x.title, x.body])],
+      [["close --space s1"], "s1", [["Couldn't clear comet's mark on web", "a folder couldn't be read"]]], "a clear comet-core refuses: the mark stays, said");
+    CC.calls = []; host.notes = [];
+    sv.cometMark("mark", "s0", cx); await settleLong();
+    assert.deepEqual([asked(), host.shared.get("comet.mark")?.space, host.notes.map(x => x.title)],
+      [["close --space s1", "open --space s0"], "s0", ["Comet couldn't close web"]], "a move whose close is refused: made, said");
+    CC.refuseClose = null;
+
+    // ---- Clearing the mark (ported): a pane alone in its space's only tab stays (closing it would close the space, and
+    // Herdr would ask about that), its entry kept, closed (it shows nothing more: comet's Q leaves it so), so it can find
+    // itself; one alone in a tab of a space with more tabs closes, and one beside a terminal in a space's only tab.
+    // (R4e: each pointed at api, so it shows the marked space wherever it sits: comet's part PS.)
+    {
+      const oneTab = (id, name) => ({ id, name, index: 9, machine: null, active: false, folder: "",
+        tabs: [{ id: `tab-${id}`, name: "1", named: false, index: 1, active: true, settled: false, status: null }] });
+      spaces.push(oneTab("s5", "solo"), oneTab("s6", "duo"));
+      panes.push({ pane: "pSolo", terminal: null, mod: "comet", tab: "tab-s5", title: "comet", focused: false },
+        { pane: "pTwo", terminal: null, mod: "comet", tab: "tab3-1", title: "comet", focused: false },
+        { pane: "pWith", terminal: null, mod: "comet", tab: "tab-s6", title: "comet", focused: false },
+        { pane: "pTerm", terminal: "t66", mod: null, tab: "tab-s6", title: "zsh", focused: true });
+      try {
+        host.shared.set("comet.mark", { space: "s0", at: clock }); CC.open = [{ id: "s0", name: "api", since: 1, unseen: 0 }];
+        host.shared.set("comet.panes", { kS: { pane: "pSolo", space: "s0", beside: "p9", point: "s0" }, kT: { pane: "pTwo", space: "s0", beside: "p9", point: "s0" },
+          kW: { pane: "pWith", space: "s0", beside: "pTerm", point: "s0" } });
+        ran.length = 0; CC.calls = [];
+        sv.cometMark("unmark", "s0", cx); await settleLong();
+        assert.deepEqual([asked(), ran.filter(c => c.name === "pane.close").map(c => c.args), host.shared.get("comet.panes"), host.shared.get("comet.mark")],
+          [["close --space s0"], [{ pane: "pTwo" }, { pane: "pWith" }], { kS: { pane: "pSolo", space: "s0", beside: "p9", point: "s0", closed: true } }, null],
+          "cleared: a pane alone in its space's only tab stays (its entry too, closed); one alone in a tab of a space with two closes, and one beside a terminal in a space's only tab");
+        // Alone, the only pane showing it: its entry closed all the same (nothing else changed).
+        host.shared.set("comet.mark", { space: "s0", at: clock }); CC.open = [{ id: "s0", name: "api", since: 1, unseen: 0 }];
+        host.shared.set("comet.panes", { kS: { pane: "pSolo", space: "s0", beside: "p9", point: "s0" } });
+        ran.length = 0; CC.calls = [];
+        sv.cometMark("unmark", "s0", cx); await settleLong();
+        assert.deepEqual([asked(), ran.filter(c => c.name === "pane.close"), host.shared.get("comet.panes")],
+          [["close --space s0"], [], { kS: { pane: "pSolo", space: "s0", beside: "p9", point: "s0", closed: true } }], "cleared, the lone pane alone: its entry closed");
+        // Sitting in the space the mark is cleared from (no point): the same.
+        host.shared.set("comet.mark", { space: "s5", at: clock }); CC.open = [{ id: "s5", name: "solo", since: 1, unseen: 0 }];
+        host.shared.set("comet.panes", { kS: { pane: "pSolo", space: "s0", beside: "p9" }, kT: { pane: "pTwo", space: "s5", beside: "p9" } });
+        ran.length = 0; CC.calls = [];
+        sv.cometMark("unmark", "s5", cx); await settleLong();
+        assert.deepEqual([asked(), ran.filter(c => c.name === "pane.close"), host.shared.get("comet.panes")],
+          [["close --space s5"], [], { kS: { pane: "pSolo", space: "s0", beside: "p9", closed: true }, kT: { pane: "pTwo", space: "s5", beside: "p9" } }],
+          "solo cleared: the pane sitting in it (alone in its only tab) closed in its entry; the one in docs docked when solo was marked kept as it is");
+      } finally {
+        for (const id of ["s5", "s6"]) spaces.splice(spaces.findIndex(x => x.id === id), 1);
+        for (const id of ["pSolo", "pTwo", "pWith", "pTerm"]) panes.splice(panes.findIndex(x => x.pane === id), 1);
+        host.shared.delete("comet.panes");
+      }
+    }
+
+    // ---- (R4e) comet's part PS: each docked pane shows its own space (its record's point, else the space it sits in, else
+    // where it was docked; nothing once its record says closed), so a move of the mark leaves the old space open while a
+    // pane still shows it (closed, the pane would open it again 1.5 s later, its record forgotten), as comet's own @ does;
+    // a clear closes only the panes showing it (above); and an entry RAM writes back keeps comet's fields.
+    {
+      const openWas = host.shared.get("comet.open"), ccWas = CC.open, alwaysWas = sv.cometAlways;
+      panes.push({ pane: "pA", terminal: null, mod: "comet", tab: "tab0-0", title: "comet", focused: false },
+        { pane: "pB", terminal: null, mod: "comet", tab: "tab1-0", title: "comet", focused: false });
+      const made0 = madePanes;
+      try {
+        const live = new Map(panes.map(p => [p.pane, p]));
+        assert.deepEqual([CM.paneShows({ pane: "pA", space: "s3" }, live, spaces), CM.paneShows({ pane: "pA", space: "s3", point: "s2" }, live, spaces),
+          CM.paneShows({ pane: "pX", space: "s3" }, live, spaces), CM.paneShows({ pane: "pX", space: null }, live, spaces),
+          CM.paneShows({ pane: "pA", space: "s3", closed: true }, live, spaces), CM.paneShows({ pane: "pA", space: "s3", point: "s2", closed: true }, live, spaces),
+          CM.paneShows({ pane: "pA", space: "s3", point: "" }, live, spaces), CM.paneShows(null, live, spaces)],
+          ["s0", "s2", "s3", null, null, null, "s0", null], "what a pane shows: its point, else the space it sits in, else where it was docked; nothing once closed");
+        assert.deepEqual(CM.dockedPanes({ k: { pane: "p", space: "s1", beside: "b", point: "s2", closed: true }, j: { pane: 5 }, i: { pane: "q", space: 3 } }),
+          { k: { pane: "p", space: "s1", beside: "b", point: "s2", closed: true }, i: { pane: "q", space: null, beside: null } }, "an entry keeps comet's fields");
+        sv.cometAlways = new Set(); CC.open = [{ id: "s0", name: "api", since: 1, unseen: 0 }];
+        const move = async (from, to, rec, what) => {
+          host.shared.set("comet.mark", { space: from, at: clock }); host.shared.set("comet.panes", rec);
+          CC.calls = []; ran.length = 0;
+          sv.cometMark("mark", to, cx); await settleLong();
+          assert.equal(host.shared.get("comet.mark")?.space, to, `(${what}: marked)`);
+          assert.deepEqual(host.shared.get("comet.panes"), rec, `(${what}: the record as it was)`);
+          return asked();
+        };
+        assert.deepEqual(await move("s0", "s1", { kA: { pane: "pA", space: "s3", beside: "p0" } }, "sitting"), ["open --space s1"],
+          "api to web, a pane sitting in api (docked when docs was marked): api stays open, web opened");
+        assert.deepEqual(await move("s1", "s3", { kA: { pane: "pA", space: "s0", beside: "p0", point: "s1" } }, "pointed"), ["open --space s3"],
+          "web to docs, a pane in api pointed at web: web stays open");
+        assert.deepEqual(await move("s3", "s0", { kA: { pane: "pA", space: "s3", beside: "p0", point: "s2" }, kB: { pane: "pB", space: "s3", beside: "p1" } }, "elsewhere"),
+          ["close --space s3", "open --space s0"], "docs to api, the panes showing ops (pointed) and web (sitting), whatever they were docked for: docs closed");
+        assert.deepEqual(await move("s0", "s1", { kA: { pane: "pA", space: "s0", beside: "p0", closed: true } }, "closed"), ["close --space s0", "open --space s1"],
+          "api to web, the pane in api closed (it shows nothing): api closed");
+        assert.deepEqual(await move("s1", "s0", { kG: { pane: "pGone", space: "s1", beside: "p0" } }, "gone"), ["close --space s1", "open --space s0"],
+          "web to api, the pane docked in web gone from Herdr: web closed");
+        sv.cometAlways = new Set(["s0"]);
+        assert.deepEqual(await move("s0", "s1", { kA: { pane: "pA", space: "s0", beside: "p0" } }, "both"), ["open --space s1"],
+          "watched all the time and shown by a pane: open (as either keeps it)");
+        sv.cometAlways = new Set();
+        // A clear: closed all the same, and only the panes showing it.
+        host.shared.set("comet.mark", { space: "s0", at: clock });
+        host.shared.set("comet.panes", { kA: { pane: "pA", space: "s0", beside: "p0" }, kB: { pane: "pB", space: "s0", beside: "p1", point: "s2" } });
+        CC.calls = []; ran.length = 0;
+        sv.cometMark("unmark", "s0", cx); await settleLong();
+        assert.deepEqual([asked(), ran.filter(c => c.name === "pane.close").map(c => c.args), host.shared.get("comet.panes"), host.shared.get("comet.mark")],
+          [["close --space s0"], [{ pane: "pA" }], { kB: { pane: "pB", space: "s0", beside: "p1", point: "s2" } }, null],
+          "cleared from api while its pane sits there: api closed and that pane, the one pointed at ops kept as it is");
+        panes.splice(panes.findIndex(p => p.pane === "pA"), 1);
+        // A dock keeps the other panes' fields (an @ point, a Q's closed) as it records its own.
+        host.shared.set("comet.mark", { space: "s1", at: clock });
+        const others = { kB: { pane: "pB", space: "s1", beside: "p1", point: "s2" }, kC: { pane: "pB", space: "s1", beside: "p1", closed: true } };
+        host.shared.set("comet.panes", others);
+        ran.length = 0;
+        sv.cometDock(cx); await settleLong();
+        const after = host.shared.get("comet.panes") ?? {};
+        assert.deepEqual([ran.filter(c => c.name === "pane.split").length, Object.keys(after).length, after.kB, after.kC],
+          [1, 3, others.kB, others.kC], "a dock: the other panes' entries kept whole (web's point at ops, a closed one), its own beside them");
+      } finally {
+        for (const id of ["pA", "pB", ...Array.from({ length: madePanes - made0 }, (_, k) => `pM${made0 + k + 1}`)]) {
+          const at = panes.findIndex(p => p.pane === id);
+          if (at >= 0) panes.splice(at, 1);
+        }
+        host.shared.delete("comet.panes"); host.shared.set("comet.mark", null);
+        host.shared.set("comet.open", openWas); CC.open = ccWas; sv.cometAlways = alwaysWas;
+      }
+    }
+
+    // ---- (R4f) Close every comet, the icon menu's last item (the owner: "I can right click comet icon on to close
+    // everything. Will come in handy when CPU or mem goes too high"): every comet pane closed by its id as comet's own Q
+    // closes one (one alone in its space's only tab stays, its record kept closed), the mark and comet.track cleared,
+    // then comet-core close for every space it records (comet.open's, the mark's) but those watched all the time, which
+    // stay (its tip says how many); off while nothing of comet's is open; what went wrong said as the Clear says it.
+    {
+      const oneTab = (id, name) => ({ id, name, index: 9, machine: null, active: false, folder: "",
+        tabs: [{ id: `tab-${id}`, name: "1", named: false, index: 1, active: true, settled: false, status: null }] });
+      const openWas = host.shared.get("comet.open"), ccWas = CC.open, alwaysWas = sv.cometAlways, ccAlwaysWas = CC.always;
+      assert.deepEqual(panes.filter(p => p.mod === "comet").map(p => p.pane), [], "(no comet pane left from the checks before)");
+      spaces.push(oneTab("s5", "solo"), oneTab("s6", "duo"));
+      const mine = [{ pane: "pSolo", terminal: null, mod: "comet", tab: "tab-s5", title: "comet", focused: false },
+        { pane: "pTwo", terminal: null, mod: "comet", tab: "tab3-1", title: "comet", focused: false },
+        { pane: "pWith", terminal: null, mod: "comet", tab: "tab-s6", title: "comet", focused: false },
+        { pane: "pTerm", terminal: "t66", mod: null, tab: "tab-s6", title: "zsh", focused: false },
+        { pane: "pFree", terminal: null, mod: "comet", tab: "tab1-0", title: "comet", focused: false }];
+      panes.push(...mine);
+      try {
+        const solo = { pane: "pSolo", space: "s5", beside: "p9" };
+        host.shared.set("comet.mark", { space: "s3", at: clock });
+        host.shared.set("comet.track", { space: "s3", terminal: "t4", label: "&1 cargo test", at: clock });
+        host.shared.set("comet.panes", { kS: solo, kT: { pane: "pTwo", space: "s3", beside: "p3" }, kW: { pane: "pWith", space: "s6", beside: "pTerm", point: "s1" },
+          kG: { pane: "pGone", space: "s0", beside: "p0" } });
+        CC.open = [["s3", "docs"], ["s1", "web"], ["s0", "api"], ["s2", "ops"]].map(([id, name]) => ({ id, name, since: 1, unseen: 0 }));
+        host.shared.set("comet.open", listed(["s3", "docs"], ["s1", "web"], ["s0", "api"], ["s2", "ops"]));
+        CC.always = ["s1", "s2"]; sv.cometAlways = new Set(["s1", "s2"]);
+        // The menu: the item last, after a parting line, its tip what it does now.
+        host.overlays = [];
+        withId(SV(), "ram-comet").handlers["on_mouse_down:right"]({ button: "right", position: { x: 1300, y: 40 }, modifiers: {} }, cx);
+        const spec = host.overlays.at(-1), items = CM.cometItems(spec?.props);
+        assert.deepEqual(spec?.props?.every, { panes: 4, spaces: 2, always: 2, mark: true, track: true },
+          "what it would close: 4 comet panes (one no record names; the gone record not counted), docs and api, the mark and the tracking; web and ops stay");
+        assert.deepEqual([items.at(-1).id, items.at(-1).label, items.at(-1).off, items.at(-1).line, items.at(-1).key, spec.height],
+          ["closeall", "Close every comet", false, true, "", CM.cometMenuHeight(items)], "the last item, after a parting line, no key of its own");
+        assert.equal(CM.cometMenuHeight(items), 10 + 5 * 31 + 9, "(its parting line counted in the menu's height)");
+        assert.equal(items.at(-1).tip, "Close every comet: 4 panes close, the mark and the tracking clear, comet-core stops recording 2 spaces"
+          + " \u00b7 2 spaces watched all the time stay (Settings \u203a Monitor)", "its tip: what closes, and how many watched all the time stay");
+        let pm = popup(spec.props, "oEvery1");
+        assert.deepEqual(rowText(pm), ["docs", "Show", "Dock beside the terminal", "Clear the mark", "Close every comet"], "the menu's rows");
+        host.shared.delete("ram.comet.do");
+        keyIn(pm, { key: "down" }); keyIn(pm, { key: "down" }); keyIn(pm, { key: "down" }); pm.T();
+        assert.equal(host.shared.get("ram.menu.hint")?.text, items.at(-1).tip, "lit (drawn again): its tip on the hint bar");
+        ran.length = 0; CC.calls = []; host.notes = [];
+        keyIn(pm, { key: "enter" });
+        assert.deepEqual([host.shared.get("ram.comet.do")?.action, host.shared.get("ram.comet.do")?.space], ["closeall", null], "Enter: Close every comet, for the strip");
+        tick(1); SV(); await settleLong();
+        assert.deepEqual(ran.filter(c => c.name === "pane.close").map(c => c.args), [{ pane: "pTwo" }, { pane: "pWith" }, { pane: "pFree" }],
+          "every comet pane closed by its id (docs', the one pointed at web, the one no record names), but the one alone in its space's only tab");
+        assert.deepEqual(host.shared.get("comet.panes"), { kS: { ...solo, closed: true } }, "its record kept, closed (as comet's Q leaves it); the others' gone");
+        assert.deepEqual([host.shared.get("comet.mark"), host.shared.get("comet.track")], [null, null], "the mark and the tracking cleared");
+        assert.deepEqual(asked(), ["close --space s3", "close --space s0"], "comet-core stops recording docs and api, not web and ops (watched all the time)");
+        assert.deepEqual([host.shared.get("comet.open")?.spaces, host.notes], [[{ id: "s1", name: "web", unseen: 0 }, { id: "s2", name: "ops", unseen: 0 }], []],
+          "comet.open from its answers, nothing said");
+        // Nothing open now (Herdr took the panes away): the item is off, and a click on it does nothing.
+        for (const id of ["pTwo", "pWith", "pFree"]) panes.splice(panes.findIndex(x => x.pane === id), 1);
+        host.overlays = [];
+        withId(SV(), "ram-comet").handlers["on_mouse_down:right"]({ button: "right", position: { x: 1300, y: 40 }, modifiers: {} }, cx);
+        const spec2 = host.overlays.at(-1), last = CM.cometItems(spec2?.props).at(-1);
+        assert.deepEqual([spec2?.props?.every, last.off, last.tip], [{ panes: 0, spaces: 0, always: 2, mark: false, track: false }, true,
+          "Nothing of comet's is open \u00b7 2 spaces watched all the time stay (Settings \u203a Monitor)"], "nothing open (the lone pane shows nothing): off");
+        pm = popup(spec2.props, "oEvery2");
+        host.shared.delete("ram.comet.do");
+        const lastRow = rows(pm).at(-1);
+        lastRow.handlers.on_click?.({}, cx);
+        assert.equal(host.shared.get("ram.comet.do"), undefined, "off: a click on it picks nothing");
+        // Its words with one of each, the tracking alone, nothing watched all the time, nothing at all.
+        const tipOf = every => CM.cometItems({ mark: null, alerts: [], every }).at(-1);
+        assert.deepEqual([tipOf({ panes: 1, spaces: 1, always: 1, mark: true, track: false }).tip, tipOf({ panes: 0, spaces: 0, always: 0, mark: false, track: true }).tip,
+          tipOf({ panes: 2, spaces: 0, always: 0, mark: false, track: false }).tip, tipOf(undefined).off, tipOf({ panes: 0, spaces: 0, always: 3 }).off],
+          ["Close every comet: 1 pane closes, the mark clears, comet-core stops recording 1 space \u00b7 1 space watched all the time stays (Settings \u203a Monitor)",
+            "Close every comet: the tracking clears", "Close every comet: 2 panes close", true, true], "its words, counted");
+        // A close comet-core refuses: the rest goes on, the mark cleared all the same, said once as the Clear says it.
+        host.shared.set("comet.mark", { space: "s0", at: clock }); host.shared.delete("comet.panes");
+        CC.open = [["s0", "api"], ["s3", "docs"]].map(([id, name]) => ({ id, name, since: 1, unseen: 0 }));
+        host.shared.set("comet.open", listed(["s0", "api"], ["s3", "docs"]));
+        CC.refuseClose = "io"; CC.calls = []; host.notes = []; ran.length = 0;
+        sv.cometMark("closeall", null, cx); await settleLong();
+        assert.deepEqual([asked(), host.shared.get("comet.mark"), host.notes.map(x => [x.title, x.body, x.level])],
+          [["close --space s0", "close --space s3"], null, [["Comet couldn't stop recording api, docs", "a folder couldn't be read", "error"]]],
+          "refused: each asked, the mark cleared, one note naming them in comet-core's words");
+        // An engine that isn't running records nothing: a close, nothing said. (comet.open names docs only: the mark's
+        // space, api, is asked all the same.)
+        CC.refuseClose = null; CC.engine = false; CC.calls = []; host.notes = [];
+        host.shared.set("comet.mark", { space: "s0", at: clock }); host.shared.set("comet.open", listed(["s3", "docs"]));
+        sv.cometMark("closeall", null, cx); await settleLong();
+        assert.deepEqual([asked(), host.notes, host.shared.get("comet.mark")], [["close --space s3", "close --space s0"], [], null],
+          "no engine: comet.open's and the mark's asked, nothing said");
+        // A space Herdr no longer has (no_space): a close, dropped from comet.open, nothing said.
+        CC.engine = true; CC.calls = []; host.notes = []; CC.open = [{ id: "s1", name: "web", since: 1, unseen: 0 }];
+        host.shared.set("comet.open", listed(["s9", "gone"], ["s1", "web"]));
+        sv.cometMark("closeall", null, cx); await settleLong();
+        assert.deepEqual([asked(), host.notes, host.shared.get("comet.open")?.spaces], [["close --space s9"], [], [{ id: "s1", name: "web", unseen: 0 }]],
+          "a space gone from Herdr: asked, dropped from comet.open, nothing said (web watched all the time stays)");
+      } finally {
+        CC.refuseClose = null; CC.engine = true;
+        for (const id of ["s5", "s6"]) spaces.splice(spaces.findIndex(x => x.id === id), 1);
+        for (const m of mine) { const at = panes.findIndex(x => x.pane === m.pane); if (at >= 0) panes.splice(at, 1); }
+        host.shared.delete("comet.panes"); host.shared.set("comet.mark", null); host.shared.delete("comet.track"); host.shared.delete("ram.comet.do");
+        host.shared.set("comet.open", openWas); CC.open = ccWas; sv.cometAlways = alwaysWas; CC.always = ccAlwaysWas;
+      }
+    }
+
+    // ---- (R4g) Nothing of comet's open: while comet is installed (its layout or its engine) the icon always shows, so
+    // its click and its menu, Close every comet with it, can always be reached (R4f found they couldn't with only docked
+    // panes open, then live at 18:25: the lead's call, Dec 10 2026), dim, its hint saying so; its menu Show and Dock as
+    // ever, Clear the mark and Close every comet off. Not installed (no comet layout, comet-core not there): no icon.
+    {
+      const alwaysWas = sv.cometAlways, ccAlwaysWas = [...CC.always], openWas = host.shared.get("comet.open"), engineWas = sv.cometEngine;
+      const panesAt = panes.length;
+      try {
+        for (const k of ["comet.mark", "comet.track", "comet.panes", "ram.comet.do", "ram.menu.hint"]) host.shared.delete(k);
+        sv.cometAlways = new Set(); CC.always = []; sv.cometError = null;
+        host.shared.set("comet.open", listed());
+        assert.deepEqual([tip(icon()), iconColor(), Boolean(withId(icon(), "ram-comet-dot"))], [IDLE, host.colors.dim, false],
+          "nothing open: the icon all the same, dim, its hint saying so, no red dot");
+        // A click (its press first, as Herdr gives it): comet's layout, as ever (the plain grid).
+        host.calls = []; host.notes = [];
+        withId(SV(), "ram-comet").handlers["on_mouse_down:left"]({ button: "left", position: { x: 1300, y: 40 }, modifiers: {} }, cx);
+        click(SV(), "ram-comet");
+        assert.deepEqual([host.shared.get("comet.back"), host.calls], ["ram", [{ name: "layout.switch", args: { name: "comet" } }]], "a click: comet's layout");
+        // A right-click: its menu, Show and Dock as ever, Clear the mark and Close every comet off (dim).
+        host.overlays = [];
+        withId(SV(), "ram-comet").handlers["on_mouse_down:right"]({ button: "right", position: { x: 1300, y: 40 }, modifiers: {} }, cx);
+        const spec = host.overlays.at(-1), items = CM.cometItems(spec?.props);
+        assert.deepEqual([spec?.props?.role, items.map(x => [x.id, Boolean(x.off)])],
+          ["comet-menu", [["head", true], ["show", false], ["dock", false], ["unmark", true], ["closeall", true]]],
+          "a right-click: its menu, Show and Dock, Clear the mark and Close every comet off (nothing to clear or close)");
+        const pm = popup(spec.props, "oIdle1");
+        assert.deepEqual([rowText(pm), rows(pm).map(r => op(r, "text_color")?.[0])],
+          [["No space marked", "Show", "Dock beside the terminal", "Clear the mark", "Close every comet"],
+            [host.colors.muted, host.colors.foreground, host.colors.foreground, host.colors.dim, host.colors.dim]], "(its rows, the two off ones dim)");
+        host.shared.delete("ram.comet.do");
+        withId(pm.T(), "comet-mi-3").handlers.on_click({}, cx);
+        rows(pm).at(-1).handlers.on_click?.({}, cx);
+        assert.equal(host.shared.get("ram.comet.do"), undefined, "a click on Clear the mark, and on Close every comet: nothing (off)");
+        keyIn(pm, { key: "enter" });
+        assert.equal(host.shared.get("ram.comet.do")?.action, "show", "Enter: Show (lit as it opens)");
+        host.shared.delete("ram.comet.do");
+        // A comet pane open, nothing marked or watched all the time: something's open, plain, the words as before.
+        panes.push({ pane: "pIdle", terminal: null, mod: "comet", tab: "tab1-0", title: "comet", focused: false });
+        assert.deepEqual([iconColor(), tip(icon()).startsWith("Comet: no space marked (it shows the plain grid) \u00b7 Click: comet's layout")],
+          [host.colors.muted, true], "a comet pane open: the icon plain, its words as before");
+        // Its record says closed (comet's Q left it alone in its space's only tab): it shows nothing, so nothing's open.
+        host.shared.set("comet.panes", { kI: { pane: "pIdle", space: "s1", beside: "p1", closed: true } });
+        assert.deepEqual([iconColor(), tip(icon())], [host.colors.dim, IDLE], "the pane's record says closed: nothing open (dim)");
+        host.shared.delete("comet.panes"); panes.splice(panesAt);
+        // One watched all the time (no mark, no pane): plain, as before.
+        sv.cometAlways = new Set(["s2"]);
+        assert.deepEqual([iconColor(), tip(icon()).startsWith("Comet: no space marked (it shows the plain grid) \u00b7 Watched all the time: ops")],
+          [host.colors.muted, true], "one watched all the time: plain, as before");
+        sv.cometAlways = new Set();
+        // Installed is comet's layout or its engine. Neither: no icon, the strip as it was; a space marked shows it all the same.
+        host.layouts = ["main", "ram"]; sv.cometLookAt = undefined; sv.cometEngine = false;
+        assert.deepEqual([icon(), withId(SV(), "ram-levels").kids.map(idOf)], [undefined, ["ram-usage", "ram-clip", "ram-level-meta", "ram-level-space"]],
+          "neither comet's layout nor comet-core: no icon (the strip as it was)");
+        host.shared.set("comet.mark", { space: "s1", at: clock });
+        assert(tip(icon()).startsWith("Comet shows web, the space marked"), "(a space marked: the icon all the same, as before)");
+        host.shared.delete("comet.mark");
+        sv.cometEngine = true;
+        assert.equal(tip(icon()), IDLE, "comet-core there, no comet layout: installed, the icon");
+        sv.cometEngine = null;
+        assert.equal(icon(), undefined, "(comet-core not heard from yet, no layout: not yet)");
+        // comet-core's always answer says whether it's there (no such program: not; any other answer: there), the strip
+        // drawn again when that changes.
+        const hookWas = host.execHook;
+        // (Its own cx, so only its task's redraws are counted.)
+        let notified = 0;
+        const mycx = { ...cx, notify() { notified++; }, spawn(fn) { const p = fn(mycx); if (p?.then) p.catch(e => host.errors.push(e)); return { cancel() {} }; } };
+        try {
+          host.execHook = (command, args, opts) => command === BIN && args[0] === "always"
+            ? { then: (_ok, no) => no(new Error(`cannot run ${BIN}: No such file or directory (os error 2)`)) } : hookWas(command, args, opts);
+          sv.cometEngine = true;
+          sv.askAlways(mycx); await settle();
+          assert.deepEqual([sv.cometEngine, notified, icon()], [false, 1, undefined], "no such program: not there, drawn again (no layout either: no icon)");
+          sv.askAlways(mycx); await settle();
+          assert.deepEqual([sv.cometEngine, notified], [false, 1], "(the same again: not drawn again)");
+          host.execHook = (command, args, opts) => command === BIN && args[0] === "always"
+            ? Promise.resolve({ code: 101, stdout: "", stderr: "thread 'main' panicked" }) : hookWas(command, args, opts);
+          sv.askAlways(mycx); await settle();
+          assert.deepEqual([sv.cometEngine, notified, tip(icon())], [true, 2, IDLE], "an answer, even one that went wrong: there, drawn again, the icon");
+        } finally { host.execHook = hookWas; }
+        // Herdr's list of layouts is read again at most every 10 s (it reads every layout's file).
+        sv.cometEngine = false; host.layouts = ["main", "comet", "ram"]; sv.cometLookAt = undefined;
+        assert.equal(tip(icon()), IDLE, "comet's layout there, comet-core not: installed, the icon");
+        host.layouts = ["main", "ram"];
+        tick(9999);
+        assert.equal(tip(icon()), IDLE, "its layout gone, 10 s less 1 ms on: not read again yet");
+        tick(1);
+        assert.equal(icon(), undefined, "10 s on: read again, comet's layout gone: no icon");
+      } finally {
+        host.layouts = ["main", "comet", "ram"]; sv.cometLookAt = undefined; sv.cometEngine = engineWas;
+        panes.splice(panesAt);
+        for (const k of ["comet.mark", "comet.panes", "ram.comet.do", "ram.menu.hint"]) host.shared.delete(k);
+        host.shared.set("comet.open", openWas); sv.cometAlways = alwaysWas; CC.always = ccAlwaysWas;
+      }
+    }
+
+    // ---- ram-menu's space tab: Herdr's items, and Watch in comet / Stop watching in comet
+    const words2 = n => textOf(n).filter(x => !x.endsWith(".svg"));
+    const spaceMenu = id => { host.props = { tab: "space", target: { id }, overlay: `oS-${id}` }; const v = new MENU.default(); v.init({}, cx); return v; };
+    const mrows = v => flatten(v.render(cx)).filter(n => /^ram-mi-\d+$/.test(idOf(n) ?? ""));
+    host.shared.set("comet.mark", { space: "s3", at: clock });
+    let mv = spaceMenu("s0"); await settle();
+    assert.deepEqual(mrows(mv).map(r => words2(r)[0]), ["Rename", "Watch in comet", "Close"], "a space not marked: Watch in comet, before Close");
+    // (R5) No key marks one: Watch in comet's key column empty (Rename keeps its own).
+    assert.deepEqual(words2(mrows(mv)[1]).filter(x => x !== ""), ["Watch in comet"], "(R5) Watch in comet: nothing in its key column");
+    host.shared.delete("ram.comet.do");
+    mv.choose(1);
+    assert.deepEqual([host.shared.get("ram.comet.do")?.action, host.shared.get("ram.comet.do")?.space], ["mark", "s0"], "picked: a mark of api, for the strip");
+    mv = spaceMenu("s3"); await settle();
+    assert.deepEqual(mrows(mv).map(r => words2(r)[0]), ["Rename", "Stop watching in comet", "Close"], "the marked space: Stop watching in comet");
+    mv.choose(1);
+    assert.deepEqual([host.shared.get("ram.comet.do")?.action, host.shared.get("ram.comet.do")?.space], ["unmark", "s3"], "picked: the mark cleared");
+    host.calls = []; mv.choose(0);
+    assert.deepEqual(host.calls.filter(c => c.name === "space.rename"), [{ name: "space.rename", args: { id: "s3" } }], "Rename as Herdr's menu's");
+
+    // ---- The marked space's row: comet's icon (STACK in the BP view, the main stick, the sticks with room); its right-click
+    host.shared.set("comet.mark", { space: "s1", at: clock });
+    const col = view({ role: "side" });
+    col.size = { width: 340, height: 900 };
+    let side = R(col, { role: "side" });
+    assert.deepEqual(["s0", "s1", "s2", "s3"].map(id => Boolean(withId(side, `stack-comet-${id}`))), [false, true, false, false], "STACK: comet's icon on web's row alone");
+    assert.equal(withId(side, "stack-comet-s1").kids[0], "mods/ram/comet.svg", "(comet's own icon)");
+    assert(tip(withId(side, "stack-s1")).includes("Comet shows it (marked)"), "its hint says so");
+    host.overlays = [];
+    withId(side, "stack-s0").handlers["on_mouse_down:right"]({ button: "right", position: { x: 50, y: 50 }, modifiers: {} }, cx);
+    assert.deepEqual([host.overlays.at(-1)?.mod, host.overlays.at(-1)?.props], ["ram-menu", { tab: "space", target: { id: "s0" } }], "a right-click: RAM's space menu");
+    host.shared.set("ram.zoom", "meta");
+    side = R(col, { role: "side" });
+    assert.deepEqual(["s0", "s1"].map(id => Boolean(withId(side, `all-comet-${id}`))), [false, true], "the main stick (SP view): on web's row");
+    const rams = view({ role: "rams" });
+    rams.size = { width: 1600, height: 500 };
+    let st = R(rams, { role: "rams" });
+    assert(withId(st, "head-comet-s1") && !withId(st, "head-comet-s0"), "the sticks: on web's, when there's room");
+    // No room (a narrower and narrower stick, web on a machine with a long name): the icon gives way, the header still drawn.
+    {
+      const s1 = spaces.find(x => x.id === "s1"), machineWas = s1.machine, seen = [];
+      s1.machine = "a-machine-with-a-long-name";
+      try {
+        rams.size = { width: 1600, height: 500 }; R(rams, { role: "rams" });
+        for (let w = 1600; w >= 200; w -= 10) {
+          rams.size = { width: w, height: 500 };
+          const head = withId(R(rams, { role: "rams" }), "head-s1");
+          if (!head) continue;
+          const has = Boolean(withId(head, "head-comet-s1"));
+          if (seen.at(-1)?.[1] !== has) seen.push([w, has]);
+        }
+        // (The sticks' widths don't shrink with the window's alone: how many fit side by side changes too.)
+        assert(seen.some(x => x[1]) && seen.some(x => !x[1]) && seen.at(-1)[1] === false,
+          `the sticks' icon: drawn where the header has room for it after the rest, gone where it hasn't, the header drawn all the same (${JSON.stringify(seen)})`);
+        assert(tip(withId(R(rams, { role: "rams" }), "head-s1")).includes("Comet shows it (marked)"), "(its hint says so all the same)");
+      } finally { s1.machine = machineWas; rams.size = { width: 1600, height: 500 }; }
+    }
+    host.shared.set("ram.zoom", "space");
+
+    // ---- Drag-to-track (round 18, R3; comet's contract, Dec 10 2026, ~05:45): a HEAP row (the side column's, either view)
+    // let go on the strip's comet icon tracks its terminal: shared comet.track { space, terminal, label, at }, its space
+    // marked first (closed and opened as a mark's move is); the drag crosses copies through ram.track.drag (the side
+    // column's copy writes it once the press has moved, the strip's lights its icon while the pointer is over it and
+    // takes a release there); the icon shows while one is dragged, marked or not. Its right-click "Track in comet" (or
+    // "Stop tracking in comet"); the mark cleared, or moved to another space, clears comet.track.
+    {
+      assert.deepEqual([CM.trackOf({ space: "s0", terminal: "t2", label: "&2 Claude", at: 5 }), CM.trackOf({ space: "s0", terminal: "" }),
+        CM.trackOf({ space: "s0", terminal: "t2" }), CM.trackOf(null), CM.trackOf({ terminal: "t2" })],
+        [{ space: "s0", terminal: "t2", label: "&2 Claude", at: 5 }, null, { space: "s0", terminal: "t2", label: "t2", at: 0 }, null, null],
+        "comet.track: a space and a terminal (the label, else the terminal), else none");
+      assert.deepEqual([CM.trackDragOf({ space: "s0", terminal: "t2", at: clock - 1000 })?.terminal, CM.trackDragOf({ space: "s0", terminal: "t2", at: clock - CM.TRACK_DRAG_MS })],
+        ["t2", null], "a drag older than two minutes is over (a release nobody heard)");
+      assert.equal(CM.trackLabel({ tab_index: 4, program: { name: "cargo test" } }), "&4 cargo test", "the label: the tab's &n and what the row names");
+      // (Round 18, R4.) A command: its command line, cut near 40 characters with "…"; an agent: its name.
+      assert.deepEqual([CM.trackLabel({ tab_index: 4, proc: true, cmd: "cargo test", program: { name: "Cargo" } }),
+        CM.trackLabel({ tab_index: 2, proc: true, cmd: "cargo test --workspace --all-features -- --nocapture", program: { name: "Cargo" } }),
+        CM.trackLabel({ tab_index: 3, proc: true, cmd: "", program: { name: "Cargo" } }),
+        CM.trackLabel({ tab_index: 4, title: "kiro-cli: fixing the tests", program: { key: "kiro", name: "Kiro", agent: true } })],
+        ["&4 cargo test", "&2 cargo test --workspace --all-features -\u2026", "&3 Cargo", "&4 Kiro"], "a command's line (cut at 40 with \u2026), its name unknown; an agent's name");
+      {
+        const PR = await import(await load("mods/ram/procs.js"));
+        const t = { address: "tC", state: "live", labels: {}, program: { key: "cargo", name: "Cargo" }, foreground: { pid: 5, argv: ["/usr/local/bin/cargo", "test", "-p", "ram"] } };
+        const kept = PR.track({}, [t], [{ pane: "pC", terminal: "tC", tab: "tab0-0" }], new Set(), {}, 1000).tC;
+        const row = PR.procRows({ tC: { ...kept, done: 2000 } }, [{ id: "s0", name: "api", tabs: [{ id: "tab0-0", name: "t" }] }], [{ pane: "pC", terminal: "tC", tab: "tab0-0" }])[0];
+        assert.deepEqual([kept.cmd, row.cmd, CM.trackLabel(row)], ["cargo test -p ram", "cargo test -p ram", "&1 cargo test -p ram"],
+          "procs.js keeps the command line as it starts, so one that ended is still named by it");
+      }
+      host.shared.set("ram.zoom", "space");
+      for (const k of ["comet.mark", "comet.track", "ram.track.drag", "ram.comet.do", "ram.menu.hint"]) host.shared.delete(k);
+      sv.cometAlways = new Set(); CC.open = []; CC.always = []; CC.calls = [];
+      col.size = { width: 340, height: 900 };
+      const SD = () => R(col, { role: "side" });
+      assert(tip(withId(SD(), "heap-t2")).endsWith("Drag onto comet's icon: track it in comet \u00b7 Right-click: its menu"), "a HEAP row's hint: the drag, the right-click");
+      assert.equal(tip(icon()), IDLE, "nothing marked or watched all the time: nothing open (R4g: the icon, dim)");
+      const AMB = "#ffb547", IB = { x: 0, y: 0, width: 32.5, height: 32.5 };
+      const lit = () => icon().ops.some(([k, v]) => k === "border_color" && v === AMB);
+      const overIcon = (x, y, held = true) => icon().handlers.on_window_mouse_move({ position: { x, y }, local_position: { x, y }, bounds: IB,
+        ...(held ? { pressed_button: "left" } : {}) }, cx);
+      const upIcon = (x, y) => icon().handlers["on_window_mouse_up:left"]({ button: "left", position: { x, y }, local_position: { x, y }, bounds: IB }, cx);
+      const rootSD = () => withId(SD(), "ram-side");
+      const drag = (rowId, S = SD, root = "ram-side") => {
+        withId(S(), rowId).handlers["on_mouse_down:left"]({ button: "left", position: { x: 100, y: 400 }, modifiers: {}, click_count: 1 }, cx);
+        assert.equal(withId(S(), root).handlers["on_window_mouse_up:left"] !== undefined, true, "(pressed: the column follows the window's moves and its release)");
+        withId(S(), root).handlers.on_window_mouse_move({ position: { x: 102, y: 402 }, pressed_button: "left" }, cx);
+        assert.equal(host.shared.get("ram.track.drag") ?? null, null, "a move within 4 px: still a click, nothing shared");
+        withId(S(), root).handlers.on_window_mouse_move({ position: { x: 100, y: 300 }, pressed_button: "left" }, cx);
+      };
+      drag("heap-t2");
+      assert.deepEqual([host.shared.get("ram.track.drag"), host.shared.get("ram.menu.hint")?.text],
+        [{ at: clock, space: "s0", terminal: "t2", label: "&2 Claude" },
+          "Dragging &2 Claude: let go on comet's icon in the strip, or on a comet pane, to track it in comet \u00b7 Let go anywhere else: nothing happens"],
+        "past 4 px: the drag for the strip (ram.track.drag: api's t2, \"&2 Claude\"), what letting go does on the hint bar");
+      assert(icon(), "while it's dragged: comet's icon shows (nothing marked), to be let go on");
+      {
+        // (R4g: comet not installed is no comet layout and no comet-core.)
+        const engineWas = sv.cometEngine;
+        host.layouts = ["main", "ram"]; sv.cometLookAt = undefined; sv.cometEngine = false;
+        assert.equal(icon(), undefined, "(comet not there: no icon to let go on)");
+        host.layouts = ["main", "comet", "ram"]; sv.cometLookAt = undefined; sv.cometEngine = engineWas;
+      }
+      overIcon(-60, 300);
+      assert(!lit(), "the pointer elsewhere: not lit");
+      overIcon(10, 12);
+      assert(lit() && withId(icon(), "ram-comet").kids.length >= 1, "over the icon: lit (amber)");
+      // (Round 18, R4.) Over it, the hint bar says what letting go does; off it, the drag's words again.
+      assert.equal(host.shared.get("ram.menu.hint")?.text, "Let go: mark api and track &2 Claude in comet", "over it: what letting go does (api marked first)");
+      overIcon(40, 12);
+      assert(!lit(), "off it again: not lit");
+      assert.equal(host.shared.get("ram.menu.hint")?.text,
+        "Dragging &2 Claude: let go on comet's icon in the strip, or on a comet pane, to track it in comet \u00b7 Let go anywhere else: nothing happens", "off it: the drag's own words again");
+      // Let go elsewhere: nothing (the side column's copy ends the drag just after the release; GPUI: observers, then timers).
+      upIcon(40, 12); rootSD().handlers["on_window_mouse_up:left"]({ button: "left", position: { x: 40, y: 12 } }, cx); await settleLong();
+      await new Promise(r => setTimeout(r, 80)); await settle();
+      assert.deepEqual([asked(), host.shared.get("comet.mark"), host.shared.get("comet.track"), host.shared.get("ram.track.drag"), host.shared.get("ram.menu.hint")],
+        [[], undefined, undefined, null, null], "let go off the icon: nothing tracked, nothing marked; the drag and its words gone");
+      assert.equal(tip(icon()), IDLE, "(the drag over, nothing marked: nothing open, R4g: the icon dim)");
+      // Let go on it: api marked (opened), then comet.track.
+      drag("heap-t2"); overIcon(10, 12);
+      const opened = []; const openWas = col.open; col.open = a => opened.push(a.address);
+      upIcon(10, 12); rootSD().handlers["on_window_mouse_up:left"]({ button: "left", position: { x: 10, y: 12 } }, cx);
+      withId(SD(), "heap-t2").handlers.on_click({ button: "left", click_count: 1, modifiers: {} }, cx);
+      await settleLong();
+      col.open = openWas;
+      assert.deepEqual([asked(), host.shared.get("comet.mark"), host.shared.get("comet.track"), host.shared.get("ram.track.drag"), opened, host.shared.get("ram.menu.hint") ?? null],
+        [["open --space s0"], { space: "s0", at: clock }, { space: "s0", terminal: "t2", label: "&2 Claude", at: clock }, null, [], null],
+        "let go on the icon: api marked first (opened), then comet.track; the drag taken; the release back on no row's click");
+      assert(!lit(), "(not lit after)");
+      // Another row of the space marked: no comet-core call, the track moves; a row of another space: marked there first.
+      CC.calls = [];
+      drag("heap-t1"); overIcon(5, 5);
+      assert.match(host.shared.get("ram.menu.hint")?.text ?? "", /^Let go: track &\d .+ in comet$/, "over it, its space marked already: no mark words");
+      upIcon(5, 5); rootSD().handlers["on_window_mouse_up:left"]({ button: "left", position: { x: 5, y: 5 } }, cx); await settleLong();
+      assert.deepEqual([asked(), host.shared.get("comet.mark")?.space, host.shared.get("comet.track")?.terminal], [[], "s0", "t1"],
+        "a row of the space marked: no ask, the track moves to it");
+      // The SP view's main stick: its HEAP rows too (web's t6, in another space): the mark moves there first.
+      host.shared.set("ram.zoom", "meta"); CC.calls = [];
+      drag("all-heap-t6"); overIcon(5, 5); upIcon(5, 5); rootSD().handlers["on_window_mouse_up:left"]({ button: "left", position: { x: 5, y: 5 } }, cx); await settleLong();
+      const t6 = host.shared.get("comet.track");
+      assert.deepEqual([asked(), host.shared.get("comet.mark")?.space, t6?.space, t6?.terminal], [["close --space s0", "open --space s1"], "s1", "s1", "t6"],
+        "the main stick's HEAP row of web: api closed, web opened and marked, then the track");
+      assert(tip(withId(SD(), "all-heap-t6")).endsWith("Drag onto comet's icon: track it in comet \u00b7 Right-click: its menu"), "(its hint says the drag too)");
+      host.overlays = [];
+      withId(SD(), "all-heap-t6").handlers["on_mouse_down:right"]({ button: "right", position: { x: 50, y: 400 }, modifiers: {} }, cx);
+      assert.deepEqual([host.overlays.at(-1)?.mod, host.overlays.at(-1)?.props?.tab, host.overlays.at(-1)?.props?.target?.terminal], ["ram-menu", "heap", "t6"],
+        "the main stick's HEAP row: its right-click too");
+      // A move without the button (a release outside the window nobody heard): the drag over, nothing done.
+      drag("all-heap-t6");
+      overIcon(5, 5, false);
+      assert.equal(host.shared.get("ram.track.drag"), null, "the strip sees no button held: the drag over");
+      rootSD().handlers.on_window_mouse_move({ position: { x: 5, y: 5 } }, cx); await settleLong();
+      assert.equal(col.heapDrag, null, "(and the column's press)");
+      {
+        // (Round 18, R4b.) Esc stops a HEAP drag, on both sides of the copies: the column takes the keyboard as the
+        // drag begins (from the terminal: Esc mustn't reach its program) and gives it back; nothing tracked, the
+        // strip's icon no longer lit nor following the window, the words gone, and the release after it no click on
+        // the row. A modifier alone goes on; a column that had the keyboard keeps it.
+        host.shared.set("ram.zoom", "space"); CC.calls = [];
+        const trackWas = host.shared.get("comet.track"), focWas = host.focused;
+        const esc = { key: "escape", keystroke: "escape", modifiers: {} };
+        const keyIn = (root, S, e) => withId(S(), root).handlers.on_key_down(e, cx);
+        host.keyboard = null; col.kb = null; host.focused = { pane: "p2", terminal: "t2" };
+        drag("heap-t2");
+        assert.equal(col.handle.is_focused(), true, "a HEAP drag takes the keyboard, from the terminal");
+        overIcon(10, 12);
+        assert(lit(), "(over the icon: lit)");
+        keyIn("ram-side", SD, { key: "shift", keystroke: "shift", modifiers: { shift: true } });
+        assert.equal(host.shared.get("ram.track.drag")?.terminal, "t2", "a modifier alone: the drag goes on");
+        host.calls = [];
+        keyIn("ram-side", SD, esc);
+        assert.deepEqual([host.shared.get("ram.track.drag"), col.handle.is_focused(), host.calls], [null, false, [{ name: "pane.focus", args: { pane: "p2" } }]],
+          "Esc: the drag stopped (nothing for the strip), the keyboard back to the terminal");
+        assert.deepEqual([lit(), icon().handlers.on_window_mouse_move, icon().handlers["on_window_mouse_up:left"], host.shared.get("ram.menu.hint") ?? null],
+          [false, undefined, undefined, null], "the strip: its icon no longer lit, nor following the window; no words left");
+        const opened3 = [], openWas3 = col.open; col.open = a => opened3.push(a.address);
+        rootSD().handlers["on_window_mouse_up:left"]({ button: "left", position: { x: 100, y: 300 } }, cx);
+        withId(SD(), "heap-t2").handlers.on_click({ button: "left", click_count: 1, modifiers: {} }, cx);
+        await settleLong();
+        col.open = openWas3;
+        assert.deepEqual([opened3, asked(), host.shared.get("comet.track"), col.heapDrag], [[], [], trackWas, null], "let go after Esc: no click on the row, nothing tracked, the press over");
+        col.kbTake(); host.calls = [];
+        drag("heap-t2"); keyIn("ram-side", SD, esc);
+        assert.deepEqual([host.shared.get("ram.track.drag"), col.handle.is_focused(), col.kbOn(), host.calls], [null, true, true, []],
+          "the column had the keyboard (^b h): Esc stops the drag only, the column keeps it");
+        rootSD().handlers["on_window_mouse_up:left"]({ button: "left", position: { x: 100, y: 300 } }, cx); await settleLong();
+        host.keyboard = null; col.kb = null;
+        // The sticks' HEAP rows drag too (their copy's own press, window observers and keyboard); Esc stops it there.
+        host.shared.set("ram.zoom", "meta");
+        const RS = () => R(rams, { role: "rams" });
+        assert(tip(withId(RS(), "alloc-t2")).endsWith("Drag onto comet's icon: track it in comet \u00b7 Right-click: its menu"), "a stick's HEAP row's hint: the drag, the right-click (R4c)");
+        const ranOpen = [], ramsOpen = rams.open; rams.open = a => ranOpen.push(a.address);
+        host.calls = []; CC.calls = [];
+        drag("alloc-t2", RS, "ram-rams");
+        assert.deepEqual([host.shared.get("ram.track.drag")?.terminal, rams.stickKeys.is_focused()], ["t2", true], "a stick's HEAP row dragged: for the strip; the sticks take the keyboard");
+        overIcon(10, 12); upIcon(10, 12); withId(RS(), "ram-rams").handlers["on_window_mouse_up:left"]({ button: "left", position: { x: 10, y: 12 } }, cx);
+        withId(RS(), "alloc-t2").handlers.on_click({ button: "left", click_count: 1, modifiers: {} }, cx);
+        await settleLong();
+        assert.deepEqual([host.shared.get("comet.mark")?.space, host.shared.get("comet.track")?.terminal, ranOpen, rams.stickKeys.is_focused(), host.calls.filter(c => c.name === "pane.focus").length],
+          ["s0", "t2", [], false, 1], "let go on the icon: api marked, t2 tracked; the release no click; the keyboard back (to the tab's focused pane)");
+        host.calls = [];
+        drag("alloc-t1", RS, "ram-rams");
+        assert.equal(host.shared.get("ram.menu.hint")?.text?.startsWith("Dragging &1 Claude: "), true, "(off the icon: the drag's own words)");
+        keyIn("ram-rams", RS, esc);
+        // (R4c.) The pointer off the icon, the words are the dragging copy's own: Esc takes them off itself (R4b's
+        // planted r4b-4 lived while the pointer was over the icon, where the strip's draw clears its own words).
+        icon();
+        assert.deepEqual([host.shared.get("ram.track.drag"), rams.stickKeys.is_focused(), host.calls.filter(c => c.name === "pane.focus").length,
+          host.shared.get("ram.menu.hint") ?? null], [null, false, 1, null], "Esc in the sticks: the drag stopped, the keyboard back, its words gone");
+        withId(RS(), "ram-rams").handlers["on_window_mouse_up:left"]({ button: "left", position: { x: 100, y: 300 } }, cx);
+        withId(RS(), "alloc-t1").handlers.on_click({ button: "left", click_count: 1, modifiers: {} }, cx);
+        await settleLong();
+        assert.deepEqual([ranOpen, host.shared.get("comet.track")?.terminal, rams.heapDrag], [[], "t2", null], "(the release after it: no click; t2 still tracked)");
+        // (R4c, for R4b's planted r4b-9.) Let go anywhere but the icon: nothing tracked, the keyboard back all the same
+        // (the release on the icon gave it back through the strip's dock too).
+        host.calls = [];
+        drag("alloc-t1", RS, "ram-rams");
+        assert.equal(rams.stickKeys.is_focused(), true, "(dragged: the sticks hold the keyboard)");
+        withId(RS(), "ram-rams").handlers["on_window_mouse_up:left"]({ button: "left", position: { x: 100, y: 300 } }, cx);
+        await settleLong();
+        assert.deepEqual([host.shared.get("comet.track")?.terminal, rams.stickKeys.is_focused(), host.calls.filter(c => c.name === "pane.focus").length, rams.heapDrag,
+          host.shared.get("ram.menu.hint") ?? null], ["t2", false, 1, null, null], "let go off the icon: nothing tracked (t2 still), the keyboard back, no words");
+        withId(RS(), "alloc-t1").handlers["on_mouse_down:left"]({ button: "left", position: { x: 100, y: 400 }, modifiers: {}, click_count: 1 }, cx);
+        withId(RS(), "ram-rams").handlers["on_window_mouse_up:left"]({ button: "left", position: { x: 100, y: 400 } }, cx);
+        withId(RS(), "alloc-t1").handlers.on_click({ button: "left", click_count: 1, modifiers: {} }, cx);
+        await settleLong();
+        assert.deepEqual(ranOpen, ["t1"], "a click on a stick's HEAP row still shows it");
+        rams.open = ramsOpen;
+        // The tracked terminal's HEAP row shows comet's icon wherever HEAP rows show (the BP view, the main stick, the
+        // sticks); its hint says so.
+        host.shared.set("comet.track", { space: "s0", terminal: "t2", label: "&2 Claude", at: clock });
+        const cue = (tree, id) => Boolean(withId(tree, id));
+        host.shared.set("ram.zoom", "space");
+        const bp = SD();
+        assert.deepEqual([cue(bp, "heap-comet-t2"), cue(bp, "heap-comet-t1"), tip(withId(bp, "heap-t2")).includes(" \u00b7 Comet tracks it \u00b7 "), tip(withId(bp, "heap-t1")).includes("Comet tracks it")],
+          [true, false, true, false], "the BP view: comet's icon on t2's row, not t1's; its hint says it");
+        {
+          // (R4d.) A narrow column: the BP view's tracked row still fits, comet's icon and the state's word with it, and
+          // its name gives way (it didn't: up to 140 px and flex_none, a long one put the word past the edge at the
+          // column's least, 240 px). With room, the name has its 140 px as before. A long name, and t2's Needs you (the
+          // longest word); t1's row (not tracked) too.
+          const ag = agentList.find(x => x.address === "t2"), progWas = ag.program, sizeWas = col.size;
+          const nameOf = row => row.kids.find(k => typeof k === "object" && k && op(k, "max_w") && op(k, "truncate"));
+          ag.program = { ...(progWas ?? {}), name: "a-very-long-program-name" };
+          try {
+            for (const width of [240, 250, 260, 300, 340, 640]) {
+              col.size = { width, height: 900 };
+              const bp2 = SD();
+              for (const tm of ["t2", "t1"]) {
+                const row = withId(bp2, `heap-${tm}`), name = nameOf(row), widest = widthOf(row) - widthOf(name) + op(name, "max_w")[0];
+                assert(widest <= width - 2 + 1e-9, `the BP view at ${width} px, ${tm}: its row needs ${widest} of ${width - 2}`);
+                assert(op(name, "max_w")[0] >= 3 * 12.5 * 1.25 * 0.6 - 1e-9, `the BP view at ${width} px, ${tm}: a few letters of its name at least (${op(name, "max_w")[0]})`);
+              }
+              assert.deepEqual([cue(bp2, "heap-comet-t2"), textOf(withId(bp2, "heap-t2")).includes("Needs you"), textOf(withId(bp2, "heap-t1")).includes("Working")],
+                [true, true, true], `the BP view at ${width} px: t2's icon and its Needs you, t1's Working`);
+            }
+            assert.equal(op(nameOf(withId(SD(), "heap-t2")), "max_w")[0], 140 * 1.25, "with room (640 px): the name up to 140 px, as before");
+          } finally { ag.program = progWas; col.size = sizeWas; }
+        }
+        host.shared.set("ram.zoom", "meta");
+        const ms = SD(), st = RS();
+        assert.deepEqual([cue(ms, "all-heap-comet-t2"), cue(ms, "all-heap-comet-t1"), cue(st, "alloc-comet-t2"), cue(st, "alloc-comet-t1"),
+          tip(withId(ms, "all-heap-t2")).includes(" \u00b7 Comet tracks it \u00b7 "), tip(withId(st, "alloc-t2")).includes(" \u00b7 Comet tracks it \u00b7 ")],
+          [true, false, true, false, true, true], "the main stick and the sticks: on t2's row only, the hints say it");
+        host.shared.delete("comet.track");
+        assert.deepEqual([cue(SD(), "all-heap-comet-t2"), cue(RS(), "alloc-comet-t2")], [false, false], "nothing tracked: no icon");
+        host.focused = focWas;
+      }
+      host.shared.set("ram.zoom", "space");
+      // The mark moved to another space clears comet.track; on the same space it stays; cleared, it goes; a clear
+      // comet-core refuses keeps both.
+      host.shared.set("comet.track", { space: "s1", terminal: "t6", label: "&2 node", at: clock });
+      sv.cometMark("mark", "s1", cx); await settleLong();
+      assert.equal(host.shared.get("comet.track")?.terminal, "t6", "the mark where it is: the track stays");
+      CC.refuseClose = "io";
+      sv.cometMark("unmark", "s1", cx); await settleLong();
+      assert.deepEqual([host.shared.get("comet.mark")?.space, host.shared.get("comet.track")?.terminal], ["s1", "t6"], "a clear comet-core refuses: the mark and the track stay");
+      CC.refuseClose = null;
+      sv.cometMark("mark", "s0", cx); await settleLong();
+      assert.deepEqual([host.shared.get("comet.mark")?.space, host.shared.get("comet.track")], ["s0", null], "the mark moved to another space: comet.track cleared");
+      host.shared.set("comet.track", { space: "s0", terminal: "t2", label: "&2 Claude", at: clock });
+      sv.cometMark("unmark", "s0", cx); await settleLong();
+      assert.deepEqual([host.shared.get("comet.mark"), host.shared.get("comet.track")], [null, null], "the mark cleared: comet.track cleared too");
+      // A toggle-track pick (through ram.comet.do; R5: no key sends one now, M went): tracks, then stops on the one
+      // tracked, the mark kept; untrack of another: nothing.
+      CC.calls = [];
+      host.shared.set("ram.comet.do", { at: clock, n: "tt-1", action: "toggle-track", space: "s0", terminal: "t2", label: "&2 Claude" }); tick(1); SV(); await settleLong();
+      assert.deepEqual([asked(), host.shared.get("comet.mark")?.space, host.shared.get("comet.track")?.terminal], [["open --space s0"], "s0", "t2"], "a toggle-track on api's t2: marked, tracked");
+      host.shared.set("ram.comet.do", { at: clock, n: "tt-2", action: "untrack", space: "s0", terminal: "t1", label: "&1 Claude" }); tick(1); SV(); await settleLong();
+      assert.equal(host.shared.get("comet.track")?.terminal, "t2", "Stop tracking another terminal: nothing");
+      host.shared.set("ram.comet.do", { at: clock, n: "tt-3", action: "toggle-track", space: "s0", terminal: "t2", label: "&2 Claude" }); tick(1); SV(); await settleLong();
+      assert.deepEqual([host.shared.get("comet.mark")?.space, host.shared.get("comet.track")], ["s0", null], "a toggle-track again on it: tracking stops, the mark stays");
+      host.shared.set("ram.comet.do", { at: clock, n: "tt-4", action: "track", space: "s0", label: "x" }); tick(1); SV(); await settleLong();
+      assert.equal(host.shared.get("comet.track"), null, "(a pick without a terminal: nothing)");
+      // The right-click: ram-menu's heap tab.
+      host.overlays = [];
+      withId(SD(), "heap-t2").handlers["on_mouse_down:right"]({ button: "right", position: { x: 50, y: 400 }, modifiers: {} }, cx);
+      const hm = host.overlays.at(-1);
+      assert.deepEqual([hm?.mod, hm?.props, hm?.height], ["ram-menu", { tab: "heap", target: { space: "s0", terminal: "t2", label: "&2 Claude" } }, 41],
+        "a HEAP row's right-click: RAM's menu, its heap tab (one row)");
+      const heapMenu = () => { host.props = { ...hm.props, overlay: "oH" }; const v = new MENU.default(); v.init({}, cx); return v; };
+      let hv = heapMenu(); await settle();
+      assert.deepEqual(mrows(hv).map(r => words2(r)[0]), ["Track in comet"], "Track in comet");
+      assert.deepEqual(words2(mrows(hv)[0]).filter(x => x !== ""), ["Track in comet"], "(R5) Track in comet: nothing in its key column (no M)");
+      host.shared.delete("ram.comet.do"); host.closed = [];
+      hv.choose(0);
+      const pick = host.shared.get("ram.comet.do");
+      assert.deepEqual([pick?.action, pick?.space, pick?.terminal, pick?.label, host.closed], ["track", "s0", "t2", "&2 Claude", ["oH"]], "picked: for the strip; the menu closes");
+      host.shared.set("comet.track", { space: "s0", terminal: "t2", label: "&2 Claude", at: clock });
+      hv = heapMenu(); await settle();
+      assert.deepEqual(mrows(hv).map(r => words2(r)[0]), ["Stop tracking in comet"], "on the terminal tracked: Stop tracking in comet");
+      hv.choose(0);
+      assert.equal(host.shared.get("ram.comet.do")?.action, "untrack", "picked: tracking stops");
+      // (Round 18, R4c; the owner: a gesture means the same everywhere.) A stick's HEAP row: its right-click opens the
+      // same menu, the stick's own (the space's) staying off, and the strip takes its pick: tracked, then stopped.
+      {
+        host.props = {};
+        host.shared.set("ram.zoom", "meta");
+        for (const k of ["comet.track", "ram.comet.do"]) host.shared.delete(k);
+        const RS = () => R(rams, { role: "rams" });
+        // GPUI's order: the part's own handler first, then the stick's (its region), unless the part stopped it.
+        const rightIn = id => {
+          host.overlays = []; host.stopped = false;
+          const st = RS(), ev = { button: "right", position: { x: 60, y: 300 }, modifiers: {} };
+          withId(st, id).handlers["on_mouse_down:right"]?.(ev, cx);
+          if (!host.stopped) withId(st, "region-s0").handlers["on_mouse_down:right"](ev, cx);
+          return host.overlays.map(o => [o.mod, o.props, o.height]);
+        };
+        const opened = [], openWas = rams.open; rams.open = a => opened.push(a.address);
+        assert.deepEqual(rightIn("head-s0"), [["ram-menu", { tab: "space", target: { id: "s0" } }, 10 + 6 * 31 + 2 * 9]],
+          "(elsewhere in a stick, its header: the space's menu, as before)");
+        assert(tip(withId(RS(), "alloc-t2")).endsWith(" \u00b7 Right-click: its menu"), "a stick's HEAP row's hint: its right-click");
+        assert.deepEqual(rightIn("alloc-t2"), [["ram-menu", { tab: "heap", target: { space: "s0", terminal: "t2", label: "&2 Claude" } }, 41]],
+          "a stick's HEAP row's right-click: RAM's menu, its heap tab (one row), as in the BP view; the space's menu stays off");
+        assert.deepEqual([rams.heapDrag ?? null, host.shared.get("ram.track.drag") ?? null, opened], [null, null, []], "(no press, no drag, nothing shown)");
+        const stickMenu = () => { host.props = { ...host.overlays.at(-1).props, overlay: "oSH" }; const v = new MENU.default(); v.init({}, cx); return v; };
+        let sm = stickMenu(); await settle();
+        assert.deepEqual(mrows(sm).map(r => words2(r)[0]), ["Track in comet"], "its menu: Track in comet");
+        host.closed = [];
+        sm.choose(0); host.props = {};
+        tick(1); SV(); await settleLong();
+        assert.deepEqual([host.shared.get("comet.mark")?.space, host.shared.get("comet.track")?.terminal, host.closed], ["s0", "t2", ["oSH"]],
+          "picked: the menu closes, the strip tracks t2 (api marked)");
+        rightIn("alloc-t2");
+        sm = stickMenu(); await settle();
+        assert.deepEqual(mrows(sm).map(r => words2(r)[0]), ["Stop tracking in comet"], "on the terminal tracked: Stop tracking in comet");
+        sm.choose(0); host.props = {};
+        tick(1); SV(); await settleLong();
+        assert.deepEqual([host.shared.get("comet.mark")?.space, host.shared.get("comet.track") ?? null], ["s0", null], "picked: tracking stops, the mark stays");
+        rams.open = openWas;
+        // A narrow stick: the row inside it even with its name at the widest it may be drawn, a few letters of the name
+        // at least, the hint saying comet tracks it. Comet's icon outranks the state's word (R4d: only the icon says it;
+        // the light and the row's color say the state), so the word gives way first. Every stick EACH px wide (the
+        // copy's width for N sticks: its padding, the + and the gaps), from the least (160) to the widest.
+        const n = flatten(RS()).filter(x => /^region-[^-]+$/.test(idOf(x) ?? "")).length;
+        const abc = 3 * 11.5 * 1.25 * 0.6;
+        const rowAt = (each, terminal) => {
+          host.shared.set("comet.track", { space: "s0", terminal, label: "x", at: clock });
+          rams.size = { width: each * n + 32 * 1.25 + 30 * 1.25 + 14 * 1.25 * n, height: 500 };
+          const st = RS(), row = withId(st, `alloc-${terminal}`);
+          assert.equal(op(withId(st, "region-s0"), "w")[0], each, `(each stick ${each} px wide)`);
+          const name = row.kids.find(k => typeof k === "object" && k && op(k, "max_w") && op(k, "truncate"));
+          return { icon: Boolean(withId(row, `alloc-comet-${terminal}`)), words: textOf(row), nameMax: op(name, "max_w")[0],
+            widest: widthOf(row) - widthOf(name) + op(name, "max_w")[0], hint: tip(row) };
+        };
+        try {
+          const seen = { t1: new Set(), t2: new Set() };
+          for (let each = 160; each <= 250; each += 2) for (const tm of ["t1", "t2"]) {
+            const r = rowAt(each, tm);
+            seen[tm].add(r.icon);
+            assert(r.widest <= each - 2 + 1e-9, `${each} px, ${tm}: its row needs ${r.widest} of ${each - 2}`);
+            assert(r.nameMax >= abc - 1e-9, `${each} px, ${tm}: a few letters of its name at least (${r.nameMax})`);
+            assert(r.hint.includes(" \u00b7 Comet tracks it \u00b7 "), `${each} px, ${tm}: its hint says it either way`);
+          }
+          assert.deepEqual([[...seen.t1], [...seen.t2]], [[true], [true]], "comet's icon at every width, from the least (160) up (R4d)");
+          const at = (each, tm) => { const r = rowAt(each, tm); return [r.icon, r.words.includes("Working"), r.words.includes("Needs you")]; };
+          assert.deepEqual([at(160, "t1"), at(172, "t1"), at(174, "t1")], [[true, false, false], [true, false, false], [true, true, false]],
+            "t1: the icon; its Working beside it only where both fit (174 px up: R4c kept the word and dropped the icon at 160-172)");
+          assert.deepEqual([160, 168, 180, 188, 190].map(each => at(each, "t2")),
+            [[true, false, false], [true, false, false], [true, false, false], [true, false, false], [true, false, true]],
+            "t2: the icon; Needs you (its red row and light say it) only where both fit (190 px up: R4c showed the word without the icon at 168-189)");
+          assert.deepEqual([at(250, "t1"), at(250, "t2")], [[true, true, false], [true, false, true]], "250: the icon and the word");
+          // A row comet doesn't track is as before: its word wherever it fits (t2 at 168, t1 tracked).
+          rowAt(168, "t1");
+          const t2Row = withId(RS(), "alloc-t2");
+          assert.deepEqual([Boolean(withId(t2Row, "alloc-comet-t2")), textOf(t2Row).includes("Needs you")], [false, true],
+            "168, t1 tracked: t2's row has no icon to make room for, and keeps its Needs you");
+        } finally { rams.size = { width: 1600, height: 500 }; host.shared.delete("comet.track"); }
+      }
+      host.props = {};
+      for (const k of ["comet.mark", "comet.track", "ram.track.drag", "ram.comet.do"]) host.shared.delete(k);
+    }
+
+    // ---- comet's layout (the icon's click and its menu's Show: cometShow(); R5: ^b M went, and comet's own ←
+    // CATALYST goes back), which shows the mark or the plain grid; no comet.show
+    for (const mark of [{ space: "s1", at: clock }, null]) {
+      if (mark) host.shared.set("comet.mark", mark); else host.shared.delete("comet.mark");
+      host.shared.set("layout", "ram"); host.shared.delete("comet.back"); host.calls = []; host.props = { overlay: "oMk" };
+      sv.cometShow();
+      assert.deepEqual([host.calls, host.shared.get("comet.back"), host.shared.has("comet.show")], [[{ name: "layout.switch", args: { name: "comet" } }], "ram", false],
+        `comet's layout ${mark ? "with a mark" : "without one"}: layout.switch to comet, comet.back ram, no comet.show`);
+      assert.deepEqual(host.shared.get("comet.mark") ?? null, mark, "(the mark as it was)");
+    }
+    host.shared.set("layout", "ram"); host.props = {};
+
+    // ---- comet.show is gone from RAM, its prefix and its menu
+    const left = [];
+    for (const f of ["mods/ram/comet.js", "mods/ram/main.js", "mods/ram/all.js", "mods/ram/settings.js", `mods/${BAR}/main.js`, "mods/ram-menu/main.js", "keys.json"])
+      if ((await read(f)).includes("comet.show") || (await read(f)).includes("COMET_SHOW") || (await read(f)).includes("MONITOR_SHOW")) left.push(f);
+    assert.deepEqual(left, [], "no comet.show left");
+    // Every call: comet-core by its full path; never a bare pane.close.
+    assert.deepEqual(host.execs.filter(e => /comet/.test(e.command) && e.command !== BIN), [], "never comet-core by its name");
+    assert.deepEqual(ran.filter(c => c.name === "pane.close" && typeof c.args?.pane !== "string"), [], "never a bare pane.close");
+  } finally {
+    Date.now = realNow;
+    host.execHook = wasHook; host.focused = focusedWas; host.onRun = null; host.layouts = undefined; host.active = true; host.keyboard = null;
+    host.props = {}; host.zoom = undefined; host.buttons = false; host.platform = "macos"; host.freshShared = false;
+    panes.length = 0; panes.push(...panesWere);
+    host.shared.clear(); for (const [k, v] of savedShared) host.shared.set(k, v);
+  }
+}
+console.log("PASS: comet's mark (round 18): comet.mark { space, at } moved by comet.js moveMark() (close the old unless the mark moves on and it's watched all the time, open the new, then the mark; a refusal said and kept to what it changed; one move at a time); the strip's icon while comet is installed (its layout or comet-core; R4g: dim with nothing open, its menu's Clear the mark and Close every comet off) or a space is marked (comet-core always at start and when comet.always.at changes, open every 2 s while a space is marked or watched all the time), a red dot for their alerts, a click comet's layout, a right-click Show, Dock, Clear the mark (\u21e7Q; Caps Lock's q is no Q), the spaces with alerts (a pick marks it); clearing closes the monitor's panes by id; a toggle pick (no key sends one: R5) toggles it; the marked row's comet icon in STACK, the main stick and the sticks; ram-menu's Watch in comet / Stop watching in comet; comet's layout with or without a mark; no comet.show");
 
 // ---- The hint bar (role "hint", along the bottom; ui.js hint()) ---------------------------------
 {
@@ -8230,6 +11604,65 @@ console.log("PASS: settings window (\u21e7-click on the side column's Settings, 
   assert.deepEqual(HB(), ["Close this tab \u00b7 Click: close it (Herdr asks first only for a space's last tab)", "^b X"]);
   withId(st, "tabx-tab0-1").handlers.on_hover(false, cx);
   assert(HB()[0].startsWith("api / &2 Claude"), "back on the chip");
+  {
+    // (Round 18, the PC's run: ↶'s hint showed Rift's top row's.) One motion
+    // onto the x and its chip at once (a jump onto the x from off the chip,
+    // or the first move after a key: GPUI hovers nothing after a key, and
+    // Herdr drops a leaving while the pointer is inside the part): GPUI calls
+    // the x's hover handler, then the chip's (its bubble phase runs them in
+    // the reverse of the order they were painted in: a part before its
+    // children). The x's, the deepest, as when the chip's comes first.
+    st = R(map, {});
+    withId(st, "tabx-tab0-1").handlers.on_hover(true, cx); withId(st, "tabchip-tab0-1").handlers.on_hover(true, cx);
+    assert.deepEqual(HB(), ["Close this tab \u00b7 Click: close it (Herdr asks first only for a space's last tab)", "^b X"],
+      "one motion onto the x and its chip, the x's handler first (GPUI's order): the x's");
+    // A deeper part from a motion before (drawn since), whose leaving never
+    // came, still goes when the pointer comes onto a part not as deep.
+    st = R(map, {});
+    withId(st, "tabchip-tab0-0").handlers.on_hover(true, cx);
+    assert.deepEqual(host.shared.get("ram.hint").map(x => x.id), ["tabchip-tab0-0"], "another tab's chip, a motion later: the x left over goes, and its chip");
+    withId(st, "tabchip-tab0-0").handlers.on_hover(false, cx); withId(st, "tabchip-tab0-1").handlers.on_hover(true, cx);
+    assert(HB()[0].startsWith("api / &2 Claude"), "(back on the chip)");
+    // The same with nothing drawn between: the pointer comes onto a part
+    // again with nothing new to show (one pressed and let go: GPUI hovers a
+    // pressed part nothing, and Herdr drops that leaving; the x stands for
+    // it here), so nothing draws; a key (every leaving dropped again), then
+    // the pointer onto another chip: the x goes (the motion that came onto
+    // it ended at the timer after it).
+    st = R(map, {});
+    withId(st, "tabx-tab0-1").handlers.on_hover(true, cx);
+    st = R(map, {});
+    withId(st, "tabx-tab0-1").handlers.on_hover(true, cx);
+    assert.deepEqual(host.shared.get("ram.hint").map(x => x.id), ["tabchip-tab0-1", "tabx-tab0-1"], "(the x again: nothing new)");
+    await settle();
+    withId(st, "tabchip-tab0-0").handlers.on_hover(true, cx);
+    assert.deepEqual(host.shared.get("ram.hint").map(x => x.id), ["tabchip-tab0-0"], "another tab's chip, nothing drawn since the x: the x goes, and its chip");
+    withId(st, "tabchip-tab0-0").handlers.on_hover(false, cx); withId(st, "tabchip-tab0-1").handlers.on_hover(true, cx);
+    assert(HB()[0].startsWith("api / &2 Claude"), "(back on the chip)");
+  }
+  {
+    // (Round 18's merge: the PC fixes' timer that ends a motion, against round 17's one timer a
+    // copy.) A part the pointer comes onto asks a timer at most, run once 0 ms on (cx.timer.after);
+    // nothing repeats it and it isn't the copy's own timer (its Ticker), and a leaving asks none: so
+    // once it ran nothing waits for the hints, and a still pointer (GPUI calls no hover handler
+    // then) costs no wake-up.
+    st = R(map, {}); await settle();
+    withId(st, "tabchip-tab0-1").handlers.on_hover(false, cx); await settle();
+    const afters = (host.afters ??= []).length, every = host.timers.length, wakes = (host.wakes ??= []).length;
+    const made = () => [host.afters.length - afters, host.timers.length - every, host.wakes.slice(wakes).length];
+    withId(st, "tabx-tab0-1").handlers.on_hover(true, cx); withId(st, "tabchip-tab0-1").handlers.on_hover(true, cx);
+    const [n, repeating, own] = made();
+    assert.deepEqual([n >= 1 && n <= 2, repeating, own], [true, 0, 0],
+      `one motion onto the x and its chip: a timer a part at most, each run once (${n}; no repeating one, none of the copy's own)`);
+    withId(st, "tabx-tab0-1").handlers.on_hover(false, cx); withId(st, "tabchip-tab0-1").handlers.on_hover(false, cx);
+    assert.deepEqual(made(), [n, 0, 0], "leaving them asks no timer");
+    await settle();
+    assert.deepEqual(made(), [n, 0, 0], "once they ran, nothing more made: no wake-up while the pointer stays still");
+    // (Back on the chip, as the checks below begin.)
+    st = R(map, {});
+    withId(st, "tabchip-tab0-1").handlers.on_hover(true, cx);
+    assert(HB()[0].startsWith("api / &2 Claude"), "(back on the chip)");
+  }
   // A part that goes away under the pointer (it never says it was left): its hint goes
   // with it, once the copy that drew it draws without it.
   const gone = spaces[0].tabs.splice(1, 1)[0];
@@ -9056,11 +12489,14 @@ const listOf = n => {
     } finally { host.platform = "macos"; }
   }
   // t t and t s: a terminal here, and this folder as a new space.
-  host.calls = [];
+  host.calls = []; host.shared.delete("ram.newtab.wait");
   kd("t"); kd("t");
+  assert.deepEqual([host.shared.get("layout"), waitedR6("s0"), tabsR6("s0").length > 0], ["ram", tabsR6("s0"), true], "(R6) t t: api waits for its tab (to go at the end)");
+  host.shared.delete("ram.newtab.wait");
   kd("t"); kd("s");
-  assert.deepEqual(host.calls, [{ name: "tab.new", args: { space: "s0", folder: "/repo/api" } },
-    { name: "space.new", args: { name: "api", folder: "/repo/api" } }]);
+  assert.deepEqual(host.calls, [{ name: "tab.new", args: { space: "s0", folder: "/repo/api", focus: false } },
+    { name: "space.new", args: { name: "api", folder: "/repo/api" } }], "t t: a tab there (R7: in CATALYST unseen, the strip shows it), t s: a space");
+  assert.equal(host.shared.get("ram.newtab.wait"), undefined, "(R6) t s: a new space waits for nothing");
   // . hidden files; , then a letter sorts; the column headers do it too.
   kd(".");
   assert.deepEqual([host.shared.get("ram.files.hidden"), rowIds(FV()).includes("file:.env")], [true, true]);
@@ -9163,6 +12599,26 @@ const listOf = n => {
   fv.files.runShell("printf hi", false, cx); await settle();
   assert.deepEqual([fv.files.job, fv.files.ran?.err], [null, "lost the machine"], "a command that throws: no job left, the error said");
   host.execHook = hookBefore;
+  {
+    // Herdr's own failures (R18-2), in its words, not the call's name Herdr puts before them (a
+    // command's, above): the folder's read, another machine's home.
+    const refuse = words => ({ then: (_ok, no) => no(new Error(words)) }), rowsWas = rowIds(FV());
+    host.execHook = (c, a, o) => c === "sh" && a[1] === O.LIST ? refuse("sh took longer than 20 s and was stopped") : hookBefore(c, a, o);
+    fv.files.load(cx); await settle();
+    assert.deepEqual([fv.files.error, textOf(FV()).includes("sh took longer than 20 s and was stopped")], ["sh took longer than 20 s and was stopped", true],
+      "the folder's read stopped: Herdr's words, where the rows go");
+    host.execHook = hookBefore;
+    fv.files.load(cx); await settle();
+    const locWas = fv.files.loc;
+    host.execHook = (c, a, o) => c === "sh" && a[1] === 'printf "%s" "$HOME"' && o?.on === "faraway" ? refuse("faraway didn't answer within 20 s") : hookBefore(c, a, o);
+    fv.files.loc = { machine: "faraway", dir: "" };
+    fv.files.fetchHome("faraway", cx); await settle();
+    assert.equal(fv.files.error, "faraway didn't answer within 20 s", "another machine's home not read: Herdr's words");
+    host.execHook = hookBefore;
+    fv.files.loc = locWas; fv.files.error = null;
+    fv.files.load(cx); await settle();
+    assert.deepEqual([fv.files.error, rowIds(FV())], [null, rowsWas], "(back where it was)");
+  }
   // f filters; / and ? find, n and N go on; Esc clears the filter.
   kd("f");
   assert.equal(barNow().badge, "FILTER");
@@ -9229,9 +12685,12 @@ const listOf = n => {
   host.ran = [];
   kd(";"); host.inputs.at(-1).set_value("ls -la"); host.inputs.at(-1).handlers.submit({}, cx); await settle();
   assert.deepEqual([host.ran.at(-1).command, host.ran.at(-1).args, host.ran.at(-1).cwd], ["sh", ["-c", "ls -la"], "/repo/api"]);
-  host.calls = [];
+  host.calls = []; host.shared.delete("ram.newtab.wait");
   kd(":"); host.inputs.at(-1).set_value("make test"); host.inputs.at(-1).handlers.submit({}, cx); await settle();
-  assert.deepEqual(host.calls.at(-1), { name: "tab.new", args: { space: "s0", folder: "/repo/api", name: "make", argv: ["sh", "-c", "make test"] } });
+  assert.deepEqual(host.calls.at(-1), { name: "tab.new", args: { space: "s0", folder: "/repo/api", name: "make", argv: ["sh", "-c", "make test"], focus: false } },
+    ": the command in a new tab (R7: unseen, then shown)");
+  assert.deepEqual(waitedR6("s0"), tabsR6("s0"), "(R6) : its tab waited for");
+  host.shared.delete("ram.newtab.wait");
   // g f: where a link points.
   kd("home"); kd("j");
   assert.equal(cursorRow(), "file:lib", "(the link)");
@@ -9243,13 +12702,24 @@ const listOf = n => {
   assert.equal(textOf(withId(FV(), "files-ran"))[0], "g f follows a link", "on something else it says so");
   // Enter (and o): a folder goes in; a text file opens in $EDITOR in a new
   // tab; anything else with its app. O: the ways to open it. Tab previews.
-  const EDIT_ARGV = p => ["exec", "sh", "-c", 'eval "exec ${VISUAL:-${EDITOR:-vi}} \\"\\$1\\""', "sh", p];
+  const EDIT_ARGV = p => ["exec", "sh", "-c", '[ -n "${VISUAL:-$EDITOR}" ] || { ' + NO_EDITOR + '; }; eval "exec ${VISUAL:-$EDITOR} \\"\\$1\\""', "sh", p];
   fv.files.go("/repo/api", cx); await settle();
-  host.calls = []; host.ran = [];
+  host.calls = []; host.ran = []; host.shared.delete("ram.newtab.wait");
   kd("end"); kd("enter"); await settle();
-  assert.deepEqual(host.calls, [{ name: "tab.new", args: { space: "s0", folder: "/repo/api", name: "README.md", argv: EDIT_ARGV("/repo/api/README.md") } }]);
+  assert.deepEqual(host.calls, [{ name: "tab.new", args: { space: "s0", folder: "/repo/api", name: "README.md", argv: EDIT_ARGV("/repo/api/README.md"), focus: false } }],
+    "Enter on a file: $EDITOR in a new tab (R7: unseen, then shown)");
+  assert.deepEqual(waitedR6("s0"), tabsR6("s0"), "(R6) the editor's tab waited for");
+  host.shared.delete("ram.newtab.wait");
   editorRuns(host.calls[0].args.argv, "Files' Enter"); editorRuns(host.calls[0].args.argv, "Files' Enter ($VISUAL first)", "VISUAL");
   assert.equal(textOf(withId(FV(), "files-ran"))[0], "$ $EDITOR README.md");
+  // Neither $VISUAL nor $EDITOR on the folder's machine (the owner, Dec 10
+  // 2026): no tab; the line under the list says it, as a command that failed.
+  host.calls = []; host.editor = ""; host.editorAsks = []; editorsFound.clear();
+  kd("enter"); await settle(); await settle();
+  assert.deepEqual([host.calls, host.editorAsks, fv.files.ran], [[], [null, null], { cmd: "$EDITOR README.md", machine: null, err: "no $EDITOR found" }],
+    "no editor: no tab, \"no $EDITOR found\" said where a command's failure is");
+  assert(flatten(FV()).some(n => textOf(n).join(" ").includes("no $EDITOR found")), "(on screen)");
+  delete host.editor;
   kd("home"); kd("enter"); await settle();
   assert.equal(fv.files.dirNow(), "/repo/api/docs", "Enter on a folder goes in");
   kd("h"); await settle();
@@ -9347,6 +12817,18 @@ const listOf = n => {
   FV(); await settle();
   assert.equal(host.calls.at(-1)?.args?.name, "logo.png", "$EDITOR, even for a picture, when you ask for it");
   {
+    // No editor on its machine: no tab, said (round 18, R3).
+    host.overlays = []; kd("O");
+    const ov3 = view({ ...host.overlays.at(-1).props, overlay: "oW3" });
+    host.calls = []; host.editor = ""; editorsFound.clear();
+    click(R(ov3, { ...host.overlays.at(-1).props, overlay: "oW3" }), "file-mi-2");
+    await take("focus");
+    FV(); await settle(); await settle();
+    assert.deepEqual([host.calls.filter(c => c.name === "tab.new" || c.name === "space.new"), fv.files.ran?.err], [[], "no $EDITOR found"],
+      "O's $EDITOR with none on its machine: no tab, said");
+    delete host.editor;
+  }
+  {
     // O's menu is placed as every menu is (menuAt): under the cursor's row
     // (O is a key), moved up so it ends above Files' bottom edge, never over
     // the hint bar under it.
@@ -9381,6 +12863,17 @@ const listOf = n => {
   host.props = { ...pspec.props, overlay: "oP" };
   await pv.close();
   host.files = wasFiles2;
+  {
+    // A file Herdr can't read, and a head that can't run (R18-2): Herdr's words, not its call's name.
+    const hookWas = host.execHook, pp = { ...pspec.props, overlay: "oP2" };
+    host.execHook = (c, a, o) => c === "head" ? { then: (_ok, no) => no(new Error("cannot run head: No such file or directory (os error 2)")) } : hookWas(c, a, o);
+    host.files = {};
+    const pv2 = view(pp); await settle();
+    assert.deepEqual(textOf(withId(R(pv2, pp), "file-preview-note")), ["cannot run head: No such file or directory (os error 2)"],
+      "the preview can't read it: Herdr's words");
+    host.props = pp; await pv2.close();
+    host.execHook = hookWas; host.files = wasFiles2;
+  }
   await take("focus");
   // z and Z: the jump windows, drawn here, with fd, zoxide and fzf doing the work.
   host.overlays = [];
@@ -9447,6 +12940,16 @@ const listOf = n => {
   assert.deepEqual(host.shared.get("ram.files.do").arg, { machine: null, dir: "/home/tester/Repos/rg-fzf", name: null }, "Enter: that folder");
   host.props = { ...Zspec.props, overlay: "oZ2" };
   await Zv.close();
+  {
+    // Its list's script stopped (R18-2): Herdr's words, not its call's name, where the rows go.
+    const hookWas2 = host.execHook, jp = { role: "file-jump", kind: "fzf", dir: "/repo/api", machine: null, overlay: "oZ3" };
+    host.execHook = (c, a, o) => c === "sh" && a[1].includes("command -v fd") ? { then: (_ok, no) => no(new Error("sh took longer than 60 s and was stopped")) }
+      : hookWas2(c, a, o);
+    const jv = view(jp); await settle();
+    assert.deepEqual(textOf(withId(R(jv, jp), "file-jump-empty")), ["sh took longer than 60 s and was stopped"], "the jump window's list stopped: Herdr's words");
+    host.props = jp; await jv.close(); await settle();
+    host.execHook = hookWas2;
+  }
   await take("focus");
   host.execHook = hookWas;
   host.fs["/home/tester/Repos/rg-fzf"] = listing("/home/tester/Repos/rg-fzf", [["Regular File", 9, "rg-fzf"]]);
@@ -9703,7 +13206,7 @@ const listOf = n => {
     ["ctrl-insert", "terminal.copy"], ["ctrl-shift-c", "terminal.copy"]].map(([keys, action]) => ({ section: "terminal", keys, action }));
   const withTerm = host.keys.some(k => k.section === "terminal") ? host.keys : [...host.keys, ...TERM];
   assert.deepEqual(KV.keyRows(withTerm, "", null, true).map(g => g.name),
-    ["RAM", "Spaces", "Tabs", "Panes", "Agents", "Terminal", "Window", "Files", "Rift"],
+    ["CATALYST", "Spaces", "Tabs", "Panes", "Agents", "Terminal", "Window", "Files", "Rift"],
     "else RAM's first, then the panels'");
   assert.equal(KV.keyRows(host.keys, "", "rift", true)[0].name, "Rift", "asked from Rift, its keys come first");
   const riftRows = KV.keyRows(host.keys, "", "rift", true)[0].rows;
@@ -9729,7 +13232,7 @@ const listOf = n => {
   assert.deepEqual(["copy the code", "paste below", "back to the terminal"].map(w => riftRows.find(r => r.what.startsWith(w)).keys),
     ["y  \u2318C", "p  \u2318V", "q  ^c"], "and on a Mac");
   assert.equal(linuxFiles.find(r => r.what === "the space's folder (home with no space open)")?.keys, "g s", "g s: the space's folder");
-  const ramRows = rows.find(g => g.name === "RAM").rows;
+  const ramRows = rows.find(g => g.name === "CATALYST").rows;
   assert(ramRows.some(r => r.keys === "^b F" && r.what === "Files in the side column, with the keys"), JSON.stringify(ramRows.slice(0, 3)));
   assert(ramRows.some(r => r.keys === "^b S" && r.what === "the stack in the side column"), "^b S: the stack");
   assert(ramRows.some(r => r.keys === "^b d" && r.what === "Rift in the side column: what changed, with the keys"), "^b d: Rift");
@@ -9750,7 +13253,7 @@ const listOf = n => {
     const keysOf = what => all.find(r => r.what === what)?.keys.split("  ").sort();
     assert.deepEqual(keysOf("bigger terminal text"), ["\u2318+", "\u2318="].sort(), "\u2318+ is the text, not the key bar");
     assert.equal(all.find(r => r.what === "the key bar: then one of its keys").keys, "^b");
-    assert.equal(all.find(r => r.keys === "^b h")?.what, "the pane to the left (in RAM: the side column)", "an action with its argument, in words");
+    assert.equal(all.find(r => r.keys === "^b h")?.what, "the pane to the left (in CATALYST: the side column)", "an action with its argument, in words");
     assert.equal(all.find(r => r.keys === "^b 1")?.what, "tab 1");
     assert.equal(all.find(r => r.what === "Esc (for vi mode in the shell)").keys, "^[", "a send: key in words");
     assert.equal(all.find(r => r.what === "delete the word before the cursor").keys, "^\u232b");
@@ -10205,6 +13708,13 @@ const listOf = n => {
       kd("."); FV();
       assert.deepEqual([host.shared.get("ram.files.hidden"), listed()], [true, quiet(() => want({ key: "ext" }, { hidden: true }))],
         "hidden files shown: among the rest, in the same order as before");
+      // (Round 18, the PC's run: counts drawn without their commas in Herdr's engine.)
+      const thousand = textOf(withId(FV(), "files-status"))[0];
+      assert(thousand.startsWith("1,000 items \u00b7 "), `a thousand: 1,000 items (${thousand})`);
+      fv.files.markAll(false);
+      const allMarked = textOf(withId(FV(), "files-status"))[0];
+      assert(allMarked.startsWith("1,000 items \u00b7 1,000 marked \u00b7 "), `every one marked (Ctrl-a): 1,000 marked (${allMarked})`);
+      fv.files.marks = new Set();
       kd("f"); const fl = host.inputs.at(-1); fl.set_value("1"); fl.handlers.change({}, cx); FV();
       assert.deepEqual(listed(), quiet(() => want({ key: "ext" }, { hidden: true, filter: "1" })), "a filter: what matches, in the same order");
       kd("escape"); kd("escape"); FV(); kd("."); FV();
@@ -10361,7 +13871,7 @@ console.log("PASS: files: yazi's keys (two-key commands with a which-key box, vi
     // file: refused), or nothing there once RIFT.folderGone.
     read(path) {
       if (!/^\/tmp\/rift-out(-\d+)?$/.test(String(path))) return undefined;
-      return RIFT.folderGone ? null : Promise.reject(new Error("`herdr.readTextFile`: Not a regular file"));
+      return RIFT.folderGone ? null : Promise.reject(new Error("Not a regular file"));
     },
     write(path, text, expected) {
       if (!riftWriter.inRift(path)) return undefined;
@@ -10692,7 +14202,7 @@ console.log("PASS: files: yazi's keys (two-key commands with a which-key box, vi
     const gone = Array.from({ length: 70000 }, (_, i) => L1("-", i + 1, null));
     const fakeRift = { withPartners: (_e, picked) => picked, runsOf: () => [] };
     const placesOf = (lines, picked = lines) => limited(() => RM.Rift.prototype.placeRuns.call(fakeRift,
-      { e: { diff: { hunks: [{ lines }] } }, rows: picked.map(l => ({ kind: "line", line: l })) })).map(p => [p.lines, p.detail.length]);
+      { e: { diff: { hunks: [{ lines }] } }, rows: picked.map(l => ({ kind: "line", line: l })) })).map(p => [p.lines, p.detail?.length]);
     assert.deepEqual(placesOf([L1("+", null, 1), ...gone, L1("+", null, 2)]), [[[1, 2], 70002]],
       "a pick of 70,000 removed lines between two added ones: one place with every line");
     assert.deepEqual(placesOf([L1("+", null, 1), ...gone]), [[[1, 1], 70001]], "70,000 removed lines picked after an added one, at the end: its place has them");
@@ -12019,6 +15529,18 @@ console.log("PASS: files: yazi's keys (two-key commands with a which-key box, vi
     RIFT.offline = false; RIFT.pieceFails = 1;
     assert.deepEqual([(await RM.writeOut(D, "rift-0000dead.txt", ascii, "remote")).error, temps()], ["sh: line 1: killed", []],
       "a piece stopped there: said, and the temp the pieces before it filled removed there");
+    {
+      // Herdr can't run the program (R18-2): the bottom line says Herdr's words, not the call's name
+      // Herdr puts before them ("`herdr.exec`: ...").
+      const hookWas = host.execHook, errorWas = rv.rift.error;
+      host.execHook = (c, a, o) => /(^|\/)rift$/.test(c) && a[0] !== "version"
+        ? { then: (_ok, no) => no(new Error(`${c} took longer than 30 s and was stopped`)) } : hookWas(c, a, o);
+      rv.rift.error = null;
+      const got = await rv.rift.askRaw(null, ["scan", "--root", "/repo/api"], cx), bin = rv.rift.bins[""];
+      assert.deepEqual([got.why, rv.rift.error], [{ code: "exec", message: `${bin} took longer than 30 s and was stopped` },
+        { code: "exec", message: `${bin} took longer than 30 s and was stopped` }], "the program stopped: Herdr's words on the bottom line");
+      host.execHook = hookWas; rv.rift.error = errorWas;
+    }
     RIFT.pieceFails = undefined;
     for (const k of made) host.riftFiles.delete(k);
   }
@@ -13591,7 +17113,29 @@ console.log("PASS: files: yazi's keys (two-key commands with a which-key box, vi
     host.agents = [{ address: "kiro", space: "s0", status: "working", app: null, program: { key: "kiro", name: "Kiro", agent: true } }];
     rv.rift.tick(cx);
     change(1);
-    rv.rift.tick(cx);
+    {
+      // (Round 18, the PC's run: the robot came up to 8 s after an agent's
+      // edit.) The tick that puts a change down to an agent asks for a draw:
+      // the draw that showed the change came before it, and nothing else may
+      // draw for a while. A tick that finds nobody new asks for none (a draw
+      // and the tick after it); nor does one while Rift isn't shown (the
+      // column on the stack), though it still puts the change down (Rift
+      // watches whether it shows or not): Rift is drawn when it shows again.
+      let whoDraws = 0;
+      const counted = { ...cx, notify() { whoDraws++; } };
+      rv.rift.note = null; rv.rift.tick(counted);
+      assert.deepEqual([who(), whoDraws], [["Kiro"], 1], "put down to Kiro: a draw asked, for the robot");
+      RV(); rv.rift.tick(counted);
+      assert.equal(whoDraws, 1, "a draw and the tick after it, nobody new: no draw asked");
+      rv.rift.shown = false;
+      const appWho = rv.rift.who.get("\u0000/repo/api\u0000src/app.ts");
+      appWho.set("Kiro", Date.now() - 60000);
+      change(40); rv.rift.tick(counted);
+      change(1); rv.rift.tick(counted);
+      rv.rift.shown = true;
+      assert.deepEqual([who(), Date.now() - appWho.get("Kiro") < 5000, whoDraws], [["Kiro"], true, 1],
+        "Rift not shown: the change still put down to Kiro (it watches whether it shows or not), no draw asked");
+    }
     const t3 = RV();
     assert.deepEqual(textOf(withId(t3, `rift-who-${APP}`)), ["mods/ram/icons/bot.svg"], "changed while Kiro worked there: the robot alone (no name)");
     assert.deepEqual(textOf(withId(t3, `rift-${APP}`)), ["\u25b8", "M", "src/", "app.ts", "+12", "\u22123", "mods/ram/icons/bot.svg"],
@@ -13743,8 +17287,11 @@ console.log("PASS: files: yazi's keys (two-key commands with a which-key box, vi
     rv.rift.tick(cx);
     assert.deepEqual(who(), ["Codex", "Kiro"]);
     rv.gitInfo.git[gkey] = { ...gitWas, files: gitWas.files.filter(f => f.path !== "src/app.ts") };
-    rv.rift.tick(cx);
-    assert.deepEqual(rv.rift.whoOf(API, { path: "src/app.ts" }), [], "nothing left to commit: every agent forgotten");
+    {
+      let goneDraws = 0;
+      rv.rift.note = null; rv.rift.tick({ ...cx, notify() { goneDraws++; } });
+      assert.deepEqual([rv.rift.whoOf(API, { path: "src/app.ts" }), goneDraws], [[], 1], "nothing left to commit: every agent forgotten, and a draw asked (the robot goes)");
+    }
     {
       // Round 17 batch 5 (the part-3 review's 12): a look that blinks to null
       // (a failed git status, over ssh say: git.js keeps null until the next
@@ -14471,6 +18018,31 @@ console.log("PASS: files: yazi's keys (two-key commands with a which-key box, vi
       RIFT.diffHold = null; rv.rift.find = null; rv.rift.closeAll(cx); RV();
     }
     {
+      // (Round 18, the PC's run: "1831+" and "3000 lines marked" drawn in
+      // Herdr's engine, whose toLocaleString puts no commas in.) A count as
+      // people write it, 1,000, in Herdr's engine too: the find's, a file's
+      // on its row and in its hint, the find's words; RAM writes them with
+      // ui.js commas(), and no file of RAM's calls toLocaleString.
+      assert.equal((1831).toLocaleString("en-US"), "1831", "(this run's toLocaleString is Herdr's: no commas)");
+      assert.deepEqual([0, 7, 999, 1000, 1831, 3000, 12345, 999999, 1234567, 1000000, -1831].map(UIK.commas),
+        ["0", "7", "999", "1,000", "1,831", "3,000", "12,345", "999,999", "1,234,567", "1,000,000", "-1,831"], "commas(): every thousand parted");
+      for (const dir of ["mods/ram", `mods/${BAR}`, `mods/${BIG}`, `mods/${SMALL}`, "mods/ram-menu", "mods/ram-toast"])
+        for (const f of (await readdir(new URL(`${dir}/`, home))).filter(f => f.endsWith(".js")))
+          assert(!/\.toLocaleString\s*\(/.test(await read(`${dir}/${f}`)), `${dir}/${f} writes no number with toLocaleString (Herdr's puts no commas in: commas() does)`);
+      const grepWas = RIFT.grep, moreWas = RIFT.grepMore;
+      rv.rift.closeAll(cx); rv.rift.find = null; rv.rift.grepped = null; rv.rift.note = null; RV();
+      RIFT.grep = { x: Array.from({ length: 1000 }, (_, i) => ({ root: "/repo/api", top: "/repo/api", file: "old.txt", lines: [i + 1, i + 1], note: "x", side: "-" })) };
+      RIFT.grepMore = true;
+      rv.rift.moveTo(0, cx);
+      kd("/"); typeIn("x"); await grepped("x");
+      const tc = RV();
+      assert.deepEqual([textOf(withId(tc, "rift-found-n")), hitsOf(tc, OLD)], [["1,000+"], ["1,000"]], "a thousand found: 1,000+ in all, old.txt's 1,000");
+      assert(tip(withId(tc, "rift-found-n")).startsWith("1,000+ lines in 1 file have \u201cx\u201d"), tip(withId(tc, "rift-found-n")));
+      assert(tip(withId(tc, `rift-${OLD}`)).includes(", 1,000 lines with \u201cx\u201d \u00b7"), tip(withId(tc, `rift-${OLD}`)));
+      kd("escape");
+      RIFT.grep = grepWas; RIFT.grepMore = moreWas; rv.rift.find = null; rv.rift.grepped = null; rv.rift.note = null; RV();
+    }
+    {
       // The program stops at its first thousand lines found: a file after
       // where it stopped (in its order: a folder's files by path) may have
       // some, so n opens it to look; one before it that it didn't name has
@@ -14645,7 +18217,7 @@ console.log("PASS: files: yazi's keys (two-key commands with a which-key box, vi
       assert.deepEqual(textOf(withId(t6, "rift-foot")), ["Find", "find in the changes\u2026", "rift too old"], "(the line to type and that word beside it: no count)");
       assert.deepEqual([textOf(n6), op(n6, "text_color")?.[0], rv.rift.error], [["rift too old"], "#ff5f6d", null],
         "a rift older than RAM: beside the line, in red, that it's too old (not a red 0); nothing on the line at the bottom for it");
-      assert.equal(tip(n6), "At least 2 lines in 1 file have \u201clet\u201d; Rift couldn't search the files that aren't open: rift on this machine is older than RAM"
+      assert.equal(tip(n6), "At least 2 lines in 1 file have \u201clet\u201d; Rift couldn't search the files that aren't open: rift on this machine is older than CATALYST"
         + " \u00b7 cargo install --force --git https://github.com/officialparacite/rift (Rust's cargo), then link ~/.cargo/bin/rift into ~/.local/bin",
         "its words: what the open diff has, why the rest wasn't searched, and how to put in the new rift");
       assert.deepEqual([hitsOf(t6, APP), hitsOf(t6, NOTES), hitsOf(t6, OLD)], [["2"], [], []], "app.ts read: its own 2; the others not known (no count, no 0)");
@@ -14653,9 +18225,9 @@ console.log("PASS: files: yazi's keys (two-key commands with a which-key box, vi
       await enter();
       await until(() => rv.rift.opened.get(NOTES)?.diff && rv.rift.row()?.id === LID(NOTES, 0, 1), "Enter: into notes.md to look, on its line with let");
       kd("j"); rv.rift.note = null; t6 = RV();
-      assert.deepEqual([said(t6), op(withId(t6, "rift-said"), "text_color")?.[0], rv.rift.error], ["find \u201clet\u201d: rift is older than RAM \u00b7 n N", "#ff5f6d", null],
+      assert.deepEqual([said(t6), op(withId(t6, "rift-said"), "text_color")?.[0], rv.rift.error], ["find \u201clet\u201d: rift is older than CATALYST \u00b7 n N", "#ff5f6d", null],
         "kept: the line at the bottom says so, in red, after another key too");
-      assert(tip(withId(t6, "rift-foot")).startsWith("At least 3 lines in 2 files have \u201clet\u201d; Rift couldn't search the files that aren't open: rift on this machine is older than RAM \u00b7 cargo install --force"),
+      assert(tip(withId(t6, "rift-foot")).startsWith("At least 3 lines in 2 files have \u201clet\u201d; Rift couldn't search the files that aren't open: rift on this machine is older than CATALYST \u00b7 cargo install --force"),
         tip(withId(t6, "rift-foot")));
       // Asked again only a moment on, at a draw: none while drawn again within it.
       const greps = () => runs("grep").length, g0 = greps();
@@ -15781,6 +19353,43 @@ console.log("PASS: files: yazi's keys (two-key commands with a which-key box, vi
     kd("c"); kd("m");
     assert.equal(rv.rift.error?.code, "too_big", "c m: too much to send at once");
     rv.rift.error = null;
+    {
+      // (Round 18, the PC's run: 3000 lines marked, a JSON of 465 KB, never
+      // got their files: the draw built and hashed it, Herdr cut the draw off
+      // at its 50 ms, and the pick counted as done.) A pick that big is
+      // worked out after the draw: no draw builds its JSON (one of 64 KB or
+      // more would be past Herdr's 50 ms), and its files are written: c m
+      // copies the JSON's path.
+      const n = 1200, line = i => `  const value${String(i).padStart(4, "0")} = compute(${i}, 7); // one of many`;
+      await reread([{ header: `@@ -0,0 +1,${n} @@`, section: "", old_start: 0, old_lines: 0, new_start: 1, new_lines: n,
+        lines: Array.from({ length: n }, (_, i) => L("+", null, i + 1, line(i))) }], "many", line(0));
+      const stringify = JSON.stringify, built = [];
+      JSON.stringify = function (...a) { const s = stringify.apply(this, a); if (host.phase === "render" && s?.length >= 64 * 1024) built.push(s.length); return s; };
+      try {
+        rv.rift.marks = new Set(rv.rift.rows.filter(r => r.kind === "line" && r.e?.key === APP).map(r => r.id));
+        RV(); await settle(); RV(); await settle();
+      } finally { JSON.stringify = stringify; }
+      assert.equal(rv.rift.markedLines().length, n, `(all ${n} lines marked)`);
+      assert.deepEqual(built, [], "no draw built the pick's JSON");
+      const clipWas = host.clipboard;
+      host.clipboard = ""; kd("c"); kd("m");
+      const json = host.riftFiles?.get(host.clipboard);
+      assert(host.clipboard.endsWith(".json") && json && json.length >= 64 * 1024 && JSON.parse(json).places[0].detail.length === n,
+        `c m: the path of the pick's JSON, written (${host.clipboard}, ${json?.length} characters)`);
+      {
+        // The same lines read again (an edit elsewhere in the file): another
+        // pick by its id, the same files, found after the draw; that task
+        // asks for a draw (the rows' drag files with it).
+        const e = rv.rift.opened.get(APP), seq0 = e.seq, pathWas = rv.rift.out?.path, notify0 = cx.notify;
+        rv.rift.loadEntry(e, cx); await until(() => e.seq !== seq0 && !e.loading && e.diff, "read again");
+        let asked = 0;
+        cx.notify = function (...a) { asked++; return notify0.apply(this, a); };
+        try { RV(); await settle(); } finally { cx.notify = notify0; }
+        assert.deepEqual([rv.rift.out?.id === rv.rift.pickId(rv.rift.picks()), rv.rift.out?.path === pathWas, asked > 0], [true, true, true],
+          "read again, the same lines: the same files, and a draw asked for them");
+      }
+      host.clipboard = clipWas; rv.rift.marks = new Set(); rv.rift.note = null;
+    }
     await reread(wasHunks, null, "const one = 1;");
     // d asks about the lines on screen; if the file is read again with other
     // lines before the answer, nothing is thrown away (its numbers would name
@@ -17531,7 +21140,7 @@ console.log("PASS: files: yazi's keys (two-key commands with a which-key box, vi
     // the dialog draws again (every copy does on a shared change): its again.
     await r17();
     const at = Date.now();
-    host.shared.set("ram.settings.top", at); host.shared.set("ram.keys.top", at); host.shared.set(S.SEARCH_TOP, at);
+    host.shared.set("ram.settings.top", at); host.shared.set("ram.keys.top", at); host.shared.set(S.SEARCH_TOP, at); host.shared.set("ram.usage.top", at);
     const own = key => dv => host.keyboard === dv[key].handle;
     const typing = (key, field) => dv => dv[key][field].focused === true;
     const all = [
@@ -17550,6 +21159,9 @@ console.log("PASS: files: yazi's keys (two-key commands with a which-key box, vi
       [{ role: "rift-error", code: "git_failed", message: "no", help: "", where: "" }, own("riftError"), "Rift's error window"],
       [{ role: "rift-menu", picked: "none", source: "diff" }, own("riftMenu"), "Rift's menu"],
       [{ role: "rift-ask", text: "Throw away the change?", note: "", items: [], more: 0 }, own("riftAsk"), "Rift's question"],
+      [{ role: "usage", at }, own("usageView"), "the CPU and memory window (^b u)"],
+      [{ role: "usage-ask", pid: 5120, start: "Tue Dec  8 09:00:00 2026", comm: "/usr/bin/rustc", name: "rustc", where: "api \u203a tab 1" }, own("usageAsk"),
+        "the gauge's question (Stop)"],
     ];
     for (const [p, has, what] of all) {
       await take2("focus");
@@ -17563,6 +21175,7 @@ console.log("PASS: files: yazi's keys (two-key commands with a which-key box, vi
       R(dv, dp); await settle();
       assert(has(dv), `${what}: it takes the keyboard back from the side column`);
       R(dv, dp); await settle();
+      dv.usageView?.close();
       host.props = { role: "side" };
     }
     // A dialog that opens after the column took the keys has them already: it doesn't take them again later.
@@ -19572,7 +23185,7 @@ console.log("PASS: files: yazi's keys (two-key commands with a which-key box, vi
       // init writes HEAD; an empty .git a tool made): read, never asked of git. One with a HEAD (or
       // a .git file): looked at; a read that landed while git init made it (its HEAD written, its
       // objects not yet: git said "not a git repository" then) is looked at once more at the next
-      // read (round 17 fix4c: it looked once, so a git init caught midway stayed "not a repo" for
+      // read (round 17 fix4c: it looked once, so a git init caught halfway stayed "not a repo" for
       // good). While git still says so after that (a worktree whose repository was deleted, a
       // broken one, another user's), the 2 s reads ask git nothing and publish nothing, so no copy
       // draws again (round 17 batch 5: git status every 2 s, every copy drawn again each time): it's
@@ -20383,6 +23996,23 @@ console.log("PASS: files: yazi's keys (two-key commands with a which-key box, vi
       }
       assert.deepEqual([dimmed("rift-undo"), dimmed("rift-redo"), tip(withId(RV(), "rift-undo")), tip(withId(RV(), "rift-redo"))],
         [true, true, "Nothing of Rift's to undo  u", "Nothing to redo (what u puts back can be done again)  U"], "nothing done yet: both dim, saying so");
+      {
+        // (Round 18, the PC's run: ↶'s hint, and the compare box's, said the
+        // top row's words.) One motion onto ↶, or the compare box, from off
+        // the top row (a jump onto it, or the first move after a key): GPUI
+        // calls the part's hover handler, then the row's. The hint bar says
+        // the part's.
+        const hintWas = host.shared.get("ram.hint");
+        for (const [id, words] of [["rift-undo", "Nothing of Rift's to undo"], ["rift-base", "diff: "]]) {
+          host.shared.set("ram.hint", []);
+          const tr = RV();
+          withId(tr, id).handlers.on_hover(true, cx); withId(tr, "rift-top").handlers.on_hover(true, cx);
+          const now = UIK.hintNow(null);
+          assert(now?.id === id && now.text.startsWith(words), `onto ${id} and the top row in one motion, ${id}'s first: its words on the hint bar (${now?.id}: ${now?.text})`);
+          withId(tr, id).handlers.on_hover(false, cx); withId(tr, "rift-top").handlers.on_hover(false, cx);
+        }
+        if (hintWas === undefined) host.shared.delete("ram.hint"); else host.shared.set("ram.hint", hintWas);
+      }
       // m: undo lit, its hint saying what u would put back; redo still dim.
       onRow(LID(APP, 0, 1)); kd("m"); await quiet("reviewed");
       // (The program's undo names its redo after the undo it was given: redo-of-<that file>.)
@@ -20812,8 +24442,8 @@ console.log("PASS: rift: the SP view's side column (Stack | Rift, ^b d): the SP 
   host.clipboard = "";
   let b = clip();
   assert(b, "the clipboard's button");
-  assert.deepEqual(withId(CV(), "ram-levels").kids.map(idOf), ["ram-clip", "ram-level-meta", "ram-level-space"],
-    "left of SP\u25b8 and BP\u25b8 (nothing after them now: RAM's settings are the side column's Settings, \u21e7-click)");
+  assert.deepEqual(withId(CV(), "ram-levels").kids.map(idOf), ["ram-usage", "ram-comet", "ram-clip", "ram-level-meta", "ram-level-space"],
+    "left of SP\u25b8 and BP\u25b8, right of the CPU and memory gauge (nothing after them now: RAM's settings are the side column's Settings, \u21e7-click)");
   const look = n => [op(n, "border_color")?.[0], op(n, "bg")?.[0], op(svgOf(n), "text_color")?.[0]];
   const PLAIN = [host.colors.input, undefined, host.colors.muted], NEW = ["#ff5f6d", "#3a1118", "#ff5f6d"], LIT = ["#ffb547", "#ffb5471f", "#ffb547"];
   assert.deepEqual([op(b, "size")?.[0], op(b, "border_color")?.[0], op(b, "bg"), svgOf(b)?.kids[0], op(svgOf(b), "text_color")?.[0], op(svgOf(b), "size")?.[0]],
@@ -20956,10 +24586,31 @@ console.log("PASS: rift: the SP view's side column (Stack | Rift, ^b d): the SP 
   clip().handlers.on_click({ button: "left", click_count: 1, modifiers: {} }, cx);
   assert.deepEqual(host.notes.map(n => n.title), ["The clipboard is empty"], "a click with nothing on it says so");
   host.clipboard = "hello\nworld"; for (const t of secondly) t.fn(cx);
+  // Neither $VISUAL nor $EDITOR on the space's machine (the owner, Dec 10
+  // 2026): no tab; RAM's notice says so, nothing kept as being edited.
+  {
+    const editsWas = host.shared.get("ram.clip.edits");
+    host.calls = []; host.hcs = []; host.tabNews = []; host.notes = []; host.editor = ""; host.editorAsks = []; editorsFound.clear();
+    withId(CV(), "ram-clip").handlers.on_click({ button: "left", click_count: 1, modifiers: {} }, cx);
+    await settle(); await settle(); await settle();
+    assert.deepEqual([host.tabNews, host.notes.map(n => [n.title, n.body, n.level]), host.editorAsks, host.shared.get("ram.opening"), host.shared.get("ram.clip.edits")],
+      [[], [["Couldn't open the clipboard", "no $EDITOR found", "error"]], [null, null], null, editsWas], "no editor: no tab, \"no $EDITOR found\" said, nothing kept as edited");
+    // (Round 18, R4.) A slow ask says so on the hint bar while it lasts (its task's timer; the stub's runs at once).
+    let release; host.editorHold = new Promise(r => { release = r; }); host.notes = [];
+    withId(CV(), "ram-clip").handlers.on_click({ button: "left", click_count: 1, modifiers: {} }, cx);
+    await settle(); await settle();
+    const asking = host.shared.get("ram.editor.asking");
+    release(); delete host.editorHold;
+    await settle(); await settle(); await settle();
+    assert.deepEqual([asking?.machine, typeof asking?.id, host.shared.get("ram.editor.asking"), host.notes.map(n => n.body)], [null, "string", null, ["no $EDITOR found"]],
+      "the clipboard's slow ask on the hint bar, gone once it answers");
+    delete host.editor;
+  }
   // A click (the press, then the button up without a drag): the clipboard in
   // $EDITOR, in a tab of its own in the space you work in, labelled with
   // the file; the drag the press announced is taken back.
-  host.calls = []; host.hcs = []; host.tabNews = []; host.notes = []; host.riftWrites = [];
+  host.calls = []; host.hcs = []; host.tabNews = []; host.notes = []; host.riftWrites = []; host.shared.delete("ram.newtab.wait");
+  const layoutR6 = host.shared.get("layout"); host.shared.set("layout", "ram");
   b = clip();
   b.handlers["on_mouse_down:left"]({ button: "left", click_count: 1, modifiers: {} }, cx);
   assert(host.shared.get("ram.clip.drag"), "(the press announced a drag)");
@@ -20967,9 +24618,13 @@ console.log("PASS: rift: the SP view's side column (Stack | Rift, ^b d): the SP 
   assert.equal(host.shared.get("ram.clip.drag"), null, "a click is no drag");
   await settle(); await settle();
   assert.deepEqual(host.tabNews, [["do", "tab.new", "--space", "s0", "--name", "clipboard", "--folder", "/tmp/rift-out",
-    "--argv", JSON.stringify(["exec", "sh", "-c", EDITOR_SH, "sh", file])]], "the editor's tab, on the file");
-  editorRuns(JSON.parse(host.tabNews[0].at(-1)), "the clipboard's editor");
+    "--argv", JSON.stringify(["exec", "sh", "-c", EDITOR_SH, "sh", file]), "--focus", "false"]], "the editor's tab, on the file (R7: in CATALYST unseen, the strip shows it)");
+  const clipArgv = JSON.parse(host.tabNews[0][host.tabNews[0].indexOf("--argv") + 1]);
+  editorRuns(clipArgv, "the clipboard's editor");
+  editorRuns(clipArgv, "the clipboard's editor ($VISUAL first)", "VISUAL");
   assert.deepEqual(host.hcs.at(-1), ["label", "tCLIP", `ram.clip=${file}`], "its terminal labelled with the file");
+  assert.deepEqual(waitedR6("s0"), tabsR6("s0"), "(R6) the clipboard's tab waited for (to go at the end)");
+  host.shared.delete("ram.newtab.wait"); if (layoutR6 === undefined) host.shared.delete("layout"); else host.shared.set("layout", layoutR6);
   {
     const edits = host.shared.get("ram.clip.edits");
     assert.deepEqual([Object.keys(edits), edits[file].nl, edits[file].seen, typeof edits[file].at, edits[file].hash],
@@ -21561,7 +25216,7 @@ if (!args.includes("-n")) process.stdout.write("\\n");
       try { await fn(); } finally { String.prototype.charCodeAt = was; }
       return n;
     };
-    const tooBig = "The clipboard is too big to edit", tooBigWhy = "RAM edits and drags up to 524,288 characters.";
+    const tooBig = "The clipboard is too big to edit", tooBigWhy = "CATALYST edits and drags up to 524,288 characters.";
     const over = ("z".repeat(1023) + "\n").repeat(512) + "z\n";   // (524,290 characters, 513 lines)
     host.riftWrites = []; host.notes = []; host.tabNews = [];
     host.clipboard = over; for (const t of secondly) t.fn(cx);
@@ -21644,6 +25299,21 @@ if (!args.includes("-n")) process.stdout.write("\\n");
     assert.deepEqual([host.notes.map(n => [n.title, n.body, n.level]), host.hcs.filter(h => h[0] === "label"), host.shared.get("ram.opening")],
       [[["Couldn't open the clipboard", "no such space", "error"]], [], null], "the tab refused: said, no label, nothing left opening");
     host.execHook = hookWas;
+  }
+  // Herdr can't run herdr-app (R18-2): said in its words, not the call's name Herdr puts before them.
+  {
+    const hookWas = host.execHook, editsWas = host.shared.get("ram.clip.edits");
+    host.execHook = (command, args, opts) => command === "herdr-app"
+      ? { then: (_ok, no) => no(new Error("cannot run herdr-app: No such file or directory (os error 2)")) } : hookWas(command, args, opts);
+    host.notes = []; host.hcs = []; host.tabNews = [];
+    host.shared.set("ram.clip.edits", {});
+    b = clip(); b.handlers["on_mouse_down:left"]({ button: "left", click_count: 1, modifiers: {} }, cx);
+    withId(CV(), "ram-clip").handlers.on_click({ button: "left", click_count: 1, modifiers: {} }, cx);
+    await settle(); await settle();
+    assert.deepEqual([host.notes.map(n => [n.title, n.body, n.level]), host.hcs.filter(h => h[0] === "label"), host.shared.get("ram.opening")],
+      [[["Couldn't open the clipboard", "cannot run herdr-app: No such file or directory (os error 2)", "error"]], [], null],
+      "herdr-app can't run: Herdr's words, no label, nothing left opening");
+    host.execHook = hookWas; host.shared.set("ram.clip.edits", editsWas);
   }
   {
     // ---- Quitting the editor goes back to the tab you were on (round 17) ----
@@ -21950,6 +25620,1774 @@ if (!args.includes("-n")) process.stdout.write("\\n");
 }
 console.log("PASS: the clipboard's button (left of SP\u25b8; plain, red while something new is on the clipboard until the pointer, a press, a click or ^b y sees it, lit while its editor is open; polled each second while active, and on hover): hovering writes the text to Rift's folder and the button drags that file, a press announces the drag to Rift (ram.clip.drag, over 60 ms after any release), a click or ^b y opens it in $EDITOR in a tool tab in the space on screen, in the view you're in, and the file goes back on the clipboard when the editor quits (not new then; on Linux under Wayland with wl-clipboard by wl-copy from that file, at once with the window in front or in the back, read back by wl-paste, the text never on a command line; else, and on a Mac and X11, by Herdr's write, read back, on Wayland only while the window is active: in the back it waits, something copied while it was away stays, an empty read is no copy, and a write the compositor refuses goes again 250 ms on 8 times, then each second; a 5 MB clipboard's lines counted once a text, not on every draw); each view remembers whether its side column had the keyboard and gives it back there (kbView, kbBack), unless a newer ^b d / ^b F claim, follow or a hidden column says otherwise");
 
+// ---- The CPU and memory gauge (the strip, left of the clipboard's button) and its window (usage.js) ----
+// (Round 18.) Two thin bars, CPU (every core together) and memory, each with
+// its number, amber over 60% and red over 85%; the hint bar has the numbers
+// in words and the busiest three. A click or ^b u: a window of the 10
+// busiest programs; those started in your terminals show their space and
+// tab and can be stopped (it asks first). Read every 2 s while Herdr's
+// window is in front, nothing while it's behind: one script (USAGE_SH) for
+// a Mac and Linux, which checks the system as it runs. Its programs here
+// are stand-ins that refuse what the real ones refuse (BSD's ps, iostat,
+// vm_stat and sysctl; Linux's /proc in a folder of this run's own), run by
+// the real sh; what works in this shell runs for real too (vm_stat,
+// sysctl, iostat, and kill of a sleep this run started).
+{
+  const fs = await import("node:fs"), os = await import("node:os"), { spawn } = await import("node:child_process");
+  const UG = await import(await load("mods/ram/usage.js"));
+  const savedShared = new Map(host.shared), wasRaw = host.raw, wasSpaces = host.spaces, wasHook = host.execHook, realNow = Date.now;
+  let clock = realNow();
+  Date.now = () => clock;
+  const tick = ms => { clock += ms; };
+  const tabsWere = spaces.map(s => s.tabs.map(t => ({ ...t })));
+  try {
+    // ---- The stand-ins, and the made-up computer they describe
+    const UB = join(RUN_DIR, "usage-bin"), UF = join(RUN_DIR, "usage-fake"), UP = join(RUN_DIR, "usage-proc"), UPN = join(RUN_DIR, "usage-proc-next");
+    const NOPROC = join(RUN_DIR, "usage-no-proc");
+    for (const d of [UB, UF, UP, UPN]) fs.mkdirSync(d, { recursive: true });
+    const tool = (name, text) => { fs.writeFileSync(join(UB, name), `#!/bin/sh\n${text}\n`); fs.chmodSync(join(UB, name), 0o755); };
+    // (What the stand-ins clear is this run's own, never anything else.)
+    const OWN = 'case "$1" in */ram-verify.*/usage-*) ;; *) echo "(a stand-in) refuses to touch $1" >&2; exit 3 ;; esac';
+    // BSD's ps (a Mac's): -A, -o LIST (again and again), -p PID; BSD's own
+    // keywords only; an option it doesn't have refused as BSD refuses it
+    // (and -e: BSD's adds each program's environment after its command, not
+    // procps' "every program"). Its programs: $RAM_FAKE/now/procs (pid, ppid,
+    // rss in KB, CPU in hundredths of a second, start, comm; tab-separated);
+    // with -A, the sh that runs it and itself too (as the real one lists
+    // them: the gauge leaves its own script out), busy.
+    tool("ps", `[ -f "$RAM_FAKE/ps-fails" ] && { echo "ps: a stand-in's failure" >&2; exit 1; }
+all= list= want=
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -A) all=1 ;;
+    -o) [ $# -ge 2 ] || { echo "ps: option requires an argument -- o" >&2; exit 1; }; shift; list="$list\${list:+,}$1" ;;
+    -p) [ $# -ge 2 ] || { echo "ps: option requires an argument -- p" >&2; exit 1; }; shift; want=$1 ;;
+    -e) echo "ps: (a stand-in) BSD's -e adds each program's environment after its command" >&2; exit 1 ;;
+    --*) echo "/bin/ps: illegal option -- -" >&2; exit 1 ;;
+    -*) echo "/bin/ps: illegal option -- \${1#-}" >&2; exit 1 ;;
+    *) echo "ps: (a stand-in) what is $1" >&2; exit 1 ;;
+  esac
+  shift
+done
+[ -n "$all$want" ] || { echo "ps: (a stand-in) without -A or -p BSD's ps lists only your terminal's programs" >&2; exit 1; }
+kws= head=
+for k in $(echo "$list" | tr ',' ' '); do
+  kw=\${k%%=*}
+  case "$k" in *=*) ;; *) head=1 ;; esac
+  case " %cpu %mem acflag args comm command cpu cputime etime lstart pid ppid rss start state stat time tt tty ucomm uid user utime stime vsz " in
+    *" $kw "*) ;;
+    *) echo "ps: $kw: keyword not found" >&2; echo "ps: no valid keywords; valid keywords:" >&2; exit 1 ;;
+  esac
+  kws="$kws\${kws:+ }$kw"
+done
+[ -n "$kws" ] || { echo "ps: (a stand-in) no -o" >&2; exit 1; }
+{ cat "$RAM_FAKE/now/procs"; [ -n "$all" ] && printf '%s\\t1\\t900\\t99\\tTue Dec  8 09:00:00 2026\\t/bin/sh\\n%s\\t%s\\t800\\t50\\tTue Dec  8 09:00:00 2026\\t/bin/ps\\n' "$PPID" $$ "$PPID"; } |
+awk -F '\\t' -v kws="$kws" -v want="$want" -v head="$head" '
+BEGIN { n = split(kws, k, " "); if (head) { for (i = 1; i <= n; i++) printf "%s%s", (i > 1 ? " " : ""), toupper(k[i]); print "" } }
+want != "" && $1 != want { next }
+{ line = ""
+  for (i = 1; i <= n; i++) {
+    f = k[i]
+    if (f == "pid") v = sprintf("%5d", $1)
+    else if (f == "ppid") v = sprintf("%5d", $2)
+    else if (f == "rss") v = sprintf("%6d", $3)
+    else if (f == "time" || f == "cputime") v = sprintf("%d:%02d.%02d", int($4 / 6000), int(($4 % 6000) / 100), $4 % 100)
+    else if (f == "lstart") v = $5
+    else if (f == "comm") v = $6
+    else if (f == "ucomm") { v = $6; sub(/.*\\//, "", v); v = substr(v, 1, 16) }
+    else v = "-"
+    line = line (i > 1 ? " " : "") v
+  }
+  print line; found = 1 }
+END { if (want != "" && !found) exit 1 }'
+st=$?
+# (A program that ends while its parents are walked, its pid taken by another: the list after it, $RAM_FAKE/swap-on-walk.)
+if [ -n "$all" ] && [ "$kws" = "pid ppid" ] && [ -f "$RAM_FAKE/swap-on-walk" ]; then
+  set -- "$RAM_FAKE/now"
+  ${OWN}
+  mv "$RAM_FAKE/swap-on-walk" "$RAM_FAKE/now/procs"
+fi
+exit $st`);
+    // BSD's iostat as the gauge runs it (one second's CPU, nothing else): its
+    // line since the start, then the second goes by (the next sample's state
+    // becomes now), then that second's: $RAM_FAKE/now/idle % idle.
+    tool("iostat", `[ "$*" = "-n 0 -C -c 2 -w 1" ] || { echo "iostat: (a stand-in) only -n 0 -C -c 2 -w 1, not: $*" >&2; exit 1; }
+[ -f "$RAM_FAKE/iostat-fails" ] && { echo "iostat: a stand-in's failure" >&2; exit 1; }
+set -- "$RAM_FAKE/now"
+${OWN}
+echo "      cpu    load average"
+echo " us sy id   1m   5m   15m"
+echo " 13  9 78  2.51 3.01 3.46"
+if [ -d "$RAM_FAKE/next" ]; then rm -rf "$RAM_FAKE/now"; cp -R "$RAM_FAKE/next" "$RAM_FAKE/now"; fi
+idle=$(cat "$RAM_FAKE/now/idle" 2>/dev/null || echo 90)
+busy=$((100 - idle)); sy=$((busy / 3)); us=$((busy - sy))
+printf '%3d %2d %2d  2.55 3.01 3.46\\n' "$us" "$sy" "$idle"`);
+    // vm_stat with no arguments (with an interval it never ends): $RAM_FAKE/now/vm.
+    tool("vm_stat", `[ $# -eq 0 ] || { echo "/usr/bin/vm_stat: (a stand-in) an interval prints forever: $*" >&2; exit 1; }
+[ -f "$RAM_FAKE/vm-fails" ] && { echo "vm_stat: a stand-in's failure" >&2; exit 1; }
+cat "$RAM_FAKE/now/vm"`);
+    // sysctl -n NAME...: a Mac's memory and cores, and its memory pressure ($RAM_FAKE/now/pressure,
+    // else 1: normal); an unknown name as macOS says it (the known ones still printed).
+    tool("sysctl", `[ "$1" = -n ] || { echo "sysctl: (a stand-in) only -n NAME..." >&2; exit 1; }
+shift; code=0
+for n in "$@"; do
+  case "$n" in
+    hw.memsize) echo 19327352832 ;;
+    hw.logicalcpu) echo 11 ;;
+    kern.memorystatus_vm_pressure_level)
+      if [ "$(cat "$RAM_FAKE/now/pressure" 2>/dev/null)" = fail ]; then echo "sysctl: unknown oid '$n'" >&2; code=1
+      else cat "$RAM_FAKE/now/pressure" 2>/dev/null || echo 1; fi ;;
+    *) echo "sysctl: unknown oid '$n'" >&2; code=1 ;;
+  esac
+done
+exit $code`);
+    // Linux's sleep 1, without the wait: the second goes by (the next /proc becomes the one read).
+    // (A Mac's programs2 waits its second by sleep too while its sampler has the bars: its next state.)
+    tool("sleep", `[ "$*" = 1 ] || { echo "sleep: (a stand-in) only sleep 1, not: $*" >&2; exit 1; }
+if [ -d "$RAM_PROC" ] && [ -n "$RAM_PROC_NEXT" ] && [ -d "$RAM_PROC_NEXT" ]; then
+  set -- "$RAM_PROC"
+  ${OWN}
+  rm -rf "$RAM_PROC"/*; cp -R "$RAM_PROC_NEXT"/. "$RAM_PROC"/
+fi
+if [ -d "$RAM_FAKE/next" ]; then
+  set -- "$RAM_FAKE/now"
+  ${OWN}
+  rm -rf "$RAM_FAKE/now"; cp -R "$RAM_FAKE/next" "$RAM_FAKE/now"
+fi`);
+    // getconf: Linux's page size and clock ticks (glibc's words for another).
+    tool("getconf", 'case "$1" in PAGESIZE|PAGE_SIZE) echo 4096 ;; CLK_TCK) echo 100 ;; *) echo "getconf: Unrecognized variable \\`$1\'" >&2; exit 1 ;; esac');
+    // The made-up computer: [pid, ppid, rss KB, CPU at the first sample and at the second (hundredths of
+    // a second; null: not running then), a Mac's comm, Linux's comm, and its start (a Mac's, Linux's)].
+    // Terminals: api's tab 1 (its shell 3001), web's tab 2 "build" (3002); a terminal on another
+    // machine whose shell is pid 3003 there (here 3003 is Finder: never stoppable).
+    const START = n => `Tue Dec  8 ${String(9 + (n % 9)).padStart(2, "0")}:${String(n % 60).padStart(2, "0")}:00 2026`;
+    const P = [
+      [1, 0, 11600, 900000, 900000, "/sbin/launchd", "systemd"],
+      [400, 1, 52000, 500000, 500012, "/usr/bin/eslogger", "eslogger"],
+      [600, 1, 300000, 80000, 80001, "/Applications/Lanternfish.app/Contents/MacOS/Lanternfish", "lanternfish"],
+      [701, 600, 210000, 9000, 9005, "/Applications/Lanternfish.app/Contents/Frameworks/Lanternfish Helper (Renderer).app/Contents/MacOS/Lanternfish Helper (Renderer)", "Lantern Tab"],
+      [702, 600, 190000, 9000, 9004, "/Applications/Lanternfish.app/Contents/Frameworks/Lanternfish Helper (Renderer).app/Contents/MacOS/Lanternfish Helper (Renderer)", "Lantern Tab"],
+      [703, 600, 170000, 9000, 9002, "/Applications/Lanternfish.app/Contents/Frameworks/Lanternfish Helper (Renderer).app/Contents/MacOS/Lanternfish Helper (Renderer)", "Lantern Tab"],
+      [900, 1, 80000, 40000, 40002, "/Applications/Herdr.app/Contents/MacOS/herdr-core", "herdr-core"],
+      [3001, 900, 4000, 300, 300, "/bin/zsh", "zsh"],
+      [3002, 900, 4100, 300, 304, "/bin/zsh", "zsh"],
+      [3003, 1, 90000, 7000, 7003, "/System/Library/CoreServices/Finder.app/Contents/MacOS/Finder", "mossfiles"],
+      [5100, 3001, 30000, 2000, 2001, "/home/tester/.cargo/bin/cargo", "cargo"],
+      [5120, 5100, 900000, 4000, 4060, "/home/tester/.rustup/toolchains/stable/bin/rustc", "rustc"],
+      [6200, 3002, 120000, 5000, 5008, "/opt/homebrew/bin/kiro-cli", "kiro-cli"],
+      [6300, 3002, 70000, 1000, 1005, "/opt/homebrew/bin/node", "node"],
+      [7000, 1, 60000, 1000, 1004, "/opt/homebrew/bin/node", "node"],
+      [7001, 1, 50000, 1000, 1002, "/opt/homebrew/bin/node", "node"],
+      [8000, 3001, 10000, null, 30, "/usr/bin/make", "make"],
+      [8100, 3001, 1000, 10, null, "/bin/sleep", "sleep"],
+      // (A pid used again: ruby ended, python3 got its pid; its start says so.)
+      [8200, 3002, 40000, 500000, null, "/usr/bin/ruby", "ruby"],
+      [8200, 3002, 40000, null, 7, "/usr/bin/python3", "python3"],
+    ];
+    // (ps pads a day under 10 with a space: the reading keeps a start as ps wrote it.)
+    const rawStart = (p, i) => START(p[0] + i), norm = x => x.split(/\s+/).join(" ");
+    const linuxStart = (p, i) => String(100000 + p[0] * 10 + i);
+    // The rows the gauge makes of them, busiest first (CPU, then memory): 10 of them.
+    const WANT_ROWS = ["rustc", "make", "eslogger", "Lanternfish Helper (Renderer) \u00d73", "kiro-cli", "python3", "node \u00d72", "node", "zsh", "Finder"];
+    const vmText = (anon, purge, wired, comp) => [
+      "Mach Virtual Memory Statistics: (page size of 16384 bytes)", "Pages free:                                     4262.",
+      "Pages active:                                 221953.", "Pages inactive:                               219407.",
+      "Pages speculative:                              1092.", "Pages throttled:                                   0.",
+      `Pages wired down:                             ${wired}.`, `Pages purgeable:                                  ${purge}.`,
+      '"Translation faults":                    24252948978.', "Pages copy-on-write:                      1746351288.",
+      `File-backed pages:                            155196.`, `Anonymous pages:                              ${anon}.`,
+      "Pages stored in compressor:                  2042540.", `Pages occupied by compressor:                 ${comp}.`,
+      "Decompressions:                           5440668408.", "Swapouts:                                 56303962.", ""].join("\n");
+    // A Mac's state: its programs at a sample (WHICH 3: the first, 4: the second), the second's idle %, its memory.
+    const macProcs = which => P.map((p, i) => [p, i]).filter(([p]) => p[which] !== null)
+      .map(([p, i]) => [p[0], p[1], p[2], p[which], rawStart(p, i), p[5]].join("\t")).join("\n") + "\n";
+    const VM = { anon: 364348, purge: 69, wired: 220886, comp: 392468 };
+    const macSetup = ({ idle = 66, vm = VM } = {}) => {
+      for (const [d, which] of [["now", 3], ["next", 4]]) {
+        fs.rmSync(join(UF, d), { recursive: true, force: true });
+        fs.mkdirSync(join(UF, d), { recursive: true });
+        fs.writeFileSync(join(UF, d, "procs"), macProcs(which));
+        fs.writeFileSync(join(UF, d, "idle"), String(idle));
+        fs.writeFileSync(join(UF, d, "vm"), vmText(vm.anon, vm.purge, vm.wired, vm.comp));
+      }
+    };
+    // The programs K seconds after the second sample, each going on at its pace between the two
+    // (one that started since: from nothing), in INTO's state (now: for a reading with no second
+    // of its own, nothing changes it; next: what iostat's second or the sleep brings).
+    const macLater = (k, into = "now") => {
+      if (into === "now") fs.rmSync(join(UF, "next"), { recursive: true, force: true });
+      fs.writeFileSync(join(UF, into, "procs"), P.map((p, i) => [p, i]).filter(([p]) => p[4] !== null)
+        .map(([p, i]) => [p[0], p[1], p[2], p[4] + k * (p[4] - (p[3] ?? 0)), rawStart(p, i), p[5]].join("\t")).join("\n") + "\n");
+    };
+    // Linux's /proc at a sample: uptime, stat (8 cores; BUSY of the 800 ticks the second has), meminfo, each program's stat.
+    const procStat = (p, i, which) => {
+      const ticks = p[which], comm = p[6];
+      return `${p[0]} (${comm}) S ${p[1]} ${p[0]} ${p[0]} 0 -1 4194560 1200 0 0 0 ${Math.floor(ticks * 0.7)} ${ticks - Math.floor(ticks * 0.7)} 0 0 20 0 4 0 `
+        + `${linuxStart(p, i)} 123456789 ${Math.round(p[2] / 4)} 18446744073709551615 1 1 0 0 0 0 0 0 0 0 0 0 17 3 0 0 0 0 0`;
+    };
+    const linuxSetup = ({ busy = 272, total = 16777216, avail = 6710886 } = {}) => {
+      for (const [d, which, up, cpu] of [[UP, 3, "12345.10 98765.00", [100000, 0, 50000, 800000]], [UPN, 4, "12346.10 98772.00",
+        [100000 + Math.round(busy * 0.6), 0, 50000 + busy - Math.round(busy * 0.6), 800000 + 800 - busy]]]) {
+        fs.rmSync(d, { recursive: true, force: true });
+        fs.mkdirSync(d, { recursive: true });
+        fs.writeFileSync(join(d, "uptime"), `${up}\n`);
+        fs.writeFileSync(join(d, "stat"), [`cpu  ${cpu[0]} ${cpu[1]} ${cpu[2]} ${cpu[3]} 1000 0 500 0 0 0`,
+          ...Array.from({ length: 8 }, (_, k) => `cpu${k} 1000 0 500 9000 10 0 5 0 0 0`), "intr 123 0 0", "ctxt 9999", "btime 1765180000",
+          "processes 4242", "procs_running 3", "procs_blocked 0", "softirq 1 2 3", ""].join("\n"));
+        fs.writeFileSync(join(d, "meminfo"), [`MemTotal:       ${total} kB`, "MemFree:         1000000 kB", `MemAvailable:   ${avail} kB`,
+          "Buffers:          200000 kB", "Cached:          3000000 kB", ""].join("\n"));
+        P.forEach((p, i) => {
+          if (p[which] === null) return;
+          fs.mkdirSync(join(d, String(p[0])), { recursive: true });
+          fs.writeFileSync(join(d, String(p[0]), "stat"), `${procStat(p, i, which)}\n`);
+        });
+        // (A name with parentheses and a space, as Linux allows: it ends at the last ") ".)
+        fs.mkdirSync(join(d, "9300"), { recursive: true });
+        fs.writeFileSync(join(d, "9300", "stat"), `9300 (a) b (c) S 1 9300 9300 0 -1 0 0 0 0 0 1 1 0 0 20 0 1 0 555 1 2 3 4 5\n`);
+      }
+    };
+    // The real sh (on a Mac /bin/dash as RAM runs it there, else sh) runs SCRIPT with ARGS among the
+    // stand-ins (ENV: more of the environment), as Herdr's exec answers.
+    const DASH = fs.existsSync("/bin/dash");
+    const runSh = (shell, script, args, env = {}) => {
+      const sh = shell === "/bin/dash" && DASH ? "/bin/dash" : "/bin/sh";
+      const r = spawnSync(sh, ["-c", script, "sh", ...args], { encoding: "utf8", timeout: 20000, env: { PATH: `${UB}:${process.env.PATH}`, RAM_FAKE: UF,
+        RAM_PROC: host.platform === "linux" ? UP : NOPROC, RAM_PROC_NEXT: UPN, HOME: RUN_DIR, ...OWN_ENV, ...env } });
+      return { code: r.status ?? 1, stdout: r.stdout ?? "", stderr: r.stderr ?? "" };
+    };
+    const usageRuns = [], stopRuns = [];
+    let usageAnswer = null, stopAnswer = null;
+    host.execHook = (command, args, opts) => {
+      if (args?.[0] === "-c" && args[1] === UG.USAGE_SH) {
+        usageRuns.push({ shell: command, mode: args[3], known: args[4], bars: args[5], at: Date.now(), opts });
+        return usageAnswer ? usageAnswer(command, args) : runSh(command, args[1], args.slice(3));
+      }
+      if (args?.[0] === "-c" && args[1] === UG.STOP_SH) {
+        stopRuns.push({ shell: command, args: args.slice(3) });
+        return stopAnswer ? stopAnswer(command, args) : { code: 0, stdout: "gone\n", stderr: "" };
+      }
+      return null;
+    };
+    // The terminals: api's tab 1 (shell 3001), web's tab 2 "build" (3002), and one on the remote
+    // machine, its shell's pid 3003 there.
+    spaces[1].tabs[1].name = "build"; spaces[1].tabs[1].named = true;
+    const terms = [
+      { address: "tA", state: "live", pid: 3001, labels: { "herdr.space": "s0", "herdr.tab": "tab0-0" } },
+      { address: "tB", state: "live", pid: 3002, labels: { "herdr.space": "s1", "herdr.tab": "tab1-1" } },
+      { address: "remote/tC", state: "live", pid: 3003, labels: { "herdr.space": "s2", "herdr.tab": "tab2-0" } },
+      { address: "tD", state: "finished", pid: 5100, labels: { "herdr.space": "s0", "herdr.tab": "tab0-1" } },
+    ];
+    host.raw = [...raw, ...terms];
+    host.active = true; host.platform = "macos";
+    for (const k of [UG.USAGE_STOP, UG.USAGE_NOTE, UG.USAGE_TOP, "ram.hint", "ram.menu.hint"]) host.shared.delete(k);
+    Object.assign(UG.GAUGE, { reading: null, rows: [], groups: new Map(), seq: 0, window: null });
+    host.shared.set("ram.zoom", "space");
+
+    // ---- What the stand-ins refuse, as the real programs do
+    {
+      const run1 = (prog, ...a) => spawnSync(join(UB, prog), a, { encoding: "utf8", env: { PATH: process.env.PATH, RAM_FAKE: UF } });
+      macSetup();
+      const no = (r, re, what) => assert(r.status !== 0 && re.test(r.stderr), `${what}: refused (${r.status}: ${r.stderr.trim()})`);
+      no(run1("ps", "-e", "-o", "pid="), /environment/, "ps -e (procps' every program; BSD's adds the environment)");
+      no(run1("ps", "-A", "-o", "pid=,cputimes="), /cputimes: keyword not found/, "a procps keyword (cputimes)");
+      no(run1("ps", "--no-headers", "-A", "-o", "pid="), /illegal option -- -/, "a procps option (--no-headers)");
+      no(run1("ps", "-o", "pid="), /only your terminal/, "ps without -A or -p");
+      no(run1("iostat", "-c", "2"), /only -n 0 -C -c 2 -w 1/, "iostat's other forms");
+      no(run1("vm_stat", "1"), /prints forever/, "vm_stat with an interval");
+      no(run1("sysctl", "-n", "vm.page_size"), /unknown oid 'vm.page_size'/, "an unknown sysctl");
+      assert.equal(run1("sysctl", "-n", "kern.memorystatus_vm_pressure_level").stdout, "1\n", "sysctl's memory pressure (normal)");
+      const ok = run1("ps", "-o", "lstart=", "-o", "comm=", "-p", "5120");
+      assert.deepEqual([ok.status, ok.stdout.trim()], [0, `${rawStart(P[11], 11)} /home/tester/.rustup/toolchains/stable/bin/rustc`], "ps -o lstart= -o comm= -p PID, as BSD answers it");
+      assert.equal(run1("ps", "-o", "pid=", "-p", "424242").status, 1, "ps -p of a pid that's not there: 1, nothing written");
+    }
+
+    // ---- A reading, for real through the stand-ins: a Mac's
+    macSetup();
+    {
+      const r = runSh("/bin/dash", UG.USAGE_SH, ["programs2", "0"]);
+      const p = UG.parseReading(r.stdout);
+      assert.deepEqual([r.code, p.system, p.done, p.fixed, p.cpu, p.cores, p.missing], [0, "mac", true, { memTotal: 19327352832, cores: 11 }, 34, 11, []],
+        "a Mac: iostat's second (66% idle: 34% busy), sysctl's memory and cores (asked once)");
+      // App memory (anonymous - purgeable) + wired + compressed, as Activity Monitor's "Memory Used".
+      assert.equal(p.mem.used, (364348 - 69 + 220886 + 392468) * 16384, "memory used: app memory + wired + compressed (vm_stat's pages)");
+      assert.equal(p.mem.total, 19327352832);
+      assert.equal(p.mem.pressure, 1, "and its pressure, as sysctl's kern.memorystatus_vm_pressure_level says it (1: normal)");
+      // (Each sample timed from the script's start: B a second on when iostat's second or a sleep went by before it, else at once.)
+      const times = (mode, bars) => { const q = UG.parseReading(runSh("/bin/dash", UG.USAGE_SH, [mode, "1", bars]).stdout, p.fixed); return [q.a?.t ?? null, q.b?.t ?? null]; };
+      assert.deepEqual([times("programs2", "all"), times("programs", "all"), times("programs2", "none"), times("programs", "none")],
+        [[0, 1], [null, 1], [0, 1], [null, 0]], "the samples' times: A at once; B a second on after iostat's second or programs2's sleep, at once in a programs reading with the sampler having the bars");
+      for (const [said, pressure, missing] of [["2", 2, []], ["4", 4, []], ["fail", null, ["sysctl's memory pressure"]]]) {
+        for (const d of ["now", "next"]) fs.writeFileSync(join(UF, d, "pressure"), `${said}\n`);
+        const q = UG.parseReading(runSh("/bin/dash", UG.USAGE_SH, ["bars", "1"]).stdout, p.fixed);
+        assert.deepEqual([q.mem?.pressure, q.missing], [pressure, missing], `the pressure sysctl says: ${said}`);
+      }
+      for (const d of ["now", "next"]) fs.rmSync(join(UF, d, "pressure"), { force: true });
+      assert(Number.isInteger(p.self) && p.self > 1, "the script says its own pid");
+      assert.deepEqual([p.a.procs.length, p.b.procs.length], [P.filter(x => x[3] !== null).length + 2, P.filter(x => x[4] !== null).length + 2],
+        "both samples whole (and the script's own sh and ps: ps lists them)");
+      const rustc = p.b.procs.find(x => x.pid === 5120);
+      assert.deepEqual(rustc, { pid: 5120, ppid: 5100, rss: 900000 * 1024, cpu: 40.6, start: rawStart(P[11], 11),
+        comm: "/home/tester/.rustup/toolchains/stable/bin/rustc", name: "rustc" }, "a program: its parent, memory, CPU time (40.60 s), start and name");
+      assert.equal(p.b.procs.find(x => x.pid === 701).name, "Lanternfish Helper (Renderer)", "a name with spaces and parentheses: comm's last part, whole");
+      assert.equal(p.a.procs.find(x => x.pid === 8200).start, rawStart(P[18], 18), "the first sample's lighter ps: pid, CPU time and start");
+      const bars = UG.parseReading(runSh("/bin/dash", UG.USAGE_SH, ["bars", "1"]).stdout, p.fixed);
+      assert.deepEqual([bars.cpu, bars.mem?.used, bars.fixed, bars.a, bars.b], [34, p.mem.used, null, null, null],
+        "bars (known: no sysctl again): CPU and memory, no programs");
+    }
+    // ---- busiest(): CPU per program, the terminal ones apart, the rest folded by name
+    const SHELLS = new Map([[3001, { address: "tA", where: "api \u203a tab 1" }], [3002, { address: "tB", where: "web \u203a tab 2 (build)" }]]);
+    {
+      macSetup();
+      const p = UG.parseReading(runSh("/bin/dash", UG.USAGE_SH, ["programs2", "1"]).stdout, { memTotal: 19327352832, cores: 11 });
+      const { rows, groups } = UG.busiest(p.a, p.b, 1, SHELLS, p.self);
+      assert.deepEqual(rows.map(UG.rowName), WANT_ROWS, "the 10 busiest: by CPU, then memory (the script's own sh and ps left out)");
+      const by = name => rows.find(g => UG.rowName(g) === name);
+      assert.deepEqual(rows.map(g => Math.round(g.cpu * 10) / 10), [60, 30, 12, 11, 8, 7, 6, 5, 4, 3], "each one's CPU: % of one core over the second");
+      assert.deepEqual([by("make").cpu, by("python3").cpu].map(x => Math.round(x * 1e6) / 1e6), [30, 7], "one that started since the first sample, and one whose pid was used again: all their CPU time counts");
+      assert.deepEqual(rows.map(g => g.stop), [true, true, false, false, true, true, false, true, false, false],
+        "Stop only for programs under one of your terminals' shells; never a shell itself (zsh), nor the rest");
+      assert.deepEqual([by("rustc").term?.where, by("make").term?.where, by("kiro-cli").term?.where, by("zsh").term?.where, by("eslogger").term],
+        ["api \u203a tab 1", "api \u203a tab 1", "web \u203a tab 2 (build)", "web \u203a tab 2 (build)", null], "where: the terminal's space and tab");
+      assert.deepEqual([by("rustc").key, by("Lanternfish Helper (Renderer) \u00d73").key, by("node \u00d72").key, by("node").key],
+        [`p:5120:${rawStart(P[11], 11)}`, "n:Lanternfish Helper (Renderer)", "n:node", `p:6300:${rawStart(P[13], 13)}`],
+        "keyed: a terminal's program by pid and start, the others by name (a terminal's node isn't folded with the others)");
+      const helpers = by("Lanternfish Helper (Renderer) \u00d73");
+      assert.deepEqual([helpers.n, helpers.pid, helpers.rss, Math.round(helpers.cpu)], [3, null, (210000 + 190000 + 170000) * 1024, 11],
+        "folded: how many, their CPU and memory together, no pid (Stop never acts on a fold)");
+      assert(groups.has("n:herdr-core") && groups.has("n:Finder") && !groups.has("n:sleep"), "every row there is (an ended one isn't)");
+      const self = UG.busiest(p.a, p.b, 1, SHELLS, 5100);
+      assert(!self.groups.has(`p:5120:${rawStart(P[11], 11)}`) && !self.groups.has(`p:5100:${rawStart(P[10], 10)}`),
+        "SELF and what it starts aren't counted");
+      const half = UG.busiest(p.a, p.b, 2, SHELLS, p.self);
+      assert.equal(Math.round(half.rows[0].cpu * 1e6) / 1e6, 30, "over 2 s: half the share");
+      assert.equal(UG.busiest(p.a, p.b, 1, new Map(), p.self).rows.filter(g => g.stop).length, 0, "no terminals known: nothing can be stopped");
+      // A second in which few programs used any CPU (most seconds, most programs): the busy ones first, then the rest by memory.
+      const still = UG.busiest(p.b, p.b, 1, SHELLS, p.self);
+      assert.deepEqual([still.rows.map(UG.rowName), still.rows.every(g => g.cpu === 0)], [["rustc", "Lanternfish Helper (Renderer) \u00d73", "Lanternfish",
+        "kiro-cli", "node \u00d72", "Finder", "herdr-core", "node", "eslogger", "python3"], true], "nothing used CPU (the same sample twice): the 10 biggest by memory, at 0%");
+      const few = UG.busiest({ t: 0, procs: p.b.procs.map(x => x.pid === 400 || x.pid === 8000 ? { ...x, cpu: x.cpu - 0.25 } : x) }, p.b, 1, SHELLS, p.self);
+      assert.deepEqual(few.rows.map(UG.rowName), ["eslogger", "make", "rustc", "Lanternfish Helper (Renderer) \u00d73", "Lanternfish", "kiro-cli", "node \u00d72",
+        "Finder", "herdr-core", "node"], "two used some (25% each): they first (the bigger one first), then the rest by memory");
+    }
+
+    // ---- Linux's reading, for real through /proc in a folder of this run's own
+    host.platform = "linux";
+    try {
+      linuxSetup();
+      const r = runSh("sh", UG.USAGE_SH, ["programs2", "0"]);
+      const p = UG.parseReading(r.stdout);
+      assert.deepEqual([r.code, p.system, p.done, p.fixed, p.cores, p.missing], [0, "linux", true, { page: 4096, hz: 100 }, 8, []],
+        "Linux: its page size and clock ticks (asked once), 8 cores (/proc/stat's cpuN lines)");
+      assert.equal(p.cpu, 34, "CPU: /proc/stat's busy ticks over all its ticks across the second (272 of 800)");
+      assert.deepEqual(p.mem, { used: (16777216 - 6710886) * 1024, total: 16777216 * 1024 }, "memory: MemTotal - MemAvailable");
+      assert.deepEqual([p.a?.t, p.b?.t], [12345.1, 12346.1], "each sample's time: /proc/uptime");
+      const rustc = p.b.procs.find(x => x.pid === 5120);
+      assert.deepEqual(rustc, { pid: 5120, ppid: 5100, rss: Math.round(900000 / 4) * 4096, cpu: 40.6, start: linuxStart(P[11], 11), comm: "rustc", name: "rustc" },
+        "a program from /proc/<pid>/stat: its parent, rss pages, utime + stime, its start in ticks since boot");
+      assert.equal(p.b.procs.find(x => x.pid === 9300)?.name, "a) b (c", "a name with parentheses and spaces ends at the last \") \"");
+      assert.equal(p.b.procs.find(x => x.pid === 701)?.name, "Lantern Tab", "a name with a space");
+      const { rows } = UG.busiest(p.a, p.b, p.b.t - p.a.t, SHELLS, p.self);
+      assert.deepEqual(rows.map(UG.rowName).slice(0, 6), ["rustc", "make", "eslogger", "Lantern Tab \u00d73", "kiro-cli", "python3"],
+        "the busiest the same way as a Mac's (CPU time grown over the second)");
+      assert.deepEqual(rows.slice(0, 2).map(g => Math.round(g.cpu)), [60, 30]);
+      // A program by its executable: /proc/<pid>/exe's last part (node 24 and 26 rename their main thread, which comm
+      // names: "MainThread", "node-MainThread"; a file since deleted, as Linux says it), comm where exe can't be read
+      // (another user's program); comm kept as it was for Stop's check of who a pid is.
+      linuxSetup();
+      for (const [pid, comm, exe] of [[6300, "MainThread", "/usr/local/bin/node"], [7000, "node-MainThread", "/opt/node/bin/node (deleted)"], [7001, "MainThread", null]]) {
+        const i = P.findIndex(x => x[0] === pid);
+        for (const [d, which] of [[UP, 3], [UPN, 4]]) {
+          fs.writeFileSync(join(d, String(pid), "stat"), `${procStat([...P[i].slice(0, 6), comm], i, which)}\n`);
+          if (exe) fs.symlinkSync(exe, join(d, String(pid), "exe"));
+        }
+      }
+      const byExe = UG.parseReading(runSh("sh", UG.USAGE_SH, ["programs2", "0"]).stdout);
+      assert.deepEqual([6300, 7000, 7001, 5120].map(pid => { const x = byExe.b.procs.find(q => q.pid === pid); return [x?.name, x?.comm]; }),
+        [["node", "MainThread"], ["node", "node-MainThread"], ["MainThread", "MainThread"], ["rustc", "rustc"]],
+        "a program's name by its executable (node's renamed main thread, a deleted file), comm's where exe can't be read; comm kept for Stop");
+      linuxSetup();
+      const bars = UG.parseReading(runSh("sh", UG.USAGE_SH, ["bars", "1"]).stdout, p.fixed);
+      assert.deepEqual([bars.fixed, bars.a, bars.b, bars.cpu === null], [null, null, null, false], "bars: no programs, no getconf again");
+      // Without MemAvailable (an old kernel): MemFree + Buffers + Cached.
+      fs.writeFileSync(join(UPN, "meminfo"), "MemTotal: 16777216 kB\nMemFree: 1000000 kB\nBuffers: 200000 kB\nCached: 3000000 kB\n");
+      linuxSetup();
+      fs.writeFileSync(join(UPN, "meminfo"), "MemTotal: 16777216 kB\nMemFree: 1000000 kB\nBuffers: 200000 kB\nCached: 3000000 kB\n");
+      assert.equal(UG.parseReading(runSh("sh", UG.USAGE_SH, ["bars", "1"]).stdout, p.fixed).mem.used, (16777216 - 4200000) * 1024,
+        "no MemAvailable: free, buffers and cache count as available");
+    } finally { host.platform = "macos"; }
+
+    // ---- What a reading that fails says (and nothing breaks)
+    {
+      macSetup();
+      fs.writeFileSync(join(UF, "iostat-fails"), "");
+      let p = UG.parseReading(runSh("/bin/dash", UG.USAGE_SH, ["bars", "1"]).stdout, { memTotal: 19327352832, cores: 11 });
+      assert.deepEqual([p.system, p.cpu, Boolean(p.mem), p.missing], ["mac", null, true, ["iostat's CPU"]], "iostat failed: no CPU, memory still");
+      fs.rmSync(join(UF, "iostat-fails"));
+      fs.writeFileSync(join(UF, "vm-fails"), "");
+      p = UG.parseReading(runSh("/bin/dash", UG.USAGE_SH, ["bars", "1"]).stdout, { memTotal: 19327352832, cores: 11 });
+      assert.deepEqual([p.cpu, p.mem, p.missing], [34, null, ["vm_stat's memory"]], "vm_stat failed: no memory, CPU still");
+      fs.rmSync(join(UF, "vm-fails"));
+      p = UG.parseReading(runSh("/bin/dash", UG.USAGE_SH, ["bars", "1"]).stdout, null);
+      assert.deepEqual([p.mem, p.missing], [null, ["sysctl's memory size"]], "the memory's size not known yet (sysctl not asked): no memory");
+      fs.writeFileSync(join(UF, "ps-fails"), "");
+      p = UG.parseReading(runSh("/bin/dash", UG.USAGE_SH, ["programs2", "1"]).stdout, { memTotal: 19327352832, cores: 11 });
+      assert.deepEqual([p.cpu, p.a, p.b], [34, null, null], "ps failed: the bars still, no programs");
+      fs.rmSync(join(UF, "ps-fails"));
+      assert.deepEqual(UG.parseReading("", null), { system: null, self: null, fixed: null, cpu: null, cores: null, mem: null, a: null, b: null, done: false, missing: [] },
+        "nothing said: nothing known");
+      assert.equal(UG.parseReading("@self 9\n@mac\n@cpu\ngarbage\n@b\nnot a ps line\n@mem\n@end\n", { memTotal: 1, cores: 1 }).b, null, "lines that aren't ps's: skipped");
+    }
+
+    // ---- The words, and the bars' colors at the thresholds
+    assert.deepEqual([60, 60.4, 60.5, 61, 85, 85.4, 85.5, 86, 100, null].map(UG.levelColor),
+      [null, null, "#ffb547", "#ffb547", "#ffb547", "#ffb547", "#ff5f6d", "#ff5f6d", "#ff5f6d", null],
+      "plain up to 60%, amber over 60, red over 85 (as each number rounds: 60.5 says 61%, amber)");
+    {
+      // Memory: Linux's as CPU's; a Mac's by its pressure, however full (a Mac keeps most of its memory in use).
+      const m = (system, share, pressure, extra = {}) => UG.memColor({ system, error: null, mem: { used: share, total: 100, pressure }, ...extra });
+      assert.deepEqual([m("linux", 60), m("linux", 61), m("linux", 85), m("linux", 86)], [null, "#ffb547", "#ffb547", "#ff5f6d"],
+        "Linux's memory: plain up to 60%, amber over 60, red over 85");
+      assert.deepEqual([m("mac", 95, 1), m("mac", 30, 2), m("mac", 20, 4), m("mac", 99, null), m("mac", 99, undefined)],
+        [null, "#ffb547", "#ff5f6d", null, null], "a Mac's memory by its pressure: normal plain (even at 95%), warning amber, critical red; not known: plain");
+      assert.deepEqual([UG.memColor(null), UG.memColor({ system: "mac", error: "no", mem: { used: 1, total: 1, pressure: 4 } }), UG.memColor({ system: "mac", mem: null })],
+        [null, null, null], "nothing read: no color");
+    }
+    assert.deepEqual([UG.bytesWord(312 * 1048576), UG.bytesWord(1.25 * 1073741824), UG.bytesWord(18 * 1073741824)], ["312 MB", "1.3 GB", "18 GB"]);
+    assert.deepEqual([UG.shareWord(60), UG.shareWord(9.94), UG.shareWord(8), UG.shareWord(0.4), UG.shareWord(0.01), UG.shareWord(250)],
+      ["60%", "9.9%", "8%", "0.4%", "0%", "250%"], "a program's CPU: whole from 10, a tenth below, never .0");
+    assert.deepEqual([UG.machineWord("mac", "linux"), UG.machineWord("linux", "macos"), UG.machineWord(null, "macos"), UG.machineWord(null, "linux")],
+      ["this Mac", "this computer", "this Mac", "this computer"], "the computer: the one the reading came from, else the window's (Linux: this computer, as the Monitor section and Files say it)");
+
+    // ---- The strip: the gauge, left of the clipboard's button
+    const us = view({});
+    us.size = { width: 1600, height: 74 };
+    // (This copy reads the bars by USAGE_SH, as Linux does and a Mac whose sampler can't run: a Mac's
+    // sampler has its own checks below.)
+    us.noSampler = true;
+    const usNext = () => host.waiting.at(-1);
+    const US = () => R(us, {});
+    const G = () => withId(US(), "ram-usage");
+    const rowOf = (tree, which) => withId(tree, `ram-usage-${which}`);
+    const fill = (tree, which) => withId(tree, `ram-usage-${which}-fill`);
+    const num = (tree, which) => withId(tree, `ram-usage-${which}-num`);
+    let tree = US();
+    assert.deepEqual(withId(tree, "ram-levels").kids.map(idOf), ["ram-usage", "ram-comet", "ram-clip", "ram-level-meta", "ram-level-space"],
+      "the gauge, then comet's icon (R4g: comet installed), the clipboard's button, SP\u25b8 and BP\u25b8");
+    assert.deepEqual([op(G(), "w")?.[0], op(G(), "h")?.[0], op(G(), "border")?.[0], op(G(), "border_color")?.[0]],
+      [UG.GAUGE_W.full, 26 * 1.25, 1, host.colors.input], "a box as tall as the buttons beside it, its border theirs");
+    assert.deepEqual([textOf(rowOf(tree, "cpu")), textOf(rowOf(tree, "mem"))], [["CPU", "\u2026"], ["MEM", "\u2026"]], "before the first reading: \u2026");
+    assert.equal(tip(G()), "This Mac: CPU and memory: reading\u2026 \u00b7 Click: the busiest programs  ^b u", "its hint before then, with its key");
+    // The looks at the thresholds (a reading set by hand: CPU and memory alike on Linux; a Mac's memory by its pressure).
+    const look = (cpu, memShare, missing = [], { system = "linux", pressure = null } = {}) => {
+      UG.GAUGE.reading = { at: Date.now(), system, cpu, cores: 11, mem: memShare === null ? null : { used: memShare, total: 100, pressure }, error: null, missing,
+        programs: 0 };
+      const t2 = US();
+      return ["cpu", "mem"].map(w => [textOf(num(t2, w))[0], op(num(t2, w), "text_color")?.[0], op(fill(t2, w), "bg")?.[0], op(fill(t2, w), "w")?.[0]]);
+    };
+    const W = UG.GAUGE_BAR_W, M = host.colors.muted, A = "#ffb547", RD = "#ff5f6d";
+    assert.deepEqual(look(60, 60), [["60%", M, M, W * 0.6], ["60%", M, M, W * 0.6]], "60%: plain (its fill as wide as its share)");
+    assert.deepEqual(look(61, 61), [["61%", A, A, W * 0.61], ["61%", A, A, W * 0.61]], "61%: amber");
+    assert.deepEqual(look(85, 85), [["85%", A, A, W * 0.85], ["85%", A, A, W * 0.85]], "85%: still amber");
+    assert.deepEqual(look(86, 86), [["86%", RD, RD, W * 0.86], ["86%", RD, RD, W * 0.86]], "86%: red");
+    assert.deepEqual(look(60.4, 85.6).map(x => x.slice(0, 2)), [["60%", M], ["86%", RD]], "the color goes with the number shown (60.4 is 60%, 85.6 is 86%)");
+    assert.deepEqual(look(100, 0), [["100%", RD, RD, W], ["0%", M, M, 0]], "full and empty");
+    // A Mac: CPU the same; memory by its pressure, its bar and number still how much of it is used.
+    assert.deepEqual(look(61, 83, [], { system: "mac", pressure: 1 }), [["61%", A, A, W * 0.61], ["83%", M, M, W * 0.83]],
+      "a Mac: CPU amber over 60%; memory 83% at normal pressure: plain");
+    assert.deepEqual(look(30, 70, [], { system: "mac", pressure: 2 })[1], ["70%", A, A, W * 0.7], "a Mac's memory at warning pressure: amber");
+    assert.deepEqual(look(30, 20, [], { system: "mac", pressure: 4 })[1], ["20%", RD, RD, W * 0.2], "at critical pressure: red, however little is used");
+    assert.deepEqual(look(30, 90, [], { system: "mac", pressure: null })[1], ["90%", M, M, W * 0.9], "its pressure not known: plain");
+    assert.deepEqual(look(null, null, ["iostat's CPU", "vm_stat's memory"]).map(x => [x[0], x[3]]), [["?", 0], ["?", 0]], "one that couldn't be read: ?, an empty bar");
+    assert.deepEqual(look(null, null).map(x => [x[0], x[3]]), [["\u2026", 0], ["\u2026", 0]], "one not read yet (a sampler just started): \u2026");
+    assert.deepEqual(look(null, 50, ["iostat's CPU"]).map(x => x[0]), ["?", "50%"], "each said on its own");
+    assert(!motions(US()).length, "nothing moves (no pulse: an always-on loop costs the window frames)");
+    // The hint: the computer, CPU of all its cores, memory in GB, the busiest three, the click.
+    UG.GAUGE.reading = { at: Date.now(), system: "mac", cpu: 34, cores: 11, mem: { used: 16 * 1073741824 + 0.05e9, total: 18 * 1073741824, pressure: 1 }, error: null, missing: [],
+      programs: Date.now() };
+    UG.GAUGE.rows = [{ key: "a", name: "eslogger", n: 1, cpu: 12, rss: 1 }, { key: "b", name: "kiro-cli", n: 1, cpu: 8, rss: 1 },
+      { key: "c", name: "rustc", n: 1, cpu: 6, rss: 1 }, { key: "d", name: "node", n: 2, cpu: 1, rss: 1 }];
+    assert.equal(tip(G()), "This Mac: CPU 34% of 11 cores \u00b7 memory 16 of 18 GB, pressure normal \u00b7 busiest: eslogger 12% of a core, kiro-cli 8%, rustc 6% \u00b7 Click: the busiest programs  ^b u",
+      "the hint, as agreed (a Mac's memory with its pressure, in words)");
+    for (const [pressure, word] of [[2, "warning"], [4, "critical"]]) {
+      UG.GAUGE.reading = { ...UG.GAUGE.reading, mem: { ...UG.GAUGE.reading.mem, pressure } };
+      assert(tip(G()).includes(` \u00b7 memory 16 of 18 GB, pressure ${word} \u00b7 `), `pressure ${pressure}: "${word}" (${tip(G())})`);
+    }
+    UG.GAUGE.reading = { ...UG.GAUGE.reading, mem: { ...UG.GAUGE.reading.mem, pressure: 1 } };
+    // (Under the pointer: the strip drawn again with it there, as the hint list's change draws every copy.)
+    const hovered = async () => {
+      G().handlers.on_hover(true, cx); US(); await settle();
+      const h = (host.shared.get("ram.hint") ?? []).find(x => x.id === "ram-usage");
+      G().handlers.on_hover(false, cx);
+      return h ? `${h.text}  ${h.key}` : null;
+    };
+    tick(6001);
+    assert.equal(await hovered(), "This Mac (read 6 s ago): CPU 34% of 11 cores \u00b7 memory 16 of 18 GB, pressure normal \u00b7 busiest: reading\u2026 \u00b7 Click: the busiest programs  ^b u",
+      "an old reading says how old; its busiest are gone (they're only said fresh), reading\u2026 under the pointer");
+    assert.equal(tip(G()), "This Mac (read 6 s ago): CPU 34% of 11 cores \u00b7 memory 16 of 18 GB, pressure normal \u00b7 Click: the busiest programs  ^b u",
+      "(drawn with the pointer away: no busiest)");
+    UG.GAUGE.reading = { ...UG.GAUGE.reading, at: Date.now(), system: "linux", cpu: null, missing: ["/proc/stat's CPU"], programs: 0 };
+    assert.equal(await hovered(), "This computer: CPU ? \u00b7 memory 16 of 18 GB \u00b7 busiest: reading\u2026 \u00b7 couldn't read /proc/stat's CPU \u00b7 Click: the busiest programs  ^b u",
+      "Linux: this computer (no pressure in its words); what couldn't be read is said");
+    UG.GAUGE.reading = { at: Date.now(), system: null, cpu: null, cores: null, mem: null, error: "sh: no such file", missing: [], programs: 0 };
+    assert.deepEqual([textOf(num(US(), "cpu"))[0], tip(G())], ["?", "This Mac: CPU and memory couldn't be read (sh: no such file) \u00b7 Click: the busiest programs  ^b u"],
+      "a reading that failed: ? on both, and why");
+    Object.assign(UG.GAUGE, { reading: null, rows: [], groups: new Map() });
+
+    // ---- The pace: a reading every 2 s while the window is in front; none while it's behind
+    usageRuns.length = 0;
+    macSetup();
+    const job = () => us.usageJob(cx);
+    US();
+    us.ticks.stop();
+    let next = job();
+    assert.deepEqual([usageRuns.length, usageRuns[0]?.shell, usageRuns[0]?.mode, usageRuns[0]?.known, usageRuns[0]?.opts?.timeout],
+      [1, "/bin/dash", "bars", "0", 15000], "drawn, active: a reading at once (the bars; a Mac's by dash; the fixed numbers not known yet)");
+    assert(us.usageBusy, "(on its way)");
+    assert.equal(job(), Infinity, "while one is on its way, no other (its landing wakes the timer)");
+    await settle();
+    assert.deepEqual([us.usageBusy, UG.GAUGE.reading?.cpu, UG.GAUGE.reading?.system, UG.GAUGE.seq > 0, us.usageFixed], [false, 34, "mac", true,
+      { memTotal: 19327352832, cores: 11 }], "landed: every copy can read it (GAUGE)");
+    const wake = (host.wakes ?? []).filter(t => t.name === "strip" && !t.dead).at(-1);
+    assert(wake && Math.abs(wake.at - (us.usageAt + UG.USAGE_MS)) <= 1, "its landing made the strip's timer for the next (2 s after this one began)");
+    next = job();
+    assert.deepEqual([usageRuns.length, next], [1, us.usageAt + 2000], "not again before 2 s are up: due then");
+    tick(1999); job();
+    assert.equal(usageRuns.length, 1, "1.999 s on: not yet");
+    tick(1); job(); await settle();
+    assert.deepEqual([usageRuns.length, usageRuns[1].known, usageRuns[1].mode], [2, "1", "bars"], "2 s on: the next (the fixed numbers known now)");
+    host.active = false;
+    tick(5000);
+    assert.equal(job(), Infinity, "the window behind: nothing read, nothing due");
+    assert.equal(usageRuns.length, 2, "(none)");
+    {
+      // The tick doesn't wake while behind; drawn as the window comes back, it reads at once.
+      host.active = true;
+      us.ticks.stop();
+      US();
+      const t = (host.wakes ?? []).filter(x => x.name === "strip" && !x.dead).at(-1);
+      assert(t && t.ms <= 50, "back in front: the strip drawn (it reads the window), its timer soon");
+      us.tick(cx); await settle();
+      assert.equal(usageRuns.length, 3, "and its tick reads at once");
+    }
+
+    // ---- The programs only while someone looks: the pointer on the gauge, the window open
+    tick(2000); job(); await settle();
+    assert.equal(usageRuns.at(-1).mode, "bars", "nobody looking: the bars only (a Mac's ps costs 20 to 40 ms of CPU)");
+    tick(500);
+    macSetup();
+    G().handlers.on_hover(true, cx);
+    assert(us.usageSoon, "the pointer on the gauge: the programs wanted now");
+    job(); await settle();
+    assert.equal(usageRuns.at(-1).mode, "programs2", "read at once, with a first sample of their own (no baseline yet)");
+    assert.deepEqual(UG.GAUGE.rows.map(UG.rowName), WANT_ROWS, "the busiest, in GAUGE");
+    assert.equal(UG.GAUGE.reading.programs, Date.now(), "(read now)");
+    assert.equal(tip(G()).split(" \u00b7 ").slice(2).join(" \u00b7 "), "busiest: rustc 60% of a core, make 30%, eslogger 12% \u00b7 Click: the busiest programs  ^b u",
+      "the hint names the busiest three");
+    G().handlers.on_hover(true, cx);
+    macLater(2, "next");
+    tick(2000); job(); await settle();
+    assert.equal(usageRuns.at(-1).mode, "programs", "2 s on, still looking: one sample, against the last (at most 3.5 s old)");
+    {
+      // Consecutive readings: a Mac's samples timed by when each reading began (B after iostat's second both times: 2 s apart).
+      assert.deepEqual(UG.GAUGE.rows.map(g => Math.round(g.cpu * 10) / 10), [60, 30, 12, 11, 8, 7, 6, 5, 4, 3],
+        "the second reading: each one's CPU time grown over the 2 s since the last sample");
+    }
+    G().handlers.on_hover(false, cx);
+    tick(2000); job(); await settle();
+    assert.equal(usageRuns.at(-1).mode, "bars", "the pointer gone: the bars only again");
+    tick(2000);
+    G().handlers.on_hover(true, cx); job(); await settle();
+    assert.equal(usageRuns.at(-1).mode, "programs2", "looking again, the last programs 4 s old: a first sample of their own again");
+    G().handlers.on_hover(false, cx);
+    {
+      // A reading of the bars on its way as the pointer comes: the programs right after it lands.
+      tick(2000); job();
+      assert.equal(usageRuns.at(-1).mode, "bars");
+      G().handlers.on_hover(true, cx);
+      const n = usageRuns.length;
+      job();
+      assert.equal(usageRuns.length, n, "(not two at once)");
+      us.ticks.stop();
+      await settle();
+      const t = (host.wakes ?? []).filter(x => x.name === "strip" && !x.dead).at(-1);
+      assert(t && t.at <= Date.now(), "the bars landed: its timer at once, for the programs");
+      job(); await settle();
+      assert.equal(usageRuns.at(-1).mode, "programs", "the programs then (the last ones 2 s old)");
+      G().handlers.on_hover(false, cx);
+    }
+    {
+      // The pointer back on within 2 s of a programs reading: none read again at once (they're fresh), the next at its pace.
+      tick(2000); G().handlers.on_hover(true, cx); job(); await settle();
+      assert.notEqual(usageRuns.at(-1).mode, "bars", "(the programs, the pointer on)");
+      G().handlers.on_hover(false, cx);
+      tick(500);
+      const n = usageRuns.length;
+      G().handlers.on_hover(true, cx);
+      assert(!us.usageSoon, "the pointer back on half a second after the programs were read: not read again at once");
+      job(); await settle();
+      assert.equal(usageRuns.length, n, "(none)");
+      tick(1500); job(); await settle();
+      assert.deepEqual([usageRuns.length, usageRuns.at(-1).mode], [n + 1, "programs"], "the next at its pace, 2 s after the last, against it");
+      G().handlers.on_hover(false, cx);
+    }
+    // A strip whose gauge isn't drawn isn't drawn again for a reading; one whose numbers didn't change neither.
+    {
+      let drawn = 0;
+      const seeing = { ...cx, notify: () => { drawn++; }, spawn: fn => { const p = fn(seeing); if (p?.then) p.catch(e => host.errors.push(e)); return { cancel() {} }; } };
+      tick(2000); US(); us.usageJob(seeing); await settle();
+      const first = drawn;
+      tick(2000); US(); us.usageJob(seeing); await settle();
+      assert.deepEqual([first, drawn - first], [0, 0], "the same numbers: not drawn again");
+      macSetup({ idle: 20 });
+      tick(2000); us.usageJob(seeing); await settle();
+      assert.equal(drawn, 1, "new numbers (80%): drawn again once");
+      macSetup();
+    }
+    // Under the pointer the strip is drawn again as the busiest come, its numbers the same: its hint has them.
+    {
+      let drawn = 0;
+      const seeing = { ...cx, notify: () => { drawn++; }, spawn: fn => { const p = fn(seeing); if (p?.then) p.catch(e => host.errors.push(e)); return { cancel() {} }; } };
+      tick(2000); US(); us.usageJob(seeing); await settle();
+      assert.equal(usageRuns.at(-1).mode, "bars", "(the bars, nobody looking)");
+      const was = drawn;
+      G().handlers.on_hover(true, cx); US();
+      us.usageJob(seeing); await settle();
+      assert.deepEqual([usageRuns.at(-1).mode !== "bars", drawn - was], [true, 1],
+        "the pointer on the gauge, the busiest come (its numbers the same): the strip drawn again, once, for its hint");
+      G().handlers.on_hover(false, cx);
+    }
+
+    // ---- Failures, through the strip
+    {
+      // An exec that took too long (a loaded machine): said, and dash kept.
+      usageAnswer = () => { throw new Error("/bin/dash took longer than 15 s and was stopped"); };
+      tick(2000); job(); await settle();
+      assert.deepEqual([UG.GAUGE.reading.error, Boolean(us.noDash), textOf(num(US(), "cpu"))[0]], ["/bin/dash took longer than 15 s and was stopped", false, "?"],
+        "an exec that took too long: the gauge says ? and its hint why; dash kept (only one that can't start makes it sh)");
+      tick(2000); job(); await settle();
+      assert.equal(usageRuns.at(-1).shell, "/bin/dash", "(the next reading by dash still)");
+      usageAnswer = () => { throw new Error("cannot run /bin/dash: No such file or directory (os error 2)"); };
+      tick(2000); job(); await settle();
+      assert.deepEqual([UG.GAUGE.reading.error, us.noDash, textOf(num(US(), "cpu"))[0]], ["cannot run /bin/dash: No such file or directory (os error 2)", true, "?"],
+        "dash couldn't start (Herdr's \"cannot run\"): the gauge says ? and why; sh from now on");
+      usageAnswer = null;
+      tick(2000); job(); await settle();
+      assert.deepEqual([usageRuns.at(-1).shell, UG.GAUGE.reading.error, UG.GAUGE.reading.cpu], ["sh", null, 34], "the next reading by sh, and it works");
+      us.noDash = false;
+      usageAnswer = () => ({ code: 1, stdout: "", stderr: "/bin/dash: 1: iostat: not found\n" });
+      tick(2000); job(); await settle();
+      assert.equal(UG.GAUGE.reading.error, "/bin/dash: 1: iostat: not found", "nothing read: what sh said");
+      usageAnswer = null;
+      fs.writeFileSync(join(UF, "ps-fails"), "");
+      tick(2000);
+      G().handlers.on_hover(true, cx); job(); await settle();
+      assert.deepEqual([UG.GAUGE.rows.length, UG.GAUGE.reading.missing, UG.GAUGE.reading.cpu], [[].length, ["ps's programs"], 34],
+        "ps failed: no rows, said so; the bars still read");
+      assert(tip(G()).includes("couldn't read ps's programs"), tip(G()));
+      G().handlers.on_hover(true, cx);   // (tip() left it: the pointer back on)
+      fs.rmSync(join(UF, "ps-fails"));
+      tick(2000); job(); await settle();
+      assert.equal(UG.GAUGE.rows.length, 10, "and back the next time");
+      G().handlers.on_hover(false, cx);
+    }
+
+    // ---- A Mac's bars from its sampler: iostat and vm_stat left running while the window is in front
+    {
+      // Their files as they grow: iostat's lines (the first since the computer started), vm_stat's rows.
+      const IOS = (n, again = false) => ["      cpu    load average", " us sy id   1m   5m   15m", " 13  9 78  2.51 3.01 3.46",
+        ...Array.from({ length: n }, (_, i) => [...(again && i === n - 1 ? ["      cpu    load average", " us sy id   1m   5m   15m"] : []),
+          `${String(10 + i).padStart(3)}  5 ${String(85 - i).padStart(2)}  2.55 3.01 3.46`]).flat()].join("\n") + "\n";
+      const NAMES = "    free   active   specul inactive throttle    wired  prgable   faults     copy    0fill reactive   purged file-backed anonymous cmprssed cmprssor  dcomprs   comprs  pageins  pageout  swapins swapouts";
+      const vmRow = (anon, purge, wired, comp) => `    3800   213387    17868   194052        0 ${String(wired).padStart(8)} ${String(purge).padStart(8)}   24371M 1750361K   10323M 3704141K  355981K      156147 ${String(anon).padStart(9)}  2187942 ${String(comp).padStart(8)} 5484465K 6147180K  433435K 10195163 46494390 56408286`;
+      const VMI = (...rows) => ["Mach Virtual Memory Statistics: (page size of 16384 bytes)", NAMES, ...rows].join("\n") + "\n";
+      const MEMSIZE = 19327352832;
+      assert.deepEqual([UG.parseSamples(IOS(0), "", MEMSIZE).cpu, UG.parseSamples(IOS(0), "", MEMSIZE).rows], [null, 1], "iostat's first line is since the computer started: no CPU yet");
+      assert.deepEqual([UG.parseSamples(IOS(1), "", MEMSIZE).cpu, UG.parseSamples(IOS(3), "", MEMSIZE).cpu, UG.parseSamples(IOS(3), "", MEMSIZE).rows], [15, 17, 4],
+        "then each line's idle: CPU is the rest (its newest line)");
+      assert.equal(UG.parseSamples(IOS(4, true), "", MEMSIZE).cpu, 18, "its header again among the lines: still the newest");
+      assert.deepEqual([UG.parseSamples(IOS(1) + " 50  5 4", "", MEMSIZE).cpu, UG.parseSamples(IOS(1) + " 50  5 4", "", MEMSIZE).rows], [15, 2],
+        "a line still being written (no line end yet): not counted");
+      const vm1 = UG.parseSamples("", VMI(vmRow(364348, 69, 220886, 392468)), MEMSIZE).mem;
+      assert.deepEqual(vm1, { used: (364348 - 69 + 220886 + 392468) * 16384, total: MEMSIZE, pressure: null }, "vm_stat's row, by its columns' names: app + wired + compressed");
+      const vm2 = UG.parseSamples("", VMI(vmRow(364348, 69, 220886, 392468), NAMES, vmRow(300000, 0, 200000, 100000)), MEMSIZE).mem;
+      assert.equal(vm2.used, 600000 * 16384, "its newest row (its header again before it)");
+      assert.equal(UG.parseSamples("", VMI(vmRow(300000, 0, 200000, 100000)) + "    3800   2133", MEMSIZE).mem.used, 600000 * 16384,
+        "a row still being written: the whole one before it");
+      assert.equal(UG.parseSamples("", VMI(vmRow(300000, 0, 200000, 100000), NAMES), MEMSIZE).mem.used, 600000 * 16384,
+        "its header again as its newest line: the row before it");
+      assert.equal(UG.parseSamples("", VMI(vmRow("29K", 0, 0, 0)), MEMSIZE).mem.used, 29000 * 16384, "a big number, as vm_stat shortens it (K)");
+      assert.equal(UG.parseSamples("", VMI(vmRow(9999999, 0, 9999999, 0)), MEMSIZE).mem.used, MEMSIZE, "never more than all of it");
+      assert.deepEqual([UG.parseSamples("", VMI(), MEMSIZE).mem, UG.parseSamples("", VMI(vmRow(1, 0, 1, 1)), null).mem, UG.parseSamples(null, null, MEMSIZE)],
+        [null, null, { cpu: null, rows: 0, said: null, mem: null, pressureLost: false }], "no row, no memory size, no files: nothing");
+      // The memory's pressure: the sampler's sysctl after every other row of vm_stat's ("pressure N"), its newest whole line.
+      const row1 = vmRow(364348, 69, 220886, 392468);
+      assert.deepEqual([UG.parseSamples("", VMI(row1, "pressure 1"), MEMSIZE).mem.pressure, UG.parseSamples("", VMI(row1, "pressure 1", row1, row1, "pressure 2"), MEMSIZE).mem.pressure,
+        UG.parseSamples("", VMI(row1, "pressure 4", row1) + "pressure ", MEMSIZE).mem.pressure], [1, 2, 4],
+        "its pressure: the newest whole pressure line (one still being written: the one before it)");
+      const lost = UG.parseSamples("", VMI(row1, "pressure 1", row1, "pressure sysctl: unknown oid 'kern.memorystatus_vm_pressure_level'"), MEMSIZE);
+      assert.deepEqual([lost.mem.pressure, lost.pressureLost, Boolean(lost.mem.used)], [null, true, true], "sysctl answered something else: not known, said so; the memory still");
+      // What the CPU file says when iostat couldn't run (sh's word for it, in place of its lines): no iostat.
+      assert.deepEqual(["sh: iostat: not found\n", IOS(0), "      cpu    load average\n", "      cpu    load average\n us sy", "", "sh: iostat: not fou"]
+        .map(text => UG.parseSamples(text, "", MEMSIZE).said), ["sh: iostat: not found", null, null, null, null, null],
+        "an error in the CPU file: said; iostat's lines, a header still being written, nothing yet, a word still being written: not");
+
+      // The strip's copy with its sampler (stand-in answers; files from the test).
+      const sm = view({});
+      sm.size = { width: 1600, height: 74 };
+      const SM = () => R(sm, {});
+      const DIRS = ["/tmp/ram-gauge.AbC123", "/tmp/ram-gauge.DeF456", "/tmp/ram-gauge.GhI789", "/tmp/ram-gauge.JkL012"];
+      let nextDir = 0, sampleAnswer = null, iostatMissing = false, startCpu = null;
+      const sampleRuns = [], files = new Map();
+      const before = host.execHook;
+      host.execHook = (command, args, opts) => {
+        if (args?.[0] === "-c" && args[1] === UG.SAMPLE_SH) {
+          sampleRuns.push({ shell: command, args: args.slice(3) });
+          if (sampleAnswer) return sampleAnswer(command, args);
+          if (args[5] === "stop") return { code: 0, stdout: "", stderr: "" };
+          const d = DIRS[nextDir++ % DIRS.length];
+          files.set(`${d}/cpu`, iostatMissing ? "sh: iostat: not found\n" : startCpu ?? IOS(0)); files.set(`${d}/mem`, VMI(row1, "pressure 1"));
+          return { code: 0, stdout: `${4242 + nextDir}\n${d}\n${MEMSIZE}\n11\n`, stderr: "" };
+        }
+        return before(command, args, opts);
+      };
+      host.readHook = path => path.startsWith("/tmp/ram-gauge.") ? (files.has(path) ? files.get(path) : null) : undefined;
+      try {
+        Object.assign(UG.GAUGE, { reading: null, rows: [], groups: new Map() });
+        const runs0 = usageRuns.length;
+        const smJob = () => sm.usageJob(cx);
+        SM(); sm.ticks.stop();
+        smJob(); await settle();
+        assert.deepEqual(sampleRuns.map(r => [r.shell, ...r.args]), [["/bin/dash", "", "", "", "sweep"]],
+          "the window in front: a sampler started (by dash; the first one of the copy sweeps away old folders)");
+        assert.deepEqual([usageRuns.length - runs0, sm.sampler?.pid, sm.sampler?.dir], [0, 4243, DIRS[0]], "its group and folder kept; no reading by exec for the bars");
+        assert.deepEqual([UG.GAUGE.reading?.system, UG.GAUGE.reading?.cpu, UG.GAUGE.reading?.mem?.used, UG.GAUGE.reading?.cores, UG.GAUGE.reading?.missing],
+          ["mac", null, (364348 - 69 + 220886 + 392468) * 16384, 11, []], "its files read: memory at once, CPU not yet (one line, since the start)");
+        assert.deepEqual([textOf(withId(SM(), "ram-usage-cpu-num"))[0], textOf(withId(SM(), "ram-usage-mem-num"))[0]], ["\u2026", "83%"],
+          "the gauge: \u2026 for CPU until its first two seconds are in (never ?), memory now");
+        assert.deepEqual([UG.GAUGE.reading.mem.pressure, op(withId(SM(), "ram-usage-mem-num"), "text_color")?.[0], op(withId(SM(), "ram-usage-mem-fill"), "bg")?.[0]],
+          [1, host.colors.muted, host.colors.muted], "its pressure from the sampler's file (normal): 83% of the memory in use, and plain");
+        files.set(`${DIRS[0]}/cpu`, IOS(1));
+        tick(2000); smJob(); await settle();
+        assert.deepEqual([sampleRuns.length, usageRuns.length - runs0, UG.GAUGE.reading.cpu], [1, 0, 15], "2 s on: the same sampler, its newest line (85% idle: 15%)");
+        {
+          // The memory's color follows its pressure, and a change of pressure alone draws the strip again.
+          let drawn = 0;
+          const seeing = { ...cx, notify: () => { drawn++; }, spawn: fn => { const p = fn(seeing); if (p?.then) p.catch(e => host.errors.push(e)); return { cancel() {} }; } };
+          for (const [pressure, color, word] of [[2, "#ffb547", "warning"], [4, "#ff5f6d", "critical"], [1, host.colors.muted, "normal"]]) {
+            SM();
+            const was = drawn;
+            files.set(`${DIRS[0]}/mem`, VMI(row1, "pressure 1", row1, row1, `pressure ${pressure}`));
+            tick(2000); sm.usageJob(seeing); await settle();
+            const t2 = SM();
+            assert.deepEqual([drawn - was, textOf(withId(t2, "ram-usage-mem-num"))[0], op(withId(t2, "ram-usage-mem-num"), "text_color")?.[0],
+              op(withId(t2, "ram-usage-mem-fill"), "bg")?.[0]], [1, "83%", color, color], `pressure ${pressure} (${word}): drawn again, the memory bar ${word === "normal" ? "plain" : "colored"}`);
+            assert(UG.gaugeWords(UG.GAUGE.reading, [], "macos", Date.now()).includes(`memory 14.9 of 18 GB, pressure ${word}`), `the hint: pressure ${word}`);
+          }
+          // sysctl answering something else: the pressure not known, said so; the bar plain.
+          files.set(`${DIRS[0]}/mem`, VMI(row1, "pressure 1", row1, "pressure sysctl: unknown oid 'kern.memorystatus_vm_pressure_level'"));
+          tick(2000); sm.usageJob(seeing); await settle();
+          assert.deepEqual([UG.GAUGE.reading.mem.pressure, UG.GAUGE.reading.missing, op(withId(SM(), "ram-usage-mem-num"), "text_color")?.[0]],
+            [null, ["sysctl's memory pressure"], host.colors.muted], "a pressure sysctl couldn't read: not known, plain");
+          assert(UG.gaugeWords(UG.GAUGE.reading, [], "macos", Date.now()).includes("memory 14.9 of 18 GB \u00b7 couldn't read sysctl's memory pressure \u00b7 "),
+            UG.gaugeWords(UG.GAUGE.reading, [], "macos", Date.now()));
+          files.set(`${DIRS[0]}/mem`, VMI(row1, "pressure 1"));
+        }
+        // A sampler just started keeps the last numbers until its first two seconds are in.
+        // While someone looks: the programs by USAGE_SH, without the bars (the sampler has them).
+        macSetup();
+        withId(SM(), "ram-usage").handlers.on_hover(true, cx);
+        files.set(`${DIRS[0]}/cpu`, IOS(2));
+        smJob(); await settle();
+        assert.deepEqual([usageRuns.length - runs0, usageRuns.at(-1).mode, usageRuns.at(-1).bars, UG.GAUGE.reading.cpu, UG.GAUGE.rows.map(UG.rowName)],
+          [1, "programs2", "none", 16, WANT_ROWS], "looking: ps by USAGE_SH (programs only, its second a sleep), the bars from the sampler");
+        // 2 s on, still looking: one sample, taken at once (no sleep, no iostat), against the first reading's second
+        // sample a second before it: each program's share as it is (a program on 60% of a core still 60%, not half).
+        macLater(1);
+        files.set(`${DIRS[0]}/cpu`, IOS(3));
+        tick(2000); smJob(); await settle();
+        assert.deepEqual([usageRuns.at(-1).mode, usageRuns.at(-1).bars, UG.GAUGE.rows.map(UG.rowName), UG.GAUGE.rows.map(g => Math.round(g.cpu * 10) / 10)],
+          ["programs", "none", WANT_ROWS, [60, 30, 12, 11, 8, 7, 6, 5, 4, 3]],
+          "the second reading's numbers: each one's CPU time grown over the second since the last sample (not over 2 s)");
+        macLater(3);
+        files.set(`${DIRS[0]}/cpu`, IOS(4));
+        tick(2000); smJob(); await settle();
+        assert.deepEqual([usageRuns.at(-1).mode, UG.GAUGE.rows.map(g => Math.round(g.cpu * 10) / 10)], ["programs", [60, 30, 12, 11, 8, 7, 6, 5, 4, 3]],
+          "and the next, 2 s on: 2 s of growth over 2 s");
+        withId(SM(), "ram-usage").handlers.on_hover(false, cx);
+        // Its 31 samples done (a minute): another one at once, the one before stopped and its folder removed.
+        files.set(`${DIRS[0]}/cpu`, IOS(UG.SAMPLES - 1));
+        tick(2000); smJob(); await settle();
+        assert.deepEqual([sampleRuns.slice(1).map(r => r.args), sm.sampler.dir, UG.GAUGE.reading.cpu], [[["4243", DIRS[0], "", ""]], DIRS[1], 100 - (85 - (UG.SAMPLES - 2))],
+          "all its samples in: a new one at once (the old one's group and folder given: stopped, its folder removed); this reading shows its last sample");
+        tick(2000); smJob(); await settle();
+        assert.deepEqual([sampleRuns.length, sm.sampler.dir, UG.GAUGE.reading.cpu], [2, DIRS[1], 100 - (85 - (UG.SAMPLES - 2))],
+          "the new one's files; the last CPU kept until its own is in");
+        // One whose file gains no line for SAMPLER_STALE (killed, asleep): another.
+        files.set(`${DIRS[1]}/cpu`, IOS(1));
+        tick(2000); smJob(); await settle();
+        const lineAt = Date.now();
+        tick(UG.SAMPLER_STALE - 2000); smJob(); await settle();
+        assert.equal(sampleRuns.length, 2, `(${(UG.SAMPLER_STALE - 2000) / 1000} s since its last new line: not yet)`);
+        assert.deepEqual([UG.GAUGE.reading.at, UG.gaugeWords(UG.GAUGE.reading, [], "macos", Date.now()).split(":")[0]],
+          [lineAt, `This Mac (read ${(UG.SAMPLER_STALE - 2000) / 1000} s ago)`], "meanwhile its numbers are as old as its newest line, and the hint says so");
+        tick(2001); smJob(); await settle();
+        assert.deepEqual(sampleRuns.at(-1).args, ["4244", DIRS[1], "", ""], `no new line for over ${UG.SAMPLER_STALE / 1000} s: a new one`);
+        // The window behind: stopped, at once; nothing read meanwhile.
+        host.active = false;
+        tick(2000); smJob(); await settle();
+        assert.deepEqual([sampleRuns.at(-1).args, sm.sampler], [["4245", DIRS[2], "stop"], null], "the window behind: its sampler stopped (group, folder, stop)");
+        const n = sampleRuns.length;
+        tick(4000); smJob(); await settle();
+        assert.equal(sampleRuns.length, n, "nothing more while it's behind");
+        host.active = true;
+        tick(10); smJob(); await settle();
+        assert.deepEqual(sampleRuns.at(-1).args, ["", "", "", ""], "in front again: a new one (nothing to sweep any more)");
+        // A reading on its way as the window goes behind (the sampler it read, or one it started): the
+        // tick its landing wakes stops it.
+        tick(2000); smJob(); host.active = false; await settle();
+        const woke = (host.wakes ?? []).filter(x => x.name === "strip" && !x.dead && x.at <= Date.now() + UG.USAGE_MS).length;
+        assert.deepEqual([Boolean(sm.sampler), woke > 0], [true, true], "(as it lands: still running, the timer woken for 2 s on at the latest)");
+        tick(2000); smJob(); await settle();
+        assert.deepEqual([sampleRuns.at(-1).args.at(-1), sm.sampler], ["stop", null], "gone behind while reading: the tick after it lands stops it");
+        host.active = true;
+        tick(2000); smJob(); await settle();
+        // The copy closing (a reload, another layout): its sampler goes with it.
+        const live = sm.sampler;
+        host.props = {}; await sm.close(); await settle();
+        assert.deepEqual([sampleRuns.at(-1).args, sm.sampler], [[String(live.pid), live.dir, "stop"], null], "the strip's copy closing: its sampler stopped");
+        // One whose CPU file says iostat couldn't run: this copy reads the bars itself from then on.
+        const sm2 = view({});
+        sm2.size = { width: 1600, height: 74 };
+        R(sm2, {}); sm2.ticks.stop();
+        const startN = sampleRuns.length;
+        iostatMissing = true;
+        sm2.usageJob(cx); await settle();
+        iostatMissing = false;
+        assert.deepEqual([sm2.noSampler, sampleRuns.slice(startN).map(r => r.args.at(-1)), usageRuns.at(-1).bars], [true, ["sweep", "stop"], "all"],
+          "a sampler whose CPU file says iostat couldn't run (sh's words in place of its lines): stopped at once; this reading reads the bars itself");
+        tick(2000); sm2.usageJob(cx); await settle();
+        assert.deepEqual([sampleRuns.length - startN, usageRuns.at(-1).bars], [2, "all"], "and from then on: no sampler, the bars by USAGE_SH");
+        // A sampler that can't start (nothing said): the same.
+        const sm3 = view({});
+        sm3.size = { width: 1600, height: 74 };
+        R(sm3, {}); sm3.ticks.stop();
+        sampleAnswer = () => ({ code: 1, stdout: "", stderr: "mktemp: mkdir failed" });
+        const u0 = usageRuns.length;
+        sm3.usageJob(cx); await settle();
+        assert.deepEqual([sm3.noSampler, usageRuns.length - u0, usageRuns.at(-1).bars], [true, 1, "all"], "it couldn't start: this reading reads the bars itself");
+        // dash couldn't start (Herdr says "cannot run /bin/dash: …"): sh, the next time.
+        const sm4 = view({});
+        sm4.size = { width: 1600, height: 74 };
+        R(sm4, {}); sm4.ticks.stop();
+        sampleAnswer = command => { if (command === "/bin/dash") throw new Error("cannot run /bin/dash: No such file or directory (os error 2)"); return null; };
+        sm4.usageJob(cx); await settle();
+        sampleAnswer = null;
+        tick(2000); sm4.usageJob(cx); await settle();
+        assert.deepEqual([sm4.noDash, sm4.noSampler, sampleRuns.at(-1).shell, Boolean(sm4.sampler)], [true, undefined, "sh", true], "dash missing: the sampler by sh");
+        host.props = {}; await sm4.close(); await settle();
+        // Its start took too long (a loaded machine): dash kept, and the sampler tried again the next time.
+        const sm5 = view({});
+        sm5.size = { width: 1600, height: 74 };
+        R(sm5, {}); sm5.ticks.stop();
+        sampleAnswer = command => { throw new Error(`${command} took longer than 15 s and was stopped`); };
+        const n5 = sampleRuns.length;
+        sm5.usageJob(cx); await settle();
+        sampleAnswer = null;
+        tick(2000); sm5.usageJob(cx); await settle();
+        assert.deepEqual([Boolean(sm5.noDash), Boolean(sm5.noSampler), sampleRuns.slice(n5).map(r => r.shell), Boolean(sm5.sampler)], [false, false, ["/bin/dash", "/bin/dash"], true],
+          "a start that took too long: dash and the sampler kept, started again the next time");
+        host.props = {}; await sm5.close(); await settle();
+        // A look that comes late (the Mac asleep since its start): what the sampler wrote meanwhile decides, never the time.
+        const sm6 = view({});
+        sm6.size = { width: 1600, height: 74 };
+        R(sm6, {}); sm6.ticks.stop();
+        startCpu = "";
+        const n6 = sampleRuns.length;
+        sm6.usageJob(cx); await settle();
+        startCpu = null;
+        const dir6 = sm6.sampler?.dir;
+        assert.deepEqual([sm6.sampler?.rows, Boolean(sm6.noSampler)], [0, false], "(its first look came before iostat's first line)");
+        files.set(`${dir6}/cpu`, IOS(3));
+        tick(UG.SAMPLER_STALE + 5000); sm6.usageJob(cx); await settle();
+        assert.deepEqual([Boolean(sm6.noSampler), sampleRuns.length - n6, sm6.sampler?.dir, sm6.sampler?.rows, UG.GAUGE.reading.cpu], [false, 1, dir6, 4, 17],
+          "looked at 20 s on, its lines there: the same sampler goes on (neither switched off for the copy's life nor started again)");
+        host.props = {}; await sm6.close(); await settle();
+        // One that wrote nothing at all for that long: another started, never switched off.
+        const sm7 = view({});
+        sm7.size = { width: 1600, height: 74 };
+        R(sm7, {}); sm7.ticks.stop();
+        startCpu = "";
+        const n7 = sampleRuns.length;
+        sm7.usageJob(cx); await settle();
+        const first7 = sm7.sampler;
+        tick(UG.SAMPLER_STALE + 5000); sm7.usageJob(cx); await settle();
+        startCpu = null;
+        assert.deepEqual([Boolean(sm7.noSampler), sampleRuns.slice(n7).map(r => r.args), Boolean(sm7.sampler) && sm7.sampler !== first7],
+          [false, [["", "", "", "sweep"], [String(first7.pid), first7.dir, "", ""]], true],
+          "no line at all for over 15 s: the one there stopped, another started (no iostat is only what its file says)");
+        host.props = {}; await sm7.close(); await settle();
+        // The copy closing (a reload) while its sampler starts: the one it starts is stopped once it's there, not left running its minute.
+        const sm8 = view({});
+        sm8.size = { width: 1600, height: 74 };
+        R(sm8, {}); sm8.ticks.stop();
+        let release = null;
+        sampleAnswer = (_command, args) => args[5] === "stop" ? { code: 0, stdout: "", stderr: "" }
+          : new Promise(res => { release = () => res({ code: 0, stdout: `4400\n/tmp/ram-gauge.MnO345\n${MEMSIZE}\n11\n`, stderr: "" }); });
+        const n8 = sampleRuns.length;
+        sm8.usageJob(cx); await settle();
+        assert(release, "(its start on its way)");
+        host.props = {};
+        const closing = sm8.close();
+        release(); await closing; await settle();
+        sampleAnswer = null;
+        assert.deepEqual([sampleRuns.slice(n8).map(r => r.args), sm8.sampler], [[["", "", "", "sweep"], ["4400", "/tmp/ram-gauge.MnO345", "stop"]], null],
+          "closed while its sampler started: stopped (its group, its folder) once its start says them");
+        // The copy closing while a reading reads its sampler's files, the sampler due to be started again: it's
+        // stopped, and none is started after the close.
+        const sm9 = view({});
+        sm9.size = { width: 1600, height: 74 };
+        R(sm9, {}); sm9.ticks.stop();
+        sm9.usageJob(cx); await settle();
+        const live9 = sm9.sampler;
+        let held9 = [];
+        const readWas = host.readHook;
+        host.readHook = path => path.startsWith(live9.dir) ? new Promise(res => { held9.push(() => res(files.get(path) ?? null)); }) : readWas(path);
+        tick(UG.SAMPLER_STALE + 1000); sm9.usageJob(cx); await settle();
+        assert(held9.length, "(its files being read)");
+        const n9 = sampleRuns.length, u9 = usageRuns.length;
+        host.props = {};
+        const closing9 = sm9.close();
+        await settle();
+        host.readHook = readWas;
+        for (const open of held9.splice(0)) open();
+        await closing9; await settle();
+        assert.deepEqual([sampleRuns.slice(n9).map(r => r.args), sm9.sampler, usageRuns.length - u9], [[[String(live9.pid), live9.dir, "stop"]], null, 0],
+          "closed while a reading looked at its files: its sampler stopped, no other started after the close, nothing read by exec either");
+        // iostat's error written after the first look (that one came before it): no iostat from the next look on.
+        const sm10 = view({});
+        sm10.size = { width: 1600, height: 74 };
+        R(sm10, {}); sm10.ticks.stop();
+        startCpu = "";
+        sm10.usageJob(cx); await settle();
+        startCpu = null;
+        const live10 = sm10.sampler, n10 = sampleRuns.length;
+        files.set(`${live10.dir}/cpu`, "sh: iostat: not found\n");
+        tick(2000); sm10.usageJob(cx); await settle();
+        assert.deepEqual([sm10.noSampler, sampleRuns.slice(n10).map(r => r.args), usageRuns.at(-1).bars], [true, [[String(live10.pid), live10.dir, "stop"]], "all"],
+          "iostat's error in its file at the next look: stopped, not started again, the bars by USAGE_SH");
+        // Linux: no sampler; each reading one exec of USAGE_SH (its bars: two cats and a sleep, a few ms of CPU).
+        host.platform = "linux";
+        try {
+          const lx = view({});
+          lx.size = { width: 1600, height: 74 };
+          R(lx, {}); lx.ticks.stop();
+          host.active = true;
+          const nS = sampleRuns.length, nU = usageRuns.length;
+          linuxSetup(); lx.usageJob(cx); await settle();
+          linuxSetup(); tick(2000); lx.usageJob(cx); await settle();
+          assert.deepEqual([sampleRuns.length - nS, usageRuns.slice(nU).map(r => [r.shell, r.mode, r.bars]), UG.GAUGE.reading.system, UG.GAUGE.reading.cpu],
+            [0, [["sh", "bars", "all"], ["sh", "bars", "all"]], "linux", 34], "Linux: no sampler, each reading one exec of USAGE_SH by sh (/proc's bars)");
+          host.props = {}; await lx.close(); await settle();
+        } finally { host.platform = "macos"; }
+      } finally {
+        host.execHook = before; host.readHook = null; host.active = true;
+        Object.assign(UG.GAUGE, { reading: null, rows: [], groups: new Map() });
+      }
+      // For real (a Mac: iostat and vm_stat work in this shell): it starts, its files grow, it stops.
+      // (detached: Herdr's exec starts its child setsid, so the script's $$ is its process group.)
+      if (process.platform === "darwin") {
+        const TD = join(RUN_DIR, "sampler-tmp");
+        fs.mkdirSync(TD, { recursive: true });
+        const old = join(TD, "ram-gauge.OldOne");
+        fs.mkdirSync(old); fs.utimesSync(old, new Date(realNow() - 180000), new Date(realNow() - 180000));
+        const env = { PATH: process.env.PATH, TMPDIR: TD, HOME: RUN_DIR, ...OWN_ENV };
+        const t0 = realNow();
+        const r = spawnSync("/bin/dash", ["-c", UG.SAMPLE_SH, "sh", "", "", "", "sweep"], { encoding: "utf8", env, timeout: 10000, detached: true });
+        const [pid, dir, memsize, cores] = r.stdout.trim().split("\n");
+        // (It returns long before its minute of samples ends, however loaded the machine.)
+        assert.deepEqual([r.status, /^\d+$/.test(pid), dir.startsWith(`${TD}/ram-gauge.`), Number(memsize) > 0, Number(cores), realNow() - t0 < 9000],
+          [0, true, true, true, os.cpus().length, true], "for real: it returns at once with its group, its folder, the memory's size and the cores");
+        const group = () => spawnSync("pgrep", ["-g", pid], { encoding: "utf8" }).stdout.trim().split("\n").filter(Boolean).length;
+        let got = null;
+        for (let i = 0; i < 100; i++) {
+          await new Promise(res => setTimeout(res, 100));
+          const text = f => { try { return fs.readFileSync(join(dir, f), "utf8"); } catch (_) { return ""; } };
+          got = UG.parseSamples(text("cpu"), text("mem"), Number(memsize));
+          if (got.cpu !== null && got.mem && got.mem.pressure !== null) break;
+        }
+        assert(got.cpu !== null && got.cpu >= 0 && got.cpu <= 100 && got.mem && got.mem.used > 0 && got.mem.used < got.mem.total,
+          `for real: two seconds on, CPU and memory from its files (${JSON.stringify(got)})`);
+        assert([1, 2, 4].includes(got.mem.pressure) && !got.pressureLost && got.said === null,
+          `for real: the memory's pressure, sysctl's kern.memorystatus_vm_pressure_level (${JSON.stringify(got)})`);
+        assert.equal(fs.existsSync(join(dir, "pid")) ? fs.readFileSync(join(dir, "pid"), "utf8").trim() : null, pid, "for real: its group in its folder (for a later copy's sweep)");
+        assert(!fs.existsSync(old), "for real: the folder an old copy left is swept away");
+        // (Its group: the subshell, iostat, vm_stat and the pressure's loop, still sampling.)
+        assert(group() >= 3, `for real: its programs run in its group (${group()})`);
+        const stopped = spawnSync("/bin/dash", ["-c", UG.SAMPLE_SH, "sh", pid, dir, "stop"], { encoding: "utf8", env, timeout: 10000, detached: true });
+        let left = -1;
+        for (let i = 0; i < 50 && left !== 0; i++) { await new Promise(res => setTimeout(res, 100)); left = group(); }
+        assert.deepEqual([stopped.status, fs.existsSync(dir), left], [0, false, 0], "for real: stopped, its programs gone, its folder removed");
+        // A sampler a copy left running (it closed as the sampler started; the Mac slept through one): the next copy's
+        // sweep stops it once its folder is over 2 minutes old with no end, while its group still runs iostat or vm_stat;
+        // a folder like that whose group runs anything else (its number another's by now) is only removed.
+        const groupOf = g => spawnSync("pgrep", ["-g", g], { encoding: "utf8" }).stdout.trim().split("\n").filter(Boolean).length;
+        const left1 = spawnSync("/bin/dash", ["-c", UG.SAMPLE_SH, "sh", "", "", "", ""], { encoding: "utf8", env, timeout: 10000, detached: true });
+        const [aPid, aDir] = left1.stdout.trim().split("\n");
+        const other = spawn("/bin/sleep", ["30"], { detached: true, stdio: "ignore" });
+        await new Promise(res => other.once("spawn", res));
+        const bDir = join(TD, "ram-gauge.LeFt01");
+        fs.mkdirSync(bDir); fs.writeFileSync(join(bDir, "pid"), `${other.pid}\n`);
+        // (Its programs make their files a moment after the start returns, and a file made in a folder
+        // makes the folder new again: so its time goes back only once both files are there, and stays.)
+        const sampling = () => groupOf(aPid) >= 3 && ["cpu", "mem"].every(f => fs.existsSync(join(aDir, f)));
+        for (let i = 0; i < 50 && !sampling(); i++) await new Promise(res => setTimeout(res, 100));
+        assert(sampling(), "(the one left running samples, into its files)");
+        const past = new Date(realNow() - 180000);
+        for (const d of [aDir, bDir]) fs.utimesSync(d, past, past);
+        const next = spawnSync("/bin/dash", ["-c", UG.SAMPLE_SH, "sh", "", "", "", "sweep"], { encoding: "utf8", env, timeout: 10000, detached: true });
+        const [dPid, dDir] = next.stdout.trim().split("\n");
+        let swept = false;
+        for (let i = 0; i < 100 && !swept; i++) {
+          await new Promise(res => setTimeout(res, 100));
+          swept = groupOf(aPid) === 0 && !fs.existsSync(aDir) && !fs.existsSync(bDir);
+        }
+        const otherAlive = other.exitCode === null && !other.signalCode;
+        other.kill("SIGTERM");
+        spawnSync("/bin/dash", ["-c", UG.SAMPLE_SH, "sh", dPid, dDir, "stop"], { encoding: "utf8", env, timeout: 10000, detached: true });
+        for (let i = 0; i < 50 && groupOf(dPid) !== 0; i++) await new Promise(res => setTimeout(res, 100));
+        assert(swept, `for real: the next copy's sweep stopped the one left running and removed its folder, and removed the other folder (${groupOf(aPid)} left)`);
+        assert(otherAlive, "for real: the program in the other folder's group untouched");
+        assert.equal(groupOf(dPid), 0, "(the sweeping copy's own sampler stopped too)");
+      }
+    }
+
+    // ---- The window: a click on the gauge, or ^b u; ^b u again closes it
+    host.overlays = [];
+    tick(2000); job(); await settle();
+    assert.equal(usageRuns.at(-1).mode, "bars", "(nobody looking)");
+    tick(500);
+    us.usageBase = null;
+    macSetup();
+    click(US(), "ram-usage");
+    const opened = host.overlays.at(-1);
+    assert.deepEqual([opened?.mod, opened?.kind, opened?.width, opened?.props?.role, opened?.props?.at, host.shared.get(UG.USAGE_TOP)],
+      ["ram", "dialog", UG.USAGE_WIN_W, "usage", Date.now(), Date.now()], "a click on the gauge: the window (a dialog of RAM's), the newest");
+    assert(us.usageSoon, "the programs read at once for it");
+    const winProps = { role: "usage", overlay: "oUsage", at: opened.props.at };
+    const win = view(winProps);
+    const WIN = () => R(win, winProps);
+    assert.equal(UG.GAUGE.window, opened.props.at, "its copy says it's open (GAUGE.window)");
+    job(); await settle();
+    assert.equal(usageRuns.at(-1).mode, "programs2", "the window open: the programs at once (with a first sample: no baseline)");
+    let wt = WIN();
+    const rowIds = t2 => flatten(t2).map(idOf).filter(id => /^usage-row-/.test(id ?? ""));
+    const rowsNow = UG.GAUGE.rows;
+    assert.deepEqual(rowIds(wt), rowsNow.map(g => `usage-row-${g.key}`), "a row each, keyed by its program (pid and start) or its name");
+    assert.deepEqual(rowsNow.map(UG.rowName), WANT_ROWS);
+    // (Its numbers now: all the same as the last sample's (consecutive), so read a fresh first sample.)
+    UG.GAUGE.rows = []; us.usageBase = null; macSetup(); tick(2000); job(); await settle();
+    assert.equal(usageRuns.at(-1).mode, "programs2", "the window still open 2 s on: the programs again (read while it's open)");
+    wt = WIN();
+    const rowText = key => textOf(withId(wt, `usage-row-${key}`));
+    const keyOf = name => UG.GAUGE.rows.find(g => UG.rowName(g) === name).key;
+    assert.deepEqual(rowText(keyOf("rustc")), ["rustc", "api \u203a tab 1", "60%", "879 MB", "stop", "d"], "a terminal's program: name, where, CPU, memory, Stop (d)");
+    assert.deepEqual(rowText(keyOf("Lanternfish Helper (Renderer) \u00d73")), ["Lanternfish Helper (Renderer) \u00d73", "", "11%", "557 MB"],
+      "a fold: its name and how many, no place, no Stop");
+    assert.deepEqual(rowText(keyOf("zsh")), ["zsh", "web \u203a tab 2 (build)", "4%", "4 MB"], "a terminal's shell: its place, never Stop");
+    assert.deepEqual(rowText(keyOf("Finder")), ["Finder", "", "3%", "88 MB"],
+      "Finder (its pid is another machine's terminal's shell's too): no place, no Stop");
+    const stops = flatten(wt).map(idOf).filter(id => /^usage-stop-/.test(id ?? ""));
+    assert.deepEqual(stops, ["rustc", "make", "kiro-cli", "python3", "node"].map(n => `usage-stop-${keyOf(n)}`), "Stop on terminals' programs only");
+    assert.equal(tip(withId(wt, `usage-row-${keyOf("rustc")}`)), `rustc: 60% of a core, 879 MB \u00b7 pid 5120 \u00b7 in api \u203a tab 1 \u00b7 Click: light it`);
+    assert.equal(tip(withId(wt, `usage-row-${keyOf("node \u00d72")}`)),
+      "node \u00d72: 6% of a core, 107 MB (2 programs of that name) \u00b7 not started in one of your terminals: only shown \u00b7 Click: light it");
+    assert.equal(tip(withId(wt, `usage-stop-${keyOf("rustc")}`)), "Stop rustc (pid 5120) \u00b7 Click: it asks first  d");
+    assert.deepEqual(textOf(withId(wt, "usage-head")).slice(0, 2), ["Busiest programs", "This Mac \u00b7 CPU 34% of 11 cores \u00b7 memory 14.9 of 18 GB, pressure normal"],
+      "its head: the computer, CPU and memory as the gauge's hint says them");
+    assert.equal(win.usageView.summary({ ...UG.GAUGE.reading, system: "linux" }, "linux"), "This computer \u00b7 CPU 34% of 11 cores \u00b7 memory 14.9 of 18 GB",
+      "its head on Linux: this computer (as the Monitor section and Files say it), no pressure");
+    assert.equal(tip(withId(wt, "usage-close")), "Close the window  Esc", "a \u2715");
+    assert.deepEqual(textOf(withId(wt, "ram-dialog-hint")), ["j k", "move", "d", "stop the lit one (asks first)", "Esc", "close"], "its keys at its foot");
+    {
+      // (Round 18's merge: this window under the PC fixes' hint(), ui.js.) One motion onto a row's
+      // Stop and the row at once (a jump onto Stop from off the list, or the first move after a key):
+      // GPUI calls Stop's hover handler, then its row's, then the list's (a part's before the part
+      // around it). The line says Stop's words, the deepest, as when the row's come first.
+      await settle();
+      const k = keyOf("rustc"), say = () => textOf(withId(WIN(), "ram-dialog-hint"));
+      const parts = () => { const t = WIN(); return [withId(t, `usage-stop-${k}`), withId(t, `usage-row-${k}`), withId(t, "usage-rows")]; };
+      const STOP_SAYS = ["Stop rustc (pid 5120) \u00b7 Click: it asks first", "d"];
+      let [stopEl, rowEl, listEl] = parts();
+      stopEl.handlers.on_hover(true, cx); rowEl.handlers.on_hover(true, cx); listEl.handlers.on_hover(true, cx);
+      assert.deepEqual(say(), STOP_SAYS, "one motion onto rustc's Stop and its row, Stop's handler first (GPUI's order): Stop's words");
+      [stopEl, rowEl, listEl] = parts();
+      stopEl.handlers.on_hover(false, cx);
+      assert.equal(say()[0], "rustc: 60% of a core, 879 MB \u00b7 pid 5120 \u00b7 in api \u203a tab 1 \u00b7 Click: light it", "off Stop, on its row: the row's");
+      rowEl.handlers.on_hover(false, cx); listEl.handlers.on_hover(false, cx);
+      await settle();
+      // The other order (the row's first: a move along the row onto Stop) says the same.
+      [stopEl, rowEl, listEl] = parts();
+      listEl.handlers.on_hover(true, cx); rowEl.handlers.on_hover(true, cx); stopEl.handlers.on_hover(true, cx);
+      assert.deepEqual(say(), STOP_SAYS, "onto the row, then its Stop: Stop's words");
+      [stopEl, rowEl, listEl] = parts();
+      stopEl.handlers.on_hover(false, cx); rowEl.handlers.on_hover(false, cx); listEl.handlers.on_hover(false, cx);
+      await settle();
+      assert.deepEqual([say(), win.usageView.held, win.usageView.lit], [["j k", "move", "d", "stop the lit one (asks first)", "Esc", "close"], null, null],
+        "(off them all: its keys again, nothing held or lit)");
+    }
+    // Keys: j k and \u2193 \u2191 light a row (none lit at first), by its program.
+    const key = (k, extra = {}) => withId(WIN(), "ram-usage-window").handlers.on_key_down({ key: k, keystroke: k, key_char: k.length === 1 ? k : null,
+      modifiers: {}, ...extra }, cx);
+    const lit = () => flatten(WIN()).filter(n => /^usage-row-/.test(idOf(n) ?? "") && op(n, "bg")?.[0] === host.colors.selected).map(idOf);
+    const scrolledTo = () => win.usageView.scroller.asked.at(-1);
+    assert.deepEqual(lit(), [], "none lit at first");
+    key("j");
+    assert.deepEqual([lit(), scrolledTo()], [[`usage-row-${keyOf("rustc")}`], 0], "j: the first (brought into view: in a short window the rows scroll)");
+    key("down"); key("j");
+    assert.deepEqual([lit(), scrolledTo()], [[`usage-row-${keyOf("eslogger")}`], 2], "\u2193 j: the third");
+    key("k"); key("up");
+    assert.deepEqual(lit(), [`usage-row-${keyOf("rustc")}`], "k \u2191: back up");
+    key("k");
+    assert.deepEqual(lit(), [`usage-row-${keyOf("rustc")}`], "nothing past the top");
+    for (let i = 0; i < 12; i++) key("j");
+    assert.deepEqual([lit(), scrolledTo()], [[`usage-row-${keyOf("Finder")}`], 9], "nor past the bottom");
+    // d on a program that isn't a terminal's: it says why, nothing asked.
+    host.overlays = [];
+    key("d");
+    assert.deepEqual([host.overlays.length, textOf(withId(WIN(), "usage-note"))[0]], [0,
+      "Finder wasn't started in one of your terminals: CATALYST only shows it (stopping a system's program is risky)"], "d on Finder: said why not");
+    // d on rustc: the question.
+    for (let i = 0; i < 12; i++) key("k");
+    key("d");
+    const asked = host.overlays.at(-1);
+    assert.deepEqual([asked?.kind, asked?.width, asked?.props], ["dialog", 0.44, { role: "usage-ask", pid: 5120, start: rawStart(P[11], 11),
+      comm: "/home/tester/.rustup/toolchains/stable/bin/rustc", name: "rustc", where: "api \u203a tab 1" }], "d: the question, for the lit program");
+    // Rows move every 2 s: a press and its click act on what was pressed, the lit row stays with its program.
+    {
+      const makeKey = keyOf("make");
+      withId(WIN(), `usage-row-${makeKey}`).handlers["on_mouse_down:left"]({ button: "left", click_count: 1, modifiers: {} }, cx);
+      // A newer reading: make is busier than rustc now (rustc's first).
+      P[16][4] = 95;
+      macSetup(); us.usageBase = null; tick(2000); job(); await settle();
+      const moved = WIN();
+      assert.deepEqual(rowIds(moved).slice(0, 2), [`usage-row-${makeKey}`, `usage-row-${keyOf("rustc")}`], "(make moved up, first now)");
+      withId(moved, `usage-row-${makeKey}`).handlers.on_click({}, cx);
+      assert.deepEqual(lit(), [`usage-row-${makeKey}`], "the click lights the program it pressed, wherever its row went");
+      // A press on one row and a click on another (the rows moved under the pointer): nothing.
+      withId(WIN(), `usage-row-${keyOf("eslogger")}`).handlers["on_mouse_down:left"]({ button: "left", click_count: 1, modifiers: {} }, cx);
+      withId(WIN(), `usage-row-${keyOf("kiro-cli")}`).handlers.on_click({}, cx);
+      assert.deepEqual(lit(), [`usage-row-${makeKey}`], "a click whose press was on another row: nothing");
+      // Stop's button the same way: pressed on make's, the question is make's.
+      host.overlays = [];
+      withId(WIN(), `usage-stop-${makeKey}`).handlers["on_mouse_down:left"]({ button: "left", click_count: 1, modifiers: {} }, cx);
+      P[16][4] = 30;
+      macSetup(); us.usageBase = null; tick(2000); job(); await settle();
+      withId(WIN(), `usage-stop-${makeKey}`).handlers.on_click({}, cx);
+      assert.deepEqual([host.overlays.at(-1)?.props?.name, host.overlays.at(-1)?.props?.pid], ["make", 8000], "Stop's click asks about the program its press was on");
+      // The lit row stays with its program as rows move: make is lit wherever it is.
+      assert.deepEqual(lit(), [`usage-row-${makeKey}`], "(and lit)");
+      // A press on one Stop and a click on another's (the rows moved under the pointer): nothing asked.
+      host.overlays = [];
+      withId(WIN(), `usage-stop-${makeKey}`).handlers["on_mouse_down:left"]({ button: "left", click_count: 1, modifiers: {} }, cx);
+      withId(WIN(), `usage-stop-${keyOf("rustc")}`).handlers.on_click({}, cx);
+      assert.deepEqual([host.overlays.length, lit()], [0, [`usage-row-${makeKey}`]], "a click on a Stop whose press was on another's: nothing asked, nothing lit");
+    }
+    // While the pointer is on the list its order holds; one that ended says so.
+    {
+      const order = rowIds(WIN());
+      withId(WIN(), "usage-rows").handlers.on_hover(true, cx);
+      P[16][4] = 95; const ruby = P[19][4]; P[19][4] = null;   // make busiest now; python3 ended
+      macSetup(); us.usageBase = null; tick(2000); job(); await settle();
+      const held = WIN();
+      assert.deepEqual(rowIds(held), order, "the pointer on the list: the rows hold their order");
+      assert.equal(textOf(withId(held, `usage-row-${keyOf("rustc")}`))[2], "60%", "(their numbers new)");
+      const gone = order.find(id => id.includes(":8200:"));
+      assert.deepEqual([textOf(withId(held, gone)).slice(0, 3), withId(held, gone.replace("usage-row-", "usage-stop-"))], [["python3", "", "ended"], undefined],
+        "one that ended: ended, no Stop");
+      // d on it, lit: nothing to stop, said in those words (not "light a program first").
+      host.overlays = [];
+      withId(held, gone).handlers["on_mouse_down:left"]({ button: "left", click_count: 1, modifiers: {} }, cx);
+      withId(held, gone).handlers.on_click({}, cx);
+      assert.deepEqual(lit(), [gone], "(lit)");
+      key("d");
+      assert.deepEqual([host.overlays.length, textOf(withId(WIN(), "usage-note"))[0]], [0, "python3 ended: nothing to stop"],
+        "d on a lit program that ended: it says so, nothing asked");
+      // A Stop drawn before its program ended (a reading landed since; the window draws it a moment on): said, nothing asked.
+      const kiro = keyOf("kiro-cli"), kiroStop = withId(held, `usage-stop-${kiro}`), kiroGroup = UG.GAUGE.groups.get(kiro);
+      kiroStop.handlers["on_mouse_down:left"]({ button: "left", click_count: 1, modifiers: {} }, cx);
+      UG.GAUGE.groups.delete(kiro);
+      kiroStop.handlers.on_click({}, cx);
+      UG.GAUGE.groups.set(kiro, kiroGroup);
+      assert.deepEqual([host.overlays.length, textOf(withId(WIN(), "usage-note"))[0]], [0, "kiro-cli ended: nothing to stop"],
+        "Stop on a program that ended since its row was drawn: said, nothing asked");
+      withId(held, "usage-rows").handlers.on_hover(false, cx);
+      assert.equal(rowIds(WIN())[0], `usage-row-${keyOf("make")}`, "the pointer gone: the newest order");
+      P[16][4] = 30; P[19][4] = ruby;
+      macSetup(); us.usageBase = null; tick(2000); job(); await settle();
+    }
+    // The window looks for a newer reading on its own one timer (another copy's task can't draw it).
+    {
+      const t = (host.wakes ?? []).filter(x => x.name === "usage" && !x.dead).at(-1);
+      assert(t && t.ms === UG.POLL_MS, "its timer: every 250 ms while it's open");
+      let drawn = 0;
+      const seeing = { ...cx, notify: () => { drawn++; } };
+      WIN();
+      t.dead = true;
+      assert.equal(t.fn(seeing) ?? null, null, "(its run)");
+      assert.equal(drawn, 0, "nothing new: not drawn");
+      tick(2000); job(); await settle();
+      const t2 = (host.wakes ?? []).filter(x => x.name === "usage" && !x.dead).at(-1);
+      t2.dead = true; t2.fn(seeing);
+      assert.equal(drawn, 1, "a newer reading: drawn again");
+      // Behind, no reading comes: it stops looking; its draw in front again starts it.
+      host.active = false;
+      const t3 = (host.wakes ?? []).filter(x => x.name === "usage" && !x.dead).at(-1), mark = host.wakes.length;
+      const made = () => host.wakes.slice(mark).filter(x => x.name === "usage").map(x => x.ms);
+      t3.dead = true; t3.fn(seeing);
+      WIN();
+      assert.deepEqual(made(), [], "the window behind: no timer (drawn behind: still none)");
+      host.active = true;
+      WIN();
+      assert.deepEqual(made(), [UG.POLL_MS], "in front again, its draw starts it");
+    }
+    // ^b u (ram.usage): closes the window open; again: a new one.
+    {
+      host.closed = []; host.overlays = [];
+      const w1 = usNext(); w1("usage"); await settle();
+      assert.equal(host.shared.get(UG.USAGE_TOP), null, "^b u with the window open: it isn't the newest any more");
+      WIN(); await settle();
+      assert.deepEqual(host.closed, ["oUsage"], "so it closes itself");
+      win.close();
+      assert.equal(UG.GAUGE.window, null, "closed: no window (GAUGE)");
+      const w2 = usNext(); w2("usage"); await settle();
+      assert.deepEqual([host.overlays.at(-1)?.props?.role, host.shared.get(UG.USAGE_TOP)], ["usage", Date.now()], "^b u again: the window");
+      const p2 = { role: "usage", overlay: "oUsage2", at: host.overlays.at(-1).props.at };
+      const win2 = view(p2);
+      // The \u2715 closes it (Esc is Herdr's: close() runs), once; q too, on a window of its own.
+      host.closed = [];
+      host.props = p2; click(R(win2, p2), "usage-close");
+      assert.deepEqual(host.closed, ["oUsage2"], "the \u2715 closes it");
+      withId(R(win2, p2), "ram-usage-window").handlers.on_key_down({ key: "q", keystroke: "q", key_char: "q", modifiers: {} }, cx);
+      host.props = p2; click(R(win2, p2), "usage-close");
+      assert.deepEqual(host.closed, ["oUsage2"], "once (q and the \u2715 again after it: nothing more)");
+      win2.close();
+      const p2q = { role: "usage", overlay: "oUsage2q", at: p2.at }, win2q = view(p2q);
+      host.closed = [];
+      withId(R(win2q, p2q), "ram-usage-window").handlers.on_key_down({ key: "q", keystroke: "q", key_char: "q", modifiers: {} }, cx);
+      assert.deepEqual(host.closed, ["oUsage2q"], "q closes it");
+      win2q.close();
+      // A newer window replaces an older one.
+      const p3 = { role: "usage", overlay: "oUsage3", at: 1 }, win3 = view(p3);
+      host.shared.set(UG.USAGE_TOP, 2); host.closed = [];
+      R(win3, p3); await settle();
+      assert.deepEqual(host.closed, ["oUsage3"], "a newer window open: the older one goes");
+      win3.close();
+    }
+    // The keys: ^b u is ram.usage, the bar says usage, the key list and the bar's finder have it.
+    {
+      assert.equal(keysFile[`mod:${BAR}`].u, `${BAR}.ram.usage`, "u after ^b");
+      host.props = { overlay: "oBar" };
+      host.shared.set("layout", "ram");
+      const bar3 = new Prefix(); bar3.init({}, cx2);
+      const barText = textOf(bar3.render(cx2));
+      assert(barText.some((x, i) => x === "u" && barText[i + 1] === "usage"), `u usage on the bar: ${barText.join(" ")}`);
+      const BM = await import(await load(`mods/${BAR}/main.js`)), KV = await import(await load("mods/ram/keys.js"));
+      assert.deepEqual(BM.findRows(true).filter(r => r.action === "ram.usage").map(r => [r.key, r.words, r.area]), [["u", "usage", "CATALYST"]], "the bar's finder (^b r) finds it");
+      assert.deepEqual(BM.findMatches(BM.findRows(true), "usage").slice(0, 1).map(m => m.row.action), ["ram.usage"], "by its word");
+      const rows = KV.keyRows(keyList, "", null, true).flatMap(g => g.rows);
+      assert.deepEqual(rows.filter(r => r.keys === "^b u").map(r => r.what), ["CPU and memory: the busiest programs, Stop for your terminals' ones (again: close it)"],
+        "RAM's key list (^b ?) says it in words");
+      host.props = {};
+    }
+
+    // ---- The window's own edges: nothing past them in a narrow window; in a short one its rows scroll
+    {
+      // (Its rows as the newest reading has them, every kind: a terminal's with Stop, a fold, a shell.)
+      macSetup(); us.usageBase = null; tick(2000); job(); await settle();
+      const z = host.zoom ?? 1;
+      for (const stripW of [1600, 640, 560, 480, 400, 320, 300]) {
+        host.overlays = [];
+        UG.openUsage(stripW);
+        const spec = host.overlays.at(-1), w = spec.width <= 1 ? spec.width * stripW : spec.width, room = w - 2;
+        const pn = { role: "usage", overlay: `oNarrow${stripW}`, at: spec.props.at }, vn = view({ ...pn, w: spec.props.w });
+        const draw = () => R(vn, { ...pn, w: spec.props.w });
+        let tn = draw();
+        const fits = (t2, what) => {
+          const parts = ["usage-head", "usage-cols", "usage-rows"].map(id => [id, widthOf(withId(t2, id))]);
+          assert(parts.every(([, need]) => need <= room + 1e-9), `a ${stripW} px window, the usage window ${w.toFixed(1)} px ${what}: every part fits in ${room.toFixed(1)} (${JSON.stringify(parts)})`);
+        };
+        fits(tn, "(its first drawing, before it measures itself)");
+        // As Herdr lays it out: its root reports its size (screen points: the zoom's).
+        withId(tn, "ram-usage-window").handlers.on_size_change({ width: room * z, height: 400 * z }, cx);
+        tn = draw();
+        fits(tn, "(measured)");
+        assert(Math.abs(spec.props.w - w) < 1e-9, `(it opens ${w} px wide, and says so: ${spec.props.w})`);
+        assert(w <= stripW * 0.94 + 1e-9, `a ${stripW} px window: the usage window (${w} px) inside it, with room at its sides`);
+        const names = flatten(withId(tn, "usage-rows")).filter(n => /^usage-row-/.test(idOf(n) ?? "")).map(n => n.kids[0]);
+        assert(names.every(n => op(n, "truncate") !== undefined && op(n, "w")?.[0] === UG.usageNameW(room)), `${stripW} px: each name ${UG.usageNameW(room)} px, cut short with \u2026`);
+        if (stripW >= 1600) assert.equal(UG.usageNameW(room), 190 * 1.25, "(a wide window: the whole name column)");
+        host.props = pn; vn.close();
+      }
+      UG.GAUGE.window = null;
+      // In a short window: Herdr opens a dialog with no height as tall as what it holds, up to 0.85 of the window, and
+      // clips what's past that; so its root is a column that can shrink and only the rows give way (they scroll; j k bring
+      // the lit one into view), its head, column names, note and keys staying whole.
+      const pw = { role: "usage", overlay: "oShort", at: Date.now() }, vw = view(pw), tw = R(vw, pw);
+      const root = withId(tw, "ram-usage-window"), list = withId(tw, "usage-rows");
+      assert.equal(host.overlays.at(-1).height, undefined, "it opens with no height (as tall as what it holds)");
+      assert.deepEqual([op(root, "min_h")?.[0], op(list, "flex_1") !== undefined, op(list, "min_h")?.[0], op(list, "overflow_y_scrollbar") !== undefined,
+        op(list, "track_scroll")?.[0] === vw.usageView.scroller], [0, true, 0, true, true], "the root can shrink; the rows give way and scroll, on a scroll handle of the window's own");
+      assert(root.kids.filter(k => typeof k === "object" && k && k !== list).every(k => op(k, "flex_none") !== undefined || withId(k, "ram-dialog-hint")),
+        "everything else keeps its height");
+      host.props = pw; vw.close();
+      UG.GAUGE.window = null;
+    }
+
+    // ---- The question
+    {
+      const qp = { role: "usage-ask", overlay: "oAsk", pid: 5120, start: rawStart(P[11], 11), comm: "/home/tester/.rustup/toolchains/stable/bin/rustc",
+        name: "rustc", where: "api \u203a tab 1" };
+      const q = view(qp);
+      let qt = R(q, qp);
+      assert.deepEqual([textOf(withId(qt, "usage-ask-text"))[0], textOf(withId(qt, "usage-ask-note"))[0]],
+        ["Stop rustc (pid 5120, in api \u203a tab 1)?", "It's asked to end (SIGTERM): most programs save what they must and quit. Its terminal stays open."],
+        "it says plainly what will happen to what");
+      assert.deepEqual([textOf(withId(qt, "usage-ask-yes")), textOf(withId(qt, "usage-ask-no"))], [["Stop", "y"], ["Keep it", "n"]], "Stop (y), Keep it (n)");
+      assert.deepEqual([op(withId(qt, "usage-ask-yes"), "bg")?.[0], tip(withId(qt, "usage-ask-yes"))], ["#ff5f6d", "Stop \u00b7 Click: ask rustc to end  y"]);
+      assert.deepEqual(textOf(withId(qt, "ram-dialog-hint")), ["y", "stop it", "n", "keep it", "Esc", "keep it"]);
+      host.closed = [];
+      host.props = qp;
+      withId(qt, "ram-usage-ask").handlers.on_key_down({ key: "n", keystroke: "n", key_char: "n", modifiers: {} }, cx);
+      assert.deepEqual([host.shared.get(UG.USAGE_STOP), host.closed], [undefined, ["oAsk"]], "n: kept, closed");
+      const q2 = view(qp); qt = R(q2, qp); host.closed = []; host.props = qp;
+      q2.close();
+      withId(qt, "ram-usage-ask").handlers.on_key_down({ key: "y", keystroke: "y", key_char: "y", modifiers: {} }, cx);
+      assert.deepEqual([host.shared.get(UG.USAGE_STOP), host.closed], [undefined, []], "Esc (Herdr closes it; close() runs): kept, and a y after it does nothing");
+      const q3 = view(qp); qt = R(q3, qp); host.closed = []; host.props = qp;
+      withId(qt, "ram-usage-ask").handlers.on_key_down({ key: "enter", keystroke: "enter", key_char: "\n", modifiers: {} }, cx);
+      assert.deepEqual([host.shared.get(UG.USAGE_STOP), host.closed], [{ at: Date.now(), pid: 5120, start: rawStart(P[11], 11),
+        comm: "/home/tester/.rustup/toolchains/stable/bin/rustc", name: "rustc", where: "api \u203a tab 1" }, ["oAsk"]], "Enter (or y): Stop, for the strip's copy");
+      host.shared.delete(UG.USAGE_STOP);
+      const q4 = view(qp); qt = R(q4, qp); host.props = qp;
+      click(qt, "usage-ask-yes");
+      assert.equal(host.shared.get(UG.USAGE_STOP)?.pid, 5120, "a click on Stop the same");
+      host.shared.delete(UG.USAGE_STOP);
+      const q5 = view(qp); qt = R(q5, qp); host.props = qp; host.closed = [];
+      click(qt, "usage-ask-no");
+      assert.deepEqual([host.shared.get(UG.USAGE_STOP), host.closed], [undefined, ["oAsk"]], "Keep it: nothing");
+      host.props = {};
+    }
+
+    // ---- The keyboard after the question (S2, the PC's run: after n, a second d asked nothing)
+    // In Herdr's order (v0.1.21 src/window.rs): the question's answer closes it (closeOverlay); Herdr
+    // removes it (remove_overlay(): its copy's close() a task of its own, run after) and gives the
+    // keyboard to the top dialog left, to its frame (restore_focus(): nothing in the window holds it
+    // any more, so not the window's own handle); then every copy draws again (a shared value changed).
+    // GPUI hands a key only to what holds the keyboard (its focus path): here a key reaches the window
+    // only while its own handle has it.
+    {
+      const rowsWas = UG.GAUGE.rows, groupsWas = UG.GAUGE.groups, kbWas = host.keyboard, tookWas = host.shared.get("ram.kb.took");
+      const frame = { frame: "the window's" }, bar = { frame: "the ^b bar's" };
+      host.shared.delete("ram.kb.took");
+      const rustc = { key: "kb:5120", name: "rustc", n: 1, pid: 5120, start: rawStart(P[11], 11), comm: "/home/tester/.rustup/toolchains/stable/bin/rustc",
+        cpu: 60, rss: 879e6, stop: true, term: { where: "api \u203a tab 1" } };
+      UG.GAUGE.rows = [rustc]; UG.GAUGE.groups = new Map([[rustc.key, rustc]]);
+      tick(10);
+      const wp = { role: "usage", overlay: "oKbWin", at: Date.now() };
+      host.shared.set(UG.USAGE_TOP, wp.at);
+      const wv = view(wp), WV = () => R(wv, wp);
+      WV(); await settle();
+      assert.equal(host.keyboard, wv.usageView.handle, "(the window has the keyboard)");
+      wv.usageView.lit = rustc.key;
+      const toWindow = k => {
+        if (host.keyboard !== wv.usageView.handle) return false;
+        withId(WV(), "ram-usage-window").handlers.on_key_down({ key: k, keystroke: k, key_char: k, modifiers: {} }, cx);
+        return true;
+      };
+      let asks = 0;
+      // d: the question (Herdr: its frame takes the keyboard, then its copy, which takes it itself).
+      const askNow = what => {
+        host.overlays = [];
+        assert(toWindow("d"), `${what}: d reaches the window`);
+        const spec = host.overlays.at(-1);
+        assert.equal(spec?.props?.role, "usage-ask", `${what}: d asks`);
+        const qp = { ...spec.props, overlay: `oKbQ${++asks}` }, q = view(qp);
+        assert.equal(host.keyboard, q.usageAsk.handle, `${what}: the question has the keyboard`);
+        return { q, qp };
+      };
+      // Herdr closes it: the keyboard to the window's frame, the question's close(), every copy drawn.
+      const closed = async ({ q, qp }) => {
+        tick(10);
+        host.keyboard = frame;
+        host.props = qp; q.close();
+        assert.doesNotThrow(WV, "the window's draw after its question closed throws nothing (a draw can't take the keyboard: Herdr refuses)");
+        await settle();
+      };
+      const keyQ = ({ q, qp }, k) => { host.props = qp; withId(R(q, qp), "ram-usage-ask").handlers.on_key_down({ key: k, keystroke: k, key_char: k, modifiers: {} }, cx); };
+      for (const [how, answer] of [["n", a => keyQ(a, "n")], ["y", a => keyQ(a, "y")], ["Esc (Herdr's: it closes the question)", () => {}],
+        ["a click outside it (Herdr closes it)", () => {}]]) {
+        const a = askNow(how);
+        host.closed = [];
+        answer(a);
+        if (how.length === 1) assert.deepEqual(host.closed, [a.qp.overlay], `${how}: the question closes itself`);
+        await closed(a);
+        assert.equal(host.keyboard, wv.usageView.handle, `${how}: the window has the keyboard back`);
+      }
+      host.shared.delete(UG.USAGE_STOP);
+      const again = askNow("again");
+      assert.deepEqual([again.qp.pid, again.qp.name], [5120, "rustc"], "after n (and the rest), a second d asks again (the PC's case)");
+      await closed(again);
+      // Two questions closed in one millisecond (a count tells them apart): the keyboard back after each.
+      for (const nth of ["first", "second"]) {
+        const a = askNow(`two in one millisecond, the ${nth}`);
+        host.keyboard = frame;
+        host.props = a.qp; a.q.close();
+        WV(); await settle();
+        assert.equal(host.keyboard, wv.usageView.handle, `two questions closed in one millisecond: the keyboard back after the ${nth}`);
+      }
+      // Drawn again later (a reading, the pointer) while something else has the keyboard (the ^b bar
+      // over the window): it stays there (the window takes it once a close).
+      host.keyboard = bar;
+      WV(); await settle(); WV(); await settle();
+      assert.equal(host.keyboard, bar, "drawn again later: the keyboard stays where it is");
+      host.props = wp; wv.close();
+      // A window opened after a question closed: that close isn't its own.
+      tick(10);
+      const wp2 = { role: "usage", overlay: "oKbWin2", at: Date.now() };
+      host.shared.set(UG.USAGE_TOP, wp2.at);
+      const wv2 = view(wp2);
+      host.keyboard = bar;
+      R(wv2, wp2); await settle();
+      assert.equal(host.keyboard, bar, "a window opened after a question closed: it takes nothing for it");
+      host.props = wp2; wv2.close();
+      UG.GAUGE.rows = rowsWas; UG.GAUGE.groups = groupsWas; UG.GAUGE.window = null;
+      host.keyboard = kbWas; host.props = {}; host.overlays = []; host.closed = [];
+      if (tookWas === undefined) host.shared.delete("ram.kb.took"); else host.shared.set("ram.kb.took", tookWas);
+    }
+
+    // ---- Stop: the strip takes the answer once, looks again, asks the program to end; the hint bar says what happened
+    {
+      const req = { at: Date.now(), pid: 5120, start: rawStart(P[11], 11), comm: "/home/tester/.rustup/toolchains/stable/bin/rustc", name: "rustc", where: "api \u203a tab 1" };
+      stopRuns.length = 0;
+      stopAnswer = () => ({ code: 0, stdout: "sent\n", stderr: "" });
+      host.shared.set(UG.USAGE_STOP, req);
+      // (Drawn twice before its timer runs: Herdr draws every copy again whenever a shared value changes.)
+      US(); US(); await settle();
+      assert.deepEqual(stopRuns.map(r => [r.shell, ...r.args]), [["/bin/dash", "stop", "5120", req.start, req.comm, "3001", "3002"]],
+        "drawn (twice before its timer ran): the stop script, once, with this machine's terminals' shells (not the remote one's, not a finished one's)");
+      assert.equal(host.shared.get(UG.USAGE_STOP), null, "the answer taken");
+      US(); await settle();
+      assert.equal(stopRuns.length, 1, "drawn again: not again");
+      const note = () => host.shared.get(UG.USAGE_NOTE);
+      assert.deepEqual([note()?.text, note()?.level], ["Asked rustc (pid 5120) to end", "info"], "said");
+      const HB = () => R(hintCopy, { role: "hint" });
+      assert.deepEqual([textOf(withId(HB(), "ram-hint-note")), op(withId(HB(), "ram-hint-note"), "text_color")?.[0]], [["Asked rustc (pid 5120) to end"], host.colors.muted],
+        "on the hint bar");
+      {
+        // The hint bar's order: a menu's lit item, then the part under the pointer (its hint), then the note, over
+        // Files' or Rift's keys (theirs again once it's gone), over the view's main keys.
+        host.shared.set("ram.files.bar", { badge: "FILES", keys: [["j", "down"], ["k", "up"]] });
+        assert(withId(HB(), "ram-hint-note") && !withId(HB(), "ram-hint-mode"), "the note over Files' keys while it's fresh");
+        const gaugeNode = G();
+        gaugeNode.handlers.on_hover(true, cx);
+        const under = HB();
+        gaugeNode.handlers.on_hover(false, cx);
+        assert(!withId(under, "ram-hint-note") && textOf(under).some(x => x.startsWith("This Mac")), "the pointer on a part: its hint, not the note");
+        host.shared.set("ram.menu.hint", { text: "Copy the path", key: "c c" });
+        assert.deepEqual([withId(HB(), "ram-hint-note"), textOf(HB())[0]], [undefined, "Copy the path"], "a menu's lit item over the note");
+        host.shared.delete("ram.menu.hint");
+        assert(withId(HB(), "ram-hint-note"), "(the note again)");
+        host.shared.delete("ram.files.bar");
+      }
+      // 3 s on: looked at again.
+      stopAnswer = () => ({ code: 0, stdout: "there\n", stderr: "" });
+      tick(2999); job(); await settle();
+      assert.equal(stopRuns.length, 1, "not before 3 s");
+      tick(1); job(); await settle();
+      assert.deepEqual(stopRuns.at(-1).args, ["check", "5120", req.start, req.comm], "3 s on: is it still there?");
+      assert.deepEqual([note()?.text, note()?.level, op(withId(HB(), "ram-hint-note"), "text_color")?.[0]],
+        ["rustc (pid 5120) is still running 3 s after it was asked to end (SIGTERM): it may still be saving, or it ignores the ask", "warn", "#ffb547"],
+        "it didn't end: said on the hint bar, in amber");
+      assert.equal(textOf(withId(R(win, winProps), "usage-note"))[0], note().text, "and in the window");
+      // Ended:
+      stopAnswer = () => ({ code: 0, stdout: "sent\n", stderr: "" });
+      host.shared.set(UG.USAGE_STOP, { ...req, at: Date.now() }); US(); await settle();
+      stopAnswer = () => ({ code: 0, stdout: "gone\n", stderr: "" });
+      tick(3000); job(); await settle();
+      assert.equal(note()?.text, "rustc (pid 5120) ended");
+      // What the stop script can say.
+      for (const [said, text, level] of [["gone", "rustc (pid 5120) had already ended: nothing was stopped", "info"],
+        ["other", "rustc (pid 5120) had ended, and another program has its pid now: nothing was stopped", "warn"],
+        ["loose", "rustc (pid 5120) isn't under one of your terminals any more: nothing was stopped", "warn"],
+        ["failed kill: 5120: Operation not permitted", "Couldn't stop rustc (pid 5120): kill: 5120: Operation not permitted", "error"]]) {
+        stopAnswer = () => ({ code: 0, stdout: `${said}\n`, stderr: "" });
+        tick(10); host.shared.set(UG.USAGE_STOP, { ...req, at: Date.now() }); US(); await settle();
+        assert.deepEqual([note()?.text, note()?.level], [text, level], said);
+      }
+      // Herdr couldn't run the stop script (R18-2): its words, not the call's name Herdr puts before them.
+      stopAnswer = () => { throw new Error("/bin/dash took longer than 15 s and was stopped"); };
+      tick(10); host.shared.set(UG.USAGE_STOP, { ...req, at: Date.now() }); US(); await settle();
+      assert.deepEqual([note()?.text, note()?.level], ["Couldn't stop rustc (pid 5120): /bin/dash took longer than 15 s and was stopped", "error"],
+        "the stop script couldn't run: Herdr's words");
+      stopAnswer = null;
+      assert.equal(us.stopping, null, "(nothing to look at again after those)");
+      // A stale answer (over 10 s old) isn't taken.
+      const before = stopRuns.length;
+      host.shared.set(UG.USAGE_STOP, { ...req, at: Date.now() - 10001 }); US(); await settle();
+      assert.equal(stopRuns.length, before, "an answer over 10 s old: not taken");
+      host.shared.delete(UG.USAGE_STOP);
+      // The note goes after 10 s.
+      const at = note().at;
+      assert.equal(us.noteJob(), at + UG.NOTE_MS, "its end is due");
+      host.shared.set("ram.files.bar", { badge: "FILES", keys: [["j", "down"], ["k", "up"]] });
+      tick(UG.NOTE_MS); job();
+      assert.equal(note(), null, "10 s on: gone from the hint bar");
+      assert(!withId(HB(), "ram-hint-note") && withId(HB(), "ram-hint-mode"), "(drawn without it: Files' keys again)");
+      host.shared.delete("ram.files.bar");
+      stopAnswer = null;
+    }
+
+    // ---- The stop script for real: a sleep this run started, its identity through the stand-ins
+    {
+      const started = () => new Promise(res => { const c = spawn("/bin/sleep", ["30"], { stdio: "ignore" }); c.once("spawn", () => res(c)); });
+      const ended = c => new Promise(res => { if (c.exitCode !== null || c.signalCode) res(c.signalCode); else c.once("exit", (_code, sig) => res(sig)); });
+      const alive = c => c.exitCode === null && !c.signalCode;
+      const wait = ms => new Promise(r => setTimeout(r, ms));
+      // A Mac's way (ps): the sleep under shell 3001, by its start and comm.
+      const macWith = (pid, start, comm, ppid = 3001) => {
+        macSetup();
+        for (const d of ["now", "next"]) fs.appendFileSync(join(UF, d, "procs"), [pid, ppid, 900, 1, start, comm].join("\t") + "\n");
+      };
+      const stopSh = (args, platform = "macos") => {
+        const was = host.platform;
+        host.platform = platform;
+        try { return runSh(platform === "macos" ? "/bin/dash" : "sh", UG.STOP_SH, args).stdout.trim(); } finally { host.platform = was; }
+      };
+      let c = await started();
+      const ST_RAW = "Tue Dec  8 11:11:11 2026", ST = norm(ST_RAW);
+      macWith(c.pid, ST_RAW, "/bin/sleep");
+      assert.equal(stopSh(["check", String(c.pid), ST_RAW, "/bin/sleep"]), "there", "check: there (its start as ps writes it, a day under 10 padded)");
+      assert.equal(stopSh(["check", String(c.pid), ST, "/bin/sleep"]), "there", "(or one space apart)");
+      assert.equal(stopSh(["stop", String(c.pid), "Tue Dec 8 11:11:12 2026", "/bin/sleep", "3001"]), "other", "another start: another program (its pid used again)");
+      assert.equal(stopSh(["stop", String(c.pid), ST, "/bin/sleeper", "3001"]), "other", "another name: another program");
+      assert.equal(stopSh(["stop", String(c.pid), ST, "/bin/sle?p", "3001"]), "other", "a name with a ? in it: only a character (never a pattern that finds /bin/sleep)");
+      assert.equal(stopSh(["stop", String(c.pid), ST, "/bin/sleep", "3002"]), "loose", "not under one of the shells given: refused");
+      assert.equal(stopSh(["stop", "-1", ST, "/bin/sleep", "3001"]), "gone", "a pid that isn't a number (-1 would be everything): refused");
+      await wait(50);
+      assert(alive(c), "none of those touched it");
+      assert.equal(stopSh(["stop", String(c.pid), ST, "/bin/sleep", "3002", "3001"]), "sent", "the same program, under a shell of yours: asked to end");
+      assert.equal(await ended(c), "SIGTERM", "kill -TERM: it ended");
+      assert.equal(stopSh(["stop", "424242", ST, "/bin/sleep", "3001"]), "gone", "a pid not there: gone");
+      // Linux's way (/proc/<pid>/stat), deeper under the shell.
+      c = await started();
+      linuxSetup();
+      const linuxWith = (pid, comm, start) => {
+        fs.mkdirSync(join(UP, String(pid)), { recursive: true });
+        fs.writeFileSync(join(UP, String(pid), "stat"), `${pid} (${comm}) S 5100 ${pid} ${pid} 0 -1 0 0 0 0 0 1 1 0 0 20 0 1 0 ${start} 1 2 3 4 5\n`);
+      };
+      linuxWith(c.pid, "sleep", "777777");
+      assert.equal(stopSh(["check", String(c.pid), "777777", "sleep"], "linux"), "there");
+      assert.equal(stopSh(["stop", String(c.pid), "777778", "sleep", "3001"], "linux"), "other", "Linux: another start ticks");
+      assert.equal(stopSh(["stop", String(c.pid), "777777", "sleep", "3002"], "linux"), "loose", "Linux: not under that shell");
+      await wait(50);
+      assert(alive(c), "(still running)");
+      assert.equal(stopSh(["stop", String(c.pid), "777777", "sleep", "3001"], "linux"), "sent", "Linux: under 3001 (by cargo, 5100): asked to end");
+      assert.equal(await ended(c), "SIGTERM");
+      // A process whose name has a space and a parenthesis, and a pid Linux lists no more.
+      const odd = await started();
+      fs.mkdirSync(join(UP, String(odd.pid)), { recursive: true });
+      fs.writeFileSync(join(UP, String(odd.pid), "stat"), `${odd.pid} (a) b) S 3001 1 1 0 -1 0 0 0 0 0 1 1 0 0 20 0 1 0 31337 1 2 3 4 5\n`);
+      assert.equal(stopSh(["stop", String(odd.pid), "31337", "a) b", "3001"], "linux"), "sent", "a name with \") \" in it, compared whole");
+      assert.equal(await ended(odd), "SIGTERM");
+      assert.equal(stopSh(["check", "424242", "1", "x"], "linux"), "gone");
+      // Its parents walked first, the program looked at last, right before the kill: a pid used again while
+      // the parents are walked is still refused. A Mac's way: the walk's ps -A lists it, then it ends and
+      // another program gets its pid (the stand-in's next list).
+      c = await started();
+      macWith(c.pid, ST_RAW, "/bin/sleep");
+      const mine = `${c.pid}\t3001\t900\t1\t${ST_RAW}\t/bin/sleep`;
+      fs.writeFileSync(join(UF, "swap-on-walk"), fs.readFileSync(join(UF, "now", "procs"), "utf8").replace(mine, mine.replace("11:11:11", "11:11:19")));
+      assert.equal(stopSh(["stop", String(c.pid), ST_RAW, "/bin/sleep", "3001"]), "other", "a Mac: its pid another program's by the time its parents are walked: refused");
+      await wait(50);
+      assert(alive(c) && !fs.existsSync(join(UF, "swap-on-walk")), "(untouched; the walk did come first)");
+      assert.equal(stopSh(["stop", String(c.pid), ST_RAW, "/bin/sleep", "3001"]), "other", "(and the next look too)");
+      c.kill("SIGTERM"); await ended(c);
+      // Linux's way: a parent's /proc file a FIFO, so the walk waits on it while the program's pid is used again.
+      c = await started();
+      linuxSetup();
+      linuxWith(c.pid, "sleep", "777777");
+      const fifo = join(UP, "5100", "stat");
+      fs.rmSync(fifo, { force: true });
+      assert.equal(spawnSync("mkfifo", [fifo]).status, 0, "(mkfifo)");
+      const walking = spawn(DASH ? "/bin/dash" : "/bin/sh", ["-c", UG.STOP_SH, "sh", "stop", String(c.pid), "777777", "sleep", "3001"],
+        { env: { PATH: `${UB}:${process.env.PATH}`, RAM_FAKE: UF, RAM_PROC: UP, HOME: RUN_DIR, ...OWN_ENV }, stdio: ["ignore", "pipe", "pipe"] });
+      let said = "";
+      walking.stdout.on("data", d => { said += d; });
+      const over = new Promise(res => walking.once("close", res));
+      let fd = null;
+      for (let i = 0; i < 400 && fd === null; i++) {
+        try { fd = fs.openSync(fifo, fs.constants.O_WRONLY | fs.constants.O_NONBLOCK); } catch (e) { if (e.code !== "ENXIO") throw e; await wait(10); }
+      }
+      if (fd === null) walking.kill("SIGKILL");
+      assert(fd !== null, "(the walk reads the parent's file)");
+      linuxWith(c.pid, "sleep", "777999");
+      fs.writeSync(fd, "5100 (cargo) S 3001 5100 5100 0 -1 0 0 0 0 0 1 1 0 0 20 0 1 0 100 1 2 3 4 5\n");
+      fs.closeSync(fd);
+      const done = await Promise.race([over.then(() => true), wait(10000).then(() => false)]);
+      if (!done) walking.kill("SIGKILL");
+      assert.deepEqual([done, said.trim()], [true, "other"], "Linux: its pid another program's (another start) by the time its parents are walked: refused");
+      await wait(50);
+      assert(alive(c), "(untouched)");
+      c.kill("SIGTERM"); await ended(c);
+      linuxSetup();
+    }
+
+    // ---- For real, what this shell can run: the bars on a Mac (iostat, vm_stat, sysctl), or Linux's /proc
+    {
+      const realRun = mode => {
+        const r = spawnSync(DASH && process.platform === "darwin" ? "/bin/dash" : "/bin/sh", ["-c", UG.USAGE_SH, "sh", mode, "0"],
+          { encoding: "utf8", timeout: 20000, env: { PATH: process.env.PATH, HOME: RUN_DIR, ...OWN_ENV }, maxBuffer: 64 << 20 });
+        return { r, p: UG.parseReading(r.stdout) };
+      };
+      if (process.platform === "darwin") {
+        const { r, p } = realRun("bars");
+        const memsize = Number(spawnSync("sysctl", ["-n", "hw.memsize"], { encoding: "utf8" }).stdout.trim());
+        assert.deepEqual([r.status, p.system, p.done, p.missing, p.fixed?.memTotal, p.cores], [0, "mac", true, [], memsize, os.cpus().length],
+          "this Mac, for real: iostat's second, vm_stat and sysctl parse");
+        assert(p.cpu >= 0 && p.cpu <= 100 && p.mem.used > 0 && p.mem.used < p.mem.total, `CPU ${p.cpu}%, memory ${p.mem.used} of ${p.mem.total}`);
+        assert([1, 2, 4].includes(p.mem.pressure), `this Mac's memory pressure, for real: ${p.mem.pressure}`);
+      } else if (process.platform === "linux") {
+        for (const mode of ["bars", "programs2"]) {
+          const { r, p } = realRun(mode);
+          assert.deepEqual([r.status, p.system, p.done, p.missing, p.cores], [0, "linux", true, [], os.cpus().length], `this PC, for real (${mode}): /proc parses`);
+          assert(p.cpu >= 0 && p.cpu <= 100 && p.mem.total > 0 && Math.abs(p.mem.total - os.totalmem()) < 64 << 20, `CPU ${p.cpu}%, memory of ${p.mem.total}`);
+          if (mode === "programs2") {
+            // (This node by its executable's name, whatever node calls its main thread: "MainThread" in 24, "node-MainThread"
+            // in 26; comm as Linux keeps it.)
+            const me = p.b.procs.find(x => x.pid === process.pid), exeName = fs.realpathSync(process.execPath).split("/").pop();
+            const comm = fs.readFileSync(`/proc/${process.pid}/comm`, "utf8").trim();
+            assert(p.b.procs.length > 5 && me?.name === exeName && me?.comm === comm, `every program, this one too, by its executable (${JSON.stringify([me?.name, me?.comm, exeName, comm])})`);
+          }
+        }
+      }
+    }
+
+    // ---- Nothing past the strip's edge: the gauge gives way as the window narrows
+    {
+      // (R4g: comet not installed in this block, so its widths are the gauge's own: comet's icon, which shows whenever
+      // comet is installed, gives way with the gauge in its own checks; a space marked still shows it here.)
+      const layoutsWas = host.layouts, engineWas = us.cometEngine;
+      host.layouts = ["main", "ram"]; us.cometLookAt = undefined; us.cometEngine = false;
+      // (A space's name as its fonts draw it: an emoji in another font, Linux's Noto 2550/2048 em, a Mac's 1 em.)
+      const EMOJI = /\p{Extended_Pictographic}/u, drawnW = (text, size) => [...text].reduce((w, ch) => w + (EMOJI.test(ch) ? 2550 / 2048 : 0.6) * size, 0);
+      const fit = (width, buttons = false) => {
+        us.size = { width, height: 74 };
+        host.buttons = buttons; host.platform = buttons ? "linux" : "macos";
+        try {
+          const t2 = US(), strip = withId(t2, "ram-strip"), row = strip.kids[1];
+          const parts = row.kids.filter(k => typeof k === "object");
+          const partW = k => {
+            if (idOf(k) !== "ram-strip-space") return widthOf(k);
+            const words = k.kids.filter(x => typeof x === "object");
+            return Math.min(op(k, "max_w")[0], words.reduce((w, x) => w + drawnW(textOf(x)[0], op(x, "text_size")[0]), 0) + (op(k, "gap")?.[0] ?? 0) * (words.length - 1));
+          };
+          const need = (op(row, "pl")?.[0] ?? 0) + (op(row, "pr")?.[0] ?? 0) + parts.reduce((s, k) => s + partW(k), 0) + (op(row, "gap")?.[0] ?? 0) * (parts.length - 1);
+          const g = withId(t2, "ram-usage");
+          return { need, form: g ? Object.entries(UG.GAUGE_W).find(([, w]) => w === op(g, "w")?.[0])?.[0] : null, tabs: width - need,
+            number: Boolean(withId(t2, "ram-strip-number")), comet: Boolean(withId(t2, "ram-comet")) };
+        } finally { host.buttons = false; host.platform = "macos"; }
+      };
+      // (480 for the numbers alone: the corner's CATALYST is 75 px, 8 px more than api's 0x01 api was.)
+      const forms = [1600, 700, 560, 520, 480, 420, 300].map(w => [w, fit(w)]);
+      assert.deepEqual(forms.map(([w, f]) => [w, f.form]), [[1600, "full"], [700, "full"], [560, "full"], [520, "numbers"], [480, "tiny"], [420, null], [300, null]],
+        "whole, then without its bars, then its numbers alone, then not at all");
+      for (const [w, f] of forms.slice(0, 5)) assert(f.need <= w && f.tabs >= 48 * 1.25 - 1e-6, `${w} px: the row fits (${f.need}), the tabs keep ${f.tabs}`);
+      // (Linux's own window buttons take room too.)
+      const linux = fit(560, true);
+      assert(linux.need <= 560 && linux.form !== "full", `Linux with the window's buttons at 560 px: ${linux.form}, ${linux.need}`);
+      // A space named with emoji (wider than RAM's font draws a letter), or with one letter (narrower
+      // than CATALYST, which the corner says whatever the name): wherever the gauge is drawn, the row fits.
+      {
+        const was0 = spaces[0].name;
+        try {
+          for (const [name, what] of [["\u{1F680}".repeat(8), "8 emoji"], ["x", "one letter"]]) {
+            spaces[0].name = name;
+            const over = [];
+            for (let w = 300; w <= 900; w += 3) for (const buttons of [false, true]) {
+              const f = fit(w, buttons);
+              // (Drawn, the gauge leaves the tabs their least too: gaugeForm() counts CATALYST as drawn.)
+              if (f.form && (f.need > w + 1e-9 || f.tabs < 48 * 1.25 - 1e-6))
+                over.push(`${w}${buttons ? " (Linux's buttons)" : ""}: ${f.need.toFixed(1)} (${f.form}), the tabs ${f.tabs.toFixed(1)}`);
+            }
+            assert.deepEqual(over, [], `a space named with ${what}: the gauge gives way before the row runs past the strip's edge`);
+          }
+          assert.equal(fit(1600).form, "full", "(a wide window: the whole gauge still)");
+        } finally { spaces[0].name = was0; }
+      }
+      // (R4e) The space's number beside CATALYST: drawn wherever the tabs keep their least with it, at every width and
+      // with comet's icon or not; where it isn't, it would have left them less. It goes first: the gauge and comet's
+      // icon as they were without it (widths of the gauge's forms as above).
+      {
+        const markWas = host.shared.get("comet.mark"), numW = 4 * 0.6 * 10.5 * 1.25 + 6 * 1.25, wrong = [], seen = new Set();
+        try {
+          for (const marked of [false, true]) {
+            if (marked) host.shared.set("comet.mark", { space: "s1", at: Date.now() }); else host.shared.delete("comet.mark");
+            for (let w = 300; w <= 1600; w += 3) for (const buttons of [false, true]) {
+              const f = fit(w, buttons), at = `${w}${buttons ? " (Linux's buttons)" : ""}${f.comet ? " with comet's icon" : ""}`;
+              seen.add(`${f.number}:${f.comet}`);
+              if (f.number && (f.need > w + 1e-9 || f.tabs < 48 * 1.25 - 1e-6)) wrong.push(`${at}: the number drawn, the tabs ${f.tabs.toFixed(1)}`);
+              if (!f.number && f.tabs - numW >= 48 * 1.25 + 1e-6) wrong.push(`${at}: no number, though the tabs would keep ${(f.tabs - numW).toFixed(1)} with it`);
+            }
+          }
+        } finally { if (markWas === undefined) host.shared.delete("comet.mark"); else host.shared.set("comet.mark", markWas); }
+        assert.deepEqual([wrong, [...seen].sort()], [[], ["false:false", "false:true", "true:false", "true:true"]],
+          `the space's number goes first as the window narrows, with comet's icon or without:\n  ${wrong.join("\n  ")}`);
+        assert.deepEqual([fit(1600).number, fit(700).number, fit(420).number, fit(300).number], [true, true, false, false],
+          "(drawn at the usual widths, gone at narrow ones)");
+      }
+      // The numbers alone and without bars: no bar drawn, the hint the same.
+      us.size = { width: 480, height: 74 };
+      const tiny = US();
+      assert.deepEqual([withId(tiny, "ram-usage-cpu-bar"), textOf(withId(tiny, "ram-usage"))], [undefined, [UG.GAUGE.reading ? `${Math.round(UG.GAUGE.reading.cpu)}%` : "\u2026",
+        UG.GAUGE.reading ? `${Math.round(UG.memPct(UG.GAUGE.reading.mem))}%` : "\u2026"]], "the numbers alone");
+      us.size = { width: 1600, height: 74 };
+      host.layouts = layoutsWas; us.cometLookAt = undefined; us.cometEngine = engineWas;
+    }
+
+    // ---- The drawing (layouts/ram.svg, Settings' preview of the SP view): the gauge in its strip, left of the clipboard's button
+    {
+      const svgText = await read("layouts/ram.svg");
+      const boxes = [...svgText.matchAll(/<rect x="([\d.]+)" y="9" width="([\d.]+)" height="8" rx="0.8" fill="#0b130f" stroke="#2c4a38"\/>/g)].map(m => [Number(m[1]), Number(m[2])]);
+      const clipAt = boxes.findIndex(([x]) => x === 276), [gx, gw] = boxes[clipAt - 1] ?? [NaN, NaN], [px, pw] = boxes[clipAt - 2] ?? [NaN, NaN];
+      assert(clipAt >= 2 && gx > px + pw && gx + gw < 276, `the drawing's strip: the gauge's box between the tabs' + and the clipboard's button (${JSON.stringify(boxes)})`);
+      const inBox = x => x > gx && x <= gx + gw;
+      const words = [...svgText.matchAll(/<text x="([\d.]+)" y="([\d.]+)">(CPU|MEM)<\/text>/g)].map(m => [m[3], Number(m[1]), Number(m[2])]);
+      const nums = [...svgText.matchAll(/<text x="([\d.]+)" y="([\d.]+)">(\d+)%<\/text>/g)].map(m => [Number(m[3]), Number(m[1]), Number(m[2])]);
+      assert(words.length === 2 && words[0][0] === "CPU" && words[1][0] === "MEM" && words[0][2] < words[1][2] && words.every(w => inBox(w[1])),
+        `in it CPU over MEM (${JSON.stringify(words)})`);
+      assert(nums.length === 2 && nums.every(n => inBox(n[1])) && nums.every((n, k) => Math.abs(n[2] - words[k][2]) < 0.5), `each with its number (${JSON.stringify(nums)})`);
+      const rects = fill => [...(svgText.match(new RegExp(`<g fill="${fill}">([\\s\\S]*?)</g>`))?.[1] ?? "")
+        .matchAll(/<rect x="([\d.]+)" y="([\d.]+)" width="([\d.]+)"/g)].map(m => m.slice(1).map(Number));
+      const tracks = rects("#18291f"), fills = rects(host.colors.muted);
+      assert(tracks.length === 2 && fills.length === 2 && tracks.every((t2, k) => inBox(t2[0]) && t2[0] === fills[k][0] && t2[1] === fills[k][1]
+        && Math.abs(fills[k][2] / t2[2] - nums[k][0] / 100) < 0.01 && t2[1] > words[k][2] - 3 && t2[1] < words[k][2]),
+        `each a thin bar beside its word, filled as far as its number says (${JSON.stringify({ tracks, fills })})`);
+      assert(new RegExp(`<g font-family="monospace" font-size="[\\d.]+" fill="${host.colors.muted}" text-anchor="end">\\s*<text x="[\\d.]+" y="[\\d.]+">${nums[0][0]}%`).test(svgText)
+        && nums[0][0] <= 60, "plain (CPU under 60%, the memory's pressure normal), as the strip draws them so");
+    }
+  } finally {
+    Date.now = realNow;
+    // (Copies made while the clock ran ahead published their git looks into git.js's shared COMMON with times still to
+    // come; brought back to now, so a later section's look, made by the real clock, is the newer one, on any machine.)
+    for (const l of (await import(gitURL)).COMMON.looks.values()) if (l.at > realNow()) l.at = realNow();
+    host.execHook = wasHook; host.raw = wasRaw; host.spaces = wasSpaces; host.active = true; host.platform = "macos"; host.buttons = false; host.props = {};
+    spaces.forEach((s, i) => { s.tabs.forEach((t, j) => Object.assign(t, tabsWere?.[i]?.[j] ?? {})); });
+    Object.assign(UG.GAUGE, { reading: null, rows: [], groups: new Map(), seq: 0, window: null });
+    host.shared.clear(); for (const [k, v] of savedShared) host.shared.set(k, v);
+  }
+}
+console.log("PASS: the CPU and memory gauge (left of the clipboard's button): two bars with their numbers, amber over 60% and red over 85%, its hint the computer, CPU of all its cores, memory in GB and the busiest three, with ^b u; read every 2 s while the window is in front and never while it's behind (a Mac's bars from a sampler, iostat and vm_stat left running in a process group of their own while the window is in front, for real: stopped as it goes behind or the copy closes), the programs only while someone looks (one script for a Mac and Linux, run for real through stand-ins that refuse what BSD's ps, iostat, vm_stat and sysctl refuse, and Linux's /proc in a folder of its own; on a Mac by dash): each program's CPU its CPU time grown over the time between two samples, the terminals' ones apart with their place, the rest folded by name; the window (a click, ^b u, again: closed) lists the 10 busiest, keyed by program (a press and its click act on the same one, the order holds under the pointer), j k move, d or Stop asks first (only for your terminals' programs), the strip's copy looks again (same start and name, still under a terminal of yours) before kill -TERM, for real on a sleep, and says on the hint bar what happened and whether it ended; a reading that fails says so; nothing past the strip's edge as it narrows; the drawing shows it");
+
 // ---- No cut words: every RAM menu as wide as its longest item, every window's hint line fits ----
 {
   // Text as GPUI measures it (needOf(): 0.6 em a character, rounded up), 4
@@ -22061,6 +27499,10 @@ console.log("PASS: the clipboard's button (left of SP\u25b8; plain, red while so
   hintCheck("Files' jump window", { role: "file-jump", overlay: "oCut-jump", kind: "fzf", dir: "/repo/api", machine: null }, 0.7 * WINDOW);
   hintCheck("the key list", { role: "keys", overlay: "oCut-keys", at: 1, first: null, only: null }, 0.72 * WINDOW);
   hintCheck("RAM's settings", { role: "settings", overlay: "oCut-set", at: 1 }, 0.9 * WINDOW);
+  hintCheck("the busiest programs' window", { role: "usage", overlay: "oCut-usage", at: 1 }, (await import(await load("mods/ram/usage.js"))).USAGE_WIN_W);
+  hintCheck("Stop's question", { role: "usage-ask", overlay: "oCut-uask", pid: 5120, start: "Tue Dec 8 09:00:00 2026", comm: "/usr/bin/rustc", name: "rustc",
+    where: "api \u203a tab 1" }, 0.44 * WINDOW);
+  (await import(await load("mods/ram/usage.js"))).GAUGE.window = null;
   host.props = {};
   assert.deepEqual(cut, [], `cut words:\n  ${cut.join("\n  ")}`);
 }
@@ -22468,7 +27910,13 @@ console.log("PASS: Round 17 part 2c, I: the git jobs read Herdr only when not dr
       host.execs = [];
       A.saw(sp, []); A.tick(null, null, cx); await settle();
       B.saw(sp, []); B.tick(null, null, cx); await settle();
-      assert.equal(looks(), 2, "in one millisecond: a look begun just before another copy's draw saw the place: that copy looks itself");
+      // (Round 18, R8: a copy that hasn't read a place another copy keeps takes that copy's look.)
+      assert.equal(looks(), 1, "(B, new to the place A keeps, takes A's look)");
+      host.execs = [];
+      host.shared.set(GIT_AGAIN, { at: T - 1, on: null, folder: "/repo/wake" });
+      A.saw(sp, []); A.tick(null, null, cx); await settle();
+      B.saw(sp, []); B.tick(null, null, cx); await settle();
+      assert.equal(looks(), 2, "in one millisecond: a look begun just before another copy's draw saw a change there: that copy looks itself");
       host.execs = [];
       host.shared.set(GIT_AGAIN, { at: T, on: null, folder: "/repo/wake" });
       A.saw(sp, []); B.saw(sp, []);
@@ -22491,9 +27939,11 @@ console.log("PASS: Round 17 part 2c, I: the git jobs read Herdr only when not dr
     await settle();
     for (const c of copies) if (timerOf(c)) await fire(c);
     assert(copies.every(c => c.gitInfo.git[BK]?.top === BIG && c.gitInfo.unwatchable.has(BIG)), "(every copy knows it, and can't watch it)");
-    const t1 = Date.now();
-    assert(near(sd.gitInfo.nextAt() - t1, 2000, 300), "the side column's copy polls it: due 2 s on");
+    // (Due 2 s after the last look there began, whenever that was: the timers and draws after it
+    // can take over 300 ms on a loaded Mac, which "2 s from now" counted against it: round 18's
+    // merge 2 saw it fail a comment-only planted bug.)
     const lastLook = COMMON.looks.get(BK).at;
+    assert(near(sd.gitInfo.nextAt() - lastLook, 2000, 40), "the side column's copy polls it: due 2 s after the last look there");
     assert([st, rm].every(c => c.gitInfo.nextAt() === lastLook + 2000 + 250 && timerOf(c) && timerOf(c).at <= lastLook + 2250 + 5),
       "the strip's and the sticks' copies (they don't poll): their timers 250 ms after the side column's next poll begins (2 s after the last look), to take what it finds");
     host.repoOut[BIG].status = DIRTY;
@@ -23272,7 +28722,8 @@ console.log("PASS: Round 17 part 2d2: each copy's jobs on one timer, made when o
     // Not keys: Files' button label "Delete" (a word), the key list's
     // control characters a send: key types (^W), a click's modifier in
     // words (\u2318-click, Ctrl-click: a mouse way, not a key).
-    const ALLOWED = [/button\("file-ask-yes", danger \? "Delete"/, /c < " " \? `\^\$\{/, /const addClick = \(\) =>/];
+    // The docking compass's arrows (comet.js COMPASS_SIDES): directions drawn, not keys (R7).
+    const ALLOWED = [/button\("file-ask-yes", danger \? "Delete"/, /c < " " \? `\^\$\{/, /const addClick = \(\) =>/, /^export const COMPASS_SIDES = \[/];
     const unesc = s => s.replace(/\$\{[^}]*\}/g, "x").replace(/\\u([0-9a-fA-F]{4})/g, (_, h) => String.fromCharCode(parseInt(h, 16))).replace(/\\(.)/g, "$1");
     const found = [], writers = [];
     for (const f of files) {
@@ -24879,6 +30330,38 @@ console.log("PASS: Round 17 part 3fix, the halves as the Linux PC's real app dra
   }
 }
 console.log("PASS: Round 17 part 3fix, 5A in the BP view: its GIT line on a folder of this computer that isn't a repository looks there for a git folder every 2 s while it shows (the window active, the column not hidden; not in the SP view, with Files, or for another machine's space), a file read and no git run; a .git git refuses for good costs no git run and draws nothing after two looks; and once git init made one there, git.js looks within 4 s and GIT says the repository");
+
+// ---- CATALYST on screen, as drawn and notified (round 18, R4f; the strings' own scan is beside the credits' checks)
+{
+  // Drawn: the strip's corner, the side column, the hint bar and the sticks in both views, the settings window's every
+  // section, the key list, the credits and the ^b bar (its finder too), their words and their hints.
+  const shown = [], keep = tree => shown.push(...textOf(tree), ...hintsIn(tree));
+  const zoomWas = host.shared.get("ram.zoom");
+  try {
+    for (const z of ["meta", "space"]) {
+      host.shared.set("ram.zoom", z);
+      for (const role of [{}, { role: "side" }, { role: "hint" }, { role: "rams" }]) keep(R(view(role), role));
+    }
+    const SP = { role: "settings", at: 9, overlay: "o-cat-settings" }, st = view(SP);
+    // (Every section but Monitor, which asks comet-core: its words are checked in its own section.)
+    st.settingsView.sections().forEach((x, k) => { if (x.id === "monitor") return; st.settingsView.show(k, cx); keep(R(st, SP)); });
+    for (const P of [{ role: "keys", at: 9, first: null, only: null, overlay: "o-cat-keys" }, { role: "credits", overlay: "o-cat-credits" }]) keep(R(view(P), P));
+  } finally { host.shared.set("ram.zoom", zoomWas); host.props = {}; }
+  const drawnRam = [...new Set(shown.filter(x => typeof x === "string" && /\bRAM\b/.test(x)))];
+  assert.deepEqual(drawnRam, [], `nothing drawn says RAM:\n  ${drawnRam.join("\n  ")}`);
+  for (const want of ["CATALYST", "Where CATALYST takes you, and when.", "CATALYST's repo \u00b7 Click: open it in your browser"])
+    assert(shown.includes(want), `drawn: ${want}`);
+  assert(shown.some(x => typeof x === "string" && x.startsWith("Settings: Herdr's and CATALYST's")), "the Settings button's hint: Herdr's and CATALYST's");
+  // Every notification this run made (host.notes, whichever list a check kept them in), its title and its words.
+  const notes = [...new Set(host.allNotes)].flat().filter(x => x && typeof x === "object");
+  const notesRam = notes.filter(x => /\bRAM\b/.test(`${x.title ?? ""} ${x.body ?? ""}`)).map(x => `${x.title} / ${x.body}`);
+  assert(notes.length > 20, `(${notes.length} notifications seen this run)`);
+  assert.deepEqual(notesRam, [], `no notification says RAM:\n  ${notesRam.join("\n  ")}`);
+  for (const want of ["old16's git is too old for CATALYST", "The clipboard is too big to edit"])
+    assert(notes.some(x => x.title === want), `(among them: ${want})`);
+  assert(notes.some(x => x.body === "CATALYST edits and drags up to 524,288 characters."), "(the clipboard's: CATALYST edits and drags ...)");
+}
+console.log("PASS: CATALYST on screen, as drawn and notified (R4f): nothing drawn in either view (the strip, the side column, the hint bar, the sticks), the settings window's sections, the key list or the credits says RAM, nor any of the run's notifications; the corner, the settings' label, the credits' repo and the Settings button's hint say CATALYST");
 
 // ---- The same picture, when asked for (RAM_BEFORE) --------------------------------
 // Every state of same-picture.mjs drawn exactly as a copy of RAM from before

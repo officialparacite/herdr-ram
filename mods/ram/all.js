@@ -14,12 +14,13 @@
 // the column's top). A click on a changed file opens that file's diff there
 // (one of another space: SP goes to that space first, as a click on its row
 // does).
-import { div } from "gpui-kit";
+import { div, svg } from "gpui-kit";
 import { h_flex, v_flex, ScrollHandle } from "gpui-base";
 import { run } from "herdr";
 import { AMBER, CYAN, GREEN, RED, U, ADDR, REF, STATUS, stop, led, marks, tipOf, navigating, finished, fault, DONE_BG,
-  hint, theme, panes, shared, setShared, settings, textW } from "./ui.js";
+  hint, theme, panes, shared, setShared, settings, textW, once } from "./ui.js";
 import { Half, half, divider, DIVIDER_H, goldPins } from "./halves.js";
+import { COMET_MARK, COMET_TRACK, COMET_ICON, markOf, trackOf } from "./comet.js";
 import { faultsIn, doneIn } from "./model.js";
 
 const HEADER_H = 19 * U, LABEL_H = 13 * U, STACK_H = 18 * U, SPACE_ROW = 20 * U, REPO_ROW = 15 * U, FILE_ROW = 17 * U;
@@ -110,6 +111,8 @@ export class AllStick {
 
   render(data, width, height, cx) {
     const t = theme();
+    // The space comet shows (shared comet.mark), once a draw: its row shows comet's icon.
+    this.marked = markOf(shared(COMET_MARK))?.space ?? null;
     // Its name, 0x00 @ (Rift is the Stack | Rift switch above it, and ^b d).
     const header = h_flex().id("ram-all-head").h(HEADER_H).flex_none().px(6 * U).gap(6 * U).items_center().border_b(1).border_color(t.border)
       .child(div().flex_none().text_size(11 * U).text_color(CYAN).child(ADDR(0)))
@@ -190,12 +193,12 @@ export class AllStick {
   spaceRow({ s, i, count }, data, t) {
     const v = this.view, sum = v.gitInfo?.summary(s, panes());
     const open = !this.fold.has(s.id), blocked = faultsIn(data, s.id);
-    const done = doneIn(data, s.id);
+    const done = doneIn(data, s.id), marked = this.marked === s.id;
     return v.reach(h_flex().id(`all-space-${s.id}`).h(SPACE_ROW).flex_none().px(6 * U).gap(5 * U).items_center().cursor_pointer()
       .when(s.active, el => el.bg(AMBER + "14")).hover(st => st.bg(t.hover))
       // ^b w's navigate mode is on it.
       .when(navigating() === s.id, el => el.border(1).border_color(CYAN))
-      .when(true, el => hint(el, `all-space-${s.id}`, `${ADDR(i)} ${s.name}: ${sum?.tip ?? "no git"}`
+      .when(true, el => hint(el, `all-space-${s.id}`, `${ADDR(i)} ${s.name}: ${sum?.tip ?? "no git"}${marked ? " \u00b7 Comet shows it (marked)" : ""}`
         + " \u00b7 Click: show it \u00b7 Double-click: rename \u00b7 Drag: move it \u00b7 Right-click: its menu"))
       .on_mouse_down("left", (e, cx) => {
         cx.stop_propagation();
@@ -203,7 +206,7 @@ export class AllStick {
         if (e.click_count === 2) run("space.rename", { id: s.id });
       })
       .on_click((_e, cx) => { cx.stop_propagation(); v.go(s.id); })
-      .on_mouse_down("right", (_e, cx) => v.menu({ height: 260, props: { tab: "space", target: { id: s.id } } }, cx))
+      .on_mouse_down("right", (_e, cx) => v.spaceMenu(s.id, cx))
       // The arrow is a button of its own: pressing it doesn't drag the space
       // or count toward a double-click.
       .child(div().id(`all-fold-${s.id}`).w(11 * U).flex_none().text_size(10 * U).text_color(t.dim)
@@ -214,6 +217,7 @@ export class AllStick {
         .child(count > 0 ? (open ? "\u25be" : "\u25b8") : ""))
       .child(div().flex_none().text_size(10.5 * U).text_color(s.active ? AMBER : CYAN).child(ADDR(i)))
       .child(div().flex_1().min_w(0).truncate().text_size(11.5 * U).font_semibold().text_color(s.active ? AMBER : t.foreground).child(s.name))
+      .when(marked, el => el.child(svg(COMET_ICON).id(`all-comet-${s.id}`).size(12 * U).flex_none().text_color(t.muted)))
       .children(sum?.repo ? marks(sum, 10.5 * U) : [])
       .when(blocked > 0, el => el.child(fault(blocked, true, `allfault-${s.id}`)))
       .when(done > 0, el => el.child(finished(done, `alldone-${s.id}`))),
@@ -313,20 +317,24 @@ export class AllStick {
     return { marks: m, tip: `${all.length} repos: ${m.map(x => x.text).join(", ") || "none"}` };
   }
 
-  // A HEAP row: its light, its space, &n, the agent and its state, in the
-  // columns COLS gives every row (heapList()).
+  // A HEAP row: its light, its space, &n, the agent (comet's icon after it
+  // on the terminal comet tracks: shared comet.track, read once a render)
+  // and its state, in the columns COLS gives every row (heapList()).
   heapRow(a, active, t, cols = { gap: 5 * U, showStatus: true, spaceW: 70 * U }) {
     const red = a.status === "blocked", fin = a.status === "done", mine = a.space === active?.id && a.tab === active?.tabs.find(x => x.active)?.id;
+    const tracked = once("comet.track", () => trackOf(shared(COMET_TRACK))?.terminal ?? null) === a.address;
     return h_flex().id(`all-heap-${a.address}`).h(HEAP_ROW).flex_none().px(6 * U).gap(cols.gap).items_center().cursor_pointer()
       .when(red, el => el.bg("#2a0f14")).when(fin, el => el.bg(DONE_BG + "aa")).hover(st => st.bg(red ? "#3a1520" : t.hover))
-      .when(true, el => hint(el, `all-heap-${a.address}`, tipOf(a)))
-      .on_mouse_down("left", stop)
-      .on_click((_e, cx) => { cx.stop_propagation(); this.view.open(a); })
+      .when(true, el => hint(el, `all-heap-${a.address}`, `${tipOf(a)}${tracked ? " \u00b7 Comet tracks it" : ""} \u00b7 Drag onto comet's icon: track it in comet \u00b7 Right-click: its menu`))
+      .on_mouse_down("left", (e, cx) => this.view.heapPress(a, e, cx))
+      .on_mouse_down("right", (_e, cx) => this.view.heapMenu(a, cx))
+      .on_click((_e, cx) => { cx.stop_propagation(); if (!this.view.heapDrag?.moved) this.view.open(a); })
       .child(led(a, 6, this.view.motion()))
       .child(div().w(cols.spaceW).flex_none().truncate().text_size(10.5 * U).text_color(a.space === active?.id ? AMBER : t.dim).child(a.space_name ?? ""))
       .child(div().flex_none().text_size(10.5 * U).text_color(mine ? AMBER : t.dim).child(REF(a.tab_index, mine)))
       .child(div().flex_1().min_w(0).truncate().text_size(11 * U).text_color(red ? "#ffd0d4" : t.foreground)
         .child(`${a.program?.name || "agent"}${a.child ? " \u21b3" : ""}`))
+      .when(tracked, el => el.child(svg(COMET_ICON).id(`all-heap-comet-${a.address}`).size(12 * U).flex_none().text_color(t.muted)))
       .when(cols.showStatus, el => el.child(div().flex_none().text_size(10 * U).when(fin, d => d.font_semibold())
         .text_color(red ? RED : fin ? CYAN : t[a.status] ?? t.dim).child(STATUS[a.status] ?? "")));
   }

@@ -21,17 +21,63 @@ and a Neovim theme. Runs on macOS and Linux.
   terminals and panels. Every panel size is `N * U` with `U = 1.25`. No title
   bar; the macOS window buttons sit at 18, 18.
 - **The strip, 74px, on top in both views** (it drags the window): a line of
-  small addresses (`0x0000`, `0x0400`, ...), then `0x05 name` for the space
-  you're in (cyan address; a click opens the credits), its tabs as fixed
-  118x23 chips (`*1` the shown tab, `&2` the rest, `!n` when an agent there
-  needs you; long names truncate), one square `+`, and at the right edge a
-  26x26 clipboard button (`icons/clipboard.svg`: plain; amber while its editor
-  is open; red on `#3a1118` while the clipboard holds something you haven't
-  seen, until the pointer reaches it, a click or a press to drag it) and two
-  fixed 40x26 view buttons with the views' pointers, `SP▸` (amber) and `BP▸`
+  small addresses (`0x0000`, `0x0400`, ...), then `CATALYST` in bold amber
+  (RAM's name on screen; its hint names the space you're in, and a click opens
+  the credits) with the number of the space you're in beside it in cyan
+  (`0x05`; a narrow window drops it first), its tabs as fixed 118x23 chips
+  (`*1` the shown tab, `&2` the rest, `!n` when an agent there needs you; long
+  names truncate), one square `+`, and at the right edge the CPU and memory
+  gauge and, while comet is installed, comet's icon (both below), then a 26x26
+  clipboard button (`icons/clipboard.svg`: plain; amber while its editor is
+  open; red on `#3a1118` while the clipboard holds something you haven't seen,
+  until the pointer reaches it, a click or a press to drag it) and two fixed
+  40x26 view buttons with the views' pointers, `SP▸` (amber) and `BP▸`
   (white), the view you're in lit (`SP▸` red and pulsing while SP is on an
   agent that needs you). The left 100 points stay clear of the macOS window
   buttons.
+- **The gauge** (`usage.js`, left of comet's icon and the clipboard button): a
+  box 26x1.25 high of two rows, `CPU` over `MEM`, each a 30x1.25 bar (its fill
+  as wide as its share) and its number (`34%`; `…` before the first reading,
+  `?` for one that couldn't be read), amber over 60% and red over 85%; on a
+  Mac the memory bar's color is macOS's memory pressure instead
+  (`kern.memorystatus_vm_pressure_level`: plain, amber on a warning, red when
+  critical). As the strip narrows it drops the bars, then the labels, then
+  itself (comet's icon goes next), while the tabs keep their least. Its hint:
+  the computer (`This Mac`, or `This computer` on Linux), CPU of how many
+  cores, memory used of the total (and the pressure on a Mac), the three
+  busiest programs and `Click: the busiest programs`. A click or `^b u` opens
+  **Busiest programs** (a dialog 600px wide, or 0.94 of a narrower window, as
+  tall as what it holds): its head (the title, the same summary, a `✕`), the
+  columns program, where, CPU and memory, ten rows (the lit one on the theme's
+  `selected` color, their order held while the pointer is on the list), a note
+  line for what Stop did, and a hint line (`j k move`,
+  `d stop the lit one (asks first)`, `Esc close`). A program started in one of
+  Herdr's terminals has its space and tab under where and a `stop d` button
+  (red on hover); the others are folded by name, only shown. Stop's question:
+  `Stop <name> (pid n, in <where>)?`, "It's asked to end (SIGTERM): most
+  programs save what they must and quit. Its terminal stays open.", a red
+  `Stop y` and `Keep it n`.
+- **Comet's icon** (`comet.js`, `comet.svg`; while comet is installed: Herdr
+  lists its layout, or `comet-core` answers): a 26x26 button with comet's
+  circle and trail, plain; dim while nothing of comet's is open (no space
+  marked, none watched all the time, no comet pane showing something) or while
+  `comet-core` can't answer (the hint says why); a red dot at its top right
+  while the marked space or one watched all the time has alerts not yet seen;
+  half see-through while it's dragged, and amber (its border, a wash) while a
+  HEAP row dragged onto it is over it. Its hint says what comet shows and what
+  a click, a right-click and a drag do. Its menu (role `comet-menu`, drawn as
+  Files' menu): the marked space's name (or `No space marked`), `Show`,
+  `Dock beside the terminal`, `Clear the mark` (dim with none), the spaces
+  with alerts not yet seen (a red dot each), then after a line
+  `Close every comet` (dim while nothing of comet's is open; its hint says
+  what it would close). The marked space's row in STACK, the main stick and
+  the sticks, and the tracked terminal's HEAP row (in the BP view, the main
+  stick and the sticks, where it fits; in a narrow stick the state's word goes
+  first and the icon stays), show comet's icon. The docking compass (role
+  `comet-compass`), when the icon's drag is let go over the terminals: a round
+  popup with four arrows at the pointer, the one pointed at lit amber; with
+  one pane in the tab it covers the whole terminals block, see-through, and
+  the lit arrow's half of the block is washed amber.
 - **The side column** (block `sidebar`) is 390px in the SP view and 340px in
   the BP view. Its edge drags (down to 240px), and each view keeps the width
   you leave it at and whether it shows (`^b b`, Settings).
@@ -195,10 +241,11 @@ and a Neovim theme. Runs on macOS and Linux.
   three and two rows. A click on the line opens a 540x420 dialog of every
   language that counts and the files with no extension; a language there lists
   its files (biggest first, their sizes; a click runs `tab.new` with
-  `exec sh -c 'eval "exec ${EDITOR:-vi} \"\$1\""' sh <path>` at the repo's
-  top, so an `$EDITOR` with arguments works); `ext` opens the picker of the
-  repo's data, prose, dotfiles and unknown types (a tick each, its extensions,
-  files and size).
+  `exec sh -c "$EDITOR_SH" sh <path>` at the repo's top, `ui.js` `EDITOR_SH`:
+  `$VISUAL`, else `$EDITOR`, as shell words, so an editor with arguments
+  works, and with neither set a card says "no $EDITOR found"); `ext` opens the
+  picker of the repo's data, prose, dotfiles and unknown types (a tick each,
+  its extensions, files and size).
 - **GIT's dialog** (520x340), for a folder that isn't a repo: `GIT` with the
   space and folder, "isn't in a git repository", a branch name field (its
   hint names git's default, from `git var GIT_DEFAULT_BRANCH`), `Create a repo
@@ -234,26 +281,37 @@ and a Neovim theme. Runs on macOS and Linux.
   (`Replace 4 matches in 2 files?`, `Enter yes`, `Esc no`). Keys are written
   in words, as rg-fzf's help writes them. Only the rows and lines that fit are
   drawn.
-- **The credits** (a click on the strip's space name, or `^b R`): a dialog as
-  wide as its longest line (466px) and as tall as what's in it. `RAM` (cyan)
-  and `a Herdr layout`; `Made by` and the author's name, Srivatsa Kannan
-  (amber); "Copyright 2026 Srivatsa Kannan · Apache License 2.0"; the repo's
-  address, underlined, and `↗` (a click opens it in the browser); and a hint
-  line with an `Esc close` button at its end. Enter or Esc closes it too.
+- **The credits** (a click on `CATALYST` at the strip's top left, or `^b R`):
+  a dialog as wide as its longest line (485px) and as tall as what's in it.
+  `CATALYST` (cyan) and `a Herdr layout`; the word as a dictionary has it,
+  `cat·a·lyst` (bold) and `(noun)` (dim); "A force that provokes or speeds
+  significant action."; "Built to accelerate your best work." (muted);
+  "Copyright 2026 Srivatsa Kannan · Apache License 2.0"; the repo's address,
+  underlined, and `↗` (a click opens it in the browser); and a hint line with
+  an `Esc close` button at its end. Enter or Esc closes it too.
 - **Settings** (RAM's: a ⇧-click on the side column's Settings button, or
   `^b o`; a plain click opens Herdr's): a dialog 0.9 x 0.86 of the window
   (room for settings to come), laid out as Herdr's own Settings: on the left
-  `Settings`, `RAM` and the sections with their icons (`View`, `Behavior`,
-  `Notifications`; the shown one raised, its icon amber); on the right the
-  section's title and one line on what it covers, then its settings in groups
-  by view (`SP VIEW`, `BP VIEW`, the one you're in marked `current` in amber;
-  `BOTH VIEWS` for a setting that's the same in both), each a row with its
-  name, a dim line on what it does, its `^b` key in a small box and a checkbox
-  (amber with a check while on), the rows parted by lines and no wider than
-  700x1.25; a `✕` at the top right and a hint line at the bottom. View: the
-  side column and the sticks for the SP view, the side column for the BP view.
-  Behavior, for the SP view: Follow mode. Notifications, for both views: Agent
-  notifications (on to start with; no key).
+  `Settings`, `CATALYST` and the sections with their icons (`View`,
+  `Behavior`, `Notifications`, `Monitor`; the shown one raised, its icon
+  amber); on the right the section's title and one line on what it covers,
+  then its settings in groups by view (`SP VIEW`, `BP VIEW`, the one you're in
+  marked `current` in amber; `BOTH VIEWS` for a setting that's the same in
+  both), each a row with its name, a dim line on what it does, its `^b` key in
+  a small box and a checkbox (amber with a check while on), the rows parted by
+  lines and no wider than 700x1.25; a `✕` at the top right and a hint line at
+  the bottom. View: the side column and the sticks for the SP view, the side
+  column for the BP view. Behavior: Follow mode for the SP view, and for both
+  views New tabs, a choice of two (`at the end`, to start with, or
+  `after this tab`) instead of a box. Notifications, for both views: Agent
+  notifications (on to start with; no key). Monitor (comet's, `comet.svg`): a
+  group per machine, `This Mac` (or `This computer`) with `Watch all the time`
+  over the boxes and a row per space (its name, its folder, a box), then
+  `Other machines`, whose rows say the monitor watches this computer only and
+  have no box; a warning line (`icons/alert.svg`) when `comet-core` says why
+  it won't take its `always.json`, ending "comet-core doctor says how to fix
+  it"; without comet one line: "Comet isn't installed: there's no program at
+  ~/.local/bin/comet-core."
 - **The hint bar** (block `ram-hint`, 26px, along the bottom): with the
   pointer on a part of RAM, what it is and what a click (or a drag,
   double-click or right-click) does, in the muted text color, and its key in
@@ -274,8 +332,8 @@ and a Neovim theme. Runs on macOS and Linux.
   keyboard icon, `Keys` (`Files' keys`, `Rift's keys`), a filter field, the
   count (`144 keys`) and a `✕`; then every key in words, one row per action
   (its keys in cyan, what it does, where it works in dim) under each group's
-  name (RAM, Spaces, Tabs, Panes, Agents, Terminal, Window, then Files and
-  Rift, their kinds of key in amber), keys written as RAM writes every key
+  name (CATALYST, Spaces, Tabs, Panes, Agents, Terminal, Window, then Files
+  and Rift, their kinds of key in amber), keys written as RAM writes every key
   (`keytext.js`): `^b /`, `⌘C`, `^⇧F`, modifiers in Herdr's order (`⇧⌘V`), a
   letter after ⌥, ⇧ or ⌘ a capital (`⌥F`), `⏎`, `Esc`, `F3`; on Linux `Alt-`
   and `Super-` for ⌥ and ⌘ (`⇧Super-V`), and the keys Omarchy keeps (Super-⌫)
@@ -286,14 +344,14 @@ and a Neovim theme. Runs on macOS and Linux.
 - **The key bar:** `ctrl-b` opens a full-width bar on the bottom edge,
   `popover` background, 1px amber top border, a `^b` badge and "then a key ·
   Esc cancels", then the keys grouped as tabs, spaces, panes, agents, git,
-  search, RAM (only while RAM shows; its `P`, `sticks`, only in the SP view)
-  and app, written as RAM writes keys (`T`, `Space`). `^b r` turns it into the
-  finder: a `find a key` badge, the line you type in with its amber caret
-  (`type what it does, or its key` while it's empty), `n of m`,
-  `↑↓ ^j ^k choose`, `⏎ run it` and `Esc close`, then ten rows of 22px, each
-  the key in the accent, what it does and its area in dim (the chosen one lit,
-  the letters that matched in the accent on its wash, as Files lights them;
-  `No key matches that` when none does).
+  search, CATALYST (RAM's, only while RAM shows; its `P`, `sticks`, only in
+  the SP view; `u` usage) and app, written as RAM writes keys (`T`, `Space`).
+  `^b r` turns it into the finder: a `find a key` badge, the line you type in
+  with its amber caret (`type what it does, or its key` while it's empty),
+  `n of m`, `↑↓ ^j ^k choose`, `⏎ run it` and `Esc close`, then ten rows of
+  22px, each the key in the accent, what it does and its area in dim (the
+  chosen one lit, the letters that matched in the accent on its wash, as Files
+  lights them; `No key matches that` when none does).
 
 **How it behaves:**
 
@@ -335,6 +393,15 @@ and a Neovim theme. Runs on macOS and Linux.
   where SP moves onto the tool's tab, and the space you work in in the BP
   view; a stick's git line opens lazygit in that stick's space. Quitting one
   goes back to the tab you were on when it showed (`ram.came`), in that view.
+  New tabs (shared `ram.newtabs`: at the end unless it's `after`): every tab
+  made in RAM (`^b c` and `^b C`, the strip's `+`, lazygit, the clipboard's
+  editor, Files' `t t`, its `:` command and editor, LANG's and search's
+  editors) goes to the end of its space: its maker records the space's tabs in
+  shared `ram.newtab.wait` and the strip moves the new one last (`tab.move`)
+  on its next draw; RAM's own (`^b c`, the strip's `+`, lazygit, the
+  clipboard's editor) open with `focus: false` and the strip selects the
+  newest, so one never shows for a frame in Herdr's place first. With
+  `after this tab`, or outside RAM, Herdr's own place.
 - Settings: a click anywhere on a row ticks it; ↑↓ or `j` `k` move the outline
   (cyan), ← → or `h` `l` the sections (each from its first row), Enter or
   Space tick the outlined row, and `b`, `P` (the SP view's sticks) and `f`
@@ -342,7 +409,13 @@ and a Neovim theme. Runs on macOS and Linux.
   row for the view you're in runs `layout.toggle` (as `^b b` does); the other
   view's is kept for that view (`ram.side.hidden`) and nothing moves now. A
   newer settings window closes an older one (`ram.settings.top`); Esc or the
-  `✕` closes it.
+  `✕` closes it. New tabs: a click on either choice picks it, and Enter or
+  Space on its row (or a click on the rest of it) the other. Monitor's rows: a
+  click (or Enter, Space) runs `comet-core always <id> on|off` (it edits
+  comet's `always.json`, so the engine needn't run), then `comet-core always`
+  again, and writes shared `comet.always.at`; a refusal shows comet-core's own
+  words ("comet-core couldn't change web: …"), and another machine's row
+  changes nothing.
 - Hints: every part that does something says so on `on_hover` (what it is,
   what a click does, its key); the bar shows the deepest part under the
   pointer (a badge inside a row, rather than the row), and a dialog's hints
@@ -355,9 +428,10 @@ and a Neovim theme. Runs on macOS and Linux.
   `^b /` search, `^b P` the sticks in the SP view (the BP view has nothing
   under its terminal, and the bar doesn't list `P` there), `^b b` the side
   column (each view keeps its own), `^b s` Herdr's settings and `^b o` RAM's,
-  `^b y` the clipboard in `$EDITOR` (as the clipboard button's click), `^b C`
-  the new-tab menu, `^b <` `>` move the tab, `^b {` `}` move the space, `^b R`
-  the credits.
+  `^b y` the clipboard in the editor (as the clipboard button's click), `^b u`
+  the busiest programs (as the gauge's click; a second `^b u` closes them),
+  `^b C` the new-tab menu, `^b <` `>` move the tab, `^b {` `}` move the space,
+  `^b R` the credits.
 - `^b w` navigate mode, each move shown at once: the bar shows one row
   (`navigate`, the space's name, `@machine`, `i of n`, `tab n` and its name,
   `i of n`); `j`/down and `k`/up the next and previous space, `h`/left and
@@ -378,6 +452,72 @@ and a Neovim theme. Runs on macOS and Linux.
   tool tabs, programs that wait for you (editors, pagers, lazygit, top, ssh,
   tmux, database shells, fzf, hunk, watch) and a bare interpreter (a REPL)
   aren't commands. Commands never take part in follow, faults or `agent.next`.
+  On a Mac, while comet's watcher runs (a space marked, a comet pane open or a
+  space watched all the time, and the window in front), the strip's copy keeps
+  one `comet-core execs [--after SEQ [--run RUN]] --wait 20` call going: a
+  shell's child shows at once with comet's name for it and its arguments
+  (`NAME=…` values hidden), becomes Herdr's row once Herdr names it (keeping
+  comet's start time, never shown done), and leaves once comet lists it ended
+  or 1.5 s after its last sign of life. What a shell runs by itself at a
+  prompt or a `cd` (`mise hook-env`, `zoxide add`, `starship`,
+  `direnv export`, `atuin history`, `fnm use`) isn't a command, and a new
+  terminal's first 2 s go Herdr's way. With no comet, its watcher off, on
+  Linux or with the window behind: Herdr's way alone, asking again when
+  `comet.mark` or `comet.always.at` changes or 5 s on.
+- The gauge: the strip's copy reads every 2 s while Herdr's window is in front
+  (a job on its one timer), nothing while it's behind. A Mac's bars come from
+  a sampler, `iostat` and `vm_stat` left running while the window is in front,
+  their lines read from files in `$TMPDIR/ram-gauge.XXXXXX` (one exec a
+  reading cost a Mac 30 to 40 ms of CPU), with `sysctl` for the memory, the
+  cores and the pressure; Linux's from `/proc/stat` before and after `sleep 1`
+  and `/proc/meminfo` (MemTotal less MemAvailable). Every program's CPU time
+  and memory (`ps` on a Mac; each `/proc/<pid>/stat` on Linux, named by
+  `/proc/<pid>/exe`, since node renames its main thread) are read only while
+  the gauge is under the pointer or its window is open; a program's CPU is
+  what its CPU time grew by between two readings over the time between them,
+  the same way on both systems. A program with a terminal's shell among its
+  ancestors shows that space and tab and can be stopped: Stop asks first (role
+  `usage-ask`), checks the program again right before `kill -TERM`, looks
+  again 3 s on and says what happened for 10 s. Only this computer's programs
+  count.
+- Comet (`comet.js`; comet's own repo has its contract): RAM runs
+  `~/.local/bin/comet-core` by its full path (Herdr's PATH may lack
+  `~/.local/bin`), each call answering one JSON line. The mark is shared
+  `comet.mark` (`{space, at}` or null): a move runs
+  `comet-core close --space OLD` (unless OLD is watched all the time or a
+  docked pane shows it), then `comet-core open --space NEW`, then writes it;
+  clearing it closes OLD and the comet panes showing it. Tracking is shared
+  `comet.track` (`{space, terminal, label, at}`, its space marked first): a
+  HEAP row's drag crosses RAM's copies through shared `ram.track.drag`, the
+  strip's copy lighting its icon while the pointer is over it and taking a
+  release there; any key but a modifier (Esc) stops the drag. A menu's pick
+  reaches the strip's copy through shared `ram.comet.do`, since an exec
+  started in a popup's copy would go with it. The strip asks
+  `comet-core always` once, then again when `comet.always.at` changes, and
+  which spaces are open (`comet-core open`, kept in `comet.open` with their
+  alerts not yet seen) while one is marked or watched all the time. Docking
+  (Dock, or the compass) splits the terminal you're on with comet's mod
+  (`pane.split`; for left and up, then `pane.swap` with the terminal and
+  `pane.focus` back), gives the keyboard back, and records the pane in shared
+  `comet.panes` once it shows. Close every comet closes every comet pane by
+  its id, clears the mark and the tracking, and stops comet-core recording
+  every space but the ones watched all the time. A click on the icon sets
+  `comet.back` to `ram` and switches to the `comet` layout. Without comet (no
+  `comet` layout, no `comet-core`) the strip shows no icon and HEAP goes
+  Herdr's way.
+- The editor (`ui.js` `EDITOR_SH`, `editorOn()`): Files, LANG, search and the
+  clipboard open a file with `$VISUAL`, else `$EDITOR`, read as shell words
+  (as git reads them, so `code --wait` works and the file stays one argument),
+  exec'd so quitting it closes its tab. Before a tab opens for one, the
+  machine's shell is asked which editor it has: `$SHELL -l`, then, when that
+  finds none, the shell as Herdr starts a tab's (`-l -i`, or `-i` on local
+  Linux; `TERM=dumb`, no stdin, stderr dropped), once per machine a run, the
+  answer kept per machine in shared `ram.editor.found` (an empty answer clears
+  it, a failed ask changes nothing; this computer is asked as RAM starts).
+  With neither set no tab opens and the opener says "no $EDITOR found"; a tab
+  whose own shell finds none says so and waits for Enter. An ask that takes
+  over 300 ms puts "Asking your shell for $EDITOR…" on the hint bar (shared
+  `ram.editor.asking`).
 - Search: `^b /` or the `/ search` button opens the window for the terminal
   you're in (its folder, and its repo's top from
   `git rev-parse --show-toplevel`; with no terminal, the space's repo, and
@@ -405,10 +545,11 @@ and a Neovim theme. Runs on macOS and Linux.
   the terminal you came from and paste (`terminal.paste`), then close; paths
   are relative to that terminal's folder when they're under it. `Alt-C` copies
   instead. `Ctrl-E` or a double-click runs
-  `exec sh -c 'eval "exec ${EDITOR:-vim} \"+\$1\" \"\$2\""'` in a new tab (so
-  an `$EDITOR` with arguments works). Closing stops the run (the same guard)
-  and removes its folder. Each space keeps its query and options
-  (`ram.search.last`), and a second `^b /` closes the first window
+  `exec sh -c "$EDIT_SH" sh <line> <file>` in a new tab (`search.js`:
+  `$VISUAL`, else `$EDITOR`, at `+<line>`, the file one argument), or with
+  neither set the window says "no $EDITOR found" and stays. Closing stops the
+  run (the same guard) and removes its folder. Each space keeps its query and
+  options (`ram.search.last`), and a second `^b /` closes the first window
   (`ram.search.top`). `ram-search` (paths, or a list on stdin) opens the
   window in a tab of its own (`tab.new` with `mod: ram`) for those files, and
   a pick closes that tab. The query field takes keys as `keytext.js`'s
@@ -686,10 +827,10 @@ and a Neovim theme. Runs on macOS and Linux.
   (`clip-<hash>.txt`, as Rift writes its files) when the pointer reaches it,
   so its drag carries that file (not for more than Rift's MAX_OUT, 524,288
   characters: that's never hashed nor written, and the button neither drags
-  nor edits it); a click opens it in `$EDITOR` in a tab of the space on screen
-  (see Tools; labelled `ram.clip=<path>`), and when that tab's terminal is
-  gone, the file goes back on the clipboard if it changed. On Linux under
-  Wayland, with wl-clipboard installed,
+  nor edits it); a click opens it in the editor (`EDITOR_SH`) in a tab of the
+  space on screen (see Tools; labelled `ram.clip=<path>`), and when that tab's
+  terminal is gone, the file goes back on the clipboard if it changed. On
+  Linux under Wayland, with wl-clipboard installed,
   `wl-copy -t 'text/plain;charset=utf-8' < <file>` puts it on the clipboard
   (`-n` leaves out a last newline the clipboard didn't have), with Herdr's
   window in front or in the back, since it goes through the compositor's
@@ -725,10 +866,12 @@ and a Neovim theme. Runs on macOS and Linux.
   and follow's return address (`ram.ret`), and is the only copy with the
   command loop (`ram.<command>` from `nextCommand()`: meta, space, git, rg,
   follow, bp, peek (the sticks), changes, credits, settings, files, stack,
-  keys, clip, zoom and back); `side`; `rams`; `hint` (the hint bar); and the
-  dialogs `lang`, `git-init`, `search` (also `ram-search`'s tab), `credits`,
-  `settings`, `keys` (the key list) and Files' `file-menu`, `file-ask`,
-  `file-preview` and `file-jump`. Its mod.json is
+  keys, clip, usage, zoom and back); `side`; `rams`; `hint` (the hint bar);
+  and the dialogs `lang`, `git-init`, `search` (also `ram-search`'s tab),
+  `credits`, `settings`, `keys` (the key list), `usage` (the busiest programs)
+  and `usage-ask` (Stop's question), Files' `file-menu`, `file-ask`,
+  `file-preview` and `file-jump`, and comet's `comet-menu` (the icon's menu)
+  and `comet-compass` (the docking compass). Its mod.json is
   `{"place": "none", "focusable": true}`, so `pane.go` can give a copy the
   keyboard (it gets `"focus"` from `nextCommand()`; the side column keeps it,
   the others hand it back). Each copy has one timer (`ui.js` `Ticker`): its
@@ -743,12 +886,15 @@ and a Neovim theme. Runs on macOS and Linux.
   (shared state, since Herdr shows one tab per space); `procs.js` the running
   commands (`terminals()`: a shell whose foreground program isn't the shell,
   never an agent's terminal; their last lines from `hc read`); `gitinit.js`
-  GIT's dialog; `credits.js` the credits; `settings.js` the settings window;
-  `files.js` Files and its windows; `fileops.js` Files' scripts, the listing's
-  parser, sorting and paths; `filekeys.js` Files' keys (`FILE_KEYS`; `ON`, the
-  keys an entry has on one system only: Linux's `^c` `^v`, a Mac's `^c` for
-  `q`); `keys.js` the key list; `keytext.js` how RAM writes every key (a Mac's
-  way or Linux's) and how a line you type in takes keys (the same file in
+  GIT's dialog; `credits.js` the credits; `settings.js` the settings window
+  (its Monitor section asks `comet-core always`); `usage.js` the gauge, its
+  window and Stop; `comet.js` RAM's side of comet (the icon and its menu, the
+  mark, tracking, docking and the compass, `comet-core`'s answers); `files.js`
+  Files and its windows; `fileops.js` Files' scripts, the listing's parser,
+  sorting and paths; `filekeys.js` Files' keys (`FILE_KEYS`; `ON`, the keys an
+  entry has on one system only: Linux's `^c` `^v`, a Mac's `^c` for `q`);
+  `keys.js` the key list; `keytext.js` how RAM writes every key (a Mac's way
+  or Linux's) and how a line you type in takes keys (the same file in
   `mods/ram-menu` and in the key bar's folder, since a mod can't import
   another mod's files; `tests/verify.mjs` checks the copies are the same);
   `search.js` the search window (its run script, the preview, the keys, the
@@ -774,10 +920,11 @@ and a Neovim theme. Runs on macOS and Linux.
   its machine (again when HEAD moves), the summary and the dialog (role
   `lang`, modes `list`, `files`, `ext`); `arrow.svg` the frames' arrow head,
   `find.svg` Find's icon, `view.svg` and `behavior.svg` the settings'
-  sections', and `icons/` the line icons: Files', Rift's robot, link, find,
-  undo and redo (Lucide's undo-2 and redo-2, under the ISC License: NOTICE),
-  the clipboard's and the check Settings and Rift tick with (24-unit, drawn in
-  `currentColor`).
+  sections', `comet.svg` comet's icon (the Monitor section's too), and
+  `icons/` the line icons: Files', Rift's robot, link, find, undo and redo
+  (Lucide's undo-2 and redo-2, under the ISC License: NOTICE), the
+  clipboard's, the check Settings and Rift tick with, and `alert.svg`, the
+  Monitor section's warning (24-unit, drawn in `currentColor`).
 - The `rift` program (Rust, its own repo:
   https://github.com/officialparacite/rift) does Rift's reading and changing:
   `scan`, `diff`, `show`, `places`, `patch`, `apply`, `stage`, `discard`,
@@ -816,44 +963,66 @@ and a Neovim theme. Runs on macOS and Linux.
   when false), `ram.keys.top` (the newest key list), `ram.hint` (the parts
   under the pointer: id, words, key, how deep, the dialog and the copy that
   drew them; kept on disk with the rest, so the hint bar clears it when it
-  starts), and `navigate.space` (`{id, at}`, set by the key bar).
+  starts), `ram.newtabs` (where new tabs go: `after`, else at the end),
+  `ram.newtab.wait` (the spaces a new tab is coming to, with their tabs),
+  `ram.editor.found` and `ram.editor.asking` (each machine's editor, an ask
+  under way), `ram.usage.top`, `ram.usage.stop`, `ram.usage.note` and
+  `ram.usage.asked` (the busiest programs' newest window, Stop's answer, what
+  Stop did, Stop's question closed), `ram.comet.do` (what a comet menu
+  picked), `ram.track.drag` (a HEAP row's drag on its way), comet's own
+  `comet.mark`, `comet.track`, `comet.open`, `comet.panes` (the docked panes),
+  `comet.back` (the layout comet's back button returns to), `comet.always.at`
+  (when the Monitor section last changed what's watched all the time) and
+  `comet.kb` (the key bar closing over comet's monitor gives it the keyboard
+  back), and `navigate.space` (`{id, at}`, set by the key bar).
 - Commands: `tab.select`, `space.select`, `pane.focus`, `pane.go`, `tab.move`,
   `space.move`, `tab.close`, `tab.rename`, `space.rename`, `space.new`,
-  `tab.new` (a language's file, search's editor; GIT's dialog outside RAM),
-  `agent.focus`, `terminal.peek`, `terminal.copy`, `terminal.paste`,
-  `pane.close`, `layout.resize`, `layout.show`, `layout.hide`,
-  `layout.toggle`, `mod.open` (machine-add), `app.settings`, `app.help` and
-  `app.palette` (Settings, Keys and Commands), `terminal.search` (Find);
-  `setAgentOrder()` on every render. lazygit's and the clipboard editor's tabs
-  are made with
+  `tab.new` (a language's file, search's editor; GIT's dialog outside RAM;
+  `focus: false` for RAM's own new tabs at the end), `pane.split` and
+  `pane.swap` (comet docked), `layout.switch` (comet's layout), `agent.focus`,
+  `terminal.peek`, `terminal.copy`, `terminal.paste`, `pane.close`,
+  `layout.resize`, `layout.show`, `layout.hide`, `layout.toggle`, `mod.open`
+  (machine-add), `app.settings`, `app.help` and `app.palette` (Settings, Keys
+  and Commands), `terminal.search` (Find); `setAgentOrder()` on every render.
+  lazygit's and the clipboard editor's tabs are made with
   `herdr-app do tab.new --space --name --folder --argv '["exec", ...]'` (so
   quitting the program closes its tab), then labelled with `hc label`. It also
   runs `hc machine ls --json` (when Herdr's list of machines changes, and
   every 15 s while the window is active and one isn't connected and ready, or
   hc's last answer failed), `hc ls --all --json`, `hc read` (the running
   commands' last lines, every 2 s while one runs and the window is active),
-  and for GIT's dialog `git var GIT_DEFAULT_BRANCH`,
-  `lazygit --print-config-dir` (then it reads lazygit's `state.yml`) and, when
-  you press Create, `git init`; and on Linux, when the clipboard's editor
-  quits with its text changed, an `sh -c` that on Wayland, with wl-clipboard
-  there, runs `wl-copy`, `wl-paste` and `cksum` on its file. Search runs
-  `sh -c` (ripgrep, fzf, awk), `bat`, `rg --json` and `cat`, `kill` and `rm`
-  on its own folders in `$TMPDIR`; a replace `readTextFile` and
-  `writeTextFile`, and for a big file its own `sh -c` (awk, `cksum`, `cp -p`,
-  `mv`). Files runs its scripts with `sh -c` on the machine shown,
-  `file --mime-type`, `open` or `xdg-open` (on a Mac `qlmanage` for Quick
-  Look), `scp` between machines, `fd` or `find`, `fzf` and `zoxide`, and
-  `tab.new` (a terminal in the folder, `$EDITOR` on a file) and `space.new`
-  (the folder as a space). No mod opens a network connection itself: Files'
-  `scp` reaches only the person's own machines, and a click on the credits'
-  address hands it to the browser (`cx.open_url`).
+  the gauge's scripts (a Mac's `iostat`, `vm_stat`, `sysctl` and `ps`; Linux's
+  `/proc` with `cat` and `sleep`) and Stop's `kill -TERM`,
+  `~/.local/bin/comet-core` once comet is installed (`always`,
+  `always ID on|off`, `open` and `close --space`, `execs`), the shell's
+  `$VISUAL`/`$EDITOR` ask (`$SHELL -l`, then `-l -i` or `-i`), and for GIT's
+  dialog `git var GIT_DEFAULT_BRANCH`, `lazygit --print-config-dir` (then it
+  reads lazygit's `state.yml`) and, when you press Create, `git init`; and on
+  Linux, when the clipboard's editor quits with its text changed, an `sh -c`
+  that on Wayland, with wl-clipboard there, runs `wl-copy`, `wl-paste` and
+  `cksum` on its file. Search runs `sh -c` (ripgrep, fzf, awk), `bat`,
+  `rg --json` and `cat`, `kill` and `rm` on its own folders in `$TMPDIR`; a
+  replace `readTextFile` and `writeTextFile`, and for a big file its own
+  `sh -c` (awk, `cksum`, `cp -p`, `mv`). Files runs its scripts with `sh -c`
+  on the machine shown, `file --mime-type`, `open` or `xdg-open` (on a Mac
+  `qlmanage` for Quick Look), `scp` between machines, `fd` or `find`, `fzf`
+  and `zoxide`, and `tab.new` (a terminal in the folder, the editor on a file)
+  and `space.new` (the folder as a space). No mod opens a network connection
+  itself: Files' `scp` reaches only the person's own machines, and a click on
+  the credits' address hands it to the browser (`cx.open_url`).
 - `mods/ram-menu`: the terminals' right-click menu, named by the layout root's
   `terminal_menu`. Herdr opens it as a popup with
   `{tab: "pane", target: {pane, terminal}}` (its mod.json makes it 270x300).
   Copy and Paste run `pane.focus` on that pane (or terminal), then
   `terminal.copy` / `terminal.paste`, then close the menu, since those act on
   the focused terminal; the rest are Herdr's own menu items, each with its
-  key.
+  key. For a space (STACK's rows, the main stick's, the sticks':
+  `{tab: "space", target: {id}}`) it lists Herdr's own items for it (rename,
+  the worktree dialog's three in a git checkout, close) with Watch in comet,
+  or Stop watching in comet on the marked space, before Close; for a HEAP row
+  (`{tab: "heap", target: {space, terminal, label}}`), Track in comet, or Stop
+  tracking in comet on the tracked one. Their picks go to the strip's copy
+  through shared `ram.comet.do`.
 - `mods/ram-toast`: the notification cards, named by the layout root's
   `toast`. It is Herdr's own `toast` mod (its dot, title and first line, a
   login notice's command with Copy; a click runs the card's action and closes
@@ -908,7 +1077,13 @@ and a Neovim theme. Runs on macOS and Linux.
   from there. The bar opens with its line when it's opened with props
   `{find: true}`: Keys' ⇧-click opens it so, with `openOverlay` and the
   overlay its mod.json gives `mod.open`, which takes no props. It writes keys
-  with its own copy of `keytext.js`.
+  with its own copy of `keytext.js`. With new tabs at the end (`ram.newtabs`
+  not `after`) in RAM, `^b c` makes its tab with `focus: false` and `^b c` and
+  `^b C` record the space's tabs in `ram.newtab.wait` first, so RAM's strip
+  moves the new one last; closing over comet's monitor, the bar sets shared
+  `comet.kb` (`{at}`) so the monitor takes the keyboard back, and
+  `layout.switch` keeps the layout it leaves in `comet.back`. Comet has no key
+  here yet.
 - `mods/ram-text-bigger`, `mods/ram-text-smaller`: empty frameless windows
   that, on open, step `font_size` in settings.json (read, edit,
   `writeTextFile` with the old text, up to 3 tries; a file that doesn't parse
@@ -930,10 +1105,16 @@ and a Neovim theme. Runs on macOS and Linux.
   `git update-index`) and what they throw away (`git checkout`, or the file
   written back without those lines); it keeps its messages and undo files in
   `$TMPDIR`. The clipboard button writes the clipboard there too, and opens it
-  in `$EDITOR` only on a click; on Linux under Wayland it puts what the editor
-  saved back with `wl-copy` (from that file) and reads it back with
-  `wl-paste`. Nothing else reaches the network (installing the tools below
-  does).
+  in their editor only on a click; on Linux under Wayland it puts what the
+  editor saved back with `wl-copy` (from that file) and reads it back with
+  `wl-paste`. The CPU and memory gauge reads the system's counters (on a Mac
+  `iostat`, `vm_stat` and `sysctl`, left running while the window is in front
+  with their readings in `$TMPDIR`, and `ps`; on Linux `/proc`), and its Stop
+  sends `kill -TERM` to a program they started in a terminal, only after they
+  say yes. Once comet is installed RAM runs its `~/.local/bin/comet-core`
+  (`always`, `open`, `close`, `execs`), and once a run it asks their login
+  shell which editor they have (`$VISUAL`, `$EDITOR`). Nothing else reaches
+  the network (installing the tools below does).
 - The tools: adding RAM installs everything it uses, so every key works from
   the start. Check what's there first (`command -v`, and `git --version`: RAM
   and rift need git 2.17 or newer), tell the person what's missing and how
@@ -957,19 +1138,22 @@ and a Neovim theme. Runs on macOS and Linux.
   `rift` into `~/.local/bin`; without it Rift says so and how to get it. hunk
   and rg-fzf (and the jq it needs) aren't part of RAM any more; leave an
   installed one as it is.
-- The editor: LANG, search and the clipboard button open files in `$EDITOR`,
-  so ask the person which editor they want: Neovim, set up with LazyVim and
-  RAM's theme (`nvim/`), or Fresh (https://github.com/sinelaw/fresh), which
-  works like a desktop editor and has no learning curve. Install it if it's
-  missing (Homebrew's `neovim` or `fresh-editor`; else the system's Neovim
-  package, or Fresh's installer:
-  `curl -fsSL https://raw.githubusercontent.com/sinelaw/fresh/refs/heads/master/scripts/install.sh | sh`).
-  Make it `EDITOR` in the login shell's startup file, asking first when
-  `EDITOR` already names another editor. For Neovim with no `~/.config/nvim`
-  yet, start it from LazyVim's starter
-  (`git clone https://github.com/LazyVim/starter ~/.config/nvim`, then delete
-  its `.git`) before the theme files go in; a config that isn't LazyVim (no
+- The editor: RAM installs none and sets none: that's the person's choice.
+  Files, LANG, search and the clipboard button open files in their `$VISUAL`,
+  else `$EDITOR`, as a new terminal's shell has them (RAM asks the login
+  shell, then the shell as a tab starts it, so one set only in `~/.zshrc`
+  counts), and with neither set they say "no $EDITOR found" and open nothing;
+  tell the person so when neither is set. RAM's Neovim theme (`nvim/`) is for
+  a Neovim on LazyVim that's there already; a config that isn't LazyVim (no
   `lua/config/lazy.lua`) keeps its own look, without RAM's theme files.
+- Comet: the space monitor is its own project
+  ([comet](https://github.com/officialparacite/comet): its engine
+  `comet-core`, its mods and its layout), not part of this install. RAM works
+  without it: no comet icon on the strip, Settings' Monitor section says comet
+  isn't installed, HEAP reads Herdr, and the menus' Watch in comet and Track
+  in comet, when picked, mark the space and say comet-core isn't installed.
+  Once comet is installed RAM finds it by itself (Herdr's list of layouts has
+  `comet`, or `~/.local/bin/comet-core` answers).
 - Linux: one codebase and one `keys.json` for both; what differs is checked,
   not assumed. Keys are written Linux's way there (`^`, `Alt-`, `⇧`, `Super-`:
   Herdr's `cmd-` keys are the Super key), and Super-⌫, which Omarchy keeps, is
@@ -1012,7 +1196,7 @@ and a Neovim theme. Runs on macOS and Linux.
   `mods/ram/ui.js` and every key name in `keys.json`, or the bar loses its
   keys.
 - RAM draws in its own colors (`mods/ram/ui.js`), not the person's theme.
-- `nvim/` goes in only when the person picks Neovim, and only for LazyVim:
+- `nvim/` goes in only when the person uses Neovim, and only for LazyVim:
   never overwrite the person's files. An existing `herdr_theme.lua` gets
   `ram = "herdr-ram",` in its `BY_LAYOUT`; on Omarchy leave out
   `colorscheme.lua` and `aether.lua` (Omarchy's theme brings its own), so with
@@ -1172,7 +1356,7 @@ and a Neovim theme. Runs on macOS and Linux.
   call; it makes a folder that isn't there, an ordinary 755 one, so Rift looks
   for its own first), another machine's go in pieces of at most 100,000 bytes,
   one command after another.
-- Tested on Herdr 0.1.20 on macOS and on Linux (Omarchy, on Hyprland).
+- Tested on Herdr 0.1.21 on macOS and on Linux (Omarchy, on Hyprland).
   Re-check after app updates.
 
 **Done when:**
@@ -1183,9 +1367,8 @@ and a Neovim theme. Runs on macOS and Linux.
   `ram` shown.
 - `command -v git lazygit rg fzf bat rift` finds each one, `git --version`
   says 2.17 or newer (and `fd` and `zoxide` when the person took them,
-  `wl-copy` and `wl-paste` on Linux, `ram-search` once it's linked), and
-  `$EDITOR` in a new login shell is the editor the person picked (`nvim` or
-  `fresh`).
+  `wl-copy` and `wl-paste` on Linux, `ram-search` once it's linked); no editor
+  was installed or set.
 - `^b m` shows every space as a stick under the terminal with the main stick
   beside it, `SP▸` on the tab the SP view shows and a `BP▸` on each stick;
   `^b i` gives the terminal the room at the bright BP, with STACK and HEAP
@@ -1220,7 +1403,7 @@ and a Neovim theme. Runs on macOS and Linux.
 - In the BP view, LANG (under GIT) shows the repo's languages with the same
   shares GitHub would give its committed code; `ext` and a tick on YAML makes
   YAML count; a file with no extension makes a gray piece of its bar; a click
-  on LANG lists the languages, and a language's file opens in `$EDITOR`.
+  on LANG lists the languages, and a language's file opens in the editor.
 - `^b /` opens the search window at the space's repo: typing shows the matches
   as they come, the preview shows the file at the line, Enter puts the picked
   files at the prompt of the terminal you came from, and Esc closes it.
@@ -1256,18 +1439,27 @@ and a Neovim theme. Runs on macOS and Linux.
   `Alt-F`, `Super-` for Herdr's `cmd-` keys), and the key list has no Super-⌫.
 - Right-clicking a terminal offers Copy and Paste.
 - Text copied in another app turns the strip's clipboard button red, and the
-  pointer on it makes it plain again; a click opens it in `$EDITOR` in the
+  pointer on it makes it plain again; a click opens it in the editor in the
   space on screen (the button amber meanwhile), and quitting the editor puts
   what was saved on the clipboard (on Wayland by `wl-copy`, with Herdr's
   window in front or in the back) and goes back to the tab you were on.
+- The strip shows the CPU and memory gauge left of the clipboard button, its
+  numbers changing every 2 s while the window is in front; a click or `^b u`
+  lists the busiest programs, and `d` on one started in a terminal asks before
+  it stops it.
+- Without comet the strip has no comet icon and Settings' Monitor section says
+  comet isn't installed; with comet installed its icon is there, a click opens
+  comet's layout and a right-click its menu.
+- With New tabs at the end (Settings, Behavior), `^b c` makes its tab at the
+  end of the space, not after the one you're on.
 - `^b o`, or a ⇧-click on the side column's Settings, opens RAM's Settings: a
   click on the BP view's side column row hides that column as `^b b` does, and
   Esc closes it. A plain click on Settings opens Herdr's.
 - Hovering a STACK row shows on the hint bar, in gray, what it is and what a
   click does; off RAM's parts the bar lists the view's keys.
-- A click on the strip's space name, or `^b R`, opens the credits, and Esc
-  closes them; the side column's Find opens Herdr's find bar in the terminal
-  you're in.
+- A click on `CATALYST` at the strip's top left, or `^b R`, opens the credits,
+  and Esc closes them; the side column's Find opens Herdr's find bar in the
+  terminal you're in.
 - ⌘+ makes the terminals' text bigger and leaves RAM's panels as they were.
 - With the nvim files installed, nvim in a RAM pane loads `herdr-ram` with no
   `Normal` background, and the usual colorscheme in any other layout.
