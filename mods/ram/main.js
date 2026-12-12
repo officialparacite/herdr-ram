@@ -407,6 +407,10 @@ function opening() {
   const o = shared("ram.opening");
   return Boolean(o && Date.now() - (o.at ?? 0) < 15000);
 }
+// The copies of RAM's dialogs and menus open now (each added as it first
+// draws, gone as it closes), every copy's (module scope): the newest is the one
+// on top, the one Herdr hands the keyboard's frame to (keepKeys()).
+const openDialogs = new Set();
 // Each dialog's or menu's role, and where its copy keeps it (keepKeys()).
 const DIALOGS = { lang: "langView", "git-init": "gitView", search: "searchView", credits: "creditsView",
   settings: "settingsView", "file-menu": "fileMenu", "file-ask": "askView", "file-preview": "previewView", "file-jump": "jumpView",
@@ -1114,8 +1118,15 @@ export default class Ram extends View {
   // kept), unless it was written since the ask began (the mark moved
   // meanwhile: that's newer, and the next ask says what's open then). What
   // went wrong (its words, cometTrouble()) is kept for the hint, and
-  // comet.open left as it is.
+  // comet.open left as it is. Whether comet-core is there follows this
+  // answer too (part L-RAM4): `always` is asked again only when
+  // comet.always.at changes, so comet-core installed or removed while the
+  // window stays in front left Close every comet's words (cometEvery()) as
+  // they were; no such program: not there; the spaces open: there; anything
+  // else: as it was.
   cometLearned(got, asked, cx) {
+    const engine = got?.missing ? false : got?.spaces ? true : this.cometEngine;
+    if (engine !== this.cometEngine) { this.cometEngine = engine; cx.notify(); }
     const trouble = cometTrouble(got);
     if (trouble !== this.cometError) { this.cometError = trouble; cx.notify(); }
     if (!got?.spaces) return;
@@ -2064,7 +2075,8 @@ export default class Ram extends View {
   // Whether comet is installed, as RAM decides it elsewhere: its layout
   // (Herdr lists a layout only while its mods are there: cometThere()) or
   // its engine (comet-core answered `always` with anything but "no such
-  // program": the settings window's Monitor section). Herdr's
+  // program": the settings window's Monitor section; its `open` poll as
+  // cometLearned() reads it). Herdr's
   // list is read again at most every COMET_LOOK_MS.
   cometInstalled() {
     const now = Date.now();
@@ -2325,10 +2337,14 @@ export default class Ram extends View {
   // last item counts it (comet.js cometItems()): { panes: the comet panes
   // Herdr has that show something (a record closed shows nothing), spaces:
   // those comet-core records (cometAllSpaces()) that it would stop recording,
-  // always: the spaces watched all the time, which stay, mark, track }.
+  // always: the spaces watched all the time, which stay, mark, track }. With
+  // no comet-core (its answer: no such program, which moveMark() and
+  // cometCloseAll() take as nothing recording) no spaces and none watched all
+  // the time: its words say only what happens.
   cometEvery(st) {
-    return { panes: this.cometOpenPanes(), spaces: this.cometAllSpaces().length,
-      always: st?.always?.length ?? 0, mark: Boolean(st?.mark), track: Boolean(trackOf(shared(COMET_TRACK))) };
+    const core = this.cometEngine !== false;
+    return { panes: this.cometOpenPanes(), spaces: core ? this.cometAllSpaces().length : 0,
+      always: core ? (st?.always?.length ?? 0) : 0, mark: Boolean(st?.mark), track: Boolean(trackOf(shared(COMET_TRACK))) };
   }
   // The spaces Close every comet has comet-core stop recording: those it
   // records (comet.open, as it last said, and the one marked), but those
@@ -2557,7 +2573,7 @@ export default class Ram extends View {
   // record names can't be told so and stays only then), the mark and
   // comet.track cleared, then comet-core close for each space it records
   // but those watched all the time (cometAllSpaces()), as RAM's Clear closes
-  // one (moveMark(): no_space, no_engine and bad_args are closes),
+  // one (moveMark(): no_space, no_engine, bad_args and no comet-core at all are closes),
   // comet.open written from the answers. What went wrong is said as the
   // Clear says it (a note, comet-core's words), once for them all.
   async cometCloseAll() {
@@ -2583,10 +2599,8 @@ export default class Ram extends View {
       else if (got?.code === "no_space") {
         const list = openSpaces(shared(COMET_OPEN));
         if (list.some(s => s.id === id)) setShared(COMET_OPEN, { at: Date.now(), spaces: list.filter(s => s.id !== id) });
-      } else if (got?.code !== "no_engine" && got?.code !== "bad_args") {
-        failed.push([id, coreWords(got) ?? "comet-core said no more"]);
-        if (got?.missing) break;
-      }
+      } else if (got?.missing) break;
+      else if (got?.code !== "no_engine" && got?.code !== "bad_args") failed.push([id, coreWords(got) ?? "comet-core said no more"]);
     }
     if (!failed.length) return;
     const name = sid => spaces().find(s => s.id === sid)?.name ?? sid;
@@ -4428,11 +4442,22 @@ export default class Ram extends View {
   // keep them. Nothing in Herdr's API says an overlay is open (none lists
   // them, and "focus" carries nothing), so the column says when it took the
   // keys (KB_TOOK, tookKeys()), and a dialog open since before that takes
-  // them back, once each time, as it took them when it opened.
+  // them back, once each time, as it took them when it opened. ^b's bar says
+  // so too as it closes with no key run (Esc, a click outside: prefix's
+  // RAM_KB), or after a key that opens nothing (^b n, ^b +: prefix's QUIET):
+  // Herdr gives the top dialog's frame the keyboard then, not the
+  // dialog's own part. After a key ran it says nothing: what the key opened
+  // (Herdr's palette, a rename prompt, a dialog of RAM's over this one) has
+  // the keyboard already. Only the newest of RAM's dialogs open takes them
+  // (openDialogs, each added as it draws): one under it taking them would
+  // leave the top one deaf (the usage window's question over it; two of
+  // RAM's dialogs open, then ^b and Esc).
   keepKeys(d, cx) {
+    openDialogs.add(this);
     const took = shared(KB_TOOK), at = Number(took?.at) || 0, id = `${at}:${took?.n}`;
     if (at < this.openedAt || id === this.keysBack) return;
     this.keysBack = id;
+    if ([...openDialogs].some(o => o !== this && o.openedAt > this.openedAt)) return;
     cx.timer.after(0, () => { if (d.takeKeys) d.takeKeys(); else d.handle?.focus(); });
   }
 
@@ -4507,6 +4532,7 @@ export default class Ram extends View {
 
   async close() {
     const role = props()?.role;
+    openDialogs.delete(this);
     // What its git had on its way, the other copies do (git.js COMMON).
     this.gitInfo?.close();
     this.ticks?.stop();

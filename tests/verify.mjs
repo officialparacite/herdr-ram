@@ -10061,40 +10061,143 @@ console.log("PASS: settings window, Monitor (round 18, comet): a row per space o
     {
       // The bar closing over the monitor hands it the keyboard back (round 18's merge 2; comet's
       // contract: shared comet.kb, an object { at }, which the monitor takes the keyboard back on
-      // when its at is newer, and a plain number it ignores): however the bar goes while the shown
-      // layout is comet (a key that ran, Esc, a click outside it, a typo, navigate mode's or the
-      // finder's Esc), comet.kb is { at: now }; in any other layout, or none known, it's left alone.
-      const realNow = Date.now, kbWas = host.shared.get("comet.kb");
-      let clock = 1765000000000;
+      // when its at is newer, and a plain number it ignores): when the bar goes without a key run while
+      // the shown layout is comet (Esc, a click outside it, a typo, navigate mode's or the finder's Esc),
+      // comet.kb is { at: now }; after a key ran (part L-RAM5), in any other layout, or none known, it's
+      // left alone.
+      const realNow = Date.now, kbWas = host.shared.get("comet.kb"), tookWas = host.shared.get("ram.kb.took");
+      let clock = 1765000000000, tookN = null;
       Date.now = () => clock;
       const layerOf = b => withId(b.render(cx2), "prefix-layer");
+      // (Part L-RAM4, the review's M1: RAN, a key ran. Herdr runs its command before the bar closes, so what it
+      // opened (^b : Herdr's palette over CATALYST's settings) has the keyboard by then: RAM's dialogs are told
+      // nothing, else the one under it took the keyboard back and the typing went to it.)
+      // (Part L-RAM6, the re-review's issue 1: a key that opens nothing (prefix's QUIET: it only moves, shows or sizes
+      // what's under the bar) counts as none. Herdr leaves the keyboard with the top dialog's frame then, or in comet's
+      // layout with the window, so the bar's close hands it back as after Esc: ^b n over CATALYST's settings left their
+      // keys dead until ^b, Esc, and ^b + while typing in the monitor's search sent the next letters nowhere. Every such
+      // key the bar binds, and Herdr's prompts that open something.)
+      const quietKeys = ["tab.next", "tab.prev", "tab.select:2", "tab.left", "tab.right", "space.next", "space.prev",
+        "space.earlier", "space.later", "pane.go:left", "pane.swap:down", "pane.zoom", "agent.next", "agent.prev",
+        "layout.toggle:sidebar", "app.zoom_in", "app.zoom_out", "app.zoom_reset"];
+      assert.deepEqual(quietKeys.filter(k => !keyList.some(x => x.section === `mod:${BAR}` && x.action === `${BAR}.${k}`)), [],
+        "(part L-RAM6: each key that opens nothing is one the bar binds)");
+      const fromFinder = (action, words) => async b => {
+        b.dispatch("find", cx2); b.finding.pick = b.found().findIndex(m => m.row.action === action); host.calls = [];
+        b.findKey({ key: "enter", keystroke: "enter", modifiers: {} }, cx2);
+        assert.deepEqual(host.calls.map(c => c.name), [action], `(the finder's Enter ran its row, ${words}'s)`);
+        await b.close(); };
       const ways = [
-        ["a key that ran (^b n)", async b => { b.finish("tab.next"); await b.close(); }],
+        ["(part L-RAM6) a key that opens nothing (^b n)", async b => { b.finish("tab.next"); await b.close(); }],
+        ["a key that opened Herdr's palette (^b :)", async b => { b.finish("app.palette"); await b.close(); }, true],
+        ["a key that opened Herdr's settings (^b s)", async b => { b.finish("app.settings"); await b.close(); }, true],
+        ["(part L-RAM6) a key that opens nothing run from the finder (^b r, its Enter on ^b n)", fromFinder("tab.next", "^b n")],
+        ["a key run from the finder (^b r, its Enter on ^b :)", fromFinder("app.palette", "^b :"), true],
+        // (The re-review's issue 3: outside RAM ^b / and ^b g ask git first, and the bar closes after its answer.)
+        ["(part L-RAM6) ^b / outside RAM (search, after git's answer)", async b => { b.finish("rg", cx2); await settle(); await b.close(); }, true],
+        ...quietKeys.map(k => [`(part L-RAM6) a key that opens nothing (${k})`, async b => { b.finish(k); await b.close(); }]),
+        ...["tab.rename", "space.rename"].map(k => [`(part L-RAM6) a key that opens Herdr's prompt (${k})`, async b => { b.finish(k); await b.close(); }, true]),
         ["Esc (Herdr closes it)", async b => { await b.close(); }],
         ["a click outside the bar", async b => { layerOf(b).handlers["on_mouse_down:left"]({}, cx2); await b.close(); }],
         ["a key it doesn't know", async b => { layerOf(b).handlers.on_key_down({ key: "f12", keystroke: "f12", modifiers: {} }, cx2); await b.close(); }],
         ["navigate mode's Esc", async b => { b.dispatch("navigate", cx2); await b.close(); }],
         ["the finder's Esc", async b => { b.dispatch("find", cx2); await b.close(); }]];
       try {
-        for (const [how, closeIt] of ways) {
+        for (const [how, closeIt, ran] of ways) {
           host.shared.set("layout", "comet"); host.shared.set("comet.kb", { at: 1 }); host.props = { overlay: "oKb" };
           clock += 1000;
           const b = new Prefix(); b.init({}, cx2);
           assert.deepEqual(host.shared.get("comet.kb"), { at: 1 }, `(over the monitor, the bar open: comet.kb as it was, ${how})`);
+          const tookBefore = host.shared.get("ram.kb.took");
           await closeIt(b);
-          assert.deepEqual(host.shared.get("comet.kb"), { at: clock }, `the bar over the monitor, closed by ${how}: comet.kb { at: now }, an object`);
+          // (Part L-RAM5: the monitor as RAM's dialogs: after a key ran, what it opened has the keyboard (^b s,
+          // Herdr's settings over the monitor: the monitor took it, and their Esc reached the monitor instead).)
+          if (ran) assert.deepEqual(host.shared.get("comet.kb"), { at: 1 }, `(part L-RAM5) the bar over the monitor, closed by ${how}: comet.kb as it was (what the key opened keeps the keyboard)`);
+          else assert.deepEqual(host.shared.get("comet.kb"), { at: clock }, `the bar over the monitor, closed by ${how}: comet.kb { at: now }, an object`);
+          // (Part L-RAM: and RAM's dialogs are told too, ram.kb.took { at: now, n: "bar<k>" }, a new k each time; part
+          // L-RAM4: but not after a key ran.)
+          const took = host.shared.get("ram.kb.took");
+          if (ran) {
+            assert.deepEqual(took, tookBefore, `the bar closed by ${how}: ram.kb.took as it was (what the key opened keeps the keyboard)`);
+            continue;
+          }
+          assert(took?.at === clock && /^bar\d+$/.test(took?.n) && took.n !== tookN, `the bar closed by ${how}: ram.kb.took { at: now, n: a new "bar<k>" } (got ${JSON.stringify(took)})`);
+          tookN = took.n;
         }
         for (const lay of ["ram", "traveler", undefined]) {
           if (lay === undefined) host.shared.delete("layout"); else host.shared.set("layout", lay);
           host.shared.set("comet.kb", { at: 1 }); host.props = { overlay: "oKb2" };
           clock += 1000;
           const b = new Prefix(); b.init({}, cx2);
-          b.finish("tab.next"); await b.close();
+          await b.close();
           assert.deepEqual(host.shared.get("comet.kb"), { at: 1 }, `the bar closing in ${lay ?? "no layout known"}: comet.kb left alone`);
+          assert.equal(host.shared.get("ram.kb.took")?.at, clock, `the bar closing in ${lay ?? "no layout known"}: ram.kb.took { at: now } all the same (RAM's dialogs, any layout)`);
+          const tookWas2 = host.shared.get("ram.kb.took");
+          clock += 1000;
+          const k = new Prefix(); k.init({}, cx2);
+          k.finish("app.palette"); await k.close();
+          assert.deepEqual([host.shared.get("comet.kb"), host.shared.get("ram.kb.took")], [{ at: 1 }, tookWas2],
+            `(part L-RAM4) a key that ran in ${lay ?? "no layout known"}: comet.kb and ram.kb.took left alone`);
+          // (Part L-RAM6: one that opens nothing, as no key: RAM's dialogs told, in any layout; comet's monitor only in its own.)
+          clock += 1000;
+          const q = new Prefix(); q.init({}, cx2);
+          q.finish("tab.next"); await q.close();
+          assert.deepEqual([host.shared.get("comet.kb"), host.shared.get("ram.kb.took")?.at], [{ at: 1 }, clock],
+            `(part L-RAM6) a key that opens nothing (^b n) in ${lay ?? "no layout known"}: ram.kb.took { at: now }, comet.kb left alone`);
         }
       } finally {
         Date.now = realNow;
         if (kbWas === undefined) host.shared.delete("comet.kb"); else host.shared.set("comet.kb", kbWas);
+        if (tookWas === undefined) host.shared.delete("ram.kb.took"); else host.shared.set("ram.kb.took", tookWas);
+      }
+    }
+    {
+      // (Part L-RAM6) A key that opens one of Herdr's own (^b :, ^b T, its space rename, ^b s): the bar stays until the
+      // keyboard has left it for the new one and a frame has drawn that, then goes (its timer 0, after that frame), so
+      // Herdr's restore_focus() finds the field inside the new one and leaves it there. Gone in the same moment, it gave
+      // the new one's frame the keyboard until the palette's (and the prompts') own focus 0.6 s on, and letters typed
+      // sooner went nowhere. At most 400 ms if the keyboard never leaves it; any other key, at once.
+      const kbWas6 = host.keyboard, closedWas6 = host.closed, callsWas6 = host.calls, timers = [];
+      const cx6 = { ...cx, notify() {}, timer: { after: (ms, fn) => { const t = { ms, fn, dead: false }; timers.push(t); return { cancel() { t.dead = true; } }; } } };
+      const fire = ms => { for (const t of timers.filter(x => !x.dead && x.ms === ms)) { t.dead = true; t.fn(cx6); } };
+      try {
+        for (const [key, words] of [["app.palette", "^b :"], ["tab.rename", "^b T"], ["space.rename", "its space rename"], ["app.settings", "^b s"]]) {
+          timers.length = 0; host.closed = []; host.props = { overlay: "oL6" };
+          const b = new Prefix(); b.init({}, cx6);
+          assert.equal(host.keyboard, b.handle, `(part L-RAM6: the bar has the keyboard as it opens, before ${words})`);
+          host.calls = [];
+          b.finish(key, cx6);
+          assert.deepEqual([host.calls.map(c => c.name), host.closed], [[key], []], `(part L-RAM6) ${words}: its command ran, the bar still up`);
+          b.render(cx6); fire(0);
+          assert.deepEqual(host.closed, [], `(part L-RAM6) ${words}, drawn while the bar still has the keyboard: still up`);
+          host.keyboard = `Herdr's ${key}`; fire(50);
+          assert.equal(host.keyboard, `Herdr's ${key}`, `(part L-RAM6) ${words}: the bar's own focus 50 ms on doesn't take the keyboard back from the new one`);
+          fire(16);
+          b.render(cx6);
+          assert.deepEqual(host.closed, [], `(part L-RAM6: ${words}, the keyboard gone to the new one: not during the draw)`);
+          fire(0);
+          assert.deepEqual(host.closed, ["oL6"], `(part L-RAM6) ${words}: the keyboard gone to the new one, a frame drawn: the bar goes after it`);
+          fire(400); b.render(cx6); fire(0);
+          assert.deepEqual(host.closed, ["oL6"], `(part L-RAM6) ${words}: it goes once`);
+          await b.close();
+        }
+        // The keyboard never leaving it (a prompt that didn't open): it goes at 400 ms all the same, as before.
+        timers.length = 0; host.closed = []; host.props = { overlay: "oL6b" };
+        const w = new Prefix(); w.init({}, cx6);
+        w.finish("tab.rename", cx6); w.render(cx6); fire(0); fire(16); w.render(cx6); fire(0);
+        assert.deepEqual([host.closed, timers.some(t => !t.dead && t.ms === 400)], [[], true], "(part L-RAM6: the keyboard still on the bar: up, its 400 ms wait set)");
+        fire(400);
+        assert.deepEqual(host.closed, ["oL6b"], "(part L-RAM6) the keyboard never left the bar after ^b T: it goes after 400 ms");
+        await w.close();
+        for (const key of ["tab.next", "ram.usage", "pane.split:right"]) {
+          timers.length = 0; host.closed = []; host.props = { overlay: "oL6c" };
+          const o = new Prefix(); o.init({}, cx6);
+          o.finish(key, cx6);
+          assert.deepEqual(host.closed, ["oL6c"], `(part L-RAM6) ${key}: the bar goes at once, as before`);
+          await o.close();
+        }
+      } finally {
+        host.keyboard = kbWas6; host.closed = closedWas6; host.calls = callsWas6; host.props = {};
       }
     }
   } finally {
@@ -10159,6 +10262,10 @@ console.log("PASS: ^b M gone (round 18, R5: no key for comet): keys.json binds n
   host.execHook = (command, args, opts) => {
     if (command !== BIN) return undefined;
     CC.calls.push({ args, opts });
+    // (Part L-RAM: CC.missing, no program there, as Herdr's exec says it.)
+    if (CC.missing) return Promise.reject(new Error(`cannot run ${BIN}: No such file or directory (os error 2)`));
+    // (Part L-RAM5: CC.holdOpen, a promise: the poll's `open` answers once it settles, from what's open then.)
+    if (CC.holdOpen && args.length === 1 && args[0] === "open") return CC.holdOpen.then(() => fake(args));
     return Promise.resolve(fake(args));
   };
   const asked = () => CC.calls.map(c => c.args.join(" "));
@@ -10213,6 +10320,16 @@ console.log("PASS: ^b M gone (round 18, R5: no key for comet): keys.json binds n
       "a clear comet-core refuses: nothing changes, said (the monitor's Q: it stays open)");
     m = await CM.moveMark("s0", null, new Set(), runner(noEngine));
     assert.deepEqual([steps.splice(0), m.mark, m.closeError], [["close --space s0"], null, null], "a clear with the engine down: cleared (nothing is watched)");
+    // (Part L-RAM, the Linux PC, Dec 12 2026: comet's layout there but no comet-core, as on a machine comet-core
+    // doesn't run on yet: a clear kept the mark for good, "Couldn't clear comet's mark ...: comet-core isn't
+    // installed". With no comet-core nothing records anything: a close.)
+    m = await CM.moveMark("s0", null, new Set(), runner(() => ({ missing: true })));
+    assert.deepEqual([steps.splice(0), m.mark, m.gone, m.closeError], [["close --space s0"], null, null, null],
+      "a clear with no comet-core at all: cleared (nothing records anything; not gone from Herdr), nothing said");
+    m = await CM.moveMark("s0", "s1", new Set(), runner(() => ({ missing: true })));
+    assert.deepEqual([steps.splice(0), m.mark?.space, m.closeError, m.openError],
+      [["close --space s0", "open --space s1"], "s1", null, "comet-core isn't installed (there's no program at ~/.local/bin/comet-core)"],
+      "a move with no comet-core at all: made, its close no refusal, the open's words said");
     m = await CM.moveMark("s0", "s1", new Set(), runner(args => args[0] === "open" ? noEngine() : ok(args)));
     assert.deepEqual([steps.splice(0), m.mark?.space, m.openError], [["close --space s0", "open --space s1"], "s1", "comet's engine isn't running: no socket"],
       "an open refused: marked all the same (as the monitor's: it shows why and opens it again), said");
@@ -10544,6 +10661,26 @@ console.log("PASS: ^b M gone (round 18, R5: no key for comet): keys.json binds n
       withId(SV(), "ram-comet").handlers.on_key_down({ key: "escape", keystroke: "escape", modifiers: {} }, cx);
       release(900, 500); await settleLong();
       assert.equal(sv.cometDrag, null, "(then Esc: over)");
+      // (Part L-RAM3: the strip's copy closing while the icon is dragged, as a reload or another layout ends it: the
+      // drag ends with it, its words leave the hint bar and the keyboard goes back to the terminal, not left with a
+      // copy that's gone. muts-r18-cometui 98, the copy closing leaves the drag, survived alone without this.)
+      {
+        const sv8 = view({});
+        sv8.size = { width: 1600, height: 74 };
+        sv8.ticks.stop();
+        const SV8 = () => R(sv8, {});
+        host.calls = [];
+        withId(SV8(), "ram-comet").handlers["on_mouse_down:left"]({ button: "left", position: { x: 1300, y: 40 },
+          local_position: { x: 1300 - ICON.x, y: 40 - ICON.y }, bounds: ICON, click_count: 1, modifiers: {} }, cx);
+        withId(SV8(), "ram-strip").handlers.on_window_mouse_move({ position: { x: 1300, y: 300 }, local_position: { x: 1300, y: 300 }, bounds: STRIP,
+          pressed_button: "left", modifiers: {} }, cx);
+        assert.deepEqual([Boolean(sv8.cometDrag?.moved), host.keyboard === sv8.cometKeys, host.shared.get("ram.menu.hint")?.text?.startsWith("Dragging comet:")],
+          [true, true, true], "(the icon dragged: its words on the hint bar, the icon has the keyboard)");
+        host.calls = [];
+        host.props = {}; await sv8.close(); await settleLong();
+        assert.deepEqual([sv8.cometDrag, host.shared.get("ram.menu.hint"), host.calls], [null, null, [{ name: "pane.focus", args: { pane: "p0" } }]],
+          "the strip's copy closing mid-drag: the drag over, its words gone from the hint bar, the keyboard back to the terminal");
+      }
     }
     // ---- (R7) The docking compass (the owner's example 12, Dec 11 2026): the icon's drag let go over the terminals opens a
     // round popup (comet.js CometCompass): four arrows round comet's icon; pointing at one lights it (amber) and the hint
@@ -10985,12 +11122,101 @@ console.log("PASS: ^b M gone (round 18, R5: no key for comet): keys.json binds n
         sv.cometMark("closeall", null, cx); await settleLong();
         assert.deepEqual([asked(), host.notes, host.shared.get("comet.mark")], [["close --space s3", "close --space s0"], [], null],
           "no engine: comet.open's and the mark's asked, nothing said");
+        // (Part L-RAM: no comet-core at all records nothing either: the mark cleared, nothing said; it said "Comet
+        // couldn't stop recording ...: comet-core isn't installed" once.)
+        CC.engine = true; CC.missing = true; CC.calls = []; host.notes = [];
+        host.shared.set("comet.mark", { space: "s0", at: clock }); host.shared.set("comet.open", listed(["s3", "docs"]));
+        sv.cometMark("closeall", null, cx); await settleLong();
+        assert.deepEqual([asked(), host.notes, host.shared.get("comet.mark")], [["close --space s3"], [], null],
+          "no comet-core at all: asked once (no program: the others would fail alike), the mark cleared, nothing said");
+        CC.missing = false; CC.engine = false;
         // A space Herdr no longer has (no_space): a close, dropped from comet.open, nothing said.
         CC.engine = true; CC.calls = []; host.notes = []; CC.open = [{ id: "s1", name: "web", since: 1, unseen: 0 }];
         host.shared.set("comet.open", listed(["s9", "gone"], ["s1", "web"]));
         sv.cometMark("closeall", null, cx); await settleLong();
         assert.deepEqual([asked(), host.notes, host.shared.get("comet.open")?.spaces], [["close --space s9"], [], [{ id: "s1", name: "web", unseen: 0 }]],
           "a space gone from Herdr: asked, dropped from comet.open, nothing said (web watched all the time stays)");
+        // (Part L-RAM3, Dec 12 2026: with comet's layout there but no comet-core, as on the Linux PC, its words said
+        // "the mark clears, comet-core stops recording 1 space" with nothing recording.) No comet-core (its always
+        // answer: no such program, the missing one Clear and Close every comet take as nothing recording): only what
+        // happens, nothing of comet-core's (what it stops recording, the spaces it watches all the time); comet-core
+        // there, or not heard from yet: as they were.
+        {
+          const engineWas = sv.cometEngine;
+          const lastOf = () => {
+            host.overlays = [];
+            withId(SV(), "ram-comet").handlers["on_mouse_down:right"]({ button: "right", position: { x: 1300, y: 40 }, modifiers: {} }, cx);
+            const sp = host.overlays.at(-1);
+            return [sp?.props?.every, CM.cometItems(sp?.props).at(-1).tip];
+          };
+          host.shared.set("comet.panes", { kS: { ...solo, closed: true } }); host.shared.delete("comet.track");
+          host.shared.set("comet.mark", { space: "s0", at: clock }); host.shared.set("comet.open", listed(["s3", "docs"]));
+          CC.always = ["s1"]; CC.missing = false; sv.askAlways(cx); await settleLong();
+          const THERE = "Close every comet: the mark clears, comet-core stops recording 2 spaces \u00b7 1 space watched all the time stays (Settings \u203a Monitor)";
+          assert.deepEqual([sv.cometEngine, ...lastOf()], [true, { panes: 0, spaces: 2, always: 1, mark: true, track: false }, THERE],
+            "comet-core there: what it stops recording (api, the mark's, and docs) and the one it watches all the time, as before");
+          CC.missing = true; sv.askAlways(cx); await settleLong();
+          assert.deepEqual([sv.cometEngine, ...lastOf()], [false, { panes: 0, spaces: 0, always: 0, mark: true, track: false }, "Close every comet: the mark clears"],
+            "no comet-core (its always answer: no such program): only what happens, the mark clears; nothing of comet-core's");
+          sv.cometEngine = null;
+          assert.equal(lastOf()[1], THERE, "(comet-core not heard from yet: as before)");
+          // (Part L-RAM4, the review's L3: whether comet-core is there followed only its always answer, asked again only
+          // when comet.always.at changes, so comet-core installed or removed while the window stayed in front left the
+          // words behind.) The open poll's answer says it too: installed (it lists the spaces open): the words with
+          // comet-core's part, drawn again; removed (no such program): without it, drawn again; an answer that went
+          // wrong (its engine not running): as it was.
+          {
+            let notified = 0;
+            const mycx = { ...cx, notify() { notified++; }, spawn(fn) { const p = fn(mycx); if (p?.then) p.catch(e => host.errors.push(e)); return { cancel() {} }; } };
+            const openWas = CC.open;
+            CC.open = [{ id: "s3", name: "docs", since: 1, unseen: 0 }];
+            CC.missing = false; sv.askComet(cx); await settleLong();
+            CC.missing = true; sv.askAlways(cx); await settleLong();
+            assert.deepEqual([sv.cometEngine, lastOf()[1]], [false, "Close every comet: the mark clears"], "(part L-RAM4: no comet-core, by its always answer)");
+            CC.missing = false; sv.askComet(mycx); await settleLong();
+            assert.deepEqual([sv.cometEngine, notified, lastOf()[1]], [true, 1, THERE],
+              "(part L-RAM4) comet-core installed while the window stays in front: the open poll lists the spaces open: there, drawn again, the words with comet-core's part");
+            notified = 0; CC.missing = true; sv.askComet(mycx); await settleLong();
+            assert.deepEqual([sv.cometEngine, notified, lastOf()[1]], [false, 2, "Close every comet: the mark clears"],
+              "(part L-RAM4) comet-core removed after it answered: the open poll's no such program: not there, drawn again (and the hint's words), only what happens");
+            CC.missing = false; CC.engine = false; sv.askComet(mycx); await settleLong();
+            assert.deepEqual([sv.cometEngine, lastOf()[1]], [false, "Close every comet: the mark clears"],
+              "(part L-RAM4) an open answer that went wrong (comet's engine not running): as it was");
+            CC.engine = true; sv.askComet(mycx); await settleLong();
+            assert.deepEqual([sv.cometEngine, lastOf()[1]], [true, THERE], "(part L-RAM4: its engine back: there again)");
+            CC.engine = false; sv.askComet(mycx); await settleLong();
+            assert.equal(sv.cometEngine, true, "(part L-RAM4) an open answer that went wrong, comet-core there before: still there");
+            CC.engine = true; CC.open = openWas;
+          }
+          // (Part L-RAM5, muts-r18-cometui 34's gap: an open answer to an ask made before comet.open was written (the
+          // mark moved meanwhile, or another copy wrote it) never overwrites it: the newer write stands; an ask made
+          // after the last write writes what's open.)
+          {
+            const openWas = CC.open, sharedWas = host.shared.get("comet.open");
+            let letGo = null;
+            try {
+              CC.open = [{ id: "s3", name: "docs", since: 1, unseen: 0 }];
+              host.shared.set("comet.open", { at: 1, spaces: [] });
+              CC.holdOpen = new Promise(r => { letGo = r; });
+              sv.askComet(cx); await settleLong(20);
+              assert.equal(sv.cometBusy, true, "(part L-RAM5: the open poll's answer held)");
+              const newer = { at: sv.cometAt + 1, spaces: [{ id: "s1", name: "api", unseen: 0 }] };
+              host.shared.set("comet.open", newer);
+              CC.holdOpen = null; letGo(); await settleLong();
+              assert.deepEqual([sv.cometBusy, host.shared.get("comet.open")], [false, newer],
+                "(part L-RAM5) an open answer to an ask made before comet.open was written: comet.open as written, not the older answer's list");
+              host.shared.set("comet.open", { at: 1, spaces: newer.spaces });
+              sv.askComet(cx); await settleLong();
+              assert.deepEqual(host.shared.get("comet.open")?.spaces?.map(s => s.id), ["s3"],
+                `(part L-RAM5: an ask made after the last write writes what's open; got ${JSON.stringify(host.shared.get("comet.open"))}, asked ${sv.cometAt})`);
+            } finally {
+              if (letGo) letGo();
+              CC.holdOpen = null; CC.open = openWas; host.shared.set("comet.open", sharedWas);
+            }
+          }
+          CC.missing = false; sv.askAlways(cx); await settleLong();
+          sv.cometEngine = engineWas; host.shared.set("comet.mark", null); host.shared.delete("comet.panes");
+        }
       } finally {
         CC.refuseClose = null; CC.engine = true;
         for (const id of ["s5", "s6"]) spaces.splice(spaces.findIndex(x => x.id === id), 1);
@@ -21185,6 +21411,87 @@ console.log("PASS: files: yazi's keys (two-key commands with a which-key box, vi
     R(lv, later); await settle();
     assert.equal(host.keyboard, null, "a dialog opened after the column took the keys: nothing taken again (it has them)");
     host.props = { role: "side" }; rv.kbTake();
+    // ---- (Part L-RAM, the Linux PC, Dec 12 2026) ^b's bar closing over a dialog of RAM's: Herdr hands the keyboard
+    // to the dialog's frame (v0.1.21 window.rs restore_focus(): `dialog.focus`), not to the dialog's own part, so
+    // after ^b then Esc the usage window's j and RAM's settings' l did nothing. The bar's close says so in the same
+    // shared key (prefix's RAM_KB, n "bar<k>"), and the newest of RAM's dialogs open takes the keys back: the one on
+    // top (the usage window opened over the settings window; then, closed, the settings window).
+    const barClosed = k => host.shared.set("ram.kb.took", { at: Date.now(), n: `bar${k}` });
+    for (const [p, key, what] of [[{ role: "usage", at }, "usageView", "the usage window"], [{ role: "settings", at }, "settingsView", "RAM's settings"]]) {
+      const dp = { overlay: `oBar-${p.role}`, ...p }, dv = view(dp);
+      R(dv, dp); await settle(); R(dv, dp); await settle();
+      assert.equal(host.keyboard, dv[key].handle, `(${what}: it has the keyboard as it opens)`);
+      await new Promise(r => setTimeout(r, 3));
+      host.keyboard = null; barClosed(`-${p.role}`);
+      R(dv, dp); await settle();
+      assert.equal(host.keyboard, dv[key].handle, `${what}: ^b then Esc over it, it takes the keyboard back`);
+      R(dv, dp); await settle();
+      await dv.close();
+    }
+    const sp = { overlay: "oBar-s2", role: "settings", at }, sv2 = view(sp);
+    R(sv2, sp); await settle();
+    await new Promise(r => setTimeout(r, 3));
+    const up = { overlay: "oBar-u2", role: "usage", at }, uv2 = view(up);
+    R(uv2, up); await settle();
+    await new Promise(r => setTimeout(r, 3));
+    host.keyboard = null; barClosed("-two");
+    // (The settings window draws last: without the newest-only rule, its take would win.)
+    R(uv2, up); R(sv2, sp); await settle(); R(sv2, sp); await settle();
+    assert.equal(host.keyboard, uv2.usageView.handle, "two of RAM's dialogs open, ^b then Esc: the newest (the usage window, on top) takes the keyboard, not the settings window under it");
+    await uv2.close();
+    await new Promise(r => setTimeout(r, 3));
+    host.keyboard = null; barClosed("-one");
+    R(sv2, sp); await settle();
+    assert.equal(host.keyboard, sv2.settingsView.handle, "the usage window closed, ^b then Esc: the settings window, the newest left, takes it back");
+    await sv2.close();
+    // ---- (Part L-RAM4, the review's M1 and M2) The bar's own close (prefix's close(), no stamp written here): a key
+    // that ran tells RAM's dialogs nothing, since Herdr runs its command before the bar closes and what it opened has
+    // the keyboard by then. M1: ^b : over CATALYST's settings: Herdr's palette opens over it with the keyboard, and
+    // settings took it back, so the typing went to settings (Enter, space, f and b toggle its rows). M2: ^b u over it:
+    // the bar closes (Herdr gives settings' frame the keyboard), the usage window opens a moment later (its
+    // constructor gives it the keyboard), then one frame draws both, settings first, before the usage window counts
+    // among the dialogs open: settings took the keyboard and the usage window was deaf. ^b then Esc still gives it back.
+    {
+      const barOver = async key => {
+        host.props = { overlay: "oBar-L4" };
+        const b = new Prefix(); b.init({}, cx2);
+        if (key) b.finish(key);
+        await b.close();
+      };
+      const sp5 = { overlay: "oL4-s", role: "settings", at }, sv5 = view(sp5);
+      R(sv5, sp5); await settle(); R(sv5, sp5); await settle();
+      await new Promise(r => setTimeout(r, 3));
+      host.keyboard = "Herdr's palette"; await barOver("app.palette");
+      R(sv5, sp5); await settle(); R(sv5, sp5); await settle();
+      assert.equal(host.keyboard, "Herdr's palette", "(part L-RAM4) CATALYST's settings open, ^b :: Herdr's palette keeps the keyboard, settings under it doesn't take it");
+      await new Promise(r => setTimeout(r, 3));
+      host.keyboard = null; await barOver("ram.usage");
+      await new Promise(r => setTimeout(r, 2));
+      const up5 = { overlay: "oL4-u", role: "usage", at }, uv5 = view(up5);
+      assert.equal(host.keyboard, uv5.usageView.handle, "(part L-RAM4: the usage window has the keyboard as it opens)");
+      R(sv5, sp5); R(uv5, up5); await settle(); R(uv5, up5); R(sv5, sp5); await settle();
+      assert.equal(host.keyboard, uv5.usageView.handle,
+        "(part L-RAM4) CATALYST's settings open, ^b u: the usage window keeps the keyboard, though settings drew first in the frame it opened in");
+      await new Promise(r => setTimeout(r, 3));
+      host.keyboard = null; await barOver(null);
+      R(sv5, sp5); R(uv5, up5); await settle(); R(sv5, sp5); await settle();
+      assert.equal(host.keyboard, uv5.usageView.handle, "(part L-RAM4) then ^b and Esc (the bar's own close, no key): the usage window, the newest, takes it back");
+      await uv5.close();
+      await new Promise(r => setTimeout(r, 3));
+      host.keyboard = null; await barOver(null);
+      R(sv5, sp5); await settle();
+      assert.equal(host.keyboard, sv5.settingsView.handle, "(part L-RAM4) the usage window closed, ^b and Esc: CATALYST's settings take it back");
+      // (Part L-RAM6, the re-review's issue 1: a key that opens nothing, ^b n, ^b + or ^b z: the tab changes, the text
+      // grows or a pane zooms under them, and Herdr gives their frame the keyboard, as after Esc.)
+      for (const [key, words] of [["tab.next", "^b n"], ["app.zoom_in", "^b +"], ["pane.zoom", "^b z"]]) {
+        await new Promise(r => setTimeout(r, 3));
+        host.keyboard = "the settings' frame"; await barOver(key);
+        R(sv5, sp5); await settle(); R(sv5, sp5); await settle();
+        assert.equal(host.keyboard, sv5.settingsView.handle, `(part L-RAM6) CATALYST's settings open, ${words} (it opens nothing): they take the keyboard back`);
+      }
+      await sv5.close();
+    }
+    host.props = { role: "side" }; rv.kbTake();
   }
   {
     // ---- P4, in Rift: git.js's stamp moving (a file of a repo Rift shows was
@@ -26824,6 +27131,124 @@ fi`);
       assert.equal(rowIds(WIN())[0], `usage-row-${keyOf("make")}`, "the pointer gone: the newest order");
       P[16][4] = 30; P[19][4] = ruby;
       macSetup(); us.usageBase = null; tick(2000); job(); await settle();
+    }
+    // (Part L-RAM3, Dec 12 2026: on the Linux PC the lit row ended up out of view in a short window 7 times of 8:
+    // while the pointer isn't on the list its rows re-sort at each reading, and the lit row goes with its program.)
+    // After a re-sort the lit row, moved with its program, is brought into view as j and k bring it (Herdr reveals a
+    // row only when it's out of view: one in view stays put). Nothing for a row that kept its place, while the pointer
+    // is on the list (its rows hold), for a row a click just lit, or while its program isn't among the rows.
+    {
+      const asks = () => win.usageView.scroller.asked.length, fk = keyOf("Finder"), rk = keyOf("rustc"), fWas = P[9][4], rWas = P[11][4];
+      const reading = async () => { macSetup(); us.usageBase = null; tick(2000); job(); await settle(); return rowIds(WIN()); };
+      for (let i = 0; i < 12; i++) key("j");
+      assert.deepEqual([lit(), scrolledTo()], [[`usage-row-${fk}`], 9], "(j to the last row: Finder, lit and brought into view)");
+      const n = asks();
+      let order = await reading();
+      assert.deepEqual([order.indexOf(`usage-row-${fk}`), lit(), asks()], [9, [`usage-row-${fk}`], n], "a reading that leaves the lit row where it was: nothing asked");
+      P[9][4] = P[9][3] + 5000;
+      order = await reading();
+      assert.deepEqual([order[0], lit(), asks(), scrolledTo()], [`usage-row-${fk}`, [`usage-row-${fk}`], n + 1, 0],
+        "Finder the busiest now, first: lit there, its row brought into view (asked once)");
+      withId(WIN(), "usage-rows").handlers.on_hover(true, cx);
+      P[9][4] = fWas;
+      order = await reading();
+      assert.deepEqual([order[0], asks()], [`usage-row-${fk}`, n + 1], "the pointer on the list: its rows hold (Finder first still), nothing asked");
+      withId(WIN(), "usage-rows").handlers.on_hover(false, cx);
+      order = rowIds(WIN());
+      assert.deepEqual([order.indexOf(`usage-row-${fk}`), lit(), asks(), scrolledTo()], [9, [`usage-row-${fk}`], n + 2, 9],
+        "the pointer gone: the newest order, Finder last again, brought into view there");
+      withId(WIN(), `usage-row-${rk}`).handlers["on_mouse_down:left"]({ button: "left", click_count: 1, modifiers: {} }, cx);
+      withId(WIN(), `usage-row-${rk}`).handlers.on_click({}, cx);
+      assert.deepEqual([lit(), asks()], [[`usage-row-${rk}`], n + 2], "a click lights rustc (under the pointer): nothing asked");
+      P[11][4] = null;
+      order = await reading();
+      assert.deepEqual([order.includes(`usage-row-${rk}`), lit(), asks()], [false, [], n + 2], "rustc ended, not among the rows: nothing lit, nothing asked");
+      P[11][4] = rWas;
+      order = await reading();
+      assert.deepEqual([order.indexOf(`usage-row-${rk}`), lit(), asks(), scrolledTo()], [0, [`usage-row-${rk}`], n + 3, 0],
+        "rustc back (the same program): lit again, brought into view where it is");
+      await reading();
+      // (Part L-RAM4, the review's L2: as the pointer comes onto the list, hold() keeps the newest reading's order,
+      // which the window draws only at its next poll, 250 ms on.) A reading lands, not drawn yet, then the pointer comes
+      // onto the list (the hover of the tree drawn before it): the rows hold in that order, Finder moved to the top, and
+      // nothing is asked while the pointer is there, so the list never scrolls under it; once it leaves, Finder's row is
+      // brought into view, once.
+      for (let i = 0; i < 12; i++) key("j");
+      assert.deepEqual([lit(), scrolledTo()], [[`usage-row-${fk}`], 9], "(part L-RAM4: j to the last row again: Finder, lit, in view)");
+      const t0 = WIN(), m = asks();
+      P[9][4] = P[9][3] + 5000;
+      macSetup(); us.usageBase = null; tick(2000); job(); await settle();
+      withId(t0, "usage-rows").handlers.on_hover(true, cx);
+      order = rowIds(WIN());
+      assert.deepEqual([win.usageView.held !== null, order.indexOf(`usage-row-${fk}`), lit(), asks()], [true, 0, [`usage-row-${fk}`], m],
+        "(part L-RAM4) a reading not drawn yet as the pointer comes onto the list: its rows hold (Finder first, as that reading has it), nothing asked while it's there");
+      withId(WIN(), "usage-rows").handlers.on_hover(false, cx);
+      order = rowIds(WIN());
+      assert.deepEqual([order.indexOf(`usage-row-${fk}`), lit(), asks(), scrolledTo()], [0, [`usage-row-${fk}`], m + 1, 0],
+        "(part L-RAM4) the pointer gone: Finder's row, where the held rows put it, brought into view once");
+      WIN();
+      assert.equal(asks(), m + 1, "(part L-RAM4: drawn again: nothing more asked)");
+      P[9][4] = fWas;
+      await reading();
+      // k while the pointer holds the rows lights the row above, each asked into view as j and k ask; a reading moves
+      // the one lit last (Finder the busiest: row 0's program to row 1), and once the pointer leaves it's brought into
+      // view where that reading put it.
+      withId(WIN(), "usage-rows").handlers.on_hover(true, cx);
+      const top = rowIds(WIN())[0];
+      for (let i = 0; i < 9; i++) key("k");
+      const m2 = asks();
+      assert.deepEqual([lit(), scrolledTo()], [[top], 0], "(part L-RAM4: the pointer on the list, nine k's: row 0 lit, asked into view by k)");
+      P[9][4] = P[9][3] + 5000;
+      order = await reading();
+      assert.deepEqual([order[0], asks()], [top, m2], "(part L-RAM4: a reading while held: the rows hold, nothing asked)");
+      withId(WIN(), "usage-rows").handlers.on_hover(false, cx);
+      order = rowIds(WIN());
+      assert.deepEqual([order.indexOf(top), lit(), asks(), scrolledTo()], [1, [top], m2 + 1, 1],
+        "(part L-RAM4) a row lit by k while held, moved by a reading meanwhile: once the pointer leaves, brought into view where it is now");
+      P[9][4] = fWas;
+      await reading();
+      // (Part L-RAM6, the re-review's issue 2: j or k at the end of the held list scrolls it without lighting another
+      // program, and that scroll is where the row was last shown.) Finder lit last; a reading not drawn yet makes it the
+      // busiest as the pointer comes on (held: Finder first); k keeps Finder lit and asks for the top; a reading puts
+      // Finder back last; once the pointer leaves, its row is brought into view there, once (it stayed below the view).
+      for (let i = 0; i < 12; i++) key("j");
+      assert.deepEqual([lit(), scrolledTo()], [[`usage-row-${fk}`], 9], "(part L-RAM6: j to the last row: Finder, lit, in view)");
+      const t6 = WIN();
+      P[9][4] = P[9][3] + 5000;
+      macSetup(); us.usageBase = null; tick(2000); job(); await settle();
+      withId(t6, "usage-rows").handlers.on_hover(true, cx);
+      assert.equal(rowIds(WIN()).indexOf(`usage-row-${fk}`), 0, "(part L-RAM6: held as that reading has it: Finder first)");
+      const m6 = asks();
+      key("k");
+      assert.deepEqual([lit(), scrolledTo(), asks()], [[`usage-row-${fk}`], 0, m6 + 1], "(part L-RAM6: k at the held list's top: Finder still lit, the list asked to its top)");
+      WIN();
+      P[9][4] = fWas;
+      macSetup(); us.usageBase = null; tick(2000); job(); await settle();
+      WIN();
+      withId(WIN(), "usage-rows").handlers.on_hover(false, cx);
+      order = rowIds(WIN()); WIN();
+      assert.deepEqual([order.indexOf(`usage-row-${fk}`), lit(), asks(), scrolledTo()], [9, [`usage-row-${fk}`], m6 + 2, 9],
+        "(part L-RAM6) k at the held list's top, then a reading put the lit row back last: once the pointer leaves, it's brought into view there, once");
+      await reading();
+      // (Part L-RAM6: a click while held lights a row without j or k: its held place is kept for the hold's end.) Held,
+      // row 1 clicked; a reading moves its program to row 2 (Finder the busiest); once the pointer leaves, row 2 is
+      // brought into view, once.
+      withId(WIN(), "usage-rows").handlers.on_hover(true, cx);
+      const one = rowIds(WIN())[1];
+      assert.notDeepEqual(lit(), [one], "(part L-RAM6: row 1 isn't lit yet)");
+      withId(WIN(), one).handlers["on_mouse_down:left"]({ button: "left", click_count: 1, modifiers: {} }, cx);
+      withId(WIN(), one).handlers.on_click({}, cx);
+      const m7 = asks();
+      assert.deepEqual(lit(), [one], "(part L-RAM6: held, a click lights row 1)");
+      P[9][4] = P[9][3] + 5000;
+      order = await reading();
+      assert.deepEqual([order[1], asks()], [one, m7], "(part L-RAM6: a reading while held: the rows hold, nothing asked)");
+      withId(WIN(), "usage-rows").handlers.on_hover(false, cx);
+      order = rowIds(WIN());
+      assert.deepEqual([order.indexOf(one), lit(), asks(), scrolledTo()], [2, [one], m7 + 1, 2],
+        "(part L-RAM6) a row lit by a click while held, moved by a reading meanwhile: once the pointer leaves, brought into view where it is now");
+      P[9][4] = fWas;
+      await reading();
     }
     // The window looks for a newer reading on its own one timer (another copy's task can't draw it).
     {
