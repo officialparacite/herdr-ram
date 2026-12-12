@@ -23,10 +23,11 @@
 // the SP view, the BP view's space in the BP view; toolSpace()), lazygit for
 // the repo that space is named after. Search (ctrl-b /, the BP view's /
 // search) is a window over the window (search.js), for the terminal you're in.
-// Roles "lang", "git-init", "search", "credits", "settings" and
-// "file-preview" are dialogs ("search" is also ram-search's tab); "file-menu"
-// is Files' right-click menu (files.js). A click on the strip's space
-// name (top left) or ctrl-b R opens the credits (credits.js). The side
+// Roles "lang", "git-init", "search", "credits", "settings", "usage" (the
+// busiest programs: the strip's CPU and memory gauge, usage.js), "usage-ask"
+// and "file-preview" are dialogs ("search" is also ram-search's tab); "file-menu"
+// is Files' right-click menu (files.js). A click on CATALYST (the strip's
+// top left) or ctrl-b R opens the credits (credits.js). The side
 // column's Settings button (bottom left) opens Herdr's settings (ctrl-b s),
 // and a ⇧-click RAM's (ctrl-b o, settings.js). The side column's top switches
 // it between its stack and Files, a file manager (files.js; ctrl-b F), in
@@ -34,25 +35,38 @@
 // The model, exit history and git info are night-city's (model.js, git.js).
 import { View, div, svg } from "gpui-kit";
 import { h_flex, v_flex, ScrollHandle } from "gpui-base";
-import { run, setAgentOrder, exec, hc, openOverlay, notify, nextCommand, home, layout, readTextFile, machines } from "herdr";
-import { scene, remember, confirm, towers, ghosts, heapOf, faultsIn, doneIn } from "./model.js";
+import { run, setAgentOrder, exec, hc, openOverlay, notify, nextCommand, home, layout, layouts, readTextFile, machines, checking } from "herdr";
+import { scene, remember, confirm, towers, ghosts, heapOf, faultsIn, doneIn, byText } from "./model.js";
 import { Git, COMMON, place, PLAIN_MS } from "./git.js";
 import { AllStick } from "./all.js";
 import { LangData, LangView, INCLUDE, LANG_W, summarize, langBar } from "./langs.js";
 import { AMBER, CYAN, GREEN, RED, ROM, ROM_LINE, ROM_BG, ROM_HOVER, U, CELL, LED, STATUS, RANK, ADDR, REF, stop, textW,
   keyText, tipOf, shortcut, terminalKey, led, fault, finished, finishedW, DONE_BG, BP_ON, RET_DIM, marks, headGroup, navigating,
-  sameDir, ago, hint, hintNow, keyPart, HINT, HINT_TEXT, MENU_HINT, beginHints, endHints, EDITOR_SH, KB_TOOK, agents, spaces,
-  panes, terminals, props, theme, window, settings, shared, setShared, focused, once, beginFrame, endFrame, ownProps, Ticker, BAR } from "./ui.js";
+  sameDir, ago, hint, hintNow, keyPart, HINT, HINT_TEXT, MENU_HINT, menuAt, beginHints, endHints, EDITOR_SH, editorOn, editorEarly, editorTrouble, EDITOR_ASKING, editorAsking, KB_TOOK, agents, spaces,
+  panes, terminals, props, theme, window, settings, shared, setShared, focused, once, beginFrame, endFrame, ownProps, Ticker, BAR, errorWords,
+  NEW_TAB_WAIT, NEW_TAB_MS, NEW_MENU_MS, newTabsLast, newTabWait, isMac } from "./ui.js";
 import { SP, BP, FRAME, CAME, GOTO, RET, live, spPlace, bpTab, frameSpace, bpPlace, show, goTo } from "./pointers.js";
-import { PROCS, Tail, track, sameProcs, procRows } from "./procs.js";
+import { PROCS, Tail, track, sameProcs, procRows, atPrompt, execCounts, execLine } from "./procs.js";
 import { GitInit, TOOL_OPEN } from "./gitinit.js";
 import { SearchView, openSearch } from "./search.js";
-import { Credits, openCredits } from "./credits.js";
-import { Settings, openSettings } from "./settings.js";
+import { Credits, openCredits, STRIP_NAME as CATALYST } from "./credits.js";
+import { Settings, openSettings, COMET_ALWAYS_AT } from "./settings.js";
 import { Files, FileMenu, FileAsk, FilePreview, FileJump, filesOn, setFilesOn, FILES_BAR } from "./files.js";
 import { Rift, RiftError, RiftMenu, RiftAsk, riftOn, setRiftOn, RIFT_BAR, CLIP_DRAG, outDir, writeOut, hash, MAX_OUT } from "./rift.js";
 import { KeysView, openKeys } from "./keys.js";
 import { Half, half, divider, DIVIDER_H, Screen, goldPins, pinsFit, PIN_W, PIN_GAP, PIN_PAD } from "./halves.js";
+import { GAUGE, USAGE_SH, USAGE_MS, BASE_MS, STOP_SH, STOP_WAIT, NOTE_MS, USAGE_STOP, USAGE_NOTE, USAGE_TOP, GAUGE_W, UsageView, UsageAsk,
+  openUsage, usageOpen, parseReading, busiest, gaugeWords, freshNote, noteColor, memPct, gauge, SAMPLE_SH, SAMPLES, SAMPLER_STALE,
+  parseSamples } from "./usage.js";
+import { MONITOR, COMET_OPEN, COMET_MARK, COMET_BACK, COMET_PANES, COMET_DO, COMET_ICON, COMET_POLL_MS, COMET_DOT,
+  COMET_DOCK_STEP, COMET_DOCK_TRIES, openSpaces, openKey, markOf, moveMark,
+  dockedPanes, paneShows, dockToken, cometCore, cometTrouble, coreWords, alertsWord, openCometMenu, cometItems, cometMenuHeight, CometMenu,
+  CometCompass, COMPASS_D, compassSide,
+  COMET_TRACK, TRACK_DRAG, trackOf, trackDragOf, trackLabel,
+  EXECS_MS, EXECS_GAP, EXECS_AGAIN_MS, EXECS_HOLD_MS, EXECS_PIPE_MS, EXECS_START_MS, execsArgs } from "./comet.js";
+
+// Shared COMET_ALWAYS_AT as a number (ms; 0 while nobody wrote one).
+const alwaysStamp = () => Number(shared(COMET_ALWAYS_AT)) || 0;
 
 // The hint bar's keys with the pointer on nothing: the view you're in's main
 // ones, [key, what], those keys.json has (filter(([k]) => k): no key, no hint).
@@ -164,6 +178,17 @@ const REGION_MIN_H = HEADER_H + 2 * LABELS_H + DIVIDER_H + 8 * U + BOTTOM_H + PI
 // Fixed sizes: a space's chip on the strip, a region (it narrows when many
 // don't fit), a level button. Names truncate; the full name is in the hint.
 const CHIP_W = 118 * U, CHIP_H = 23 * U, REGION_W = 200 * U, LEVEL_W = 40 * U;
+// The least room the strip's tabs keep as the CPU and memory gauge left of
+// the clipboard's button takes its own (gaugeForm()).
+const TABS_LEAST = 48 * U;
+// A name's width as the strip can draw it: 0.6 em a character in RAM's
+// monospaced font, and 1.25 em for one it hasn't (an emoji, a CJK letter:
+// another font draws it, a Mac's emoji 1 em wide, Linux's Noto 1.25), so
+// what's counted is never less than what's drawn.
+const WIDE = /[\p{Extended_Pictographic}\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\u3000-\u303f\uff01-\uff60]/u;
+export const shownW = (text, size) => { let w = 0; for (const ch of String(text ?? "")) w += (WIDE.test(ch) ? 1.25 : 0.6) * size; return w; };
+// The window's own buttons, where Herdr asks a layout to draw them (Linux).
+const WINDOW_BUTTONS = [["min", "_", "window.minimize"], ["max", "[]", "window.maximize"], ["close", "x", "window.close"]];
 // The most sticks a row draws whole (rams(), shownSticks()).
 const STICKS_WHOLE = 32;
 // Where a scroll area is scrolled to sideways, as Herdr has it now (0 before it's laid out).
@@ -342,6 +367,11 @@ const toolTabs = label => once(`tabs\u0000${label}`, () => {
   return new Set(panes().filter(p => p.terminal && tools.has(p.terminal)).map(p => p.tab));
 });
 const isLazygitTab = tabId => toolTabs(TOOLS.lazygit.label).has(tabId);
+// The space comet shows (shared comet.mark's space, or null), read once a
+// render: STACK's rows, the main stick's and the sticks ask.
+const markedSpace = () => once("comet.mark", () => markOf(shared(COMET_MARK))?.space ?? null);
+// The terminal comet tracks (shared comet.track), or null: its HEAP rows show comet's icon (BP view, main stick, sticks).
+const trackedTerminal = () => once("comet.track", () => trackOf(shared(COMET_TRACK))?.terminal ?? null);
 const isClipTab = tabId => toolTabs(CLIP_LABEL).has(tabId);
 // A tool's tab: never a BP, and quitting it goes back where you came from.
 const isToolTab = tabId => isLazygitTab(tabId) || isClipTab(tabId);
@@ -380,7 +410,62 @@ function opening() {
 // Each dialog's or menu's role, and where its copy keeps it (keepKeys()).
 const DIALOGS = { lang: "langView", "git-init": "gitView", search: "searchView", credits: "creditsView",
   settings: "settingsView", "file-menu": "fileMenu", "file-ask": "askView", "file-preview": "previewView", "file-jump": "jumpView",
-  keys: "keysView", "rift-error": "riftError", "rift-menu": "riftMenu", "rift-ask": "riftAsk" };
+  "comet-menu": "cometMenu", "comet-compass": "compassView", keys: "keysView", "rift-error": "riftError", "rift-menu": "riftMenu", "rift-ask": "riftAsk",
+  usage: "usageView", "usage-ask": "usageAsk" };
+
+// Where the hint bar is in the window: its root's box ({ x, y, width, height },
+// window px) as the last left release anywhere in the window saw it (its copy
+// observes them: sized()); null before one. Its top keeps the comet icon's
+// list and menu off it (cometOpen()). Module scope is every copy's.
+let hintBox = null;
+function noteHintBox(e) {
+  const b = e?.bounds;
+  if (b && [b.x, b.y, b.width, b.height].every(Number.isFinite)) hintBox = { x: b.x, y: b.y, width: b.width, height: b.height };
+}
+// Where a release is (E, as the strip's root observes it: positions against
+// the strip's box, which spans the window's top): "strip" on it; "off" off
+// the window as far as RAM can tell (above its top, past its sides, below the
+// hint bar's bottom when that's known), or with no box to tell by; else
+// "below": the terminals, the side column, the sticks, the hint bar.
+const releasedAt = e => {
+  const l = e?.local_position, b = e?.bounds;
+  if (!l || !b || ![l.x, l.y, b.y, b.width, b.height].every(Number.isFinite)) return "off";
+  if (l.x < 0 || l.y < 0 || l.x >= b.width) return "off";
+  if (l.y < b.height) return "strip";
+  return hintBox && b.y + l.y >= hintBox.y + hintBox.height ? "off" : "below";
+};
+// The side column's and the sticks' sizes (design px) as their copies were
+// last laid out (sized()), for the terminals block's place (terminalsBox()).
+const blockSizes = { side: null, rams: null };
+// layouts/ram.json's room round the terminals block (design px): ram-work's
+// padding (8 above and below, 12 at the sides) and its gap after the side
+// column, ram-main's gap above the sticks.
+const WORK_PAD_Y = 8, WORK_PAD_X = 12, WORK_GAP = 10, MAIN_GAP = 8;
+// Where the terminals block is (window px, { x, y, width, height }) when a
+// release saw the strip's box STRIP (it spans the window's top): below the
+// strip, above the hint bar (hintBox) or the sticks the layout shows, right
+// of the side column the layout shows, as wide as the window less the
+// padding (Herdr gives mods no pane's place; a lone pane fills the block).
+// Null when a box or size it needs isn't known.
+function terminalsBox(strip) {
+  const z = settings()?.zoom || 1, lay = layout();
+  if (!lay || !hintBox || !strip || ![strip.x, strip.y, strip.width, strip.height].every(Number.isFinite)) return null;
+  const shown = id => { const n = findNode(lay, id); return Boolean(n) && n.hidden !== true; };
+  const side = shown("sidebar") ? blockSizes.side?.width : 0, rams = shown("ram-rams") ? blockSizes.rams?.height : 0;
+  if (!Number.isFinite(side) || !Number.isFinite(rams)) return null;
+  const x = strip.x + (WORK_PAD_X + (side ? side + WORK_GAP : 0)) * z, y = strip.y + strip.height + WORK_PAD_Y * z;
+  const right = strip.x + strip.width - WORK_PAD_X * z, bottom = hintBox.y - (WORK_PAD_Y + (rams ? rams + MAIN_GAP : 0)) * z;
+  return right > x && bottom > y ? { x, y, width: right - x, height: bottom - y } : null;
+}
+// A drag of the icon starts once the pointer is this far (window px) from the press.
+const COMET_DRAG_PX = 4;
+// The icon's box (its width; the gap before the clipboard's button).
+const COMET_W = 26 * U, COMET_GAP = 6 * U;
+// Herdr's list of layouts (whether comet's is there: cometInstalled()) is
+// read again at most this often (it reads every layout's file).
+const COMET_LOOK_MS = 10000;
+// Keys that only hold a modifier (they come as keys too).
+const MODIFIER_KEYS = ["shift", "control", "alt", "platform", "function"];
 
 export default class Ram extends View {
   init(_props, cx) {
@@ -410,14 +495,22 @@ export default class Ram extends View {
     if (role === "rift-error") { this.riftError = new RiftError(cx); return; }
     if (role === "rift-menu") { this.riftMenu = new RiftMenu(cx); return; }
     if (role === "rift-ask") { this.riftAsk = new RiftAsk(cx); return; }
+    if (role === "usage") { this.usageView = new UsageView(cx); return; }
+    if (role === "usage-ask") { this.usageAsk = new UsageAsk(cx); return; }
+    if (role === "comet-menu") { this.cometMenu = new CometMenu(cx); return; }
+    if (role === "comet-compass") { this.compassView = new CometCompass(); return; }
     // The hint bar along the bottom (hintBar()): it only draws. Hints left
-    // from before (the list is kept with the shared state) go, and so does
-    // Files' key row (files.js shareBar()).
+    // from before (the list is kept with the shared state) go, and so do
+    // Files' key row (files.js shareBar()) and what the gauge's Stop said.
     if (role === "hint") {
       if ((shared(HINT) ?? []).length) setShared(HINT, []);
       if (shared(FILES_BAR)) setShared(FILES_BAR, null);
       if (shared(RIFT_BAR)) setShared(RIFT_BAR, null);
       if (shared(MENU_HINT)) setShared(MENU_HINT, null);
+      if (shared(USAGE_NOTE)) setShared(USAGE_NOTE, null);
+      if (shared(EDITOR_ASKING)) setShared(EDITOR_ASKING, null);
+      // (Its role, for where it is in the window: sized().)
+      this.role = "hint";
       // ctrl-b j from the side column (or from a terminal with nothing under
       // it) lands here: hand the keyboard straight back.
       this.bounce("up", cx);
@@ -428,10 +521,11 @@ export default class Ram extends View {
     // and the hint bar hand it straight back the way it came.
     // Its jobs (its git, and per copy LANG, Files, Rift, .rodata's machines,
     // the commands' last lines, the gone agents, the side column's edge, the
-    // clipboard) run on one timer that runs only when one of them can find
-    // something (tick()): woken as the copy draws (render()) and as a batch
-    // of a repo it watches comes (git.js), it runs again when its soonest job
-    // falls due by the clock, and not at all while none does.
+    // clipboard, the gauge's readings) run on one timer that runs only when
+    // one of them can find something (tick()): woken as the copy draws
+    // (render()) and as a batch of a repo it watches comes (git.js), it runs
+    // again when its soonest job falls due by the clock, and not at all
+    // while none does.
     this.role = role ?? "";
     this.ticks = new Ticker(this.role || "strip", cx => this.tick(cx));
     this.gitInfo = new Git({ polls: role === "side", common: COMMON, wake: (cx, ms) => this.wakeTick(cx, ms) });
@@ -520,10 +614,17 @@ export default class Ram extends View {
       this.sticksScroll = ScrollHandle.new();
       // The screen's scale, for where Herdr lays the halves' rows out (halves.js Screen).
       this.screen = new Screen();
+      // The keyboard, only while one of their HEAP rows is dragged (heapMove()),
+      // so Esc stops the drag; ctrl-b j, k hand it straight back.
+      this.stickKeys = cx.focus_handle();
       this.bounce("up", cx);
       return;
     }
     if (role) return;
+    // $EDITOR asked of this computer now, behind (ui.js editorEarly()), so
+    // the first open needn't wait for its shell; not while herdr-app check
+    // runs init.
+    if (!checking()) editorEarly();
     // A drag on the side column's edge is kept for the level it was made in
     // (watchSide, keepSide), and so is showing or hiding it (watchHidden). Only
     // an active window can be dragged.
@@ -543,6 +644,36 @@ export default class Ram extends View {
     // clipboard's editors that quit (clipBack()).
     // A drag of the clipboard left over from before.
     if (shared(CLIP_DRAG)) setShared(CLIP_DRAG, null);
+    // Comet's icon (cometButton()): a press on it (and its drag: cometDrag),
+    // the keyboard it holds while dragged (so Esc stops the drag instead of
+    // reaching the terminal), where its list opens (under it: a click carries
+    // no pointer), and its asks of comet-core (cometJob()): the spaces
+    // watched all the time (a Set; null before comet-core first said),
+    // whether comet-core is there at all (as its `always` answer said: false
+    // when there's no such program; null before it said), and
+    // the mark's moves asked for, done one at a time (cometMark()).
+    this.cometDrag = null;
+    this.cometKeys = cx.focus_handle();
+    this.cometAnchor = null;
+    this.cometError = null;
+    this.cometBusy = false;
+    this.cometDocking = null;
+    this.cometAlways = null;
+    this.cometAlwaysBusy = false;
+    this.cometEngine = null;
+    this.cometMoves = [];
+    this.cometMoving = false;
+    // HEAP's commands as comet saw them start (execsJob()): one execs call
+    // at a time, the last answer's { seq, run } (null: ask afresh), whether
+    // it said comet's watcher runs, when the last call ended, comet.mark and
+    // comet.always.at as they were at the last ask, and the commands held
+    // until Herdr names them (procs.js track()'s HELD).
+    this.execsBusy = false;
+    this.execsCursor = null;
+    this.execsOn = false;
+    this.execsDone = 0;
+    this.execsStamp = null;
+    this.execsHeld = new Map();
     // Commands for keys or the CLI (every copy hears them; this one acts):
     // ram.meta (meta at SP; again: the space level), ram.space (the space level
     // at the bright BP), ram.git (lazygit, in the space on screen), ram.rg
@@ -552,8 +683,9 @@ export default class Ram extends View {
     // (settings.js), ram.files and ram.stack (the side column's Files or its
     // stack, in the view you're in: sideShow(); files.js), ram.keys (RAM's key
     // list, keys.js; ^b ? asks for it in RAM), ram.clip (the clipboard in
-    // $EDITOR, ^b y), ram.zoom, ram.back (from a tool's tab, back where you
-    // came from). "focus": the keyboard, handed straight back.
+    // $EDITOR, ^b y), ram.usage (the busiest programs' window, usage.js;
+    // again: it closes; ^b u), ram.zoom, ram.back (from a tool's tab, back
+    // where you came from). "focus": the keyboard, handed straight back.
     cx.spawn(async cx => {
       for (;;) {
         const c = await nextCommand();
@@ -578,6 +710,7 @@ export default class Ram extends View {
         else if (c === "files" || c === "stack") this.sideShow(c);
         else if (c === "keys") openKeys();
         else if (c === "clip") this.editClip(cx);
+        else if (c === "usage") this.toggleUsage(cx);
         cx.notify();
       }
     });
@@ -648,12 +781,13 @@ export default class Ram extends View {
       ["Rift", () => this.rift?.tick(cx) ?? Infinity], ["machines", () => this.machinesJob(cx)], ["tails", () => this.tailsJob(cx)],
       ["plain", () => this.plainJob(cx)]);
     else if (role === "rams") jobs.push(["exits", () => this.exitsJob(cx)], ["tails", () => this.tailsJob(cx)], ["halves", () => this.halvesJob()]);
-    else if (!role) jobs.push(["layout", () => this.layoutJob(cx)], ["clip", () => this.clipJob(cx)], ["tails", () => this.tailsJob(cx)]);
+    else if (!role) jobs.push(["layout", () => this.layoutJob(cx)], ["clip", () => this.clipJob(cx)], ["tails", () => this.tailsJob(cx)],
+      ["usage", () => this.usageJob(cx)], ["comet", () => this.cometJob(cx)], ["execs", () => this.execsJob(cx)]);
     let next = Infinity, failed = null;
     for (const [name, job] of jobs) {
       try {
         const at = job();
-        if (typeof at !== "number" || Number.isNaN(at)) throw new Error(`RAM's ${name} job (${role || "strip"}) said no time to run next: ${at}`);
+        if (typeof at !== "number" || Number.isNaN(at)) throw new Error(`CATALYST's ${name} job (${role || "strip"}) said no time to run next: ${at}`);
         next = Math.min(next, at);
       } catch (e) { failed ??= e; }
     }
@@ -877,6 +1011,117 @@ export default class Ram extends View {
       next = Math.min(next, this.clipAt + CLIP_MS);
     }
     return next;
+  }
+
+  // The gauge (usage.js): a reading every USAGE_MS while the window is in
+  // front, none while it's behind (Herdr draws the strip again as the
+  // window becomes active, and that tick reads at once; going behind, a
+  // Mac's sampler is stopped); one at once when someone starts looking
+  // (usageLook(): the pointer on the gauge, the window opened) and the last
+  // one doesn't have the programs. One on its way: its landing wakes the
+  // timer. A program Stop asked to end is looked at again STOP_WAIT on
+  // (stopCheck()), and what Stop did leaves the hint bar NOTE_MS on
+  // (noteJob()), in the back too. When next.
+  usageJob(cx) {
+    const next = Math.min(this.stopCheck(cx), this.noteJob()), w = window();
+    if (!w?.active) { this.stopSampler(cx); return next; }
+    if (this.usageBusy) return next;
+    const now = Date.now();
+    if ((this.usageSoon && this.usageLooking()) || now - (this.usageAt ?? 0) >= USAGE_MS) this.readUsage(cx, w.platform);
+    return Math.min(next, this.usageAt + USAGE_MS);
+  }
+
+  // Comet (comet.js), while the window is in front: which spaces comet-core
+  // watches all the time, once as the strip starts and then again only when
+  // shared COMET_ALWAYS_AT changes (whoever changes them writes it; the
+  // strip's draw sees it change: cometAlwaysMoved()), and, while a space is
+  // marked or one is watched all the time (cometShows(); else no alert can
+  // light the icon's red dot), which spaces are open every
+  // COMET_POLL_MS (their alerts not yet
+  // seen: the icon's red dot), each one ask at a time; nothing while the
+  // window is behind (Herdr draws the strip again as the window comes to the
+  // front, and that tick asks at once). An `always` ask that failed is asked
+  // again each time the window comes back to the front (cometAlwaysRetry),
+  // else only when COMET_ALWAYS_AT changes. An ask on its way: its landing
+  // wakes the timer. When next.
+  cometJob(cx) {
+    if (!window()?.active) { if (this.cometAlwaysFailed) this.cometAlwaysRetry = true; return Infinity; }
+    const now = Date.now();
+    let next = Infinity;
+    if (!this.cometAlwaysBusy && (this.cometAlwaysAt === undefined || alwaysStamp() !== this.cometAlwaysSeen || this.cometAlwaysRetry)) this.askAlways(cx);
+    if (this.cometShows() && !this.cometBusy) {
+      if (now - (this.cometAt ?? 0) >= COMET_POLL_MS) this.askComet(cx);
+      next = Math.min(next, this.cometAt + COMET_POLL_MS);
+    }
+    return next;
+  }
+  // `comet-core always`: the spaces watched all the time (kept as they were
+  // when it can't say: the hint says why), as of COMET_ALWAYS_AT's stamp now.
+  askAlways(cx) {
+    this.cometAlwaysAt = Date.now();
+    this.cometAlwaysSeen = alwaysStamp();
+    this.cometAlwaysBusy = true;
+    this.cometAlwaysRetry = false;
+    cx.spawn(async cx => {
+      let got = null;
+      try { got = await cometCore(["always"]); }
+      catch (e) { got = { error: errorWords(e), code: null, ran: false }; }
+      finally { this.cometAlwaysBusy = false; }
+      if (this.cometClosed) return;
+      // (One that failed is asked again as the window next comes to the front.)
+      this.cometAlwaysFailed = !got?.always;
+      try {
+        // (Whether comet-core is there: the icon shows while comet is installed, cometInstalled().)
+        if (this.cometEngine !== !got?.missing) { this.cometEngine = !got?.missing; cx.notify(); }
+        if (got?.always) {
+          const was = this.cometAlways;
+          this.cometAlways = got.always;
+          if (!was || [...was].sort().join("\n") !== [...got.always].sort().join("\n")) cx.notify();
+        }
+      } finally { if (alwaysStamp() !== this.cometAlwaysSeen) this.ticks?.wake(cx, Date.now()); }
+    });
+  }
+  // A draw of the strip: COMET_ALWAYS_AT changed since the last ask (someone
+  // changed which spaces are watched all the time), or the window back in
+  // front after an ask that failed (a draw with it behind says it went), the
+  // window in front: the job runs now (it asks again).
+  cometAlwaysMoved(cx) {
+    const front = window()?.active === true;
+    if (!front && this.cometAlwaysFailed) this.cometAlwaysRetry = true;
+    if (this.cometAlwaysAt === undefined || this.cometAlwaysBusy || !front) return;
+    if (alwaysStamp() === this.cometAlwaysSeen && !this.cometAlwaysRetry) return;
+    this.ticks?.wake(cx, Date.now());
+  }
+  // `comet-core open`: which spaces are open, written back into comet.open
+  // (cometLearned()); what went wrong is kept for the icon's hint.
+  askComet(cx) {
+    const asked = this.cometAt = Date.now();
+    this.cometBusy = true;
+    cx.spawn(async cx => {
+      let got = null;
+      try { got = await cometCore(["open"]); }
+      catch (e) { got = { error: errorWords(e), code: null, ran: false }; }
+      finally { this.cometBusy = false; }
+      // (A copy that closed meanwhile: what it learnt goes nowhere.)
+      if (this.cometClosed) return;
+      try { this.cometLearned(got, asked, cx); }
+      finally { this.ticks?.wake(cx, this.cometAt + COMET_POLL_MS); }
+    });
+  }
+  // What comet-core answered (GOT, cometCore()) to an ask made at ASKED: the
+  // spaces open, into comet.open only when the list or a count changed
+  // (every copy draws again then; the same list again writes nothing, its at
+  // kept), unless it was written since the ask began (the mark moved
+  // meanwhile: that's newer, and the next ask says what's open then). What
+  // went wrong (its words, cometTrouble()) is kept for the hint, and
+  // comet.open left as it is.
+  cometLearned(got, asked, cx) {
+    const trouble = cometTrouble(got);
+    if (trouble !== this.cometError) { this.cometError = trouble; cx.notify(); }
+    if (!got?.spaces) return;
+    const now = shared(COMET_OPEN);
+    if ((Number(now?.at) || 0) > asked) return;
+    if (openKey(got.spaces) !== openKey(openSpaces(now))) setShared(COMET_OPEN, { at: Date.now(), spaces: got.spaces });
   }
 
   // Animations pause while the window is inactive.
@@ -1150,8 +1395,10 @@ export default class Ram extends View {
     cx.spawn(async cx => {
       const fail = body => notify({ title: `Couldn't open ${tool.name}`, body, level: "error" });
       try {
+        // (At the end: made unseen, then shown by the strip: newTabsLast().)
+        const end = newTabWait(s.id, NEW_TAB_MS, true);
         const r = await exec("herdr-app", ["do", "tab.new", "--space", s.id, "--name", name, "--folder", folder,
-          "--argv", JSON.stringify(tool.argv)]);
+          "--argv", JSON.stringify(tool.argv), ...(end ? ["--focus", "false"] : [])]);
         let made = {};
         try { made = JSON.parse(r.stdout || "{}"); } catch (_) { made = {}; }
         if (r.code !== 0 || made.error || !made.terminal) fail(made.error || r.stderr.trim() || "herdr-app do tab.new failed");
@@ -1160,7 +1407,7 @@ export default class Ram extends View {
           if (made.tab) setShared(TOOL_MADE, { tab: made.tab, at: Date.now() });
           if (!tool.own) await hc(["label", made.terminal, `${tool.label}=${folder}`]);
         }
-      } catch (e) { fail(String(e?.message ?? e)); }
+      } catch (e) { fail(errorWords(e)); }
       setShared("ram.opening", null);
       cx.notify();
     });
@@ -1183,6 +1430,38 @@ export default class Ram extends View {
     cx.spawn(async () => setShared(TOOL_OPEN, null));
     const s = spaces().find(x => x.id === req.space);
     if (s && TOOLS[req.kind] && req.folder) this.openToolAt(s, cx, req.kind, req.folder);
+  }
+
+  // New tabs at the end (ui.js NEW_TAB_WAIT): a space waiting for one of
+  // CATALYST's tabs has it moved to its end once Herdr has made it, the new
+  // tab that space shows (one made with focus: false, not shown, stays where
+  // Herdr put it: last already). A space's wait ends with its first new
+  // tab, when the space has gone, once it's older than it lasts (the New
+  // menu's: while the menu can be open, as you may pick nothing there), and
+  // every one once the setting says "after this tab". A wait with select
+  // (RAM's own makers: ui.js newTabWait()) is for a tab made with focus:
+  // false, last and not shown: it's shown instead (tab.select, the newest
+  // one made, unless one made shows already), whatever the setting says by
+  // then (it was made unseen).
+  newTabsLast(cx) {
+    const wait = shared(NEW_TAB_WAIT);
+    if (!wait || typeof wait !== "object") return;
+    const list = spaces(), now = Date.now(), last = newTabsLast(), keep = {}, moves = [], shows = [];
+    for (const [id, w] of Object.entries(wait)) {
+      const s = list.find(x => x.id === id), had = Array.isArray(w?.tabs) ? new Set(w.tabs) : null;
+      if (!s || !had || (!last && !w.select) || now - (Number(w.at) || 0) >= (Number(w.ms) || NEW_TAB_MS)) continue;
+      const made = s.tabs.filter(t => !had.has(t.id));
+      if (!made.length) { keep[id] = w; continue; }
+      if (w.select) { if (!made.some(t => t.active)) shows.push(made[made.length - 1].id); continue; }
+      const tab = made.find(t => t.active);
+      if (tab && s.tabs[s.tabs.length - 1].id !== tab.id) moves.push({ id: tab.id, index: s.tabs.length });
+    }
+    if (Object.keys(keep).length === Object.keys(wait).length) return;
+    cx.spawn(async () => {
+      for (const m of moves) run("tab.move", m);
+      for (const id of shows) run("tab.select", { id });
+      setShared(NEW_TAB_WAIT, Object.keys(keep).length ? keep : null);
+    });
   }
 
   // ^b / (ram.rg) and the space level's / search: the search window
@@ -1276,7 +1555,7 @@ export default class Ram extends View {
     if (!blocked.length) { this.followWait = null; return; }
     if (sp && blocked.some(a => a.tab === sp.tab)) { this.followWait = sp.tab; return; }
     this.followWait = null;
-    const next = blocked.sort((a, b) => (a.status_ms ?? 0) - (b.status_ms ?? 0) || a.address.localeCompare(b.address))[0];
+    const next = blocked.sort((a, b) => (a.status_ms ?? 0) - (b.status_ms ?? 0) || byText(a.address, b.address))[0];
     // The first move remembers where SP was; the moves after it keep that.
     if (!this.trip && sp) this.trip = { home: sp };
     if (this.trip) Object.assign(this.trip, { to: next.tab, arrived: false, sent: Date.now() });
@@ -1316,11 +1595,120 @@ export default class Ram extends View {
 
   // The commands running in your tabs, counted and kept (procs.js track()): one
   // that ends while its tab is on screen in an active window is seen.
+  // (R4h) The commands comet saw start are held until Herdr names them
+  // (execsHeld: the strip's, takeExecs(); pruneHeld() drops those done waiting).
   trackProcs() {
     const prev = shared(PROCS) ?? {};
     const tab = window()?.active ? shownTab() : null;
-    const next = track(prev, terminals(), panes(), new Set(tab ? [tab.id] : []), this.tail.lines, Date.now());
+    const terms = terminals(), now = Date.now();
+    this.pruneHeld(terms, now);
+    const next = track(prev, terms, panes(), new Set(tab ? [tab.id] : []), this.tail.lines, now, this.execsHeld ?? null);
     if (!sameProcs(prev, next)) setShared(PROCS, next);
+  }
+
+  // ---- HEAP's commands as comet saw them start (R4h; comet.js EXECS_*, procs.js atPrompt())
+
+  // On this Mac, the window in front, comet-core there (as far as the strip
+  // knows) and something of comet's open (a mark, a space watched all the
+  // time, a comet pane: else its watcher can't be running), one `comet-core
+  // execs` call at a time (askExecs()): while its watcher runs (the last
+  // answer said so), the next one EXECS_GAP after the last landed; else
+  // again only when comet.mark or comet.always.at change (Herdr draws the
+  // strip then, and its draw runs this soon after) or EXECS_AGAIN_MS on.
+  // Nothing is asked otherwise (Linux, behind, nothing of comet's open):
+  // Herdr's way alone. The commands held go when their time is up. When next.
+  execsJob(cx) {
+    const now = Date.now();
+    if (this.heldDue() <= now) this.trackProcs();
+    const held = this.heldDue();
+    if (this.execsBusy) return held;
+    if (!this.execsWanted()) { this.execsOn = false; this.execsStamp = null; return held; }
+    const due = this.execsOn ? this.execsDone + EXECS_GAP : this.execsStampNow() !== this.execsStamp ? 0 : this.execsDone + EXECS_AGAIN_MS;
+    if (now < due) return Math.min(due, held);
+    this.askExecs(cx);
+    return held;
+  }
+  // Whether comet's watcher can be running for HEAP now (execsJob()).
+  execsWanted() {
+    if (this.cometClosed || this.cometEngine === false || !isMac() || window()?.active !== true) return false;
+    return Boolean(markOf(shared(COMET_MARK))) || (this.cometAlways?.size ?? 0) > 0 || this.cometOpenPanes() > 0;
+  }
+  // comet.mark and comet.always.at as they are now, as one string.
+  execsStampNow() { return `${JSON.stringify(shared(COMET_MARK) ?? null)}\u0000${alwaysStamp()}`; }
+  // When the soonest held command is done waiting for Herdr (Infinity: none held).
+  heldDue() {
+    let due = Infinity;
+    for (const h of this.execsHeld?.values() ?? []) due = Math.min(due, Math.max(h.at, h.alive) + EXECS_HOLD_MS);
+    return due;
+  }
+  // The held commands done waiting (TERMS: terminals()): Herdr names what
+  // runs there (a command, an agent), the terminal's gone, or Herdr, given
+  // EXECS_HOLD_MS past its last sign of life, still has the shell at its prompt.
+  pruneHeld(terms, now = Date.now()) {
+    const held = this.execsHeld;
+    if (!held?.size) return;
+    const byAddress = new Map(terms.map(t => [t.address, t]));
+    for (const [address, h] of held) if (!atPrompt(byAddress.get(address)) || now >= Math.max(h.at, h.alive) + EXECS_HOLD_MS) held.delete(address);
+  }
+  // One `comet-core execs` call (comet.js execsArgs(): --after and --run as
+  // the last answer said, else afresh), its landing waking the timer.
+  askExecs(cx) {
+    const sent = this.execsCursor, args = execsArgs(sent);
+    this.execsBusy = true;
+    this.execsStamp = this.execsStampNow();
+    cx.spawn(async cx => {
+      let got = null;
+      try { got = await cometCore(args, { timeout: EXECS_MS }); }
+      catch (e) { got = { error: errorWords(e), code: null, ran: false }; }
+      finally { this.execsBusy = false; this.execsDone = Date.now(); }
+      // (A copy that closed meanwhile: what it learnt goes nowhere.)
+      if (this.cometClosed) return;
+      try { this.execsLearned(got, sent); }
+      finally { this.ticks?.wake(cx, this.execsDone + (this.execsOn ? EXECS_GAP : EXECS_AGAIN_MS)); }
+    });
+  }
+  // What comet-core answered (GOT, cometCore()) to an ask from SENT (the
+  // cursor it went with): the next cursor, the answer's seq and run (none
+  // after no_engine, a refusal of --after or --run, or an answer of another
+  // run than the one asked about: then afresh, without --after), whether the
+  // watcher runs, and the commands listed (takeExecs()).
+  execsLearned(got, sent) {
+    const x = got?.execs;
+    if (!x) {
+      this.execsOn = false;
+      if (got?.code === "no_engine" || (got?.code === "bad_args" && sent)) this.execsCursor = null;
+      return;
+    }
+    const moved = Boolean(sent) && x.run !== (sent.run ?? null);
+    this.execsCursor = moved ? null : { seq: x.seq, run: x.run };
+    this.execsOn = x.watching;
+    if (x.watching && x.list.length) this.takeExecs(x.list);
+  }
+  // The commands an execs answer lists (LIST, in their numbers' order), held
+  // for the terminals Herdr has at their shell's prompt (procs.js atPrompt()):
+  // a child of that shell (its ppid Herdr's foreground there) is that
+  // terminal's command now, unless it's the next in a pipe (EXECS_PIPE_MS of
+  // the one held), not a command (execCounts()) or done waiting already; a
+  // newer program in the held one's process takes its place, and goes at
+  // once if it's listed ended or isn't a command; a program the held one
+  // started says it still runs. Then PROCS, when that changed what's held.
+  takeExecs(list) {
+    const now = Date.now(), held = this.execsHeld;
+    const byAddress = new Map(terminals().map(t => [t.address, t]));
+    const tabbed = new Set(panes().filter(p => p.terminal).map(p => p.terminal));
+    let changed = false;
+    for (const e of list) {
+      const h = held.get(e.terminal), t = byAddress.get(e.terminal), same = Boolean(h) && e.pid === h.pid;
+      if (h && !same && e.ppid === h.pid) { h.alive = Math.max(h.alive, e.at); continue; }
+      if (!tabbed.has(e.terminal) || !atPrompt(t) || (!same && e.ppid !== t.foreground.pid)) continue;
+      // (A shell starting runs its setup's programs itself: Herdr's way then.)
+      if (!same && e.at < (Number(t.created_ms) || 0) + EXECS_START_MS) continue;
+      if (e.ended !== null || !execCounts(e)) { if (same) { held.delete(e.terminal); changed = true; } continue; }
+      if (now >= e.at + EXECS_HOLD_MS || (h && !same && Math.abs(e.at - h.at) <= EXECS_PIPE_MS)) continue;
+      held.set(e.terminal, { pid: e.pid, name: e.name, cmd: execLine(e.argv), at: e.at, alive: e.at });
+      changed = true;
+    }
+    if (changed) this.trackProcs();
   }
 
   // Read the running commands' last lines (Tail): those in the space ONLY()
@@ -1355,12 +1743,14 @@ export default class Ram extends View {
     setShared(PROCS, next);
   }
 
-  // Top right: the clipboard's button, then the two views by their pointers,
-  // SP▸ (the SP view: every space as a stick) and BP▸ (the BP view: the space
-  // you work in, at its BP), the one you're in lit. While SP is on an agent
-  // that needs you, SP▸ turns red and pulses. Their hints say where a click
-  // goes. (RAM's settings are the side column's Settings button's ⇧-click.)
-  levelButtons(data) {
+  // Top right: the CPU and memory gauge (usage.js; FORM: as much of it as the
+  // strip has room for, gaugeForm(), or none), the clipboard's button, then
+  // the two views by their pointers, SP▸ (the SP view: every space as a
+  // stick) and BP▸ (the BP view: the space you work in, at its BP), the one
+  // you're in lit. While SP is on an agent that needs you, SP▸ turns red and
+  // pulses. Their hints say where a click goes. (RAM's settings are the side
+  // column's Settings button's ⇧-click.)
+  levelButtons(data, form = null, comet = null) {
     const t = theme(), lvl = level(), s = frameSpace();
     const sp = spPlace(), asking = sp ? askingIn(data, sp.tab).length : 0;
     const button = (id, mark, here, markColor, action, tip, key, alarm = false) => {
@@ -1383,6 +1773,8 @@ export default class Ram extends View {
     const bpSays = s ? `${s.name}, at its BP (your work tab)` : "no space yet";
     const inIt = here => here ? " (you're in it)" : "";
     return h_flex().id("ram-levels").flex_none().gap(6 * U).items_center()
+      .when(Boolean(form), el => el.child(this.usageGauge(form)))
+      .when(Boolean(comet), el => el.child(this.cometButton(t, comet)))
       .child(this.clipButton(t))
       .child(button("ram-level-meta", "SP\u25b8", lvl === "meta", AMBER, () => this.goMeta(),
         `SP view${inIt(lvl === "meta")}: ${spSays} \u00b7 Click: ${lvl === "meta" ? "the BP view" : "go there"}`, shortcut("ram.meta"), asking > 0))
@@ -1508,7 +1900,7 @@ export default class Ram extends View {
     this.seeClip(cx);
     if (!text.length) { notify({ title: "The clipboard is empty", body: "Copy something first.", level: "info", timeout: 3000 }); return; }
     if (text.length > MAX_OUT) {
-      notify({ title: "The clipboard is too big to edit", body: `RAM edits and drags up to ${CLIP_MAX} characters.`, level: "info", timeout: 4000 });
+      notify({ title: "The clipboard is too big to edit", body: `CATALYST edits and drags up to ${CLIP_MAX} characters.`, level: "info", timeout: 4000 });
       return;
     }
     cx.spawn(async cx => {
@@ -1525,16 +1917,21 @@ export default class Ram extends View {
     const open = s.tabs.find(t => toolFolderOf(t.id, CLIP_LABEL) === path);
     if (open) { this.showTool(open.id); return; }
     if (opening()) return;
-    // What it was, so quitting without a change puts nothing back (what you
-    // copied meanwhile stays on the clipboard).
-    setShared(CLIP_EDITS, { ...(shared(CLIP_EDITS) ?? {}), [path]: { at: Date.now(), nl: text.endsWith("\n"), seen: false, hash: h } });
     const dir = path.replace(/\/[^/]*$/, "") || "/";
     setShared("ram.opening", { space: s.id, at: Date.now() });
     cx.spawn(async cx => {
       const fail = body => notify({ title: "Couldn't open the clipboard", body, level: "error" });
+      // The space's machine asked first whether it has an editor (ui.js
+      // editorOn()): none, no tab, and the notice says "no $EDITOR found".
+      const trouble = editorTrouble(await editorOn(s.machine ?? null, cx));
+      if (trouble) { fail(trouble); setShared("ram.opening", null); cx.notify(); return; }
+      // What it was, so quitting without a change puts nothing back (what you
+      // copied meanwhile stays on the clipboard).
+      setShared(CLIP_EDITS, { ...(shared(CLIP_EDITS) ?? {}), [path]: { at: Date.now(), nl: text.endsWith("\n"), seen: false, hash: h } });
       try {
+        const end = newTabWait(s.id, NEW_TAB_MS, true);
         const r = await exec("herdr-app", ["do", "tab.new", "--space", s.id, "--name", "clipboard", "--folder", dir,
-          "--argv", JSON.stringify(["exec", "sh", "-c", EDITOR_SH, "sh", path])]);
+          "--argv", JSON.stringify(["exec", "sh", "-c", EDITOR_SH, "sh", path]), ...(end ? ["--focus", "false"] : [])]);
         let made = {};
         try { made = JSON.parse(r.stdout || "{}"); } catch (_) { made = {}; }
         if (r.code !== 0 || made.error || !made.terminal) fail(made.error || r.stderr.trim() || "herdr-app do tab.new failed");
@@ -1543,7 +1940,7 @@ export default class Ram extends View {
           if (made.tab) setShared(TOOL_MADE, { tab: made.tab, at: Date.now() });
           await hc(["label", made.terminal, `${CLIP_LABEL}=${path}`]);
         }
-      } catch (e) { fail(String(e?.message ?? e)); }
+      } catch (e) { fail(errorWords(e)); }
       setShared("ram.opening", null);
       cx.notify();
     });
@@ -1658,6 +2055,861 @@ export default class Ram extends View {
     return Infinity;
   }
 
+  // ---------------------------------------------------------------- comet: the mark and the icon (comet.js)
+
+  // Whether comet-core is asked which spaces are open (cometJob()): a space
+  // is marked, or one is watched all the time (the only ones whose alerts
+  // light the icon's red dot).
+  cometShows() { return Boolean(markOf(shared(COMET_MARK))) || (this.cometAlways?.size ?? 0) > 0; }
+  // Whether comet is installed, as RAM decides it elsewhere: its layout
+  // (Herdr lists a layout only while its mods are there: cometThere()) or
+  // its engine (comet-core answered `always` with anything but "no such
+  // program": the settings window's Monitor section). Herdr's
+  // list is read again at most every COMET_LOOK_MS.
+  cometInstalled() {
+    const now = Date.now();
+    if (!(now - this.cometLookAt < COMET_LOOK_MS)) { this.cometLookAt = now; this.cometLayout = (layouts() ?? []).includes(MONITOR); }
+    return this.cometLayout === true || this.cometEngine === true;
+  }
+  // The comet panes Herdr has that show something (a record closed shows
+  // nothing: comet's Q or a Clear left it so), as Close every comet counts them.
+  cometOpenPanes() {
+    const { kept } = this.cometPanes(), shut = new Set(Object.values(kept).filter(e => e.closed === true).map(e => e.pane));
+    return panes().filter(p => p.mod === MONITOR && !shut.has(p.pane)).length;
+  }
+  // What the icon shows (null: nothing to show, comet not installed and no
+  // space marked): { mark: the marked space {
+  // id, name (Herdr's while it has the space, else comet's, else its id),
+  // unseen, gone (Herdr no longer has it) } or null, always: the spaces
+  // watched all the time that Herdr has, alerts: those of them other than
+  // the mark with alerts not yet seen, dot: whether the mark or one watched
+  // all the time has alerts not yet seen (comet.open's counts: comet-core
+  // counts a space's alerts while it's open), idle: nothing of comet's is
+  // open (no mark, no comet pane, none watched all the time): drawn dim }.
+  // (While comet is installed it always shows, so its click and its menu,
+  // Close every comet with it, can always be reached: R4f's find, the
+  // lead's call, Dec 10 2026. A HEAP row dragged, TRACK_DRAG, is let go on it.)
+  cometState() {
+    const mark = markOf(shared(COMET_MARK)), always = this.cometAlways ?? new Set();
+    if (!mark && !this.cometInstalled()) return null;
+    const byId = new Map(spaces().map(s => [s.id, s])), open = new Map(openSpaces(shared(COMET_OPEN)).map(s => [s.id, s]));
+    const named = id => ({ id, name: byId.get(id)?.name || open.get(id)?.name || id, unseen: open.get(id)?.unseen ?? 0, gone: !byId.has(id) });
+    const m = mark ? named(mark.space) : null;
+    const watched = [...always].filter(id => byId.has(id)).map(named);
+    const alerts = watched.filter(s => s.unseen > 0 && s.id !== m?.id);
+    const idle = !mark && !always.size && !this.cometOpenPanes();
+    return { mark: m, always: watched, alerts, dot: (m?.unseen ?? 0) > 0 || alerts.length > 0, idle };
+  }
+  // The icon's hint: the space marked and its new alerts, the spaces watched
+  // all the time with theirs, what went wrong asking comet-core, then what a
+  // click, a right-click and a drag do. With nothing open (ST.IDLE): that.
+  cometWords(st) {
+    const drag = " \u00b7 Drag onto the terminals: pick a side of the terminal you're on to dock it there";
+    if (st.idle) return `comet: nothing open \u00b7 Click: comet's layout \u00b7 Right-click: its menu${drag}`;
+    const one = s => `${s.name}${s.unseen ? ` (${alertsWord(s.unseen)})` : ""}${s.gone ? " (no longer in Herdr)" : ""}`;
+    const head = st.mark ? `Comet shows ${one(st.mark)}, the space marked` : "Comet: no space marked (it shows the plain grid)";
+    const all = st.always.length ? ` \u00b7 Watched all the time: ${st.always.map(one).join(", ")}` : "";
+    // (No key marks a space: a STACK row's right-click does, its Watch in comet.)
+    const right = ` \u00b7 Right-click: show, dock${st.mark ? ", clear the mark" : ""}${st.alerts.length ? ", or mark a space with alerts" : ""}`
+      + (st.mark ? "" : " \u00b7 A STACK row's right-click marks one");
+    return `${head}${all}${this.cometError ? ` \u00b7 ${this.cometError}` : ""} \u00b7 Click: comet's layout${right}${drag}`;
+  }
+  // The icon (ST: cometState()), left of the clipboard's button: comet's
+  // circle and its trail, a red dot while the space marked or one watched all
+  // the time has alerts not yet seen, dim while comet-core couldn't say which
+  // are open (the hint says why) or while nothing of comet's is open
+  // (ST.IDLE), dimmed while it's dragged. A click: comet's
+  // layout; a right-click: its menu; a drag let go outside the strip docks it
+  // beside the terminal you're in. It holds the keyboard only while it's
+  // dragged (cometMove()): a press on it never takes it (its press stops
+  // there, as on the strip it would also start a window drag).
+  // A HEAP row dragged (TRACK_DRAG): the icon follows every move in the
+  // window, lit (amber) while the pointer is over it, and a release over it
+  // tracks that row's terminal (trackMove(), trackUp()).
+  cometButton(t, st) {
+    const dragging = Boolean(this.cometDrag?.moved), heap = trackDragOf(shared(TRACK_DRAG));
+    if (!heap) { this.trackOver = false; if (this.trackSaid) this.trackSay("end"); }
+    const lit = Boolean(heap) && this.trackOver === true;
+    const el = hint(div().id("ram-comet").relative().size(COMET_W).flex_none().flex().items_center().justify_center().rounded(2)
+      .border(1).border_color(t.input).cursor_pointer().hover(h => h.bg(t.hover)).when(dragging, b => b.opacity(0.5))
+      .when(lit, b => b.border_color(AMBER).bg(AMBER + "33")), "ram-comet",
+      this.cometWords(st))
+      .when(Boolean(heap), el => el.on_window_mouse_move((e, cx) => this.trackMove(e, cx)).on_window_mouse_up("left", (e, cx) => this.trackUp(e, cx)))
+      .track_focus(this.cometKeys).on_key_down((e, cx) => this.cometKey(e, cx))
+      .on_mouse_down("left", (e, cx) => this.cometPress(e, cx))
+      .on_mouse_down("right", (e, cx) => { cx.stop_propagation(); this.cometRight(e); })
+      .on_click((_e, cx) => {
+        cx.stop_propagation();
+        // (A drag let go back on it, or one a key stopped, is no click.)
+        if (this.cometDrag?.moved || this.cometNoClick) { this.cometNoClick = false; return; }
+        this.cometEnd(cx);
+        this.cometShow();
+      })
+      .child(svg(COMET_ICON).size(14 * U).flex_none().text_color(lit ? AMBER : this.cometError || st.idle ? t.dim : t.muted));
+    return st.dot ? el.child(div().id("ram-comet-dot").absolute().top(2 * U).right(2 * U).size(COMET_DOT).rounded(COMET_DOT).bg(RED)) : el;
+  }
+  // A press on the icon: a click, or a drag once the pointer has left the
+  // icon with the button held (cometMove()). Where the icon is in the
+  // window: its menu opens under it without a pointer, and a pointer still on
+  // it is still a click's.
+  cometPress(e, cx) {
+    cx.stop_propagation();
+    const b = e?.bounds, box = b && [b.x, b.y, b.width, b.height].every(Number.isFinite) ? { x: b.x, y: b.y, width: b.width, height: b.height } : null;
+    this.cometAnchor = box ? { x: box.x, y: box.y + box.height } : null;
+    this.cometDrag = { from: e?.position ?? null, box, moved: false, at: null, keys: false, back: null, said: null };
+    this.cometNoClick = false;
+    // (Drawn again: the strip then follows every move in the window.)
+    cx.notify();
+  }
+  // Whether P (window px) is far enough from the press of D for a drag: off
+  // the icon (its box as the press saw it), and past COMET_DRAG_PX from where
+  // it was pressed (a press at the icon's edge that wobbles is a click). A
+  // hand that moves a little while clicking stays a click.
+  cometFar(d, p) {
+    const a = d?.from, b = d?.box;
+    if (!(a && p && Number.isFinite(p.x) && Number.isFinite(p.y)) || Math.hypot(p.x - a.x, p.y - a.y) <= COMET_DRAG_PX) return false;
+    return !b || p.x < b.x || p.y < b.y || p.x >= b.x + b.width || p.y >= b.y + b.height;
+  }
+  // A move in the window after the press: without the left button held, the
+  // press is over (a release nothing heard: nothing done); off the icon with
+  // it (cometFar()), the drag starts: the icon dims, the hint bar says what
+  // letting go does, and the icon takes the keyboard, so Esc stops the drag
+  // instead of reaching the terminal's program (an agent's Esc stops what
+  // it's doing).
+  cometMove(e, cx) {
+    const d = this.cometDrag;
+    if (!d) return;
+    if (e?.pressed_button !== "left") { this.cometEnd(cx); return; }
+    if (d.moved || !this.cometFar(d, e?.position)) return;
+    d.moved = true;
+    d.said = { text: "Dragging comet: let go over the terminals, then pick the side to dock it on"
+      + " \u00b7 Let go on the strip, or press Esc: nothing happens", key: "" };
+    setShared(MENU_HINT, d.said);
+    d.back = focused();
+    try { this.cometKeys.focus(); d.keys = true; } catch (_) { d.keys = false; }
+    cx.notify();
+  }
+  // The press or the drag over (let go, Esc, a move without the button, the
+  // copy closing): its words leave the hint bar, and the keyboard goes back
+  // to the terminal it came from (the tab's focused pane), if the icon still
+  // holds it. What it was, or null.
+  cometEnd(cx) {
+    const d = this.cometDrag;
+    this.cometDrag = null;
+    if (!d) return null;
+    if (d.said && shared(MENU_HINT)?.text === d.said.text) setShared(MENU_HINT, null);
+    if (d.keys && this.cometKeys?.is_focused?.()) this.cometKeysBack(d.back);
+    cx?.notify?.();
+    return d;
+  }
+  // The keyboard back to the tab's focused pane (as Esc gives it back from
+  // the side column: kbLeave()), else to WAS (where it was as the drag began).
+  cometKeysBack(was) {
+    const f = focused() ?? was;
+    if (f?.pane) run("pane.focus", { pane: f.pane });
+    else if (f?.terminal) run("pane.focus", { terminal: f.terminal });
+  }
+  // The drag let go (a moment after the release: a release back on the icon
+  // is its click's first, which then knows it was no click): anywhere in the
+  // window outside the strip (releasedAt()), the docking compass at the
+  // pointer (cometCompass()); on the strip or off the window, nothing. A
+  // press that never became a drag: nothing (its click goes).
+  cometDrop(cx) {
+    const d = this.cometDrag;
+    if (!d) return;
+    this.cometEnd(cx);
+    if (d.moved && d.at === "below") this.cometCompass(d.pos, d.strip);
+  }
+  // The docking compass (comet.js CometCompass; R7, the owner's example 12),
+  // a round popup centred on POS (window px, where the drag was let go; none:
+  // where Herdr puts a popup, the pointer), for the terminal you're on (the
+  // shown tab's focused pane): its click on a side docks comet there
+  // (cometDock()). Its props say whether that tab has one pane (Herdr gives
+  // mods no pane's place: with several, only the arrow lights). With one,
+  // let go over the terminals block (terminalsBox(), STRIP the strip's box as
+  // the release saw it), the popup covers the block (see-through: its props'
+  // area, the round at mid), so the arrow's half of it can light.
+  cometCompass(pos, strip = null) {
+    if (!this.cometThere()) return;
+    const f = focused();
+    if (!f?.pane) {
+      notify({ title: "Nowhere to dock comet", body: "No pane is focused in the tab shown.", level: "info", timeout: 4000 });
+      return;
+    }
+    const tab = panes().find(p => p.pane === f.pane)?.tab ?? f.tab ?? null;
+    const one = Boolean(tab) && panes().filter(p => p.tab === tab).length === 1;
+    const z = settings()?.zoom || 1, r = COMPASS_D / 2 * z, there = pos && Number.isFinite(pos.x) && Number.isFinite(pos.y);
+    const box = one && there ? terminalsBox(strip) : null;
+    if (box && pos.x >= box.x && pos.y >= box.y && pos.x < box.x + box.width && pos.y < box.y + box.height
+      && box.width >= 2 * r && box.height >= 2 * r) {
+      const area = { width: box.width / z, height: box.height / z };
+      openOverlay({ mod: "ram", kind: "popup", frame: "none", ...area, at: { x: box.x, y: box.y },
+        props: { role: "comet-compass", one, area, mid: { x: (pos.x - box.x) / z, y: (pos.y - box.y) / z } } });
+      return;
+    }
+    const at = there ? { x: Math.max(0, pos.x - r), y: Math.max(0, pos.y - r) } : null;
+    openOverlay({ mod: "ram", kind: "popup", frame: "none", width: COMPASS_D, height: COMPASS_D, ...(at ? { at } : {}),
+      props: { role: "comet-compass", one } });
+  }
+  // A key while the icon holds the keyboard (its drag): Esc, or any key,
+  // stops the drag; nothing happens where it's let go, the icon itself too
+  // (its click, if it's let go there, is none). (Held without a drag, which
+  // nothing should leave: the keyboard back to the terminal.)
+  cometKey(e, cx) {
+    if (MODIFIER_KEYS.includes(e?.key)) return;
+    cx.stop_propagation();
+    if (!this.cometDrag) { if (this.cometKeys?.is_focused?.()) this.cometKeysBack(null); return; }
+    this.cometEnd(cx);
+    this.cometNoClick = true;
+  }
+  // Whether a window event E (the icon's own: positions against its box) is over the icon.
+  trackOn(e) {
+    const l = e?.local_position, b = e?.bounds;
+    return Boolean(l && b && [l.x, l.y, b.width, b.height].every(Number.isFinite) && l.x >= 0 && l.y >= 0 && l.x < b.width && l.y < b.height);
+  }
+  // A move while a HEAP row is dragged: the icon lit while the pointer is
+  // over it, and the hint bar saying what letting go there does
+  // (trackSay()); without the button held, the drag is over (a release
+  // nothing heard, outside the window: nothing done).
+  trackMove(e, cx) {
+    if (e?.pressed_button !== "left") {
+      if (trackDragOf(shared(TRACK_DRAG))) setShared(TRACK_DRAG, null);
+      this.trackSay("end");
+      if (this.trackOver) { this.trackOver = false; cx.notify(); }
+      return;
+    }
+    const over = this.trackOn(e);
+    if (over !== (this.trackOver === true)) { this.trackOver = over; this.trackSay(over); cx.notify(); }
+  }
+  // The hint bar while a HEAP drag is over the icon (ON true): what letting
+  // go does ("Let go: track &4 cargo test in comet", "mark web and" first
+  // when its space isn't the one marked); off it, the drag's own words
+  // again (the side column's, as they were); the drag over ("end"): none.
+  trackSay(on) {
+    const said = this.trackSaid;
+    this.trackSaid = null;
+    if (said && shared(MENU_HINT)?.text === said.text) setShared(MENU_HINT, on === "end" ? null : said.was);
+    const d = on === true ? trackDragOf(shared(TRACK_DRAG)) : null;
+    if (!d) return;
+    const name = d.space !== markedSpace() ? spaces().find(s => s.id === d.space)?.name ?? d.space : null;
+    const text = `Let go: ${name ? `mark ${name} and ` : ""}track ${d.label} in comet`;
+    this.trackSaid = { text, was: shared(MENU_HINT) ?? null };
+    setShared(MENU_HINT, { text, key: "" });
+  }
+  // The drag let go: over the icon, comet tracks the row's terminal (its
+  // space marked first: cometMark()); anywhere else, nothing.
+  trackUp(e, cx) {
+    const d = trackDragOf(shared(TRACK_DRAG)), over = this.trackOn(e);
+    this.trackOver = false;
+    this.trackSay("end");
+    cx.notify();
+    if (!d || !over) return;
+    setShared(TRACK_DRAG, null);
+    this.cometMark("track", d.space, cx, { terminal: d.terminal, label: d.label });
+  }
+  // A right-click: the menu, at the pointer.
+  cometRight(e) {
+    const st = this.cometState();
+    if (st) this.cometOpen(st, e?.position ?? this.cometAnchor);
+  }
+  // The menu (comet.js) for ST at AT (window px), moved up and made to
+  // scroll so it never covers the hint bar (its top, as the hint bar's copy
+  // last saw it: hintBox; not known yet: as tall as it is, inside the
+  // window as Herdr keeps a popup).
+  cometOpen(st, at) {
+    const every = this.cometEvery(st), items = cometItems({ mark: st.mark, alerts: st.alerts, every });
+    const m = menuAt(cometMenuHeight(items), at, hintBox?.y);
+    openCometMenu(st.mark, st.alerts, { ...m, at: m.at ?? at ?? null }, every);
+  }
+  // What Close every comet would close now (ST: cometState()), as the menu's
+  // last item counts it (comet.js cometItems()): { panes: the comet panes
+  // Herdr has that show something (a record closed shows nothing), spaces:
+  // those comet-core records (cometAllSpaces()) that it would stop recording,
+  // always: the spaces watched all the time, which stay, mark, track }.
+  cometEvery(st) {
+    return { panes: this.cometOpenPanes(), spaces: this.cometAllSpaces().length,
+      always: st?.always?.length ?? 0, mark: Boolean(st?.mark), track: Boolean(trackOf(shared(COMET_TRACK))) };
+  }
+  // The spaces Close every comet has comet-core stop recording: those it
+  // records (comet.open, as it last said, and the one marked), but those
+  // watched all the time.
+  cometAllSpaces() {
+    const always = this.cometAlways ?? new Set(), mark = markOf(shared(COMET_MARK))?.space;
+    return [...new Set([...openSpaces(shared(COMET_OPEN)).map(s => s.id), ...(mark ? [mark] : [])])].filter(id => !always.has(id));
+  }
+  // What a menu picked (the icon's, a space row's, a HEAP row's: shared COMET_DO, taken once, fresh
+  // ones only: under 10 s old and made since this copy started, as one left
+  // from before was an earlier copy's): done after a timer, as a draw can't
+  // run it. Cleared once taken (by its at and count: Herdr makes a new object
+  // at every read), so a strip drawn later, back from comet's layout, does
+  // nothing. (toggle and toggle-track: no key sends them since the owner's
+  // "remove all the keybinds for comet", Dec 10 2026; kept for the keys to come.)
+  takeComet(cx) {
+    const req = shared(COMET_DO), id = req ? `${req.at}:${req.n}` : null;
+    if (!req || id === this.cometReq || Date.now() - (Number(req.at) || 0) > 10000 || Number(req.at) < this.openedAt) return;
+    this.cometReq = id;
+    cx.timer.after(0, cx => {
+      const now = shared(COMET_DO);
+      if (now && `${now.at}:${now.n}` === id) setShared(COMET_DO, null);
+      if (req.action === "show") this.cometShow();
+      else if (req.action === "dock") this.cometDock(cx, compassSide(req.side) ?? "right");
+      else if (req.action === "closeall") this.cometMark("closeall", null, cx);
+      else if (["mark", "unmark", "toggle"].includes(req.action) && typeof req.space === "string" && req.space) this.cometMark(req.action, req.space, cx);
+      else if (["track", "untrack", "toggle-track"].includes(req.action) && typeof req.space === "string" && req.space
+        && typeof req.terminal === "string" && req.terminal)
+        this.cometMark(req.action, req.space, cx, { terminal: req.terminal, label: typeof req.label === "string" ? req.label : "" });
+    });
+  }
+  // Whether comet is there (its layout, with its mod); else a note says so.
+  cometThere() {
+    if ((layouts() ?? []).includes(MONITOR)) return true;
+    notify({ title: "No space monitor", body: "Comet isn't installed: Herdr has no comet layout.", level: "info", timeout: 4000 });
+    return false;
+  }
+  // Comet's layout: it shows the space marked (or the plain grid);
+  // comet.back RAM, the layout ← RAM comes back to.
+  cometShow() {
+    if (!this.cometThere()) return;
+    setShared(COMET_BACK, "ram");
+    run("layout.switch", { name: MONITOR });
+  }
+  // The comet panes shared comet.panes records that Herdr still has (the
+  // others dropped from it here: whoever sees one gone drops it).
+  cometPanes() {
+    const live = new Map(panes().map(p => [p.pane, p]));
+    const all = dockedPanes(shared(COMET_PANES)), kept = {};
+    for (const [token, e] of Object.entries(all)) if (live.get(e.pane)?.mod === MONITOR) kept[token] = e;
+    return { kept, live, dropped: Object.keys(kept).length !== Object.keys(shared(COMET_PANES) ?? {}).length };
+  }
+  // Comet docked beside the terminal you're in (the shown tab's focused pane,
+  // BESIDE): a pane of comet's, its props { dock: TOKEN, space }, a new token
+  // each time; it shows the space it sits in (comet's part PS), the one its
+  // props and its record name. One comet pane a tab: where the tab has one
+  // already, that one gets the keyboard instead. Herdr's run() only queues the
+  // split, and its split gives the new pane the keyboard: a pane.focus on
+  // BESIDE queued right after it gives the keyboard back at once (Herdr runs
+  // queued commands in order, so no key reaches the new pane), as the
+  // monitor's own | does. Then the new pane (the comet pane in that tab
+  // panes() didn't list before; Herdr gives a mod pane no id of its own) is
+  // looked for as Herdr makes it (cometDocked()). One dock at a time. A split
+  // Herdr refuses is said at once, nothing else done. Herdr's pane dots then
+  // move it within the tab.
+  //   SIDE (the compass's pick; the menu's Dock: right): right and down are
+  // Herdr's own splits; left and up split right or down, then swap the new
+  // pane with BESIDE (pane.swap {target}, queued right after the split: the
+  // split makes the new pane the tab's focused one, which a swap with no
+  // pane moves, so it never shows on the wrong side). (Not pane.swap
+  // {direction}: Herdr finds that neighbor by where panes were last drawn,
+  // and a pane made in the same queue has no place yet: window.rs
+  // neighbor().) A swap moves panes, not the keyboard: the pane.focus after
+  // gives it back to BESIDE in its new place.
+  cometDock(cx, side = "right") {
+    if (!this.cometThere() || this.cometDocking) return;
+    const f = focused(), beside = f?.pane;
+    if (!beside) {
+      notify({ title: "Nowhere to dock comet", body: "No pane is focused in the tab shown.", level: "info", timeout: 4000 });
+      return;
+    }
+    const { kept, live } = this.cometPanes(), tab = live.get(beside)?.tab ?? f.tab ?? null;
+    const there = Object.values(kept).find(e => live.get(e.pane)?.tab === tab);
+    if (there) { run("pane.focus", { pane: there.pane }); return; }
+    // (The space the new pane sits in: the tab's, else the one focused; comet's
+    // part PS: a docked pane shows its own space. Its props name it, so it shows
+    // it before its record comes, as comet's own dock does: nav.js dock().)
+    const before = new Set(live.keys()), token = dockToken();
+    const space = (tab ? (spaces() ?? []).find(s => (s.tabs ?? []).some(t => t.id === tab))?.id : null) ?? f.space ?? null;
+    const along = side === "up" || side === "down" ? "down" : "right";
+    try { run("pane.split", { direction: along, pane: beside, mod: MONITOR, props: { dock: token, ...(space ? { space } : {}) } }); }
+    catch (e) {
+      notify({ title: "Couldn't dock comet", body: errorWords(e), level: "error", timeout: 6000 });
+      return;
+    }
+    if (side === "left" || side === "up") {
+      try { run("pane.swap", { target: beside }); }
+      catch (e) { notify({ title: `Couldn't dock comet ${side === "left" ? "on the left" : "above"}`, body: errorWords(e), level: "error", timeout: 6000 }); }
+    }
+    // (Herdr refuses a pane.focus only for arguments it doesn't take, never
+    // for a pane's id; if it ever did, the look goes on all the same: the
+    // split is queued, its pane comes, and it's said.)
+    try { run("pane.focus", { pane: beside }); }
+    catch (e) { notify({ title: "Couldn't give the keyboard back to your terminal", body: errorWords(e), level: "error", timeout: 6000 }); }
+    this.cometDocking = { token, space, beside, tab, before, tries: 0 };
+    cx.timer.after(COMET_DOCK_STEP, cx => this.cometDocked(cx));
+  }
+  // A look for the pane a dock asked Herdr for (cometDock()), every
+  // COMET_DOCK_STEP ms up to COMET_DOCK_TRIES times: once it's there, it's
+  // kept in comet.panes { TOKEN: { pane, space, beside } }, SPACE the one it
+  // sits in (the entries whose pane Herdr no longer has dropped); not there in
+  // 2 s, nothing is kept, and a note says so. (The keyboard went back with the
+  // split.)
+  cometDocked(cx) {
+    const d = this.cometDocking;
+    if (!d || this.cometClosed) return;
+    const made = panes().find(p => p.mod === MONITOR && !d.before.has(p.pane) && (!d.tab || p.tab === d.tab));
+    if (!made && ++d.tries < COMET_DOCK_TRIES) { cx.timer.after(COMET_DOCK_STEP, cx => this.cometDocked(cx)); return; }
+    this.cometDocking = null;
+    if (!made) {
+      notify({ title: "Couldn't dock comet", body: "Its pane didn't come in 2 s (Herdr says why when it can't split a pane).",
+        level: "error", timeout: 6000 });
+      return;
+    }
+    setShared(COMET_PANES, { ...this.cometPanes().kept, [d.token]: { pane: made.pane, space: d.space, beside: d.beside } });
+  }
+  // Whether pane P (one of panes(), LIVE: them all by id) is alone in its
+  // space's only tab: closing it would close the space.
+  cometAlone(p, live) {
+    if (!p?.tab || [...live.values()].some(x => x !== p && x.tab === p.tab)) return false;
+    const s = spaces().find(x => (x.tabs ?? []).some(t => t.id === p.tab));
+    return Boolean(s) && (s.tabs ?? []).length === 1;
+  }
+  // The mark moved (ACTION mark: onto space ID; unmark: cleared, while ID
+  // is the one marked; toggle: cleared when ID is marked, else onto it), one
+  // move at a time, in the order asked: each is worked out against the mark
+  // as it is when its turn comes. comet-core is asked as comet's monitor asks
+  // it (comet.js moveMark(): the old space closed unless the mark moves on
+  // and it's watched all the time or a docked pane still shows it,
+  // cometKeep(); the new one opened), comet.open written from its answers,
+  // then comet.mark. A clear closes the panes showing the space too
+  // (cometClosePanes()), as comet's Q does. What went wrong is said (a clear
+  // comet-core refuses changes nothing; a move is made all the same).
+  //   With TRACK ({ terminal, label }: a HEAP row's terminal in space ID):
+  // track (the row let go on the icon) marks ID first unless it's marked,
+  // then writes comet.track; untrack (and toggle-track on the terminal
+  // tracked) clears comet.track, the mark kept, as the monitor's chip's ✕
+  // does; toggle-track on another terminal tracks it. The mark cleared, or
+  // moved to another space, clears comet.track too.
+  cometMark(action, id, cx, track = null) {
+    this.cometMoves.push({ action, id, track });
+    if (this.cometMoving) return;
+    this.cometMoving = true;
+    cx.spawn(async cx => {
+      try {
+        while (this.cometMoves.length && !this.cometClosed) {
+          const { action, id, track } = this.cometMoves.shift(), from = markOf(shared(COMET_MARK))?.space ?? null;
+          if (action === "closeall") { await this.cometCloseAll(); cx.notify(); continue; }
+          const was = trackOf(shared(COMET_TRACK));
+          if (track && (action === "untrack" || (action === "toggle-track" && was?.terminal === track.terminal && was.space === id))) {
+            if (was?.terminal === track.terminal) setShared(COMET_TRACK, null);
+            cx.notify();
+            continue;
+          }
+          const to = action === "mark" || track ? id : action === "toggle" && from !== id ? id : null;
+          if ((action === "unmark" || action === "toggle") && to === null && from !== id) continue;
+          let got = null;
+          try { got = await moveMark(from, to, this.cometKeep()); }
+          catch (e) { got = { mark: undefined, spaces: null, gone: null, closeError: errorWords(e), openError: null }; }
+          if (this.cometClosed) return;
+          const name = sid => spaces().find(s => s.id === sid)?.name ?? sid;
+          if (got.spaces) {
+            if (openKey(got.spaces) !== openKey(openSpaces(shared(COMET_OPEN)))) setShared(COMET_OPEN, { at: Date.now(), spaces: got.spaces });
+          } else if (got.gone) {
+            const list = openSpaces(shared(COMET_OPEN));
+            if (list.some(s => s.id === got.gone)) setShared(COMET_OPEN, { at: Date.now(), spaces: list.filter(s => s.id !== got.gone) });
+          }
+          if (got.mark !== undefined) setShared(COMET_MARK, got.mark);
+          if (track) setShared(COMET_TRACK, { space: id, terminal: track.terminal, label: track.label || track.terminal, at: Date.now() });
+          else if (was && got.mark !== undefined && got.mark?.space !== was.space) setShared(COMET_TRACK, null);
+          if (got.mark === null && from) this.cometClosePanes(from);
+          if (got.closeError) notify({ title: to ? `Comet couldn't close ${name(from)}` : `Couldn't clear comet's mark on ${name(from)}`,
+            body: got.closeError, level: "error" });
+          if (got.openError) notify({ title: `Comet couldn't open ${name(to)} (marked: comet shows why)`, body: got.openError, level: "error" });
+          cx.notify();
+        }
+      } finally { this.cometMoving = false; }
+    });
+  }
+  // The spaces a move of the mark leaves open (moveMark()'s ALWAYS): those
+  // watched all the time, and those a docked pane comet.panes records still
+  // shows (comet.js paneShows(): since comet's part PS each pane shows its
+  // own space; closed under it, its pane would open it again 1.5 s later,
+  // its record forgotten), as comet's own @ keeps them (nav.js markSpace()).
+  cometKeep() {
+    const { kept, live } = this.cometPanes(), list = spaces() ?? [], keep = new Set(this.cometAlways ?? []);
+    for (const e of Object.values(kept)) { const s = paneShows(e, live, list); if (s) keep.add(s); }
+    return keep;
+  }
+  // The panes showing space ID closed (the mark cleared from it): each comet
+  // pane comet.panes records that Herdr still has and that shows ID
+  // (paneShows(): comet's @ point, else the space it sits in), by its id
+  // (never a bare pane.close: that one closes the focused pane), its entry
+  // dropped; the panes showing other spaces stay, their entries as they are
+  // (comet's part PS: its layout's Q closes only the marked space's panes).
+  // One alone in its space's only tab stays (closing it would close the
+  // space, and Herdr would ask: comet's contract, ~20:00), its entry kept,
+  // closed, so it shows nothing more and can still find itself, as comet's
+  // Q leaves it (nav.js closePanes()).
+  cometClosePanes(id) {
+    const { kept, live, dropped } = this.cometPanes(), list = spaces() ?? [], left = {};
+    let changed = dropped;
+    for (const [token, e] of Object.entries(kept)) {
+      if (paneShows(e, live, list) !== id) left[token] = e;
+      else if (this.cometAlone(live.get(e.pane), live)) { left[token] = { ...e, closed: true }; changed = true; }
+      // (One Herdr refuses doesn't keep the others open.)
+      else { changed = true; try { run("pane.close", { pane: e.pane }); } catch (_) { /* it stays, its entry gone: it shows the mark (none) */ } }
+    }
+    if (changed) setShared(COMET_PANES, left);
+  }
+  // Close every comet (the icon menu's last item; the owner: "Will come in
+  // handy when CPU or mem goes too high"), one of the mark's moves
+  // (cometMark()): every comet pane Herdr has closed by its id, as comet's
+  // own Q closes one (one alone in its space's only tab stays, its record
+  // kept closed, so it shows nothing: cometClosePanes()'s rule; a pane no
+  // record names can't be told so and stays only then), the mark and
+  // comet.track cleared, then comet-core close for each space it records
+  // but those watched all the time (cometAllSpaces()), as RAM's Clear closes
+  // one (moveMark(): no_space, no_engine and bad_args are closes),
+  // comet.open written from the answers. What went wrong is said as the
+  // Clear says it (a note, comet-core's words), once for them all.
+  async cometCloseAll() {
+    const { kept, live } = this.cometPanes(), ids = this.cometAllSpaces(), left = {}, named = new Set();
+    for (const [token, e] of Object.entries(kept)) {
+      named.add(e.pane);
+      if (this.cometAlone(live.get(e.pane), live)) left[token] = { ...e, closed: true };
+      // (One Herdr refuses doesn't keep the others open.)
+      else try { run("pane.close", { pane: e.pane }); } catch (_) { /* it stays, its entry gone */ }
+    }
+    for (const p of live.values()) if (p.mod === MONITOR && !named.has(p.pane) && !this.cometAlone(p, live)) {
+      try { run("pane.close", { pane: p.pane }); } catch (_) { /* it stays */ }
+    }
+    if (JSON.stringify(left) !== JSON.stringify(shared(COMET_PANES) ?? {})) setShared(COMET_PANES, left);
+    if (shared(COMET_MARK) != null) setShared(COMET_MARK, null);
+    if (shared(COMET_TRACK) != null) setShared(COMET_TRACK, null);
+    const failed = [];
+    for (const id of ids) {
+      let got = null;
+      try { got = await cometCore(["close", "--space", id]); } catch (e) { got = { error: errorWords(e) }; }
+      if (this.cometClosed) return;
+      if (got?.spaces) { if (openKey(got.spaces) !== openKey(openSpaces(shared(COMET_OPEN)))) setShared(COMET_OPEN, { at: Date.now(), spaces: got.spaces }); }
+      else if (got?.code === "no_space") {
+        const list = openSpaces(shared(COMET_OPEN));
+        if (list.some(s => s.id === id)) setShared(COMET_OPEN, { at: Date.now(), spaces: list.filter(s => s.id !== id) });
+      } else if (got?.code !== "no_engine" && got?.code !== "bad_args") {
+        failed.push([id, coreWords(got) ?? "comet-core said no more"]);
+        if (got?.missing) break;
+      }
+    }
+    if (!failed.length) return;
+    const name = sid => spaces().find(s => s.id === sid)?.name ?? sid;
+    notify({ title: `Comet couldn't stop recording ${failed.map(([id]) => name(id)).join(", ")}`,
+      body: [...new Set(failed.map(([, why]) => why))].join(" \u00b7 "), level: "error" });
+  }
+
+  // ---------------------------------------------------------------- the CPU and memory gauge
+
+  // Whether someone looks at the programs: the pointer on the gauge, the
+  // window open (or opened a moment ago: its copy says so once it starts).
+  usageLooking() { return this.usageHover === true || usageOpen() || Date.now() - (this.usageOpenAt ?? 0) < 1000; }
+  // Someone starts looking: the programs read now, unless a reading of them
+  // is on its way or one just landed; a reading of the bars on its way:
+  // the programs right after it lands (usageJob(), landUsage()).
+  usageLook(cx) {
+    if (!window()?.active) return;
+    const r = GAUGE.reading;
+    if (this.usageMode && this.usageMode !== "bars" && (this.usageBusy || (r?.programs && Date.now() - r.programs < USAGE_MS))) return;
+    this.usageSoon = true;
+    this.ticks?.wake(cx, Date.now());
+  }
+  // The pointer comes onto the gauge (ON) or leaves it.
+  hoverUsage(on, cx) {
+    this.usageHover = on;
+    if (on) this.usageLook(cx);
+  }
+  // A click on the gauge, ^b u: the window; ^b u again: it closes (it isn't the newest any more).
+  toggleUsage(cx) {
+    if (usageOpen()) { setShared(USAGE_TOP, null); return; }
+    openUsage(this.size.width);
+    this.usageOpenAt = Date.now();
+    this.usageLook(cx);
+  }
+  // One reading: the bars, or the programs too while someone looks (against
+  // the last programs reading while it's at most BASE_MS old, else with a
+  // first sample of its own). A Mac's bars come from its sampler (usage.js
+  // SAMPLE_SH: its files read; started first when none runs, or the one
+  // there ended), its programs from USAGE_SH without the bars; Linux's (and
+  // a Mac's whose sampler can't run) all from USAGE_SH. On a Mac by dash
+  // (macOS has it since 10.15: it starts in under 2 ms of CPU, its /bin/sh
+  // in over 4), sh when dash can't start. (A window gone behind meanwhile:
+  // the tick its landing wakes stops a Mac's sampler.) PLATFORM: the window's.
+  readUsage(cx, platform = window()?.platform) {
+    const at = Date.now(), base = this.usageBase, shell = this.usageShell(platform), sampled = this.usageSampled(platform);
+    const mode = !this.usageLooking() ? "bars" : base && at - base.ms <= BASE_MS ? "programs" : "programs2";
+    this.usageAt = at;
+    this.usageBusy = true;
+    this.usageSoon = false;
+    this.usageMode = mode;
+    cx.spawn(async cx => {
+      let out = null, error = null, samples = null;
+      try {
+        if (sampled) samples = await this.readSampler(shell);
+        // (Nothing more once the copy closes.)
+        if ((!samples?.ok || mode !== "bars") && !this.usageClosed) {
+          const r = await exec(shell, ["-c", USAGE_SH, "sh", mode, this.usageFixed ? "1" : "0", samples?.ok ? "none" : "all"], { timeout: 15000 });
+          out = String(r?.stdout ?? "");
+          if (!out.includes("@self")) { error = String(r?.stderr ?? "").trim().split("\n").pop() || `sh ended with ${r?.code}`; out = null; }
+        }
+      } catch (e) {
+        error = errorWords(e);
+        this.dashGone(shell, error);
+      }
+      this.usageBusy = false;
+      // (A copy that closed meanwhile: what it read goes nowhere, the copies after it read their own.)
+      if (this.usageClosed) return;
+      try { this.landUsage({ out, error, mode, at, samples }, cx); }
+      finally { this.ticks?.wake(cx, this.usageSoon && this.usageLooking() ? Date.now() : this.usageAt + USAGE_MS); }
+    });
+  }
+  // The shell the gauge's scripts run in: dash on a Mac (sh once it couldn't start), else sh.
+  usageShell(platform = window()?.platform) { return platform === "macos" && !this.noDash ? "/bin/dash" : "sh"; }
+  // An exec of SHELL that failed (ERROR: Herdr's words, errorWords()): dash couldn't
+  // be started (Herdr's "cannot run /bin/dash: …"), so sh from now on; a
+  // timeout or anything else (a loaded machine) keeps dash.
+  dashGone(shell, error) {
+    if (shell !== "sh" && String(error ?? "").startsWith(`cannot run ${shell}`)) this.noDash = true;
+  }
+  // Whether the bars come from a sampler: a Mac's, unless one couldn't run.
+  usageSampled(platform = window()?.platform) { return platform === "macos" && !this.noSampler; }
+  // A Mac's sampler: its newest samples, read first; a new one started when
+  // none runs, or the one there ended (all its samples in: at once, this
+  // reading still its last; or no new line for SAMPLER_STALE: a Mac asleep,
+  // a killed one). { ok (false: it can't run, so a reading reads the bars
+  // itself), cpu, mem, rows, cores }. One whose CPU file says something else
+  // than iostat's lines (no iostat) isn't started again: this copy reads the
+  // bars itself from then on. (Decided by what it wrote, never by the time:
+  // a look that comes late, the Mac asleep since its start, finds the lines
+  // it wrote meanwhile.)
+  async readSampler(shell) {
+    const look = async s => {
+      const [cpuText, memText] = await Promise.all([`${s.dir}/cpu`, `${s.dir}/mem`].map(p => readTextFile(p).catch(() => null)));
+      const got = parseSamples(cpuText, memText, s.memTotal);
+      if (got.rows > s.rows) { s.rows = got.rows; s.grew = Date.now(); }
+      return got;
+    };
+    const s = this.sampler;
+    let got = null;
+    if (s) {
+      got = await look(s);
+      if (got.said) { this.noSampler = true; this.stopSampler(null, s); return { ok: false }; }
+      if (s.rows < SAMPLES && Date.now() - s.grew <= SAMPLER_STALE) return { ok: true, ...got, cores: s.cores, grew: s.grew };
+    }
+    // (All its samples in: a new one at once, this reading its last sample.)
+    const ended = Boolean(s) && s.rows >= SAMPLES;
+    await this.startSampler(shell, s);
+    const t = this.sampler;
+    if (ended) return { ok: true, ...got, cores: s.cores, grew: s.grew };
+    if (!t) return { ok: false };
+    got = await look(t);
+    if (got.said) { this.noSampler = true; this.stopSampler(null, t); return { ok: false }; }
+    return { ok: true, ...got, cores: t.cores, grew: t.grew };
+  }
+  // A new sampler (the one before OLD stopped first; the first one of this
+  // copy sweeps away the folders earlier copies left). While it starts the
+  // copy can close: close() waits for it (samplerStart) and stops it; none
+  // starts once the copy closes (a reading that was reading its files then).
+  async startSampler(shell, old) {
+    this.sampler = null;
+    if (this.usageClosed) return;
+    const start = this.runSampler(shell, old);
+    this.samplerStart = start;
+    try { await start; } finally { if (this.samplerStart === start) this.samplerStart = null; }
+  }
+  async runSampler(shell, old) {
+    let r = null;
+    try {
+      r = await exec(shell, ["-c", SAMPLE_SH, "sh", old ? String(old.pid) : "", old?.dir ?? "", "", this.samplerSwept ? "" : "sweep"], { timeout: 15000 });
+    } catch (e) {
+      // (dash couldn't start: sh, the next time; a timeout: again the next time.)
+      this.dashGone(shell, errorWords(e));
+      return;
+    }
+    this.samplerSwept = true;
+    const [pid, dir, memTotal, cores] = String(r?.stdout ?? "").split("\n").map(x => x.trim());
+    if (!/^\d+$/.test(pid ?? "") || !/\/ram-gauge\.[A-Za-z0-9]{6}$/.test(dir ?? "")) { this.noSampler = true; return; }
+    this.sampler = { pid: Number(pid), dir, memTotal: Number(memTotal) || null, cores: Number(cores) || null, rows: 0, grew: Date.now() };
+    if (this.sampler.memTotal && this.sampler.cores) this.usageFixed ??= { memTotal: this.sampler.memTotal, cores: this.sampler.cores };
+  }
+  // The sampler (S, else this copy's) stopped: the window went behind, or the
+  // copy closes. The stop's exec (null: none to stop).
+  stopSampler(cx, s = this.sampler) {
+    if (!s) return null;
+    if (s === this.sampler) this.sampler = null;
+    const run = () => exec(this.usageShell(), ["-c", SAMPLE_SH, "sh", String(s.pid), s.dir, "stop"], { timeout: 15000 }).catch(() => null);
+    if (cx) { cx.spawn(async () => { await run(); }); return null; }
+    return run();
+  }
+  // The strip's copy closing (a reload, another layout): its sampler stops,
+  // the one starting too once it's there (Herdr waits for close() a moment).
+  async closeSampler() {
+    this.usageClosed = true;
+    if (this.samplerStart) await this.samplerStart.catch(() => null);
+    await this.stopSampler(null);
+  }
+  // A reading landed (OUT: USAGE_SH's output, or ERROR: why there's none;
+  // SAMPLES: a Mac's sampler's, ok when it runs; MODE as it was asked, AT
+  // when it started): its numbers in GAUGE for every copy (the sampler's
+  // bars while it has them: one just started has no second yet, and the
+  // last numbers stay meanwhile), the busiest when it read the programs,
+  // and the strip drawn again when what it shows (the gauge, its hint under
+  // the pointer) changed.
+  landUsage({ out, error, mode, at, samples }, cx) {
+    const now = Date.now(), r = out === null ? null : parseReading(out, this.usageFixed), s = samples?.ok ? samples : null;
+    if (r?.fixed) this.usageFixed = r.fixed;
+    const was = GAUGE.reading;
+    // (A sampler's CPU is as old as its newest line; a sampler just started keeps the last numbers, and their time.)
+    const reading = s
+      ? { at: s.cpu !== null ? Math.min(now, s.grew ?? now) : was?.at ?? now, system: "mac", cpu: s.cpu ?? (s.rows < 2 ? was?.cpu ?? null : null), cores: s.cores ?? r?.cores ?? null,
+        mem: s.mem ?? (s.rows < 2 ? was?.mem ?? null : null), error: null,
+        missing: [...(s.rows >= 2 && !s.mem ? ["vm_stat's memory"] : []), ...(s.mem && s.pressureLost ? ["sysctl's memory pressure"] : []), ...(r?.missing ?? [])],
+        programs: was?.programs ?? 0 }
+      : { at: now, system: r?.system ?? null, cpu: r?.cpu ?? null, cores: r?.cores ?? null, mem: r?.mem ?? null,
+        error: r?.system ? null : error || "the script said nothing", missing: r?.missing ?? [], programs: was?.programs ?? 0 };
+    if (mode !== "bars" && !r?.system) {
+      GAUGE.rows = [];
+      GAUGE.groups = new Map();
+      reading.programs = 0;
+      if (s) reading.missing = [...reading.missing, "ps's programs"];
+      this.usageBase = null;
+    } else if (mode !== "bars") {
+      // (A Mac's samples are timed from the script's start; Linux's by its uptime.)
+      const sec = x => r.system === "mac" ? at / 1000 + x.t : x.t;
+      const base = r.a ? { t: sec(r.a), procs: r.a.procs } : this.usageBase;
+      if (r.b && base && sec(r.b) > base.t) {
+        const got = busiest(base, r.b, sec(r.b) - base.t, this.usageShells(), r.self);
+        GAUGE.rows = got.rows;
+        GAUGE.groups = got.groups;
+        reading.programs = now;
+      } else {
+        GAUGE.rows = [];
+        GAUGE.groups = new Map();
+        reading.programs = 0;
+        if (!r.b) reading.missing = [...reading.missing, r.system === "mac" ? "ps's programs" : "/proc's programs"];
+      }
+      this.usageBase = r.b ? { ms: at, t: sec(r.b), procs: r.b.procs } : null;
+    }
+    GAUGE.reading = reading;
+    GAUGE.seq++;
+    if (this.usageShown && this.usageKey() !== this.usageDrawn) cx.notify();
+  }
+  // What the strip shows of the gauge, as one string: whether to draw it again.
+  usageKey() {
+    const r = GAUGE.reading, round = p => p === null || p === undefined ? -1 : Math.round(p);
+    return JSON.stringify([r ? round(r.cpu) : null, r ? round(memPct(r.mem)) : null, r?.mem?.pressure ?? null, r?.error ?? null,
+      this.usageHover ? gaugeWords(r, GAUGE.rows, window()?.platform, Date.now(), true) : ""]);
+  }
+  // This machine's Herdr terminals by their shells' pids, each with where it
+  // is in words ("rift › tab 2", a named tab "rift › tab 2 (build)"). Other
+  // machines' terminals (their addresses machine/…) run elsewhere: never.
+  usageShells() {
+    const byId = new Map(spaces().map(s => [s.id, s])), out = new Map();
+    for (const t of terminals()) {
+      const pid = Number(t?.pid);
+      if (!Number.isInteger(pid) || pid <= 1 || t.state === "finished" || String(t.address ?? "").includes("/")) continue;
+      const s = byId.get(t.labels?.["herdr.space"]);
+      if (s?.machine) continue;
+      const at = s ? s.tabs.findIndex(x => x.id === t.labels?.["herdr.tab"]) : -1, tab = at >= 0 ? s.tabs[at] : null;
+      const where = !s ? "a terminal with no tab" : `${s.name}${tab ? ` \u203a tab ${at + 1}${tab.named && tab.name ? ` (${tab.name})` : ""}` : ""}`;
+      out.set(pid, { address: t.address, where });
+    }
+    return out;
+  }
+  // The question's yes (shared USAGE_STOP, taken once, fresh ones only):
+  // stopped after a timer, as a draw can't run it.
+  takeStop(cx) {
+    const req = shared(USAGE_STOP);
+    if (!req || req.at === this.stopReq || Date.now() - (Number(req.at) || 0) > 10000) return;
+    this.stopReq = req.at;
+    cx.timer.after(0, cx => {
+      if (shared(USAGE_STOP)?.at === req.at) setShared(USAGE_STOP, null);
+      this.stopProcess(req, cx);
+    });
+  }
+  // Stop (usage.js STOP_SH): the program looked at once more (the same
+  // start and name, still under one of this machine's Herdr terminals),
+  // then asked to end; what happened goes on the hint bar.
+  stopProcess(req, cx) {
+    const shells = [...this.usageShells().keys()].map(String), who = `${req.name} (pid ${req.pid})`;
+    cx.spawn(async cx => {
+      let said = "";
+      try {
+        const r = await exec(this.usageShell(), ["-c", STOP_SH, "sh", "stop", String(req.pid), String(req.start ?? ""), String(req.comm ?? ""), ...shells],
+          { timeout: 15000 });
+        said = String(r?.stdout ?? "").trim() || `failed ${String(r?.stderr ?? "").trim() || "no answer"}`;
+      } catch (e) { said = `failed ${errorWords(e)}`; }
+      if (said === "sent") {
+        this.stopping = { ...req, at: Date.now(), checking: false };
+        this.usageNote(`Asked ${who} to end`, "info", cx);
+        this.ticks?.wake(cx, this.stopping.at + STOP_WAIT);
+      } else if (said === "gone") this.usageNote(`${who} had already ended: nothing was stopped`, "info", cx);
+      else if (said === "other") this.usageNote(`${who} had ended, and another program has its pid now: nothing was stopped`, "warn", cx);
+      else if (said === "loose") this.usageNote(`${who} isn't under one of your terminals any more: nothing was stopped`, "warn", cx);
+      else this.usageNote(`Couldn't stop ${who}: ${said.replace(/^failed\s*/, "")}`, "error", cx);
+    });
+  }
+  // A program asked to end, looked at again STOP_WAIT on: it ended, or it's
+  // still there (said in amber). When next.
+  stopCheck(cx) {
+    const s = this.stopping;
+    if (!s || s.checking) return Infinity;
+    if (Date.now() < s.at + STOP_WAIT) return s.at + STOP_WAIT;
+    s.checking = true;
+    const who = `${s.name} (pid ${s.pid})`;
+    cx.spawn(async cx => {
+      let said = "";
+      try {
+        const r = await exec(this.usageShell(), ["-c", STOP_SH, "sh", "check", String(s.pid), String(s.start ?? ""), String(s.comm ?? "")], { timeout: 15000 });
+        said = String(r?.stdout ?? "").trim();
+      } catch (_) { said = ""; }
+      if (this.stopping !== s) return;
+      this.stopping = null;
+      if (said === "there") this.usageNote(`${who} is still running ${STOP_WAIT / 1000} s after it was asked to end (SIGTERM): it may still be saving, or it ignores the ask`, "warn", cx);
+      else if (said === "gone" || said === "other") this.usageNote(`${who} ended`, "info", cx);
+      else this.usageNote(`Couldn't tell whether ${who} ended`, "warn", cx);
+    });
+    return Infinity;
+  }
+  // What Stop did, on the hint bar and in the window (shared: the hint bar
+  // is a copy of its own) for NOTE_MS.
+  usageNote(text, level, cx) {
+    setShared(USAGE_NOTE, { at: Date.now(), text, level });
+    this.noteUntil = Date.now() + NOTE_MS;
+    this.ticks?.wake(cx, this.noteUntil);
+  }
+  // This copy's note let go once it's old (the hint bar has no timer). When next.
+  noteJob() {
+    if (!this.noteUntil) return Infinity;
+    if (Date.now() < this.noteUntil) return this.noteUntil;
+    this.noteUntil = 0;
+    setShared(USAGE_NOTE, null);
+    return Infinity;
+  }
+  // How much of the gauge the strip has room for (usage.js GAUGE_W): whole,
+  // without its bars, its numbers alone, or none, so the tabs keep at least
+  // TABS_LEAST and nothing runs past the window's right edge (CATALYST, the
+  // clipboard's button, SP▸, BP▸ and the window's buttons keep their sizes;
+  // CATALYST counted as wide as it draws: shownW()). S: the space shown (I:
+  // its place), else none (no CATALYST then); PL: the row's room on the left;
+  // MORE: what else the row draws there (comet's icon, cometFits()).
+  gaugeForm(s, i, width, pl, more = 0) {
+    const left = this.stripLeft(s, width, pl) - more;
+    return ["full", "numbers", "tiny"].find(f => left - GAUGE_W[f] - 6 * U >= (s ? TABS_LEAST : 0)) ?? null;
+  }
+  // The room the row has for the gauge and comet's icon: the window's width
+  // less everything else the row keeps (gaugeForm()).
+  stripLeft(s, width, pl) {
+    const name = s ? Math.min(150 * U, shownW(CATALYST, 12.5 * U)) : 0;
+    const buttons = window()?.buttons ? WINDOW_BUTTONS.reduce((w, [, label]) => w + 10 * U + 18 * U + textW(label, 12 * U) + 2, 0) : 0;
+    return width - pl - 12 * U - name - (s ? 2 : 1) * 10 * U - 26 * U - 2 * (6 * U + LEVEL_W) - buttons;
+  }
+  // Whether comet's icon fits too: it gives way after the gauge (the
+  // gauge's room is what's left once it's drawn), the tabs keeping their least.
+  cometFits(s, width, pl) { return this.stripLeft(s, width, pl) - COMET_W - COMET_GAP >= (s ? TABS_LEAST : 0); }
+  // The gauge (FORM, as gaugeForm() said), left of the clipboard's button.
+  usageGauge(form) {
+    const r = GAUGE.reading;
+    this.usageDrawn = this.usageKey();
+    return gauge(r, form, gaugeWords(r, GAUGE.rows, window()?.platform, Date.now(), this.usageHover === true), shortcut("ram.usage"),
+      (on, cx) => this.hoverUsage(on, cx), cx => this.toggleUsage(cx));
+  }
+
   // ---------------------------------------------------------------- the keyboard in the side column
 
   // ctrl-b h moves the keyboard into the side column (it's "focusable", and
@@ -1758,6 +3010,7 @@ export default class Ram extends View {
   // it is bound in the column's own key context (bindSide()), as the search
   // window binds its own: Files' Tab is its preview.
   kbRoot(el, cx) {
+    el = this.heapWatch(el);
     if (!this.handle) return el;
     return el.key_context(SIDE_CONTEXT).track_focus(this.handle).on_key_down((e, cx) => this.kbKey(e, cx))
       // ⇧ going down or up mid-drag says what a drag of Rift's lines carries
@@ -1772,6 +3025,8 @@ export default class Ram extends View {
   }
 
   kbKey(e, cx) {
+    // A HEAP row dragged: a key stops the drag (heapKey()).
+    if (this.heapKey(e, cx)) return;
     // In Files (files.js) the keys are its own (yazi's): it says which it
     // used. A line being typed there takes its own keys too, so this runs
     // even without the keyboard's grace period.
@@ -1876,8 +3131,7 @@ export default class Ram extends View {
 
   windowButtons() {
     if (!window()?.buttons) return [];
-    return [["min", "_", "window.minimize"], ["max", "[]", "window.maximize"], ["close", "x", "window.close"]]
-      .map(([id, text, command]) => this.control(`ram-${id}`, text, () => run(command)));
+    return WINDOW_BUTTONS.map(([id, text, command]) => this.control(`ram-${id}`, text, () => run(command)));
   }
 
   newSpace(size = NEW_W) {
@@ -1894,6 +3148,104 @@ export default class Ram extends View {
     cx.stop_propagation();
     openOverlay({ mod: "menu", kind: "popup", width: 200, ...spec });
   }
+  // A space's right-click menu: RAM's (ram-menu's space tab: Herdr's own
+  // items, and "Watch in comet" or "Stop watching in comet"), as Herdr's
+  // menu mod can't take an item of RAM's. As tall as its rows (31 px each,
+  // a parting line 9, padding 5 a side: ram-menu spaceItems()).
+  spaceMenu(id, cx) {
+    cx.stop_propagation();
+    openOverlay({ mod: "ram-menu", kind: "popup", width: 270, height: 10 + 6 * 31 + 2 * 9, props: { tab: "space", target: { id } } });
+  }
+  // A HEAP row's right-click menu (ram-menu's heap tab): "Track in comet",
+  // or "Stop tracking in comet" on the terminal tracked. One row (31 px),
+  // padding 5 a side.
+  heapMenu(a, cx) {
+    cx.stop_propagation();
+    openOverlay({ mod: "ram-menu", kind: "popup", width: 240, height: 10 + 31,
+      props: { tab: "heap", target: { space: a.space, terminal: a.address, label: trackLabel(a) } } });
+  }
+
+  // ---------------------------------------------------------------- a HEAP row dragged onto comet's icon (comet.js TRACK_DRAG)
+
+  // A press on a HEAP row (A, in either view's side column): a click (its
+  // own), or a drag once the pointer has moved COMET_DRAG_PX with the button
+  // held (heapMove()). Drawn again: the column then follows every move in
+  // the window (kbRoot()).
+  heapPress(a, e, cx) {
+    cx.stop_propagation();
+    this.heapDrag = { a, from: e?.position ?? null, moved: false, said: null };
+    cx.notify();
+  }
+  // A move after the press: without the left button held, the press is over
+  // (a release nothing heard); far enough, the drag starts: shared
+  // TRACK_DRAG says what's dragged (the strip's copy lights comet's icon
+  // while the pointer is over it, and shows it, marked or not), and the hint
+  // bar what letting go does.
+  heapMove(e, cx) {
+    const d = this.heapDrag;
+    if (!d) return;
+    if (e?.pressed_button !== "left") { this.heapEnd(cx); return; }
+    const p = e?.position, f = d.from;
+    if (d.moved || !(f && p && Number.isFinite(p.x) && Number.isFinite(p.y)) || Math.hypot(p.x - f.x, p.y - f.y) <= COMET_DRAG_PX) return;
+    d.moved = true;
+    const label = trackLabel(d.a);
+    setShared(TRACK_DRAG, { at: Date.now(), space: d.a.space, terminal: d.a.address, label });
+    d.said = { text: `Dragging ${label}: let go on comet's icon in the strip, or on a comet pane, to track it in comet \u00b7 Let go anywhere else: nothing happens`, key: "" };
+    setShared(MENU_HINT, d.said);
+    // The copy takes the keyboard (as comet's icon does in its own drag), so
+    // Esc stops the drag instead of reaching the terminal's program; a
+    // column that has it already keeps it (heapKey()).
+    const keys = this.heapKeys();
+    if (keys && !keys.is_focused?.()) { d.back = focused(); try { keys.focus(); d.keys = true; } catch (_) { d.keys = false; } }
+    cx.notify();
+  }
+  // This copy's keyboard for a HEAP drag: the side column's, or the sticks' own.
+  heapKeys() { return this.role === "rams" ? this.stickKeys ?? null : this.handle ?? null; }
+  // A HEAP row pressed: every move in the window, and its release, while it
+  // lasts (heapMove(), heapUp()), on the root EL of the copy drawn (the side
+  // column's, the sticks').
+  heapWatch(el) {
+    return this.heapDrag ? el.on_window_mouse_move((e, cx) => this.heapMove(e, cx)).on_window_mouse_up("left", (_e, cx) => this.heapUp(cx)) : el;
+  }
+  // A key while a HEAP row is dragged (heapMove()): any key but a modifier
+  // stops the drag: nothing tracked (TRACK_DRAG gone at once, so the strip's
+  // copy no longer lights comet's icon), its words off the hint bar, the
+  // keyboard back where it was, and the release, which still ends the press
+  // (heapUp()), no click on the row. Whether it took the key.
+  heapKey(e, cx) {
+    const d = this.heapDrag;
+    if (!d?.moved || d.stopped || MODIFIER_KEYS.includes(e?.key)) return false;
+    cx.stop_propagation();
+    d.stopped = true;
+    if (trackDragOf(shared(TRACK_DRAG))?.terminal === d.a.address) setShared(TRACK_DRAG, null);
+    if (d.said && shared(MENU_HINT)?.text === d.said.text) setShared(MENU_HINT, null);
+    d.said = null;
+    if (d.keys) { d.keys = false; if (this.heapKeys()?.is_focused?.()) this.cometKeysBack(d.back); }
+    cx.notify();
+    return true;
+  }
+  // A key in the sticks: a HEAP drag's (heapKey()); held otherwise, which
+  // nothing should leave, the keyboard back to the terminal.
+  stickKey(e, cx) {
+    if (this.heapKey(e, cx) || MODIFIER_KEYS.includes(e?.key)) return;
+    if (this.stickKeys?.is_focused?.()) { cx.stop_propagation(); this.cometKeysBack(null); }
+  }
+  // The release, anywhere in the window: the press over just after, so a
+  // release back on the row is its click's first, which then knows it was no
+  // click (and the strip's copy has read TRACK_DRAG by then).
+  heapUp(cx) { if (this.heapDrag) cx.timer.after(0, cx => this.heapEnd(cx)); }
+  // The press or the drag over: its words leave the hint bar, and
+  // TRACK_DRAG goes a moment on (the strip's copy takes a release over the
+  // icon first), unless another drag's took its place.
+  heapEnd(cx) {
+    const d = this.heapDrag;
+    this.heapDrag = null;
+    if (!d) return;
+    if (d.said && shared(MENU_HINT)?.text === d.said.text) setShared(MENU_HINT, null);
+    if (d.keys && this.heapKeys()?.is_focused?.()) this.cometKeysBack(d.back);
+    if (d.moved) cx.timer.after(60, () => { if (trackDragOf(shared(TRACK_DRAG))?.terminal === d.a.address) setShared(TRACK_DRAG, null); });
+    cx.notify();
+  }
 
   // + for a space's tabs: push a frame (the new-tab menu in that space).
   // A square of SIDE px.
@@ -1901,6 +3253,7 @@ export default class Ram extends View {
     const k = shortcut("newmenu");
     return this.mini(`tab-new-${s.id}`, "+", `Push a frame: a new tab in ${s.name} \u00b7 Click: the menu of what to start (a terminal or an agent)`, () => {
       run("space.select", { id: s.id });
+      newTabWait(s.id, NEW_MENU_MS);
       openOverlay({ mod: "new-menu", kind: "popup", width: 250, height: 512 });
     }, side, k);
   }
@@ -2039,13 +3392,18 @@ export default class Ram extends View {
     const tight = blocked > 0 && headUsed(false) > inner;
     const showDone = done > 0 && headUsed(tight) <= inner;
     const machineW = s.machine ? Math.min(textW(`@${s.machine}`, 10.5 * U), 70 * U, inner - headUsed(tight, showDone) - GAP) : 0;
+    // Comet's icon on the space comet shows (shared comet.mark), when there's
+    // room for it after the rest (the hint says it either way).
+    const marked = Boolean(live) && markedSpace() === s.id;
+    const markFits = marked && inner - headUsed(tight, showDone) - (machineW >= textW("@ab", 10.5 * U) ? machineW + GAP : 0) >= GAP + 12 * U;
     const header = h_flex().id(`head-${s.id}`).h(HEADER_H).flex_none().px(6 * U).gap(GAP).items_center().border_b(1).border_color(t.border)
       .cursor_pointer()
-      .when(true, el => hint(el, `head-${s.id}`, `${ADDR(i)} ${s.name}${s.machine ? " @" + s.machine : ""} \u00b7 Click: show it, at its BP \u00b7 Drag: move it`))
+      .when(true, el => hint(el, `head-${s.id}`, `${ADDR(i)} ${s.name}${s.machine ? " @" + s.machine : ""}${marked ? " \u00b7 Comet shows it (marked)" : ""} \u00b7 Click: show it, at its BP \u00b7 Drag: move it`))
       .on_mouse_down("left", (_e, cx) => { cx.stop_propagation(); if (live) this.grab("space", s.id, s.machine ?? ""); })
       .on_click(() => { if (live) this.go(s.id); })
       .child(div().flex_none().text_size(11 * U).text_color(CYAN).child(ADDR(i)))
       .child(div().flex_1().min_w(0).truncate().text_size(12 * U).font_semibold().text_color(s.active ? AMBER : t.foreground).child(s.name))
+      .when(markFits, el => el.child(svg(COMET_ICON).id(`head-comet-${s.id}`).size(12 * U).flex_none().text_color(t.muted)))
       .when(machineW >= textW("@ab", 10.5 * U), el => el.child(div().flex_none().max_w(machineW).truncate().text_size(10.5 * U)
         .text_color(t.dim).child(`@${s.machine}`)))
       .when(blocked > 0, el => el.child(fault(blocked, tight, `headfault-${s.id}`)))
@@ -2066,7 +3424,12 @@ export default class Ram extends View {
     // pointer is written out (SP\u25b8, BP\u25b8, RET\u25b8), two by their initials
     // (SB\u25b8, BR\u25b8), each in its color. A command's block (procs.js) shows
     // its state as an agent's does.
-    const frameRoom = inner - SP_W - NUM_W - 2 * BLOCK_GAP;
+    // (The &n column: as wide as the widest &n among its frames, NUM_W at
+    // least, so a tab of 100 and up fits on its line and the arrows line
+    // up, as HEAP's in the side column: side().)
+    let numW = NUM_W;
+    for (const f of s.floors) numW = Math.max(numW, textW(REF(f.index, false), 11 * U) + 2 * U);
+    const frameRoom = inner - SP_W - numW - 2 * BLOCK_GAP;
     const spTab = this.spAt?.tab ?? null, retTab = this.retAt?.tab ?? null;
     const bpId = live ? workTab(live)?.id : null, bright = Boolean(live) && this.frameId === s.id;
     const bpColor = bright ? BP_ON : t.dim;
@@ -2109,7 +3472,7 @@ export default class Ram extends View {
         .when(Boolean(real), el => el.on_mouse_down("right", (_e, cx) =>
           this.menu({ props: { tab: "tab", target: { id: f.id, space: s.id } } }, cx)))
         .child(sp)
-        .child(div().w(NUM_W).flex_none().text_size(11 * U).text_color(isSP ? AMBER : isBP ? (bright ? BP_ON : t.muted) : isRET ? RET_DIM : t.dim)
+        .child(div().w(numW).flex_none().text_size(11 * U).text_color(isSP ? AMBER : isBP ? (bright ? BP_ON : t.muted) : isRET ? RET_DIM : t.dim)
           .child(REF(f.index, isSP || isBP || isRET)))
         .child(arrow);
       if (lazygit) row.child(div().flex_1().min_w(0).truncate().text_size(11 * U).text_color(CYAN).child(f.named ? f.name : "lazygit"));
@@ -2132,17 +3495,30 @@ export default class Ram extends View {
       // narrow stick the state's word goes first (the light and the row's color
       // still say it, the hint in words), then the name truncates.
       const nameW = Math.min(textW(name, 11.5 * U), 110 * U), statusW = status ? textW(status, 10.5 * U) : 0;
-      const fixed = n => 6 * U + textW(ref, 10.5 * U) + n * GAP;
-      const showStatus = Boolean(status) && inner - fixed(4) - statusW >= Math.min(nameW, textW("abc", 11.5 * U));
-      const nameMax = Math.max(0, Math.min(110 * U, inner - (showStatus ? fixed(4) + statusW : fixed(3))));
+      const fixed = n => 6 * U + textW(ref, 10.5 * U) + n * GAP, few = Math.min(nameW, textW("abc", 11.5 * U));
+      // Comet's icon on the terminal comet tracks (shared comet.track), when
+      // there's room for it beside a few letters of the name (the hint says it
+      // either way; a stick's least width, 160 px, has it). It outranks the
+      // state's word (R4d): only the icon says comet tracks the row, so the
+      // word gives way to it first.
+      const tracked = trackedTerminal() === a.address, iconW = GAP + 12 * U;
+      const trackFits = tracked && inner - fixed(3) - few >= iconW;
+      const showStatus = Boolean(status) && inner - fixed(4) - statusW - (trackFits ? iconW : 0) >= few;
+      const used = showStatus ? fixed(4) + statusW : fixed(3);
+      const nameMax = Math.max(0, Math.min(110 * U, inner - used - (trackFits ? iconW : 0)));
+      // A press: a click (its own), or a drag onto comet's icon (heapPress()).
+      // A right-click: its menu, as in the BP view and the main stick
+      // (heapMenu(); the stick's own, the space's, stays off).
       return h_flex().id(`alloc-${a.address}`).h(HEAP_H).flex_none().px(6 * U).gap(GAP).items_center().cursor_pointer()
         .when(red, el => el.bg("#2a0f14")).when(fin, el => el.bg(DONE_BG + "aa")).hover(st => st.bg(red ? "#3a1520" : t.hover))
-        .when(true, el => hint(el, `alloc-${a.address}`, tipOf(a)))
-        .on_mouse_down("left", stop)
-        .on_click((_e, cx) => { cx.stop_propagation(); this.open(a); })
+        .when(true, el => hint(el, `alloc-${a.address}`, `${tipOf(a)}${tracked ? " \u00b7 Comet tracks it" : ""} \u00b7 Drag onto comet's icon: track it in comet \u00b7 Right-click: its menu`))
+        .on_mouse_down("left", (e, cx) => this.heapPress(a, e, cx))
+        .on_mouse_down("right", (_e, cx) => this.heapMenu(a, cx))
+        .on_click((_e, cx) => { cx.stop_propagation(); if (!this.heapDrag?.moved) this.open(a); })
         .child(led(a, 6, this.motion()))
         .child(div().flex_none().text_size(10.5 * U).text_color(a.tab === spTab ? AMBER : a.tab === bpId && bright ? BP_ON : t.dim).child(ref))
         .child(div().flex_none().max_w(nameMax).truncate().text_size(11.5 * U).text_color(red ? "#ffd0d4" : t.foreground).child(name))
+        .when(trackFits, el => el.child(svg(COMET_ICON).id(`alloc-comet-${a.address}`).size(12 * U).flex_none().text_color(t.muted)))
         .child(div().flex_1().min_w(0).truncate().text_size(11 * U).text_color(t.dim).child(besides(a)))
         .when(showStatus, el => el.child(div().flex_none().text_size(10.5 * U).when(fin, d => d.font_semibold())
           .text_color(red ? RED : fin ? CYAN : t[a.status] ?? t.dim).child(status)));
@@ -2190,8 +3566,7 @@ export default class Ram extends View {
     // goldPins(): as many as fit inside its border on the screen's pixels).
     const pins = goldPins(width, PINS_H, settings()?.zoom, this.screen?.scale);
     const region = v_flex().id(`region-${s.id}`).relative().w(width).h(height).flex_none().gap(0)
-      .when(Boolean(live), el => el.on_mouse_down("right", (_e, cx) =>
-        this.menu({ height: 260, props: { tab: "space", target: { id: s.id } } }, cx)))
+      .when(Boolean(live), el => el.on_mouse_down("right", (_e, cx) => this.spaceMenu(s.id, cx)))
       .child(box).child(pins);
     // Drag a region by its name onto another to move that space there.
     if (!live) return region;
@@ -2204,13 +3579,20 @@ export default class Ram extends View {
   // goes up anywhere in it (not on a spot to drop) or the pointer leaves it.
   // Leaving doesn't end Files' own: Herdr's file drag comes with it and makes
   // the pointer read as gone, so Files ends that one itself (dragAway()).
-  sized(el) {
+  // Every left release in the window: the hint bar's copy notes where it is
+  // (noteHintBox()); the strip's hears it as UP (comet's icon, the clipboard's
+  // drag). The other copies don't observe them. The side column's and the
+  // sticks' copies keep their sizes where the strip's reads them (blockSizes).
+  sized(el, up = null) {
     const off = cx => { if (this.drag) { this.drag = null; cx.notify(); } };
+    const bar = this.role === "hint";
     return el.on_size_change((size, cx) => {
       const z = settings()?.zoom || 1, w = size.width / z, h = size.height / z;
+      if (this.role === "side" || this.role === "rams") blockSizes[this.role] = { width: w, height: h };
       if (w !== this.size.width || h !== this.size.height) { this.size = { width: w, height: h }; cx.notify(); }
     })
       .on_mouse_up("left", (_e, cx) => off(cx))
+      .when(bar || Boolean(up), r => r.on_window_mouse_up("left", (e, cx) => { if (bar) noteHintBox(e); up?.(e, cx); }))
       .on_hover((hovered, cx) => { if (!hovered && this.drag?.kind !== "files") off(cx); });
   }
 
@@ -2353,8 +3735,9 @@ export default class Ram extends View {
       .when(shown.windowed, el => el.on_scroll_wheel((e, cx) => this.sticksMoved(e, cx))
         .on_window_mouse_move((_e, cx) => this.sticksMoved(null, cx))
         .on_window_mouse_up("left", (_e, cx) => this.sticksMoved(null, cx)));
-    return this.sized(v_flex().id("ram-rams").relative().size_full().overflow_hidden())
-      .child(scroller.child(regions));
+    const root = this.sized(v_flex().id("ram-rams").relative().size_full().overflow_hidden())
+      .when(Boolean(this.stickKeys), el => el.track_focus(this.stickKeys).on_key_down((e, cx) => this.stickKey(e, cx)));
+    return this.heapWatch(root).child(scroller.child(regions));
   }
   // Which of N sticks (EACH wide, REGION_GAP apart, 16 * U in) this drawing
   // draws: { lo, hi } (from lo up to, not with, hi), all of them in a row
@@ -2547,12 +3930,18 @@ export default class Ram extends View {
       "tab", f.id, s.tabs.map(x => x.id), "x");
   }
 
-  // The strip, on top in every level: the current space's name (a click opens
-  // the credits, credits.js), then its tabs as one strip of chips (each closes
-  // with its own x) and + to push a new tab; the level buttons right.
+  // The strip, on top in every level: CATALYST (the owner's name for RAM, in
+  // bold; its hint the space you're in, a click opens the credits,
+  // credits.js) and the space's number beside it, then the current space's
+  // tabs as one strip of chips (each closes with its own x) and + to push a
+  // new tab; the gauge and the level buttons right.
   strip(data) {
     const t = theme(), width = this.size.width;
     const pl = inset(), s = data.spaces.find(x => x.active);
+    // Comet's icon while comet is installed or a space is marked (cometState()), when it fits (the gauge gives way first).
+    const cs = this.cometState(), comet = cs && this.cometFits(s, width, pl) ? cs : null;
+    const form = this.gaugeForm(s, s ? data.spaces.indexOf(s) + 1 : 0, width, pl, comet ? COMET_W + COMET_GAP : 0);
+    this.usageShown = Boolean(form);
     const ruler = h_flex().h(12 * U).flex_none().pl(pl).overflow_hidden()
       .children(Array.from({ length: Math.max(1, Math.floor((width - pl) / (120 * U))) }, (_, k) =>
         div().w(120 * U).flex_none().text_size(9 * U).text_color("#3f5a49").child("0x" + (k * 0x400).toString(16).toUpperCase().padStart(4, "0"))));
@@ -2569,27 +3958,49 @@ export default class Ram extends View {
         const list = mine.get(a.tab);
         if (list) list.push(a); else mine.set(a.tab, [a]);
       }
+      // The space's number (0x05), as round 17 showed it before the space's
+      // name (smaller, cyan), beside CATALYST while the tabs keep their least
+      // with it: in a narrow window it goes first (the gauge and comet's icon
+      // keep what they have; the owner, Dec 10 2026: "the catalyst logo should
+      // be a bit bold. Beside it, it can still show the space number").
+      const number = this.stripLeft(s, width, pl) - (comet ? COMET_W + COMET_GAP : 0) - (form ? GAUGE_W[form] + 6 * U : 0)
+        - textW(ADDR(i), 10.5 * U) - 6 * U >= TABS_LEAST;
       row.child(h_flex().id("ram-strip-space").flex_none().max_w(150 * U).gap(6 * U).items_center()
           .cursor_pointer().hover(st => st.opacity(0.8))
-          .when(true, el => hint(el, "ram-strip-space", `${ADDR(i)} ${s.name}${s.machine ? " @" + s.machine : ""} \u00b7 Click: credits`, credits))
+          .when(true, el => hint(el, "ram-strip-space",
+            `${CATALYST} \u00b7 you're in ${s.name} (${ADDR(i)})${s.machine ? " @" + s.machine : ""} \u00b7 Click: credits`, credits))
           // The press stays here: on the strip it would start a window drag.
           .on_mouse_down("left", stop)
           .on_click((_e, cx) => { cx.stop_propagation(); openCredits(); })
-          .child(div().flex_none().text_size(10.5 * U).text_color(CYAN).child(ADDR(i)))
-          .child(div().min_w(0).truncate().text_size(12.5 * U).font_semibold().text_color(AMBER).child(s.name)))
+          .child(div().min_w(0).truncate().text_size(12.5 * U).font_bold().text_color(AMBER).child(CATALYST))
+          .when(number, el => el.child(div().id("ram-strip-number").flex_none().text_size(10.5 * U).text_color(CYAN).child(ADDR(i)))))
         // Its tabs.
         .child(h_flex().id("ram-strip-scroll").flex_1().min_w(0).h_full().gap(8 * U).items_center().overflow_x_scrollbar()
           .children((tower?.floors ?? []).map(f => this.tabChip(s, f, data, mine)))
           .child(this.pushTab(s, CHIP_H)));
     } else row.child(div().flex_1());
-    return this.sized(v_flex().id("ram-strip").relative().size_full().overflow_hidden().border_b(1).border_color(t.border))
-      // A drag of the clipboard ends with any release in the window: just
-      // after, so a Rift line it was let go on takes it first.
-      .on_window_mouse_up("left", (_e, cx) => {
-        if (shared(CLIP_DRAG)) cx.timer.after(60, () => { if (shared(CLIP_DRAG)) setShared(CLIP_DRAG, null); });
-      })
+    // A drag of the clipboard ends with any release in the window: just
+    // after, so a Rift line it was let go on takes it first. So does a press
+    // on comet's icon: its drag let go outside the strip docks the monitor,
+    // just after, so a release on the icon itself (back where it began) is
+    // its click's to say first that it was no click (cometDrop()).
+    const released = (e, cx) => {
+      if (shared(CLIP_DRAG)) cx.timer.after(60, () => { if (shared(CLIP_DRAG)) setShared(CLIP_DRAG, null); });
+      const d = this.cometDrag;
+      if (d) {
+        d.at = releasedAt(e);
+        d.pos = e?.position ?? null;
+        d.strip = e?.bounds ?? null;
+        // (Let go far from the press before any move was seen: a drag all the same.)
+        if (!d.moved && this.cometFar(d, e?.position)) d.moved = true;
+        cx.timer.after(0, cx => this.cometDrop(cx));
+      }
+    };
+    return this.sized(v_flex().id("ram-strip").relative().size_full().overflow_hidden().border_b(1).border_color(t.border), released)
+      // A press on comet's icon: every move in the window after it, while it lasts (cometMove()).
+      .when(Boolean(this.cometDrag), el => el.on_window_mouse_move((e, cx) => this.cometMove(e, cx)))
       .child(ruler)
-      .child(row.child(this.levelButtons(data)).children(this.windowButtons()));
+      .child(row.child(this.levelButtons(data, form, comet)).children(this.windowButtons()));
   }
 
   // ---------------------------------------------------------------- the side column
@@ -2635,6 +4046,10 @@ export default class Ram extends View {
     // its tabs (procs.js), oldest at the bottom.
     const born = bornOf(data);
     const heap = s ? heapOf(data, s.id).sort((a, b) => born(b) - born(a)) : [];
+    // (Its rows' tab column: as wide as the widest &n among them, 24 px at
+    // least, so a tab of 100 and up fits on its line and the names line up.)
+    let refW = 24 * U;
+    for (const a of heap) refW = Math.max(refW, textW(REF(a.tab_index, false), 11.5 * U) + 2 * U);
     // The parts under the halves (.rodata, GIT, LANG, the keys) take what
     // they need, the halves the rest. LANG (with a repo: its line and its
     // bar; the languages themselves are in the window a click on it opens)
@@ -2659,8 +4074,11 @@ export default class Ram extends View {
     if (this.size.height - fixed(gitFiles) < 2 * SIDE_STACK_ROW) gitFiles = 0;
     const nav = navigating();
     const spaceOrder = data.spaces.map(x => x.id);
+    // The space comet shows (shared comet.mark): its row shows comet's icon;
+    // so does the HEAP row of the terminal it tracks (comet.track).
+    const markedId = markedSpace(), trackedId = trackedTerminal();
     const stackRow = sp => {
-      const i = data.spaces.indexOf(sp) + 1, here = sp.active, group = sp.machine ?? "";
+      const i = data.spaces.indexOf(sp) + 1, here = sp.active, group = sp.machine ?? "", marked = markedId === sp.id;
       const blocked = faultsIn(data, sp.id);
       const done = doneIn(data, sp.id);
       // Every row has the same columns, BP last (only the space you work in
@@ -2669,17 +4087,18 @@ export default class Ram extends View {
         .when(here, el => el.bg(AMBER + "14")).hover(st => st.bg(t.hover))
         .when(nav === sp.id, el => el.border(1).border_color(CYAN))
         .when(true, el => hint(el, `stack-${sp.id}`, `${ADDR(i)} ${sp.name}${sp.machine ? " @" + sp.machine : ""}`
-          + `${here ? " (you're in it)" : ""} \u00b7 Click: show it, at its BP \u00b7 Double-click: rename \u00b7 Drag: move it \u00b7 Right-click: its menu`))
+          + `${here ? " (you're in it)" : ""}${marked ? " \u00b7 Comet shows it (marked)" : ""} \u00b7 Click: show it, at its BP \u00b7 Double-click: rename \u00b7 Drag: move it \u00b7 Right-click: its menu`))
         .on_mouse_down("left", (e, cx) => {
           cx.stop_propagation();
           this.grab("space", sp.id, group);
           if (e.click_count === 2) run("space.rename", { id: sp.id });
         })
         .on_click(() => this.go(sp.id))
-        .on_mouse_down("right", (_e, cx) => this.menu({ height: 260, props: { tab: "space", target: { id: sp.id } } }, cx))
+        .on_mouse_down("right", (_e, cx) => this.spaceMenu(sp.id, cx))
         .child(div().w(34 * U).flex_none().text_size(11 * U).text_color(here ? AMBER : CYAN).child(ADDR(i)))
         .child(div().flex_1().min_w(0).truncate().text_size(12 * U).text_color(here ? AMBER : t.foreground)
           .when(here, el => el.font_semibold()).child(sp.name))
+        .when(marked, el => el.child(svg(COMET_ICON).id(`stack-comet-${sp.id}`).size(12 * U).flex_none().text_color(t.muted)))
         .when(Boolean(sp.machine) && !compact, el => el.child(div().flex_none().max_w(70 * U).truncate().text_size(10.5 * U)
           .text_color(t.dim).child(`@${sp.machine}`)))
         .when(blocked > 0, el => el.child(fault(blocked, false, `stackfault-${sp.id}`)))
@@ -2689,18 +4108,29 @@ export default class Ram extends View {
     };
     const heapRow = a => {
       const red = a.status === "blocked", fin = a.status === "done", mine = a.tab === current?.id;
+      // (The terminal comet tracks: comet's icon after its name.)
+      const tracked = trackedId === a.address;
+      // Its name gives way in a narrow column (R4d: at the column's least,
+      // 240 px, a long name or comet's icon put the state's word past the
+      // edge): what's left once the padding, its light, &n, the icon, the
+      // state's word and the gaps have theirs (what it's doing gives way first).
+      const status = STATUS[a.status] ?? a.status ?? "";
+      const nameMax = Math.max(0, Math.min(140 * U, this.size.width - 2 - 20 * U - 7 * U - refW - textW(status, 11 * U)
+        - (tracked ? 12 * U + 5 * 7 * U : 4 * 7 * U)));
       return h_flex().id(`heap-${a.address}`).h(SIDE_HEAP_ROW).flex_none().px(10 * U).gap(7 * U).items_center().cursor_pointer()
         .hover(st => st.bg(red ? "#3a1520" : t.hover)).when(red, el => el.bg("#2a0f14")).when(fin, el => el.bg(DONE_BG + "aa"))
-        .when(true, el => hint(el, `heap-${a.address}`, tipOf(a)))
-        .on_mouse_down("left", stop)
-        .on_click((_e, cx) => { cx.stop_propagation(); this.open(a); })
+        .when(true, el => hint(el, `heap-${a.address}`, `${tipOf(a)}${tracked ? " \u00b7 Comet tracks it" : ""} \u00b7 Drag onto comet's icon: track it in comet \u00b7 Right-click: its menu`))
+        .on_mouse_down("left", (e, cx) => this.heapPress(a, e, cx))
+        .on_mouse_down("right", (_e, cx) => this.heapMenu(a, cx))
+        .on_click((_e, cx) => { cx.stop_propagation(); if (!this.heapDrag?.moved) this.open(a); })
         .child(led(a, 7, this.motion()))
-        .child(div().w(24 * U).flex_none().text_size(11.5 * U).text_color(mine ? BP_ON : t.dim).child(REF(a.tab_index, mine)))
-        .child(div().flex_none().max_w(140 * U).truncate().text_size(12.5 * U).font_semibold()
+        .child(div().w(refW).flex_none().text_size(11.5 * U).text_color(mine ? BP_ON : t.dim).child(REF(a.tab_index, mine)))
+        .child(div().flex_none().max_w(nameMax).truncate().text_size(12.5 * U).font_semibold()
           .text_color(red ? "#ffd0d4" : t.foreground).child(`${a.program?.name || "agent"}${a.child ? " \u21b3" : ""}`))
+        .when(tracked, el => el.child(svg(COMET_ICON).id(`heap-comet-${a.address}`).size(12 * U).flex_none().text_color(t.muted)))
         .child(div().flex_1().min_w(0).truncate().text_size(11 * U).text_color(red ? "#e9b3bb" : t.muted).child(besides(a)))
         .child(div().flex_none().text_size(11 * U).when(fin, el => el.font_semibold()).text_color(red ? RED : fin ? CYAN : t[a.status] ?? t.dim)
-          .child(STATUS[a.status] ?? a.status ?? ""));
+          .child(status));
     };
     // Each row is the keyboard's too (^b h), and asks its half to bring it
     // into view as the keyboard moves onto it or acts on it.
@@ -2894,7 +4324,7 @@ export default class Ram extends View {
     const t = theme();
     const items = [
       { id: "settings", icon: "mods/workspace-chrome/settings.svg", label: "Settings",
-        tip: "Settings: Herdr's and RAM's \u00b7 Click: Herdr's settings \u00b7 \u21e7-click: RAM's settings (each view's side column and sticks, follow, notifications)",
+        tip: "Settings: Herdr's and CATALYST's \u00b7 Click: Herdr's settings \u00b7 \u21e7-click: CATALYST's settings (each view's side column and sticks, follow, notifications)",
         key: settingsKey(), act: e => { if (e?.modifiers?.shift) openSettings(); else run("app.settings"); } },
       { id: "keys", icon: "frame/settings/keyboard.svg", label: "Keys", tip: "Keys: every key \u00b7 Click: all keys \u00b7 \u21e7-click: find a key",
         key: keysKey(), act: e => { if (e?.modifiers?.shift) openFinder(); else openKeys(); } },
@@ -2943,6 +4373,13 @@ export default class Ram extends View {
     // A menu open over the window: the item it has lit, all its words.
     if (m?.text) return row.child(div().flex_1().min_w(0).truncate().text_size(HINT_TEXT).text_color(t.muted).child(m.text))
       .when(Boolean(m.key), el => el.child(div().flex_none().text_size(HINT_TEXT).font_semibold().text_color(AMBER).child(m.key)));
+    // An ask for $EDITOR that's slow (ui.js editorOn()): what a click is waiting for, over the pointer's words.
+    const asking = editorAsking(shared(EDITOR_ASKING));
+    if (asking) return row.child(div().id("ram-hint-asking").flex_1().min_w(0).truncate().text_size(HINT_TEXT).text_color(t.muted).child(asking));
+    // What the gauge's Stop did (usage.js), for a few seconds, with nothing under the pointer.
+    const note = h ? null : freshNote(shared(USAGE_NOTE));
+    if (note) return row.child(div().id("ram-hint-note").flex_1().min_w(0).truncate().text_size(HINT_TEXT).text_color(noteColor(note, t))
+      .child(note.text));
     // The panel that has the keyboard puts its own keys here (Files, Rift).
     const panel = shared(FILES_BAR) ?? shared(RIFT_BAR);
     if (panel && !h) return this.filesBar(row, panel, t);
@@ -3039,6 +4476,10 @@ export default class Ram extends View {
     if (role === "rift-error") return this.riftError.render();
     if (role === "rift-menu") return this.riftMenu.render();
     if (role === "rift-ask") return this.riftAsk.render();
+    if (role === "usage") return this.usageView.render(cx);
+    if (role === "usage-ask") return this.usageAsk.render();
+    if (role === "comet-menu") return this.cometMenu.render();
+    if (role === "comet-compass") return this.compassView.render();
     if (role === "hint") return this.hintBar();
     if (role === "side") return this.side(cx);
     if (role === "rams") return this.rams(cx);
@@ -3053,6 +4494,10 @@ export default class Ram extends View {
     this.follow(data, cx);
     this.shareRet(cx);
     this.takeToolRequest(cx);
+    this.newTabsLast(cx);
+    this.takeStop(cx);
+    this.takeComet(cx);
+    this.cometAlwaysMoved(cx);
     cx.spawn(async () => this.trackProcs());
     // agent.next / prev: needs-you first, then the rest in space order.
     const rank = a => RANK[a.status] ?? 4;
@@ -3071,9 +4516,17 @@ export default class Ram extends View {
     if (role === "file-jump") this.jumpView?.close();
     if (role === "file-ask") this.askView?.close();
     if (role === "rift-ask") this.riftAsk?.close();
+    if (role === "usage") this.usageView?.close();
+    if (role === "usage-ask") this.usageAsk?.close();
     if ((role === "rift-menu" || role === "file-menu") && shared(MENU_HINT)) setShared(MENU_HINT, null);
+    if (role === "comet-menu") this.cometMenu?.close();
+    if (role === "comet-compass") this.compassView?.close();
     if (role === "keys") this.keysView?.close();
     if (role === "side") { this.files?.hide(); this.rift?.hide(); }
+    // (The strip's: a Mac's sampler stops with it, one starting too; exec started in close() runs.
+    // A press or drag of comet's icon ends; what an ask of comet-core learns after goes nowhere.)
+    if (!role) { this.cometClosed = true; this.cometEnd(null); }
+    if (!role) await this.closeSampler();
   }
 }
 

@@ -1,18 +1,80 @@
-// RAM's right-click menu for a terminal (the layout's terminal_menu): Copy and
-// Paste first, as cmd-c and cmd-v do (ctrl-shift-c and ctrl-shift-v on Linux),
-// then Herdr's own items (its menu mod's: split, zoom, where right-clicks go,
-// back to the parent, close). Each says its key on the right. Herdr opens it
-// as a popup with props
+// RAM's right-click menus. For a terminal (the layout's terminal_menu): Copy
+// and Paste first, as cmd-c and cmd-v do (ctrl-shift-c and ctrl-shift-v on
+// Linux), then Herdr's own items (its menu mod's: split, zoom, where
+// right-clicks go, back to the parent, close). Each says its key on the
+// right. Herdr opens it as a popup with props
 // { tab: "pane", target: { pane, terminal } }: the terminal right-clicked, which
-// every item acts on (never just the focused one). Up/down (or j, k) move,
-// Enter runs, Esc closes.
+// every item acts on (never just the focused one). For a space (RAM's STACK
+// rows, the main stick's, the sticks: { tab: "space", target: { id } }):
+// Herdr's own items for it (its menu mod's: rename, the worktree dialog's
+// three when the space is in a git checkout, close), and "Watch in comet"
+// (it marks the space: comet shows it) or, on the space marked, "Stop
+// watching in comet" (it clears the mark), before Close. For a HEAP row
+// (RAM's side column, either view: { tab: "heap", target: { space,
+// terminal, label } }): "Track in comet" (comet marks its space and shows
+// that terminal's family: comet's contract, shared comet.track), or, on the
+// terminal tracked, "Stop tracking in comet". Up/down (or j, k) move, Enter
+// runs, Esc closes.
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { run, props, closeOverlay, theme, keys, terminals, panes, window } from "herdr";
+import { run, props, closeOverlay, openOverlay, theme, keys, terminals, panes, spaces, window, exec, shared, setShared } from "herdr";
 import { writeKey } from "./keytext.js";
 
-// An item: { label, icon, steps: [[command, args]...], key: the command its key runs }.
-export function items(p) {
+// Comet's mark (comet's contract: shared comet.mark, { space, at } or null),
+// and where a pick for it goes: RAM's strip takes shared ram.comet.do
+// ({ at, n, action: mark | unmark, space }) and asks comet-core (RAM's
+// comet.js: this popup's copy closes as it picks, which would cancel an exec
+// started here). N counts this file's picks ("menu-N": never one of the
+// strip's own numbers).
+export const COMET_MARK = "comet.mark", COMET_DO = "ram.comet.do", COMET_TRACK = "comet.track";
+let picks = 0;
+const cometPick = (action, space, extra = {}) => setShared(COMET_DO, { at: Date.now(), n: `menu-${++picks}`, action, space, ...extra });
+
+// A HEAP row's item (T: { space, terminal, label }): comet tracks its
+// terminal (RAM's strip marks its space first), or stops on the one tracked.
+export function heapItems(t) {
+  const on = shared(COMET_TRACK)?.terminal === t.terminal;
+  return [on ? { label: "Stop tracking in comet", icon: "mods/ram/comet.svg", track: "untrack" }
+    : { label: "Track in comet", icon: "mods/ram/comet.svg", track: "track" }];
+}
+
+// Where a space is now (as Herdr's menu has it): its first terminal's live
+// folder, else where it was made.
+function place(s) {
+  const tabs = new Set((s.tabs ?? []).map(c => c.id));
+  return panes().find(p => tabs.has(p.tab) && p.cwd)?.cwd || s.folder;
+}
+// A space's checkout (as Herdr's menu has it): "main" (a repo's own),
+// "linked" (a worktree), or null.
+async function checkout(folder, on) {
+  const top = await exec("git", ["rev-parse", "--show-toplevel"], { cwd: folder, on });
+  const common = await exec("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], { cwd: folder, on });
+  if (top.code !== 0 || common.code !== 0) return null;
+  return common.stdout.trim() === `${top.stdout.trim()}/.git` ? "main" : "linked";
+}
+
+// A space's items (ID its id, GIT its checkout as checkout() says).
+export function spaceItems(id, git) {
+  const icon = name => `mods/workspace-chrome/${name}.svg`;
+  const marked = shared(COMET_MARK)?.space === id;
+  const worktree = (label, action) => ({ label, icon: icon("git-branch"), dialog: { space: id, action } });
+  return [
+    { label: "Rename", icon: icon("square-pen"), steps: [["space.rename", { id }]], key: "space.rename" },
+    ...(git ? [worktree("New worktree", "new"), worktree("Open worktree", "open")] : []),
+    ...(git === "linked" ? [worktree("Remove worktree", "remove")] : []),
+    marked
+      ? { label: "Stop watching in comet", icon: "mods/ram/comet.svg", comet: "unmark", line: true }
+      : { label: "Watch in comet", icon: "mods/ram/comet.svg", comet: "mark", line: true },
+    { label: "Close", icon: icon("x"), steps: [["space.close", { id }]], key: "space.close", line: true },
+  ];
+}
+
+// An item: { label, icon, steps: [[command, args]...], key: the command its
+// key runs; dialog: the worktree dialog's props instead; comet: a pick for
+// comet's mark instead }.
+export function items(p, git = null) {
+  if (p?.tab === "space") return typeof p.target?.id === "string" ? spaceItems(p.target.id, git) : [];
+  if (p?.tab === "heap") return typeof p.target?.space === "string" && typeof p.target?.terminal === "string" ? heapItems(p.target) : [];
   const tg = p?.target ?? {};
   const all = terminals();
   const term = all.find(t => t.address === tg.terminal);
@@ -76,21 +138,37 @@ export function hint(command) {
 export default class RamMenu extends View {
   init(_props, cx) {
     this.at = 0;
+    this.git = null;
     this.handle = cx.focus_handle();
     this.handle.focus();
+    // A space's: whether it's in a git checkout, for the worktree items (as Herdr's menu asks).
+    const p = props(), space = p?.tab === "space" && spaces().find(s => s.id === p.target?.id);
+    const folder = space && place(space);
+    if (folder) cx.spawn(async cx => {
+      this.git = await checkout(folder, space.machine).catch(() => null);
+      cx.notify();
+    });
   }
 
   // Run the item's steps, then close: closing hands the keyboard back to the
   // focused pane, so it goes last (the right-clicked one is focused by then).
+  // The worktree dialog and comet's picks after the close, as Herdr's menu
+  // opens its dialog.
   choose(i) {
-    const it = items(props())[i];
+    const it = items(props(), this.git)[i], space = props()?.target?.id;
     if (!it) return;
-    for (const [name, args] of it.steps) run(name, args);
+    for (const [name, args] of it.steps ?? []) run(name, args);
     closeOverlay(props()?.overlay);
+    if (it.dialog) openOverlay({ mod: "worktree", kind: "dialog", ...(it.dialog.action === "open" ? { width: 560, height: 480 } : { width: 440, height: 260 }), props: it.dialog });
+    if (it.comet) cometPick(it.comet, space);
+    if (it.track) {
+      const tg = props()?.target ?? {};
+      cometPick(it.track, tg.space, { terminal: tg.terminal, label: typeof tg.label === "string" ? tg.label : "" });
+    }
   }
 
   render() {
-    const t = theme(), list = items(props());
+    const t = theme(), list = items(props(), this.git);
     this.at = Math.max(0, Math.min(this.at, list.length - 1));
     return v_flex().id("ram-menu").track_focus(this.handle).w_full().min_h(0).p(5).bg(t.popover).text_size(12.8)
       .on_key_down((e, cx) => {

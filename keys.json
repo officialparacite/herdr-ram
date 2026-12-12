@@ -61,6 +61,7 @@
     "shift-f": "prefix.ram.files",
     "shift-s": "prefix.ram.stack",
     "y": "prefix.ram.clip",
+    "u": "prefix.ram.usage",
     "h": "prefix.pane.go:left",
     "shift-h": "prefix.pane.swap:left",
     "j": "prefix.pane.go:down",

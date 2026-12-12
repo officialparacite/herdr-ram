@@ -39,6 +39,10 @@ const leftovers = () => readdirSync(TMP).filter(f => /^ram-(search(-list)?|repla
 const before = new Set(leftovers());
 
 // ---- Herdr's calls, for real -------------------------------------------------------
+// Herdr puts the call's name before every host error's own words ("`herdr.exec`:
+// cannot run git: ..."; its v0.1.21 crates/herdr-shell/src/engine/quickjs/
+// host_modules.rs): these stand-ins' failures say it so.
+const hostError = (fn, e) => new Error(`\`herdr.${fn}\`: ${e?.message ?? e}`);
 let inflight = 0;
 // A file through its links, as Herdr's writeTextFile finds it (src/persist.rs).
 const resolved = path => {
@@ -69,7 +73,7 @@ const host = globalThis.__e2e = {
       const out = [], err = [];
       p.stdout.on("data", d => out.push(d));
       p.stderr.on("data", d => err.push(d));
-      p.on("error", e => { over(); reject(new Error(`cannot run ${command}: ${e.message}`)); });
+      p.on("error", e => { over(); reject(hostError("exec", `cannot run ${command}: ${e.message}`)); });
       p.on("close", code => { over(); resolve({ code: code ?? -1, stdout: Buffer.concat(out).toString("utf8"), stderr: Buffer.concat(err).toString("utf8") }); });
     });
   },
@@ -98,6 +102,8 @@ const host = globalThis.__e2e = {
     return null;
   },
 };
+// (The stub's readTextFile and writeTextFile name their failures with it.)
+host.hostError = hostError;
 const themeFile = JSON.parse(readFileSync(`${HOME}/themes/ram.json`, "utf8"));
 host.colors = { background: themeFile.background, foreground: themeFile.foreground, ...themeFile.colors,
   ...Object.fromEntries(themeFile.ansi.map((c, i) => [`ansi${i}`, c])) };
@@ -119,8 +125,8 @@ const stub = url(`
     }}); return p;
   }
   export const div = () => node("div"), h_flex = () => node("h_flex"), v_flex = () => node("v_flex");
-  export const exec = (c, a, o) => host.exec(c, a, o), readTextFile = p => host.readTextFile(p);
-  export const writeTextFile = (p, t, e) => host.writeTextFile(p, t, e);
+  export const exec = (c, a, o) => host.exec(c, a, o), readTextFile = p => host.readTextFile(p).catch(e => { throw host.hostError("readTextFile", e); });
+  export const writeTextFile = (p, t, e) => host.writeTextFile(p, t, e).catch(e => { throw host.hostError("writeTextFile", e); });
   export const props = () => host.props, theme = () => host.colors, settings = () => ({ zoom: 1, font_family: "JetBrains Mono" });
   export const shared = k => host.shared.get(k), setShared = (k, v) => { host.shared.set(k, v); return null; };
   export const run = (name, args) => { host.calls.push({ name, args }); return null; };
@@ -187,6 +193,14 @@ const root = mkdtempSync(`${TMP}/ram-e2e.`);
 // fzf options of yours (a --history there would be written to).
 process.env._ZO_DATA_DIR = `${root}/.zoxide`;
 delete process.env.FZF_DEFAULT_OPTS; delete process.env.FZF_DEFAULT_OPTS_FILE;
+// The shell RAM asks for the editor (ui.js EDITOR_ASK: $SHELL -l, then
+// EDITOR_ASK_AS: -l -i or -i): a stand-in that reads no file of yours and,
+// as an rc file does, sets the editor only when interactive
+// (EDITOR=$RC_EDITOR, true here), unless a check takes it away.
+writeFileSync(`${root}/.login-shell`, '#!/bin/sh\ni=\nwhile :; do case "$1" in -l) shift;; -i) i=1; shift;; *) break;; esac; done\n'
+  + '[ -n "$i" ] && [ -n "$RC_EDITOR" ] && EDITOR=$RC_EDITOR && export EDITOR\nexec /bin/sh "$@"\n', { mode: 0o755 });
+process.env.SHELL = `${root}/.login-shell`; process.env.RC_EDITOR = "true"; delete process.env.EDITOR; delete process.env.VISUAL;
+const UI = await import(ui);
 mkdirSync(`${root}/src`); mkdirSync(`${root}/.hid`);
 writeFileSync(`${root}/a.txt`, "hello world\nfoo Hello bar hello\n\tindented hello\n");
 writeFileSync(`${root}/src/main.rs`, Array.from({ length: 120 }, (_, i) => i === 59 ? "    println!(\"hello\");" : `// line ${i + 1}`).join("\n") + "\n");
@@ -327,11 +341,20 @@ try {
   await done(v);
   sameSet(rowSet(v), rgSet(["-e", "hello"], `${root}/src`), "only src's lines, as found from src");
   v.cursor = 0; host.calls = [];
+  // Neither $VISUAL nor $EDITOR (the machine's shell asked for real, as a tab's starts too): no tab, the window says so and stays.
+  delete process.env.RC_EDITOR; UI.editorsFound.clear();
   key(v, "ctrl-e", { modifiers: { control: true } });
+  await idle();
+  assert.deepEqual([host.calls, v.note?.text], [[], "no $EDITOR found"], "no editor: no tab, said (verify.mjs checks the window stays)");
+  // The editor only an interactive shell sets (the owner's, in ~/.zshrc): found by the second ask, then kept.
+  process.env.RC_EDITOR = "true";
+  key(v, "ctrl-e", { modifiers: { control: true } });
+  await idle();
+  assert.equal(UI.editorsFound.get(""), "true", "found as a tab's shell starts, and kept");
   assert.deepEqual(host.calls[0], { name: "tab.new", args: { space: "s1", name: "main.rs", folder: `${root}/src`,
     argv: ["exec", "sh", "-c", S.EDIT_SH, "sh", "60", "main.rs"] } });
   await v.close();
-  passed("Alt-S searches the terminal's folder; Ctrl-E opens $EDITOR at the line there");
+  passed("Alt-S searches the terminal's folder; Ctrl-E opens $EDITOR at the line there (none: no tab, \"no $EDITOR found\")");
 
   // 9. Many results: they stop at 20,000 ("+"), streamed in chunks.
   mkdirSync(`${root}/big`);

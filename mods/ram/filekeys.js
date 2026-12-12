@@ -89,9 +89,9 @@ export const FILE_KEYS = [
   [["g t"], "go:trash", "the Trash", "Go"],
   [["g space"], "goto", "a path you type", "Go"],
   [["g f"], "follow", "where a link points", "Go"],
-  [["@"], "machines", "another machine", "RAM"],
-  [["t t"], "terminal", "a terminal here", "RAM"],
-  [["t s"], "space", "this folder as a new space", "RAM"],
+  [["@"], "machines", "another machine", "CATALYST"],
+  [["t t"], "terminal", "a terminal here", "CATALYST"],
+  [["t s"], "space", "this folder as a new space", "CATALYST"],
   [["~", "f1"], "keys", "Files' keys (^b ? has every key)", "Other"],
   [["q"], "quit", "back to the terminal", "Other"],
 ];

@@ -10,7 +10,7 @@
 import { div } from "gpui-kit";
 import { h_flex, v_flex, InputState, Input } from "gpui-base";
 import { exec, readTextFile, closeOverlay, run, home } from "herdr";
-import { AMBER, CYAN, RED, U, stop, sameDir, hint, hintLine, props, theme, shared, setShared } from "./ui.js";
+import { AMBER, CYAN, RED, U, stop, sameDir, hint, hintLine, props, theme, shared, setShared, errorWords } from "./ui.js";
 import { GIT_AGAIN } from "./git.js";
 
 export const TOOL_OPEN = "ram.tool.open";
@@ -116,7 +116,7 @@ export class GitInit {
           return;
         }
         this.error = String(r.stderr || r.stdout || "git init failed").trim().split("\n").pop();
-      } catch (e) { this.error = String(e?.message ?? e); }
+      } catch (e) { this.error = errorWords(e); }
       this.busy = false;
       cx.notify();
     });

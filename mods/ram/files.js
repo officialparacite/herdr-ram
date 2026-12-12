@@ -26,8 +26,8 @@
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex, InputState, Input, EditorState, Editor, ScrollHandle } from "gpui-base";
 import { exec, readTextFile, watchFolder, home, run, openOverlay, closeOverlay } from "herdr";
-import { AMBER, CYAN, GREEN, RED, ROM, U, stop, textW, hint, hintLine, sameDir, menuAt, menuWidth, shareMenuHint, theme,
-  settings, shared, setShared, props, spaces, window, rendering, keyText } from "./ui.js";
+import { AMBER, CYAN, GREEN, RED, ROM, U, stop, textW, commas, hint, hintLine, sameDir, menuAt, menuWidth, shareMenuHint, theme,
+  settings, shared, setShared, props, spaces, window, rendering, keyText, errorWords, NO_EDITOR, editorOn, editorTrouble, newTab } from "./ui.js";
 import { openSearch } from "./search.js";
 import { LIST, TRASH, PUT, NAMES, LINK, CREATE, RENAME, BACK, CLIP_FILES, lines, parseList, sortEntries, SORTS, bytes, dateText, fullDate,
   icon, iconOf, q, join, clean, parentOf, baseName, stemOf, shownPath, relPath, crumbParts, typedPath, matcher, splitMatches,
@@ -60,11 +60,11 @@ const UNDOS = 20, PREVIEW_MAX = 400000, JUMP_MAX = 20000;
 
 // $EDITOR (or $VISUAL) on the file, its words as git reads them (ui.js
 // EDITOR_SH: `code --wait` works, the file stays one argument); its tab closes
-// when the editor does.
-const EDIT = 'eval "exec ${VISUAL:-${EDITOR:-vi}} \\"\\$1\\""';
+// when the editor does. Neither set: ui.js NO_EDITOR, never vi.
+const EDIT = '[ -n "${VISUAL:-$EDITOR}" ] || { ' + NO_EDITOR + '; }; eval "exec ${VISUAL:-$EDITOR} \\"\\$1\\""';
 // The preview's language by extension, as Herdr's Files has it.
 const LANG = { ts: "js", tsx: "js", mts: "js", cts: "js", jsx: "js", mjs: "js", toml: "yaml", jsonc: "json", svelte: "html", vue: "html" };
-const count = (n, one, many = `${one}s`) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
+const count = (n, one, many = `${one}s`) => `${commas(n)} ${n === 1 ? one : many}`;
 const lastLine = s => String(s ?? "").trim().split("\n").pop() ?? "";
 const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
 const machineLabel = m => m ?? (window()?.platform === "macos" ? "This Mac" : "This computer");
@@ -271,7 +271,7 @@ export class Files {
     cx.spawn(async cx => {
       let r = null, err = null;
       try { r = await exec("sh", ["-c", LIST, "sh", dir], { on: loc.machine, timeout: 20000 }); }
-      catch (e) { err = String(e?.message ?? e); }
+      catch (e) { err = errorWords(e); }
       if (seq !== this.seq) return;
       this.loading = false;
       this.loadedAt = Date.now();
@@ -297,7 +297,7 @@ export class Files {
         const r = await exec("sh", ["-c", 'printf "%s" "$HOME"'], { on: machine, timeout: 20000 });
         dir = r.code === 0 ? clean(r.stdout.trim()) : "";
         if (!dir) err = lastLine(r.stderr) || `No home folder on ${machineLabel(machine)}`;
-      } catch (e) { err = String(e?.message ?? e); }
+      } catch (e) { err = errorWords(e); }
       this.homing = null;
       if ((this.loc?.machine ?? null) !== (machine ?? null)) return;
       if (dir) { this.homes[machine ?? ""] = dir; this.load(cx); }
@@ -479,7 +479,7 @@ export class Files {
     this.job = job;
     let r = null, err = null;
     try { r = await exec(argv[0], argv.slice(1), { cwd: o.cwd ?? (on === (this.loc?.machine ?? null) ? this.dirNow() : undefined), on, timeout: o.timeout ?? 600000 }); }
-    catch (e) { err = String(e?.message ?? e); }
+    catch (e) { err = errorWords(e); }
     finally { if (this.job === job) this.job = null; }
     const ok = r?.code === 0;
     this.saidRan(said, on, ok ? null : err || lastLine(r?.stderr) || `exit ${r?.code}`);
@@ -557,16 +557,25 @@ export class Files {
       kinds = r.stdout.split("\n");
     } catch (_) { /* no file(1): their apps */ }
     const text = paths.filter((_, k) => isText(kinds[k])), other = paths.filter((_, k) => !isText(kinds[k]));
-    for (const p of text) this.editTab(p, machine);
+    const trouble = text.length ? await this.editTabs(text, machine, cx) : null;
     if (other.length) await this.openApp(other, machine, cx);
-    else this.saidRan(`$EDITOR ${text.map(p => this.rel(p, machine)).join(" ")}`, machine);
+    // (No editor: said last, so it's what the line says.)
+    if (trouble || !other.length) this.saidRan(`$EDITOR ${text.map(p => this.rel(p, machine)).join(" ")}`, machine, trouble);
     cx.notify();
+  }
+  // PATHS in the editor, each in a tab (editTab()), once MACHINE says it has
+  // one (ui.js editorOn()); none: no tab. What kept them from opening, in
+  // words (ui.js editorTrouble()), or null. CX: the task's (a slow ask says so on the hint bar).
+  async editTabs(paths, machine, cx = null) {
+    const trouble = editorTrouble(await editorOn(machine ?? null, cx));
+    if (!trouble) for (const p of paths) this.editTab(p, machine);
+    return trouble;
   }
   // $EDITOR on PATH, in a new tab of a space on MACHINE (a new space there when it has none).
   editTab(path, machine) {
     const s = this.spaceOn(machine), argv = ["exec", "sh", "-c", EDIT, "sh", path];
     const at = { folder: parentOf(path), name: baseName(path), argv };
-    if (s) run("tab.new", { space: s.id, ...at });
+    if (s) newTab({ space: s.id, ...at });
     else run("space.new", { ...(machine ? { machine } : {}), ...at });
   }
   // With their apps, here: open (a Mac), else xdg-open. From another machine,
@@ -777,7 +786,7 @@ export class Files {
     const dir = this.dirNow(), m = this.loc?.machine ?? null;
     if (inTab) {
       const s = this.spaceOn(m), argv = ["sh", "-c", text];
-      if (s) run("tab.new", { space: s.id, folder: dir, name: text.split(/\s+/)[0] || "sh", argv });
+      if (s) newTab({ space: s.id, folder: dir, name: text.split(/\s+/)[0] || "sh", argv });
       else run("space.new", { ...(m ? { machine: m } : {}), folder: dir, argv });
       this.saidRan(text, m);
       cx.notify();
@@ -1063,7 +1072,7 @@ export class Files {
   terminalHere() {
     const dir = this.here(), m = this.loc?.machine ?? null, s = this.spaceOn(m);
     if (!dir) return;
-    if (s) run("tab.new", { space: s.id, folder: dir });
+    if (s) newTab({ space: s.id, folder: dir });
     else run("space.new", { ...(m ? { machine: m } : {}), folder: dir });
   }
   // t s: a new space there, named after the folder.
@@ -1303,7 +1312,13 @@ export class Files {
     const a = this.asking;
     const go = {
       open: () => this.openPicked(cx, t), openwith: () => this.openWith(cx), app: () => this.appPicked(cx, t),
-      editor: () => { const e = this.picked(true)[0]; if (e) this.editTab(join(this.dirNow(), e.name), this.loc?.machine ?? null); },
+      editor: () => {
+        const e = this.picked(true)[0], m = this.loc?.machine ?? null, path = e ? join(this.dirNow(), e.name) : null;
+        if (path) cx.spawn(async cx => {
+          const trouble = await this.editTabs([path], m, cx);
+          if (trouble) { this.saidRan(`$EDITOR ${this.rel(path, m)}`, m, trouble); cx.notify(); }
+        });
+      },
       quicklook: () => { const e = this.picked(true)[0]; if (e) cx.spawn(async cx => this.quickLook(join(this.dirNow(), e.name), this.loc?.machine ?? null, cx)); },
       preview: () => this.preview(cx, t),
       rename: () => this.startRename(cx), create: () => this.create(cx),
@@ -1869,9 +1884,9 @@ export class Files {
     const hiddenN = shared(FILES_HIDDEN) === true ? 0 : this.entries.filter(e => e.name.startsWith(".")).length;
     const parts = [...(this.find ? [`find ${this.find.text}: ${count(list.filter(e => matcher(this.find.text)(e.name)).length, "match", "matches")}`] : []),
       ...(this.filter ? [`filter ${this.filter}`] : []),
-      total > list.length ? `${count(list.length, "item")} of ${total.toLocaleString("en-US")}` : count(list.length, "item"),
-      ...(marked.length ? [`${marked.length.toLocaleString("en-US")} marked`] : []), ...(files.length ? [bytes(size)] : []),
-      ...(hiddenN ? [`${hiddenN.toLocaleString("en-US")} hidden`] : [])];
+      total > list.length ? `${count(list.length, "item")} of ${commas(total)}` : count(list.length, "item"),
+      ...(marked.length ? [`${commas(marked.length)} marked`] : []), ...(files.length ? [bytes(size)] : []),
+      ...(hiddenN ? [`${commas(hiddenN)} hidden`] : [])];
     const c = this.clip, from = c ? `${c.machine ? `${c.machine}:` : ""}${this.tilde(c.dir, c.machine)}` : "";
     const status = h_flex().id("files-status").h(16 * U).flex_none().gap(8 * U).items_center()
       .when(true, el => hint(el, "files-status", `${this.tilde(this.dirNow(), this.loc?.machine ?? null)} on ${machineLabel(this.loc?.machine ?? null)}: ${parts.join(", ")}`))
@@ -1880,7 +1895,7 @@ export class Files {
       .child(div().flex_1().min_w(0).truncate().text_size(10.5 * U).text_color(t.dim).child(parts.join(" \u00b7 ")))
       .when(Boolean(c), el => el.child(hint(div().id("files-clip").flex_none().text_size(10.5 * U)
         .text_color(c.mode === "cut" ? RED : GREEN)
-        .child(`${c.names.length.toLocaleString("en-US")} to paste`), "files-clip",
+        .child(`${commas(c.names.length)} to paste`), "files-clip",
         `${c.mode === "cut" ? "Cut" : "Copied"} from ${from}: ${c.names.join(", ")} \u00b7 p pastes ${c.names.length === 1 ? "it" : "them"} here`, "p", 1)));
     const second = this.typing && this.typing.kind !== "rename"
       ? h_flex().id("files-typing").h(20 * U).flex_none().gap(6 * U).items_center()
@@ -2069,7 +2084,7 @@ export class FilePreview {
         const r = await exec("head", ["-c", String(PREVIEW_MAX), "--", path], { on: machine ?? null, timeout: 20000 });
         if (r.code === 0) { text = r.stdout; this.cut = true; }
         else this.note = lastLine(r.stderr) || "Can't read this file";
-      } catch (e) { this.note = String(e?.message ?? e); }
+      } catch (e) { this.note = errorWords(e); }
     }
     if (this.closed || this.note) return;
     if (text === null) { this.note = "This file isn't there any more"; return; }
@@ -2170,7 +2185,7 @@ export class FileJump {
     const script = kind === "zoxide" ? ZOXIDE_SH : FD_SH;
     let r = null, err = null;
     try { r = await exec("sh", ["-c", script, "sh", dir], { on: machine ?? null, timeout: 60000 }); }
-    catch (e) { err = String(e?.message ?? e); }
+    catch (e) { err = errorWords(e); }
     if (r?.code === 0) {
       const out = r.stdout.split("\n");
       this.file = out.shift() ?? null;    // the list's own file, for fzf
@@ -2252,7 +2267,7 @@ export class FileJump {
       .child(div().id("file-jump-field").flex_1().min_w(0).h(24 * U).px(8 * U).flex().items_center().rounded(3)
         .border(1).border_color(AMBER).bg(t.background ?? t.chrome).cursor_text()
         .child(Input.new(this.input).h_full().text_size(12 * U).text_color(t.foreground)))
-      .child(div().flex_none().text_size(10.5 * U).text_color(t.dim).child(`${this.rows.length.toLocaleString("en-US")} of ${this.all.length.toLocaleString("en-US")}`));
+      .child(div().flex_none().text_size(10.5 * U).text_color(t.dim).child(`${commas(this.rows.length)} of ${commas(this.all.length)}`));
     const list = v_flex().id("file-jump-list").flex_1().min_h(0).overflow_hidden().py(2 * U)
       .on_size_change((size, cx) => {
         const n = Math.max(1, Math.floor((size.height / (Number(settings()?.zoom) || 1)) / rowH));

@@ -11,7 +11,8 @@
 // command runs, then the bar closes. Extras: "prefix.passthrough" types ctrl-b
 // into the focused terminal, "prefix.worktree" opens the new-worktree dialog,
 // "prefix.navigate" (^b w) is the Herdr TUI's navigate mode and "prefix.find"
-// (^b r) finds a key by its words (both below).
+// (^b r) finds a key by its words (both below). Comet, the space monitor, has
+// no key here (the owner, Dec 10 2026: "remove all the keybinds for comet").
 // Esc, any other key, or a click outside the bar closes it at once; a key runs once.
 //
 // Navigate mode (^b w): move round the window with single keys, each move shown at
@@ -164,12 +165,46 @@ function shiftSpace(by) {
   run("space.move", { id: s.id, index: to + 1 });
 }
 
+// New tabs at the end in CATALYST (RAM's settings: "New tabs: at the end |
+// after this tab"; the owner, Dec 11 2026): Herdr puts a tab it shows right
+// after the one its space shows, so ^b c and ^b C there say first which
+// space a tab is coming to and the tabs it has (shared ram.newtab.wait, as
+// mods/ram/ui.js newTabWait() writes it: { [space id]: { tabs, at, ms } }),
+// and RAM's strip moves the new one to the end once Herdr has made it. The
+// New menu's wait lasts while the menu can be open (you may pick nothing).
+const NEW_TABS = "ram.newtabs", NEW_TAB_WAIT = "ram.newtab.wait", NEW_TAB_MS = 10000, NEW_MENU_MS = 120000;
+function newTabWait(s, ms, select = false) {
+  if (!s || shared("layout") !== "ram" || shared(NEW_TABS) === "after") return false;
+  const now = shared(NEW_TAB_WAIT);
+  setShared(NEW_TAB_WAIT, { ...(now && typeof now === "object" ? now : {}),
+    [s.id]: { tabs: s.tabs.map((t) => t.id), at: Date.now(), ms, ...(select ? { select: true } : {}) } });
+  return true;
+}
+
 // ^b C: the menu of what to start in a new tab (a terminal or an agent), as
 // the + after the tabs opens it.
 function newMenu() {
   const { s } = here();
   if (s && !s.active) run("space.select", { id: s.id });
+  newTabWait(s, NEW_MENU_MS);
   openOverlay({ mod: "new-menu", kind: "popup", width: 250, height: 512 });
+}
+
+// Comet, the space monitor, is a layout of its own, opened from RAM's strip
+// (its comet icon; its ^b M went with the owner's "remove all the keybinds
+// for comet", Dec 10 2026). Its ← CATALYST button goes back to the layout
+// shared comet.back names. ^b Space, which shows the next layout, keeps the
+// one it leaves there (shared("layout") is the shown one's name), so comet
+// reached that way goes back to it.
+export const MONITOR = "comet", MONITOR_BACK = "comet.back";
+// The bar closing over the monitor (the shown layout is comet) gives the
+// monitor the keyboard back: shared comet.kb, { at } (comet's contract: the
+// monitor takes it back on an at newer than the last it saw; a plain
+// number it ignores). close() sets it, however the bar goes.
+export const MONITOR_KB = "comet.kb";
+function keepBack() {
+  const shown = shared("layout");
+  if (typeof shown === "string" && shown && shown !== MONITOR) setShared(MONITOR_BACK, shown);
 }
 
 function runCommand(text) {
@@ -178,6 +213,11 @@ function runCommand(text) {
   if (name === "tab.left" || name === "tab.right") return shiftTab(name === "tab.left" ? -1 : 1);
   if (name === "space.earlier" || name === "space.later") return shiftSpace(name === "space.earlier" ? -1 : 1);
   if (name === "newmenu") return newMenu();
+  // (Herdr's tab.new with no space: in the shown one. At the end, ^b c's
+  // tab is made unseen, focus: false, which Herdr puts last, and RAM's strip
+  // shows it (select): it never shows for a frame after this tab first.)
+  if (name === "tab.new" && at < 0 && newTabWait(spaces().find((x) => x.active), NEW_TAB_MS, true)) return run("tab.new", { focus: false });
+  if (name === "tab.new") newTabWait(spaces().find((x) => x.active), NEW_TAB_MS);
   if ((name === "space.next" || name === "space.prev") && shared("layout") === "ram") {
     const { list, s } = here();
     const i = list.findIndex((x) => x.id === s?.id), n = list.length;
@@ -195,6 +235,7 @@ function runCommand(text) {
   // In RAM the key list is RAM's own (it has Files' keys too, which keys.json
   // doesn't know); elsewhere Herdr's.
   if (name === "app.help" && shared("layout") === "ram") return run("ram.keys", {});
+  if (name === "layout.switch") keepBack();
   if (at < 0) return run(name, {});
   const value = text.slice(at + 1);
   const first = commands().find((c) => c.name === name)?.args?.[0]?.name;
@@ -227,7 +268,7 @@ const AREAS = [
   ["agents", /^agent\./],
   ["git", /^lazygit$/],
   ["search", /^rg$/],
-  ["RAM", /^ram\./],
+  ["CATALYST", /^ram\./],
   ["app", /./],
 ];
 // Labels for known actions; this order is also the order hints appear in.
@@ -242,7 +283,7 @@ const LABELS = {
   "agent.next": "next", "agent.prev": "prev", "lazygit": "lazygit", "rg": "search",
   "ram.meta": "SP\u25b8", "ram.space": "BP\u25b8", "ram.follow": "follow",
   "ram.bp": "BP here", "ram.peek": "sticks", "ram.changes": "rift", "ram.settings": "settings", "ram.credits": "credits",
-  "ram.files": "files", "ram.stack": "stack", "ram.clip": "clipboard",
+  "ram.files": "files", "ram.stack": "stack", "ram.clip": "clipboard", "ram.usage": "usage",
   "app.palette": "palette", "app.help": "all keys", "find": "find a key", "app.settings": "settings",
   "layout.toggle:sidebar": "sidebar", "layout.switch": "layout", "app.zoom_in": "bigger",
   "app.zoom_out": "smaller", "app.zoom_reset": "normal size", "passthrough": "send ^b",
@@ -666,12 +707,14 @@ export default class Prefix extends View {
   // When the bar goes (a key ran, Esc, a click outside), it must never act again,
   // and the layouts stop marking a space. Still navigating means Herdr closed it
   // for Esc (a popup's Esc never reaches on_key_down): back to where it started.
-  // The finder's line goes with it.
+  // The finder's line goes with it. Over comet's monitor, the monitor takes the
+  // keyboard back (MONITOR_KB).
   async close() {
     this.done = true;
     this.finding = null;
     if (this.nav) this.back();
     this.endNav();
+    if (shared("layout") === MONITOR) setShared(MONITOR_KB, { at: Date.now() });
   }
 
   cancel() {

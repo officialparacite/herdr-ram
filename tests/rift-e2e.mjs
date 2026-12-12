@@ -31,6 +31,10 @@ const CYAN = "#6fe3d3", AMBER = "#ffb547", GREEN = "#7dff9b", RED = "#ff5f6d";
 const ADD_BG = "#0d2e18", DEL_BG = "#3a1016", ADD_BG_OK = "#0a1c11", DEL_BG_OK = "#210c10";
 
 // ---- Herdr's calls: exec for real, the rest recorded --------------------------------
+// Herdr puts the call's name before every host error's own words ("`herdr.exec`:
+// cannot run git: ..."; its v0.1.21 crates/herdr-shell/src/engine/quickjs/
+// host_modules.rs): these stand-ins' failures say it so.
+const hostError = (fn, e) => new Error(`\`herdr.${fn}\`: ${e?.message ?? e}`);
 // Every exec is counted so a test can wait for the work a draw set off: once,
 // even when a program that isn't there makes the spawn both fail and close (a
 // miscount here let a test read a half-done panel).
@@ -53,7 +57,7 @@ const host = globalThis.__rift = {
       const out = [], err = [];
       p.stdout.on("data", d => out.push(d));
       p.stderr.on("data", d => err.push(d));
-      p.on("error", e => { over(); reject(new Error(`cannot run ${command}: ${e.message}`)); });
+      p.on("error", e => { over(); reject(hostError("exec", `cannot run ${command}: ${e.message}`)); });
       p.on("close", code => { over(); resolve({ code: code ?? -1, stdout: Buffer.concat(out).toString("utf8"),
         stderr: Buffer.concat(err).toString("utf8") }); });
     });
@@ -73,11 +77,11 @@ const host = globalThis.__rift = {
       try {
         let st;
         try { st = statSync(path); } catch (e) { if (e.code === "ENOENT") { resolve(null); return; } throw e; }
-        if (!st.isFile()) throw new Error("`herdr.readTextFile`: Not a regular file");
+        if (!st.isFile()) throw new Error("Not a regular file");
         const b = readFileSync(path);
-        if (b.length > 1 << 20) throw new Error("`herdr.readTextFile`: Text file exceeds 1 MiB");
+        if (b.length > 1 << 20) throw new Error("Text file exceeds 1 MiB");
         resolve(b.toString("utf8"));
-      } catch (e) { reject(e); } finally { inflight--; }
+      } catch (e) { reject(hostError("readTextFile", e)); } finally { inflight--; }
     }));
   },
   writeTextFile(path, text, expected) {
@@ -112,7 +116,7 @@ const host = globalThis.__rift = {
           } finally { rmSync(temp, { force: true }); }
         }
         resolve(null);
-      } catch (e) { reject(e); } finally { inflight--; }
+      } catch (e) { reject(hostError("writeTextFile", e)); } finally { inflight--; }
     }));
   },
 };
@@ -2787,6 +2791,28 @@ try {
       "another repo: three copies handed the same new paths, git asked once, about both (ignored there: nothing counted)");
     assert(paths.every(p => common.tree(oinfo.top).ignored(p.slice(oinfo.top.length + 1))), "(every copy learned them)");
     host.appHome = null;
+  });
+
+  await ok("round 18, the PC's R4 and R5 (git.js and the rift program over real git): a worktree whose repository was deleted (its .git file names a git folder that isn't there: git 2.56 says \"gitfile does not point to a valid repository\", older gits \"not a git repository\"): git.js says no repository for good (not unsure: no look by the clock), and Rift draws no row of its own for it (no red error row), as for any folder in no repository", async () => {
+    const gm = join(TMP3, "gone-main"), gw = join(TMP3, "gone-wt");
+    mkdirSync(gm);
+    await gitRun(gm, "init", "-q", "-b", "main", ".");
+    writeFileSync(join(gm, "a.txt"), "one\n");
+    await gitRun(gm, "add", "-A"); await gitRun(gm, "commit", "-qm", "one");
+    await gitRun(gm, "worktree", "add", "-q", "--detach", gw);
+    writeFileSync(join(gw, "a.txt"), "ONE\n");
+    rmSync(gm, { recursive: true, force: true });
+    const said = (await host.exec("git", ["status"], { cwd: gw })).stderr.trim();
+    const g = new G.Git(), key = JSON.stringify([null, gw]);
+    await g.check(key, cx);
+    assert.deepEqual([g.git[key], g.unsure.has(key)], [null, false], `git.js: no repository, for good (this git said: ${said})`);
+    host.spaces = [{ id: "s0", name: "gone", index: 1, active: true, machine: null, folder: gw, tabs: [{ id: "t-gone", active: true }] }];
+    host.shared.set("ram.sp", { space: "s0", tab: "t-gone", pane: null });
+    host.shared.delete("ram.rift.source");
+    const { r, draw } = panel({ s0: [gw] });
+    draw(); await settle(); const t = draw();
+    assert.deepEqual([r.roots.map(x => [x.repo ?? null, x.error?.code ?? null, x.error?.message ?? null]), withId(t, `rift-re:s0:${realpathSync(gw)}`) ?? null, r.error],
+      [[[null, null, null]], null, null], `Rift: the folder in no repository (rift: no repo, no error), no row of its own, nothing at the bottom (this git said: ${said})`);
   });
 
   await ok("F2: a file added with git add -N (intent to add): the scan says A and not staged; d says it's deleted, as rift discard does, and it is, gone from the index too", async () => {

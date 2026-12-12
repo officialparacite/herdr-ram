@@ -24,7 +24,7 @@ export function openKeys(first = null, only = null) {
 
 // The sections, in this order; an action goes in the first whose test it passes.
 const GROUPS = [
-  ["RAM", a => /^ram\./.test(a) || a === "lazygit" || a === "rg"],
+  ["CATALYST", a => /^ram\./.test(a) || a === "lazygit" || a === "rg"],
   ["Spaces", a => /^space\./.test(a) || a === "worktree" || a === "navigate"],
   ["Tabs", a => /^tab\./.test(a) || a === "newmenu"],
   ["Panes", a => /^pane\./.test(a)],
@@ -46,11 +46,12 @@ const WORDS = {
   "ram.meta": "the SP view", "ram.space": "the BP view", lazygit: "lazygit", rg: "search",
   "ram.follow": "follow: go to each agent that needs you (SP view)",
   "ram.bp": "BP here: this tab becomes the space's work tab", "ram.peek": "show or hide the sticks (SP view)",
-  "ram.changes": "Rift in the side column: what changed, with the keys", "ram.credits": "credits", "ram.settings": "RAM's settings",
+  "ram.changes": "Rift in the side column: what changed, with the keys", "ram.credits": "credits", "ram.settings": "CATALYST's settings",
   "ram.files": "Files in the side column, with the keys", "ram.stack": "the stack in the side column",
   "ram.git": "lazygit", "ram.rg": "search", "ram.keys": "every key (this list)",
   "ram.clip": "the clipboard in $EDITOR (saved, it goes back on the clipboard)",
-  "pane.go": d => d === "left" ? "the pane to the left (in RAM: the side column)" : `the pane ${DIRS[d] ?? d}`,
+  "ram.usage": "CPU and memory: the busiest programs, Stop for your terminals' ones (again: close it)",
+  "pane.go": d => d === "left" ? "the pane to the left (in CATALYST: the side column)" : `the pane ${DIRS[d] ?? d}`,
   "pane.swap": d => `swap with the pane ${DIRS[d] ?? d}`,
   "pane.split": d => d === "right" ? "split: a new pane to the right" : d === "down" ? "split: a new pane below" : `split ${d}`,
   "pane.close": "close this pane", "pane.zoom": "zoom this pane (again: back)",

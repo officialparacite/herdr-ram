@@ -94,6 +94,18 @@ export const GIT_LEAST = [2, 17];
 // -z: "fatal: -z only makes sense with --stdin", exit 128), and Herdr's exec
 // gives a program no stdin, so sh hands git the paths, a NUL after each.
 const IGNORED_SH = `printf "%s\\0" "$@" | exec git ${READ.join(" ")} check-ignore -z --stdin`;
+// What git says of a folder that isn't in a repository for good (until a
+// .git there or above changes): none found ("not a git repository (or any
+// of the parent directories)", "... (or any parent up to mount point)"),
+// or its .git file names a git folder that isn't one (a worktree whose
+// repository was deleted): "gitfile does not point to a valid repository:
+// <its .git>" from git 2.56 on, the path absolute, "not a git repository:
+// <that git folder>" before (Apple's 2.54: "not a git repository: (null)").
+// (2.56's words with a relative path are a broken submodule's, met by
+// git status in its repository, which is one: unsure.) Anything else git
+// refuses with (another user's repository, a .git it can't read) leaves it
+// unsure (check(): looked at again by the clock).
+const NOT_A_REPO = /not a git repository|gitfile does not point to a valid repository: \//i;
 const base = (path) => path.replace(/\/+$/, "").split("/").pop();
 // Whether PATH is DIR or under it. On macOS one folder has two spellings
 // (/var and /private/var): a watch may answer with either.
@@ -276,7 +288,7 @@ export class Common {
       if (v) g.old = older(v, GIT_LEAST);
       if (!g.old || g.told === (v ?? "")) return;
       g.told = v ?? "";
-      notify({ title: `${machine ?? "This computer"}'s git is too old for RAM`, body: `${this.gitWords(machine)}. Install a newer git there, or put one ahead of it on PATH.`,
+      notify({ title: `${machine ?? "This computer"}'s git is too old for CATALYST`, body: `${this.gitWords(machine)}. Install a newer git there, or put one ahead of it on PATH.`,
         level: "warning" });
     });
   }
@@ -288,7 +300,7 @@ export class Common {
   // What's said of a git too old, in plain words.
   gitWords(machine) {
     const g = this.gits.get(machine ?? ""), who = machine ?? "This computer", least = GIT_LEAST.join(".");
-    return g?.version ? `${who} has git ${g.version}; RAM needs git ${least} or newer` : `${who} has a git older than 2.15; RAM needs git ${least} or newer`;
+    return g?.version ? `${who} has git ${g.version}; CATALYST needs git ${least} or newer` : `${who} has a git older than 2.15; CATALYST needs git ${least} or newer`;
   }
   // The work trees copy BY watches now (HELD; none once it's idle or
   // closed). What's known of one no copy watches any more is forgotten, as
@@ -437,6 +449,8 @@ export class Git {
     // look falls due by the clock (the fallback, a poll), as of then.
     this.ticked = 0;
     this.nextDue = Infinity;
+    // When it last saw the spaces (saw(): a draw, or its tick), for kept().
+    this.sawAt = 0;
     this.seen = 0;              // the looks published (Common) it has taken in
     this.closed = false;
     // What each repo's watches saw, batch by batch, for Rift to read again
@@ -525,8 +539,11 @@ export class Git {
     const keys = new Set();
     for (const id of Object.keys(at)) if (dirOf[id]) keys.add(at[id]);
     for (const s of sp) for (const k of keysOf(s, dirsOf.get(s), dirOf[s.id], at[s.id])) keys.add(k);
-    const wants = new Set();
-    for (const k of keys) if (!(k in this.git)) wants.add(k);
+    const wants = new Set(), fresh = new Set();
+    // (A place this copy hasn't read yet: looked at, unless another copy
+    // keeps it with nothing on its way there when this copy's tick comes to
+    // it: then that copy's look, check() and kept().)
+    for (const k of keys) if (!(k in this.git)) fresh.add(k);
     for (const [id, k] of Object.entries(at)) if (this.at[id] && this.at[id] !== k && keys.has(k)) wants.add(k);
     const busy = {};
     for (const p of ps) {
@@ -554,10 +571,20 @@ export class Git {
       if (ready[m.name] && this.ready[m.name] === false) for (const k of keys) if (JSON.parse(k)[0] === m.name) wants.add(k);
     }
     for (const k of wants) this.herdr.set(k, later(this.herdr.get(k), since));
+    // (A place it hasn't read and saw no change at: a first sight, which a
+    // look another copy keeps may meet (check(), kept()). A place already
+    // waiting for a look keeps that need, moved to this draw, as before.)
+    const first = { ...since, first: true };
+    for (const k of fresh) {
+      if (wants.has(k)) continue;
+      const was = this.herdr.get(k);
+      this.herdr.set(k, was && !was.first ? later(was, first) : first);
+    }
     this.at = at;
     this.keys = keys;
     this.busy = busy;
     this.againAt = againAt;
+    this.sawAt = since.at;
     Object.assign(this.ready, ready);
   }
 
@@ -708,6 +735,25 @@ export class Git {
     });
   }
 
+  // Whether another copy keeps place K, with nothing on its way there: the
+  // latest look of K is that copy's, it has K in view, isn't idle or closed
+  // and saw the spaces within LOOK_MAX (so it looks there again as it sees
+  // K change), and no look of K is due by it or flying.
+  // A copy that hadn't read K when it saw it takes that look (check())
+  // instead of looking itself: the sticks shown for the first time, or
+  // again after spaces came while they were hidden, looked at every place
+  // one after another (at 400 spaces ~28 s of git runs on the PC), and
+  // every other copy took each look as it landed, a whole redraw at each
+  // of its ticks. (With a look on its way it looks, or waits for that look,
+  // as before.)
+  kept(k) {
+    const c = this.common, by = c.looks.get(k)?.by, fly = c.flying.get(k);
+    if (!by || by === this || by.closed || by.idling || !by.keys.has(k) || !(Date.now() - by.sawAt < LOOK_MAX)) return false;
+    if (fly && c.live(fly, LOOK_MAX)) return false;
+    const repo = by.git[k]?.repo;
+    return !(by.herdr.has(k) || by.marked.has(k) || by.pending.has(k) || by.looking.has(k) || by.deferred.has(k) || (repo && by.waits.has(repo)));
+  }
+
   // Looks other copies published since this one last took any: each
   // place's, when newer than this copy's own (a repo it found, this copy
   // watches too, unless it's idle). A place it hasn't read yet too: the
@@ -766,6 +812,8 @@ export class Git {
     const look = c.looks.get(key), fly = c.flying.get(key);
     // (A look begun since, this copy's own or another's: that's the look; another's, newer, is taken.)
     if (look && covers(look, need)) { if (look.by !== this && look.at > (this.checked[key] ?? -1)) this.adopt(key, look, cx); return; }
+    // (A place this copy hadn't read when it saw it, another copy keeping it: its look, kept().)
+    if (need.first && look && this.kept(key)) { if (look.at > (this.checked[key] ?? -1)) this.adopt(key, look, cx); return; }
     if (fly && fly.by !== this && covers(fly, need) && c.live(fly, LOOK_MAX)) {
       this.deferred.set(key, later(this.deferred.get(key), need));
       this.follow(cx);
@@ -788,7 +836,7 @@ export class Git {
     const refused = (stderr) => {
       // (A git older than 2.15 refuses --no-optional-locks: it's said once, not as "not a repo".)
       if (/no-optional-locks/.test(stderr)) c.gitAge(on, "refused", cx);
-      const unsure = !/not a git repository/i.test(stderr);
+      const unsure = !NOT_A_REPO.test(stderr);
       if (unsure) this.unsure.add(key);
       keep(null, unsure);
     };
