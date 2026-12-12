@@ -584,6 +584,10 @@ export class UsageView {
     // program); the press's row (its click acts on what it pressed).
     this.lit = null;
     this.pressed = null;
+    // The lit row as last drawn ({ key, at: its place, -1 not there }; while
+    // the rows are held, as last drawn unheld): a re-sort that moves it brings
+    // it into view (render()).
+    this.litSeen = null;
     // While the pointer is on the list its order holds (HELD: its keys as
     // they were as the pointer came on), so no row moves under it.
     this.held = null;
@@ -648,6 +652,11 @@ export class UsageView {
     if (!rows.length) return;
     const i = this.litAt(rows), to = i < 0 ? (by > 0 ? 0 : rows.length - 1) : Math.max(0, Math.min(rows.length - 1, i + by));
     this.lit = rows[to].key;
+    // (Where j or k put it is where it was last shown: the hold's end
+    // compares with that place, not the one drawn before the hold; part
+    // L-RAM6, the re-review's issue 2: k at the held list's top, then a
+    // reading put the row back below the view, and nothing brought it in.)
+    this.litSeen = { key: this.lit, at: to };
     // (In a short window the rows scroll: the lit one into view.)
     try { this.scroller.scroll_to_item(to); } catch (_) { /* not laid out yet */ }
   }
@@ -685,6 +694,18 @@ export class UsageView {
     if (!this.leaving && w?.active) this.ticks.wake(cx, Date.now() + POLL_MS);
     this.seen = GAUGE.seq;
     const r = GAUGE.reading, rows = this.shown(), lit = this.litAt(rows), nameW = usageNameW(this.width);
+    // (A re-sort moved the lit row with its program, as rows move every 2 s
+    // while the pointer isn't on them, and as it leaves them: into view as j
+    // and k bring it. Herdr reveals a row only when it's out of view, taking
+    // the request at this draw's layout. Not for a row j, k or a click lit,
+    // nor while the pointer holds the rows, as the list would scroll under it
+    // (part L-RAM4). Held, the place last drawn unheld is kept for the hold's
+    // end: hold() takes the newest reading's order, which can be newer than
+    // the one drawn, so the held rows may have moved it already.)
+    if (lit >= 0 && !this.held && this.lit === this.litSeen?.key && lit !== this.litSeen.at) {
+      try { this.scroller.scroll_to_item(lit); } catch (_) { /* gone */ }
+    }
+    if (!this.held || this.lit !== this.litSeen?.key) this.litSeen = { key: this.lit, at: lit };
     const close = hint(div().id("usage-close").size(24 * U).flex_none().flex().items_center().justify_center().rounded(3)
       .text_color(t.muted).cursor_pointer().hover(st => st.bg(t.hover).text_color(AMBER)), "usage-close", "Close the window", "escape")
       .on_mouse_down("left", stop)

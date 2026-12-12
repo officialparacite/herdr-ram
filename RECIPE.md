@@ -957,7 +957,8 @@ and a Neovim theme. Runs on macOS and Linux.
   (Rift's keys for the hint bar), `ram.rift.do` (what a Rift window answered),
   `ram.rift.claim` (when `^b d` last asked for the keyboard), `ram.menu.hint`
   (the lit menu item's words), `ram.kb.took` (when the side column last took
-  the keyboard: a RAM dialog or menu open since then takes it back),
+  the keyboard, or the key bar closed with no key run or after one that opens
+  nothing: the newest RAM dialog or menu open since then takes it back),
   `ram.clip.drag` (the clipboard button's drag on its way), `ram.clip.edits`
   (the clipboards open in an editor), `ram.alerts` (agent notifications: off
   when false), `ram.keys.top` (the newest key list), `ram.hint` (the parts
@@ -973,8 +974,9 @@ and a Neovim theme. Runs on macOS and Linux.
   `comet.mark`, `comet.track`, `comet.open`, `comet.panes` (the docked panes),
   `comet.back` (the layout comet's back button returns to), `comet.always.at`
   (when the Monitor section last changed what's watched all the time) and
-  `comet.kb` (the key bar closing over comet's monitor gives it the keyboard
-  back), and `navigate.space` (`{id, at}`, set by the key bar).
+  `comet.kb` (the key bar closing over comet's monitor with no key run, or
+  after one that opens nothing, gives it the keyboard back), and
+  `navigate.space` (`{id, at}`, set by the key bar).
 - Commands: `tab.select`, `space.select`, `pane.focus`, `pane.go`, `tab.move`,
   `space.move`, `tab.close`, `tab.rename`, `space.rename`, `space.new`,
   `tab.new` (a language's file, search's editor; GIT's dialog outside RAM;
@@ -1045,7 +1047,13 @@ and a Neovim theme. Runs on macOS and Linux.
   once (`run(command, {<first arg name from commands()>: value})`, digits
   become numbers), then closes: closed first, it would hand the keyboard back
   to a mod block that had it (RAM's side column) before a `pane.go` away from
-  it ran, and the block would take it back after. Extras:
+  it ran, and the block would take it back after. After a key that opens one
+  of Herdr's own (`HERDR_OPENS`: `app.palette`, `tab.rename`, `space.rename`,
+  `app.settings`) it stays until the keyboard has left it for the new one and
+  a frame has drawn that, at most 400 ms: Herdr's `restore_focus()` asks the
+  frame last drawn whether the top dialog holds the keyboard, so a bar gone in
+  the same moment gave the new one's frame the keyboard, and letters typed
+  before its field took it again went nowhere. Extras:
   `ram-prefix.passthrough` (`hc keys <terminal> ctrl+b`),
   `ram-prefix.worktree` (the shipped `worktree` dialog), `ram-prefix.lazygit`
   (`ram.git` in RAM, else a lazygit tab at the focused terminal's repo),
@@ -1080,10 +1088,14 @@ and a Neovim theme. Runs on macOS and Linux.
   with its own copy of `keytext.js`. With new tabs at the end (`ram.newtabs`
   not `after`) in RAM, `^b c` makes its tab with `focus: false` and `^b c` and
   `^b C` record the space's tabs in `ram.newtab.wait` first, so RAM's strip
-  moves the new one last; closing over comet's monitor, the bar sets shared
-  `comet.kb` (`{at}`) so the monitor takes the keyboard back, and
-  `layout.switch` keeps the layout it leaves in `comet.back`. Comet has no key
-  here yet.
+  moves the new one last; `layout.switch` keeps the layout it leaves in
+  `comet.back`. Closing with no key run (Esc, a click outside) or after a key
+  that opens nothing (`QUIET`: going to a tab, space, pane or agent, moving a
+  tab or space, swapping or zooming a pane, `layout.toggle`, the window's
+  zoom), the bar sets shared `ram.kb.took` (`{at, n}`), so the newest of RAM's
+  dialogs open takes the keyboard back, and over comet's monitor `comet.kb`
+  (`{at}`), so the monitor does; after any other key, what it opened has the
+  keyboard. Comet has no key here yet.
 - `mods/ram-text-bigger`, `mods/ram-text-smaller`: empty frameless windows
   that, on open, step `font_size` in settings.json (read, edit,
   `writeTextFile` with the old text, up to 3 tries; a file that doesn't parse

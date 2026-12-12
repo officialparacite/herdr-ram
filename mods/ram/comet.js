@@ -264,7 +264,9 @@ export function execsOf(out) {
 // pane shows, main.js cometKeep(); clearing the mark closes it all the same,
 // and the panes showing it), then `comet-core open --space TO`, then the mark. A close
 // answered no_space (Herdr no longer has FROM), no_engine (nothing is
-// watched) or bad_args (a comet-core from before close) is a close. A move
+// watched) or bad_args (a comet-core from before close) is a close, and so is
+// no comet-core at all (nothing records anything: comet's layout without its
+// engine, as on Linux, where comet-core doesn't run yet). A move
 // goes on whatever the close and the open answer (the monitor shows why and
 // opens it again); a clear another refusal stops changes nothing. RUN is
 // cometCore(). It comes to { mark: what comet.mark becomes ({ space, at },
@@ -279,7 +281,7 @@ export async function moveMark(from, to, always, run = cometCore) {
     const got = await run(["close", "--space", from]);
     if (got?.spaces) spaces = got.spaces;
     else if (got?.code === "no_space") gone = from;
-    else if (got?.code === "no_engine" || got?.code === "bad_args") gone = null;
+    else if (got?.code === "no_engine" || got?.code === "bad_args" || got?.missing) gone = null;
     else if (!to) return { ...none, closeError: coreWords(got) };
     else closeError = coreWords(got);
   }
