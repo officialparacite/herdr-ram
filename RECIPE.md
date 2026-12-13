@@ -957,14 +957,15 @@ and a Neovim theme. Runs on macOS and Linux.
   (Rift's keys for the hint bar), `ram.rift.do` (what a Rift window answered),
   `ram.rift.claim` (when `^b d` last asked for the keyboard), `ram.menu.hint`
   (the lit menu item's words), `ram.kb.took` (when the side column last took
-  the keyboard, or the key bar closed with no key run or after one that opens
-  nothing: the newest RAM dialog or menu open since then takes it back),
-  `ram.clip.drag` (the clipboard button's drag on its way), `ram.clip.edits`
-  (the clipboards open in an editor), `ram.alerts` (agent notifications: off
-  when false), `ram.keys.top` (the newest key list), `ram.hint` (the parts
-  under the pointer: id, words, key, how deep, the dialog and the copy that
-  drew them; kept on disk with the rest, so the hint bar clears it when it
-  starts), `ram.newtabs` (where new tabs go: `after`, else at the end),
+  the keyboard, or the key bar (with no key run, or after one that opens
+  nothing) or RAM's notice closed with RAM's dialog on top of what's left: the
+  newest RAM dialog or menu open since then takes it back), `ram.clip.drag`
+  (the clipboard button's drag on its way), `ram.clip.edits` (the clipboards
+  open in an editor), `ram.alerts` (agent notifications: off when false),
+  `ram.keys.top` (the newest key list), `ram.hint` (the parts under the
+  pointer: id, words, key, how deep, the dialog and the copy that drew them;
+  kept on disk with the rest, so the hint bar clears it when it starts),
+  `ram.newtabs` (where new tabs go: `after`, else at the end),
   `ram.newtab.wait` (the spaces a new tab is coming to, with their tabs),
   `ram.editor.found` and `ram.editor.asking` (each machine's editor, an ask
   under way), `ram.usage.top`, `ram.usage.stop`, `ram.usage.note` and
@@ -974,9 +975,9 @@ and a Neovim theme. Runs on macOS and Linux.
   `comet.mark`, `comet.track`, `comet.open`, `comet.panes` (the docked panes),
   `comet.back` (the layout comet's back button returns to), `comet.always.at`
   (when the Monitor section last changed what's watched all the time) and
-  `comet.kb` (the key bar closing over comet's monitor with no key run, or
-  after one that opens nothing, gives it the keyboard back), and
-  `navigate.space` (`{id, at}`, set by the key bar).
+  `comet.kb` (the key bar closing over comet's monitor with nothing else open,
+  with no key run or after one that opens nothing, gives it the keyboard
+  back), and `navigate.space` (`{id, at}`, set by the key bar).
 - Commands: `tab.select`, `space.select`, `pane.focus`, `pane.go`, `tab.move`,
   `space.move`, `tab.close`, `tab.rename`, `space.rename`, `space.new`,
   `tab.new` (a language's file, search's editor; GIT's dialog outside RAM;
@@ -1024,7 +1025,13 @@ and a Neovim theme. Runs on macOS and Linux.
   or Stop watching in comet on the marked space, before Close; for a HEAP row
   (`{tab: "heap", target: {space, terminal, label}}`), Track in comet, or Stop
   tracking in comet on the tracked one. Their picks go to the strip's copy
-  through shared `ram.comet.do`.
+  through shared `ram.comet.do`. A pick that opens one of Herdr's own (a
+  space's rename and close, `space.rename` and `space.close`, and Close pane
+  on its space's only pane, which closes the space: Herdr asks a person "Close
+  space?" first) keeps the menu up until the keyboard has left it and a frame
+  has drawn the new one, at most 400 ms, as the key bar does, so letters typed
+  at once reach the prompt and Enter answers the question; a second pick or a
+  key meanwhile does nothing. The other items close it at once.
 - `mods/ram-toast`: the notification cards, named by the layout root's
   `toast`. It is Herdr's own `toast` mod (its dot, title and first line, a
   login notice's command with Copy; a click runs the card's action and closes
@@ -1034,8 +1041,22 @@ and a Neovim theme. Runs on macOS and Linux.
   turned off closes just after. Herdr gives a layout's own card a fixed
   340x72, room for one line of the text, so a card cut short (a second line,
   or more than fits) without an action says `Click to read it all`, and a
-  click opens the notice whole in a dialog of the same mod (`props.notice`)
-  with Copy and Close.
+  click opens the notice whole in `mods/ram-notice` (`props.notice`).
+- `mods/ram-notice`: a notice in whole, the dialog a card cut short opens
+  (`ram-toast` runs `openOverlay` with
+  `{mod: "ram-notice", kind: "dialog", width: 560}` and props
+  `{notice: {title, body, level}}`; its mod.json is `{"place": "none"}`): the
+  card's dot and the title, every line of the text (past 20 lines in a 400 px
+  box that scrolls), Copy (the title and the text) and Close; Esc closes it,
+  and Herdr makes it as tall as its text, up to most of the window. It is a
+  mod of its own because Herdr's status names each overlay by its mod: under
+  the card's name the key bar took it for a card. As it closes it asks Herdr's
+  status once (at most 150 ms) and, when the top one left is one of RAM's
+  dialogs (cards and Herdr's What's new, Welcome and Feedback windows left
+  out, the key bar's `TOASTS`), sets `ram.kb.took` (`{at, n}`), so that dialog
+  takes the keyboard back: Herdr gives the dialog under a closing one only its
+  frame's keyboard. With Herdr's own on top, nothing left or no answer in
+  time, it sets nothing.
 - `mods/ram-prefix` + `keys.json` (the bar's name is `NAME` in its main.js and
   `BAR` in `mods/ram/ui.js`): `keys.json` holds only RAM's keys, merged into
   the person's. `global` binds `ctrl-b` → `mod.open:ram-prefix` and ⌘+/⌘− →
@@ -1049,11 +1070,16 @@ and a Neovim theme. Runs on macOS and Linux.
   to a mod block that had it (RAM's side column) before a `pane.go` away from
   it ran, and the block would take it back after. After a key that opens one
   of Herdr's own (`HERDR_OPENS`: `app.palette`, `tab.rename`, `space.rename`,
-  `app.settings`) it stays until the keyboard has left it for the new one and
-  a frame has drawn that, at most 400 ms: Herdr's `restore_focus()` asks the
-  frame last drawn whether the top dialog holds the keyboard, so a bar gone in
-  the same moment gave the new one's frame the keyboard, and letters typed
-  before its field took it again went nowhere. Extras:
+  `app.settings`, and `space.close`, whose "Close space?" Herdr asks a person
+  first; outside RAM `app.help` too, Herdr's key list; and `pane.close` or
+  `tab.close` when it closes the shown space's last pane or tab, so Herdr asks
+  too, but not `pane.close` while a terminal block of the layout has the
+  keyboard, which Herdr refuses) it stays until the keyboard has left it for
+  the new one and a frame has drawn that, at most 400 ms: Herdr's
+  `restore_focus()` asks the frame last drawn whether the top dialog holds the
+  keyboard, so a bar gone in the same moment gave the new one's frame the
+  keyboard, and letters typed before its field took it again went nowhere (a
+  question's Enter did nothing until it was clicked). Extras:
   `ram-prefix.passthrough` (`hc keys <terminal> ctrl+b`),
   `ram-prefix.worktree` (the shipped `worktree` dialog), `ram-prefix.lazygit`
   (`ram.git` in RAM, else a lazygit tab at the focused terminal's repo),
@@ -1092,10 +1118,17 @@ and a Neovim theme. Runs on macOS and Linux.
   `comet.back`. Closing with no key run (Esc, a click outside) or after a key
   that opens nothing (`QUIET`: going to a tab, space, pane or agent, moving a
   tab or space, swapping or zooming a pane, `layout.toggle`, the window's
-  zoom), the bar sets shared `ram.kb.took` (`{at, n}`), so the newest of RAM's
-  dialogs open takes the keyboard back, and over comet's monitor `comet.kb`
-  (`{at}`), so the monitor does; after any other key, what it opened has the
-  keyboard. Comet has no key here yet.
+  zoom), the bar asks Herdr what is still open (`herdr-app status`, its
+  `overlays` bottom to top, once, at most 150 ms; cards and Herdr's What's
+  new, Welcome and Feedback windows left out, `TOASTS`: they never hold the
+  keyboard). It sets shared `ram.kb.took` (`{at, n}`) when the top one left is
+  RAM's or none is, so the newest of RAM's dialogs open takes the keyboard
+  back, and over comet's monitor `comet.kb` (`{at}`) when none is, so the
+  monitor does. With anything else on top (Herdr's own, another bar, RAM's
+  notice) it sets neither, so that one keeps the keyboard; with no answer in
+  time it sets both, as before; and when another bar opens before the answer
+  comes, the closing bar sets neither. After any other key, what it opened has
+  the keyboard. Comet has no key here yet.
 - `mods/ram-text-bigger`, `mods/ram-text-smaller`: empty frameless windows
   that, on open, step `font_size` in settings.json (read, edit,
   `writeTextFile` with the old text, up to 3 tries; a file that doesn't parse
@@ -1106,27 +1139,28 @@ and a Neovim theme. Runs on macOS and Linux.
 
 - Adding it: RAM runs `git` (status, diff) in the person's repos and, only
   when they press Create in GIT's dialog, `git init`; it also runs `hc`
-  (`read` too, for the running commands' last lines) and
-  `herdr-app do tab.new`, reads lazygit's `state.yml`, and for search runs
-  ripgrep, fzf and bat (its runs write their results to `$TMPDIR`). Files runs
-  the commands its actions show (`ls`, `mkdir`, `mv`, `cp`, `ln`, `rm`, the
-  Trash's), `scp` between the person's machines, `file`, `open` or `xdg-open`,
-  and fd, fzf and zoxide for its jumps. Rift runs the `rift` program, which
-  runs `git` and changes only what they say: a change they keep (`git apply`),
-  what they mark reviewed (reviewed is staged: `git add`, `git reset`,
-  `git update-index`) and what they throw away (`git checkout`, or the file
-  written back without those lines); it keeps its messages and undo files in
-  `$TMPDIR`. The clipboard button writes the clipboard there too, and opens it
-  in their editor only on a click; on Linux under Wayland it puts what the
-  editor saved back with `wl-copy` (from that file) and reads it back with
-  `wl-paste`. The CPU and memory gauge reads the system's counters (on a Mac
-  `iostat`, `vm_stat` and `sysctl`, left running while the window is in front
-  with their readings in `$TMPDIR`, and `ps`; on Linux `/proc`), and its Stop
-  sends `kill -TERM` to a program they started in a terminal, only after they
-  say yes. Once comet is installed RAM runs its `~/.local/bin/comet-core`
-  (`always`, `open`, `close`, `execs`), and once a run it asks their login
-  shell which editor they have (`$VISUAL`, `$EDITOR`). Nothing else reaches
-  the network (installing the tools below does).
+  (`read` too, for the running commands' last lines), `herdr-app do tab.new`
+  and `herdr-app status` (the key bar and RAM's notice, as they close, ask
+  which dialogs are still open), reads lazygit's `state.yml`, and for search
+  runs ripgrep, fzf and bat (its runs write their results to `$TMPDIR`). Files
+  runs the commands its actions show (`ls`, `mkdir`, `mv`, `cp`, `ln`, `rm`,
+  the Trash's), `scp` between the person's machines, `file`, `open` or
+  `xdg-open`, and fd, fzf and zoxide for its jumps. Rift runs the `rift`
+  program, which runs `git` and changes only what they say: a change they keep
+  (`git apply`), what they mark reviewed (reviewed is staged: `git add`,
+  `git reset`, `git update-index`) and what they throw away (`git checkout`,
+  or the file written back without those lines); it keeps its messages and
+  undo files in `$TMPDIR`. The clipboard button writes the clipboard there
+  too, and opens it in their editor only on a click; on Linux under Wayland it
+  puts what the editor saved back with `wl-copy` (from that file) and reads it
+  back with `wl-paste`. The CPU and memory gauge reads the system's counters
+  (on a Mac `iostat`, `vm_stat` and `sysctl`, left running while the window is
+  in front with their readings in `$TMPDIR`, and `ps`; on Linux `/proc`), and
+  its Stop sends `kill -TERM` to a program they started in a terminal, only
+  after they say yes. Once comet is installed RAM runs its
+  `~/.local/bin/comet-core` (`always`, `open`, `close`, `execs`), and once a
+  run it asks their login shell which editor they have (`$VISUAL`, `$EDITOR`).
+  Nothing else reaches the network (installing the tools below does).
 - The tools: adding RAM installs everything it uses, so every key works from
   the start. Check what's there first (`command -v`, and `git --version`: RAM
   and rift need git 2.17 or newer), tell the person what's missing and how
@@ -1189,9 +1223,10 @@ and a Neovim theme. Runs on macOS and Linux.
 - And its own terminal menu: copy `mods/ram-menu` (the layout's
   `terminal_menu`). Without it Herdr falls back to its own menu, with no Copy
   and Paste.
-- And its notification cards: copy `mods/ram-toast` (the layout's `toast`).
-  Without it Herdr uses its own card, which RAM's Agent notifications setting
-  can't turn off.
+- And its notification cards: copy `mods/ram-toast` (the layout's `toast`) and
+  `mods/ram-notice` (the whole text a card cut short opens). Without
+  `mods/ram-toast` Herdr uses its own card, which RAM's Agent notifications
+  setting can't turn off.
 - Copy each mod folder next to `mods/` and move it in whole: Herdr docks a mod
   folder it sees without its `mod.json` into the layout on screen and rewrites
   that layout.
@@ -1300,7 +1335,9 @@ and a Neovim theme. Runs on macOS and Linux.
   500 ms of its `stack`.
 - Herdr sizes its own `toast` mod's cards to their text but a layout's own
   card at 340x72, so RAM's card shows a notice's first line and opens one
-  that's cut short whole on a click.
+  that's cut short whole on a click, in a mod of its own (`ram-notice`):
+  Herdr's status names each overlay by its mod, and the key bar tells a card
+  from a dialog by that name.
 - Files on the clipboard are a Mac thing: Herdr on Linux reads only text and
   pictures from the clipboard, so `y` there copies the paths as text.
 - A drag to reorder starts on the press and ends on the release, but a click's

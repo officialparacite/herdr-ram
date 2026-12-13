@@ -57,6 +57,7 @@ macOS and on Linux, where it's tested on Omarchy.
 | `mods/ram/` | the layout's mod: the strip, the side column, the sticks, LANG, GIT's dialog, the search window (and `ram-search`), Files, Rift, the clipboard button, the CPU and memory gauge, comet's icon (with comet), the key list, the settings, the hint bar and the credits |
 | `mods/ram-menu/` | the terminals' right-click menu: Copy and Paste, then Herdr's own items |
 | `mods/ram-toast/` | the notification cards: Herdr's own, with a switch in RAM's settings for agents' cards |
+| `mods/ram-notice/` | a notification's whole text, when its card cuts it short: a dialog with Copy and Close |
 | `mods/ram-prefix/` | the `ctrl-b` key bar, in every layout (with `^b w` navigate mode, `^b r` to find a key, `^b g` lazygit and `^b /` search) |
 | `mods/ram-text-bigger/`, `mods/ram-text-smaller/` | ⌘+ and ⌘−: the terminals' text a size bigger or smaller |
 | `keys.json` | only the keys RAM needs; they go next to yours |
@@ -113,15 +114,15 @@ In a Herdr terminal, ask your agent:
 
 > Read ~/.config/herdr-app/AGENTS.md, then add this layout: https://github.com/officialparacite/herdr-ram
 
-It reads every file first, tells you what RAM runs (git, `hc`, ripgrep, fzf
-and bat for search, the commands Files runs, the `rift` program, `ps` and the
-system's counters for the gauge, `comet-core` once comet is installed, your
-shell once to find your editor, and on Linux `wl-copy` and `wl-paste` for the
-clipboard), installs the tools above that you don't have yet, adds the layout
-and its mods next to yours, offers to put `ram-search` on your PATH, and
-merges RAM's keys into your `keys.json`, asking before it replaces a key you
-already use. Your own layout and keys stay as they are; `ctrl-shift-l`, or
-`ctrl-b` then `space`, switches between layouts.
+It reads every file first, tells you what RAM runs (git, `hc` and `herdr-app`,
+ripgrep, fzf and bat for search, the commands Files runs, the `rift` program,
+`ps` and the system's counters for the gauge, `comet-core` once comet is
+installed, your shell once to find your editor, and on Linux `wl-copy` and
+`wl-paste` for the clipboard), installs the tools above that you don't have
+yet, adds the layout and its mods next to yours, offers to put `ram-search` on
+your PATH, and merges RAM's keys into your `keys.json`, asking before it
+replaces a key you already use. Your own layout and keys stay as they are;
+`ctrl-shift-l`, or `ctrl-b` then `space`, switches between layouts.
 
 What the keys take over, so you can say no to any of them:
 
@@ -147,11 +148,11 @@ H=~/.config/herdr-app
 cp layouts/ram.json layouts/ram.svg "$H/layouts/"
 cp themes/ram.json "$H/themes/"
 mkdir -p "$H/.incoming"
-for m in ram ram-menu ram-toast ram-prefix ram-text-bigger ram-text-smaller; do
+for m in ram ram-menu ram-toast ram-notice ram-prefix ram-text-bigger ram-text-smaller; do
   cp -R "mods/$m" "$H/.incoming/" && mv "$H/.incoming/$m" "$H/mods/$m"
 done
 rmdir "$H/.incoming"
-for m in ram ram-menu ram-toast ram-prefix ram-text-bigger ram-text-smaller; do herdr-app check "$H/mods/$m"; done
+for m in ram ram-menu ram-toast ram-notice ram-prefix ram-text-bigger ram-text-smaller; do herdr-app check "$H/mods/$m"; done
 # Optional: ram-search on your PATH (~/.local/bin, or another folder on it).
 mkdir -p ~/.local/bin && ln -s "$H/mods/ram/ram-search" ~/.local/bin/ram-search
 # Merge RAM's keys into yours; a key you already use keeps yours (it says which).
@@ -770,8 +771,8 @@ files and git each time.
 ```sh
 H=~/.config/herdr-app
 herdr-app do layout.switch '{"name":"main"}'
-rm -rf "$H"/mods/ram "$H"/mods/ram-menu "$H"/mods/ram-toast "$H"/mods/ram-prefix "$H"/mods/ram-text-bigger "$H"/mods/ram-text-smaller
-rm -rf "$H"/data/ram "$H"/data/ram-menu "$H"/data/ram-toast "$H"/data/ram-prefix "$H"/data/ram-text-bigger "$H"/data/ram-text-smaller
+rm -rf "$H"/mods/ram "$H"/mods/ram-menu "$H"/mods/ram-toast "$H"/mods/ram-notice "$H"/mods/ram-prefix "$H"/mods/ram-text-bigger "$H"/mods/ram-text-smaller
+rm -rf "$H"/data/ram "$H"/data/ram-menu "$H"/data/ram-toast "$H"/data/ram-notice "$H"/data/ram-prefix "$H"/data/ram-text-bigger "$H"/data/ram-text-smaller
 rm -f "$H"/layouts/ram.json "$H"/layouts/ram.svg "$H"/layouts/.state/ram.json "$H"/themes/ram.json
 rm -f ~/.local/bin/ram-search
 rm -f ~/.local/bin/rift; cargo uninstall rift   # the rift program, if nothing else uses it

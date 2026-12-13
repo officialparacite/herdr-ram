@@ -6,7 +6,7 @@
 // closes before it is drawn; every other notice (errors, a login) shows as
 // Herdr's does. Herdr gives a layout's own card a fixed size, with room for
 // one line of the body, so a notice cut short opens whole in a dialog when
-// clicked (this mod again, props { notice }), where its text can be copied.
+// clicked (RAM's ram-notice, props { notice }), where its text can be copied.
 
 import { View, div, image } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
@@ -38,12 +38,11 @@ export default class Toast extends View {
     this.copied = false;
     this.closing = false;
     // Gone before it shows: an agent's card with agent notifications off.
-    if (!p.notice && p.overlay && hiddenCard(p)) { this.closing = true; closeOverlay(p.overlay); }
+    if (p.overlay && hiddenCard(p)) { this.closing = true; closeOverlay(p.overlay); }
   }
 
   render(cx) {
     const p = props() ?? {};
-    if (p.notice) return this.whole(p.notice, p.overlay, cx);
     if (hiddenCard(p)) {
       // Turned off while it showed: it goes now too.
       if (p.overlay && !this.closing) { this.closing = true; cx.timer.after(0, () => closeOverlay(p.overlay)); }
@@ -64,7 +63,7 @@ export default class Toast extends View {
       .hover(s => s.bg(t.hover))
       .on_click(() => {
         if (p.action?.name) run(p.action.name, p.action.args ?? {});
-        else if (!login && cutShort(p)) openOverlay({ mod: "ram-toast", kind: "dialog", width: 560,
+        else if (!login && cutShort(p)) openOverlay({ mod: "ram-notice", kind: "dialog", width: 560,
           props: { notice: { title: p.title ?? "", body: p.body ?? "", level: p.level ?? "info" } } });
         closeOverlay(p.overlay);
       })
@@ -79,26 +78,5 @@ export default class Toast extends View {
             .text_size(12).text_color(t.foreground).cursor_pointer().hover(s => s.bg(t.hover))
             .on_click((_e, cx) => { cx.stop_propagation(); cx.write_to_clipboard(command); this.copied = true; cx.notify(); })
             .child(this.copied ? "Copied" : "Copy")))));
-  }
-
-  // A notice in whole (a dialog, as tall as it needs up to most of the
-  // window): its title, all of its text, Copy and Close; Esc closes it too.
-  whole(n, overlay, _cx) {
-    const t = theme(), text = [n.title, n.body].filter(Boolean).join("\n");
-    const button = (id, label, act) => div().id(id).flex_none().px(10).py(4).rounded(4).bg(t.raised).text_size(12)
-      .text_color(t.foreground).cursor_pointer().hover(s => s.bg(t.hover))
-      .on_click((_e, cx) => { cx.stop_propagation(); act(cx); }).child(label);
-    const lines = String(n.body ?? "").split("\n"), long = lines.length > 20;
-    return v_flex().id("ram-notice").size_full().p(16).gap(10).bg(t.popover)
-      .child(h_flex().gap(10).items_center()
-        .child(div().size(8).rounded(4).flex_none().bg(t[DOT[n.level] ?? "accent"]))
-        .child(div().flex_1().min_w(0).font_semibold().text_size(14).text_color(t.foreground).child(n.title || "Notice")))
-      // As tall as the text, or, past 20 lines, a box of its own that scrolls.
-      .child(div().id("ram-notice-text").flex_none().when(long, el => el.h(400).overflow_y_scrollbar())
-        .text_size(12.5).text_color(t.muted)
-        .children(lines.map((l, i) => div().id(`ram-notice-line-${i}`).child(l || " "))))
-      .child(h_flex().gap(8).justify_end()
-        .child(button("ram-notice-copy", this.copied ? "Copied" : "Copy", cx => { cx.write_to_clipboard(text); this.copied = true; cx.notify(); }))
-        .child(button("ram-notice-close", "Close", () => closeOverlay(overlay))));
   }
 }

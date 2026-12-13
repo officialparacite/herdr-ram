@@ -27,7 +27,8 @@ parts from these projects:
 
 - mods/ram-toast (the layout's notification cards) is Herdr's own toast mod
   (Herdr, Apache License 2.0), with agents' cards left out while RAM's
-  settings turn them off, and a long notice shown whole in a dialog.
+  settings turn them off. mods/ram-notice, which shows a long notice whole in
+  a dialog, draws the card's dot the way Herdr's toast mod does.
 
 - mods/ram/langs.js gives each language the color and kind GitHub's Linguist
   gives it (https://github.com/github-linguist/linguist, MIT License below).
@@ -37,8 +38,9 @@ parts from these projects:
   https://github.com/lucide-icons/lucide, ISC License below), with the same
   points drawn in a thinner line (1.6 wide, not 2).
 
-Everything else (the rest of mods/ram, mods/ram-menu and mods/ram-toast,
-mods/ram-prefix, keys.json, layouts/, themes/, nvim/ and tests/) is new code.
+Everything else (the rest of mods/ram, mods/ram-menu, mods/ram-toast and
+mods/ram-notice, mods/ram-prefix, keys.json, layouts/, themes/, nvim/ and
+tests/) is new code.
 
 ----------------------------------------------------------------------------
 Night City (vib-z/herdr-layouts):
