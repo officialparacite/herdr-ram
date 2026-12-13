@@ -203,7 +203,8 @@ export const MONITOR = "comet", MONITOR_BACK = "comet.back";
 // number it ignores). close() sets it when no key ran, as RAM_KB below:
 // after one, what the key opened has the keyboard (part L-RAM5: ^b s over
 // the monitor, the monitor took it from Herdr's settings, and Esc no longer
-// closed them). A key that opens nothing (QUIET) counts as none.
+// closed them). A key that opens nothing (QUIET) counts as none. And only
+// when nothing is left open over the monitor (part L-RAM7: overlaysLeft()).
 export const MONITOR_KB = "comet.kb";
 // The bar closing over one of RAM's dialogs gives the dialog the keyboard
 // back the same way. Herdr hands it to the top dialog's frame, not to what
@@ -217,7 +218,8 @@ export const MONITOR_KB = "comet.kb";
 // closes, and what it opened has the keyboard by then (Herdr's palette, a
 // rename prompt, the New menu, another of RAM's dialogs); the dialog under it
 // taking it back left that deaf (part L-RAM4: ^b : over CATALYST's settings,
-// the typing went to the settings).
+// the typing went to the settings). And only when the top one left is RAM's
+// (part L-RAM7: overlaysLeft()).
 export const RAM_KB = "ram.kb.took";
 // Keys that only move, show or size what's under the bar count as no key run
 // (part L-RAM6): no overlay opens, so Herdr leaves the keyboard with the top
@@ -230,7 +232,10 @@ const QUIET = new Set(["tab.next", "tab.prev", "tab.select", "tab.left", "tab.ri
   "space.earlier", "space.later", "pane.go", "pane.swap", "pane.zoom", "agent.next", "agent.prev", "layout.toggle",
   "app.zoom_in", "app.zoom_out", "app.zoom_reset"]);
 // Herdr's own popups and dialogs a key opens: its palette, a rename prompt,
-// its settings (part L-RAM6). Each focuses its own field as it opens, but the
+// its settings (part L-RAM6), its "Close space?" and, outside RAM, its keys
+// list (app.help, finish(); part L-RAM7: the question focuses itself only as
+// it opens, so its Enter did nothing until it was clicked, and the list's
+// filter is the palette's). Each focuses its own field as it opens, but the
 // bar going in the same moment gave the new one's frame the keyboard: Herdr's
 // restore_focus() asks whether the top dialog holds it by the frame last
 // drawn, which didn't have the new one yet (v0.1.21 window.rs:1947-1973), so
@@ -240,10 +245,62 @@ const QUIET = new Set(["tab.next", "tab.prev", "tab.select", "tab.left", "tab.ri
 // the frame's paint), and Herdr then leaves the keyboard in the field. (The
 // bar going first instead would hand it to a mod block that had it, RAM's
 // side column or a comet pane, as Herdr's "focus", taking it from the new one.)
-const HERDR_OPENS = new Set(["app.palette", "tab.rename", "space.rename", "app.settings"]);
+const HERDR_OPENS = new Set(["app.palette", "tab.rename", "space.rename", "app.settings", "space.close"]);
 // The longest the bar waits for that; then it goes, as it did before.
 const OPENS_WAIT_MS = 400;
-let barCloses = 0;
+// ^b x and ^b X (pane.close and tab.close, the shown ones) on the last pane or
+// tab of the shown space close the space, and Herdr asks "Close space?" first
+// (v0.1.21 window.rs: pane.close on a tab's only pane closes the tab,
+// tab.close on a space's only tab the space, and space.close asks a person
+// first), so the bar waits for it as after ^b D (part L-RAM8; elsewhere they
+// ask nothing, and the bar goes at once). With a terminal block of the
+// layout focused (focused(): pane null), Herdr refuses ^b x ("a terminal
+// layout block is focused, not a pane": window.rs run_as()) and asks nothing
+// either (part L-RAM9).
+function closesSpace(c) {
+  if (c !== "pane.close" && c !== "tab.close") return false;
+  if (c === "pane.close" && !focused()?.pane) return false;
+  const tabs = spaces().find((x) => x.active)?.tabs ?? [];
+  return tabs.length === 1 && (c === "tab.close" || panes().filter((p) => p.tab === tabs[0].id).length === 1);
+}
+// What's left open as the bar goes, part L-RAM7 (the last review's issue 1):
+// RAM_KB and MONITOR_KB were built for the bar over one of RAM's dialogs or
+// over the monitor, but one of Herdr's own can lie between (^b s over
+// CATALYST's settings, then ^b +: Herdr's settings on top, CATALYST's under
+// them took the keyboard and Down, Enter turned their options on and off
+// unseen; in comet's layout ^b s, ^b +: Esc went to the monitor and Herdr's
+// settings stayed open). No mod API lists overlays, so as it closes with no
+// key run (or QUIET's) the bar asks Herdr's status once (one herdr-app
+// process; its `overlays`: each one's mod, bottom to top, window.rs status)
+// and writes RAM_KB only when the top one left is RAM's ("ram") or none is,
+// MONITOR_KB only when none is (the monitor takes the keyboard from under
+// any, comet's own settings window too: comet main.js render()). Toasts never
+// hold the keyboard (Herdr's own, the layout's: ram.json's ram-toast; RAM's
+// notice, a card's whole text, is a dialog of its own mod, ram-notice, so it
+// counts as on top: part L-RAM8), nor do Herdr's own windows (What's new,
+// Welcome, Feedback: kind "window", drawn under every dialog and popup,
+// their frame never focused, and restore_focus() never hands one the
+// keyboard: v0.1.21 window.rs render_overlays(), open_overlay(),
+// restore_focus(); part L-RAM8). A "prefix" listed is another bar, on
+// top: Herdr took the closing one out of its list before close()
+// (remove_overlay(); part L-RAM8). Not known in time
+// (no answer, a wrong one, or none within STATUS_WAIT_MS: Herdr keeps a
+// closing copy 250 ms, remove_copy()), both as before.
+const TOASTS = new Set(["toast", "ram-toast", "frame-whatsnew", "frame-welcome", "frame-feedback"]);
+const STATUS_WAIT_MS = 150;
+// The overlays open, bottom to top, toasts and Herdr's windows left out; null: not known.
+async function overlaysLeft() {
+  try {
+    const r = await exec("herdr-app", ["status"], { timeout: STATUS_WAIT_MS });
+    const list = JSON.parse(r.stdout)?.overlays;
+    return Array.isArray(list) ? list.filter((m) => !TOASTS.has(m)) : null;
+  } catch (_e) {
+    return null;
+  }
+}
+// Every bar's closes (RAM_KB's n) and opens (close(): a bar opened while
+// Herdr answered), module scope: every copy's (part L-RAM8).
+let barCloses = 0, barOpens = 0;
 function keepBack() {
   const shown = shared("layout");
   if (typeof shown === "string" && shown && shown !== MONITOR) setShared(MONITOR_BACK, shown);
@@ -480,10 +537,12 @@ export function typedEvent(spellings) {
 
 export default class Prefix extends View {
   init(_props, cx) {
+    ++barOpens;
     this.handle = cx.focus_handle();
     this.handle.focus();
-    // (Not once a key opened one of Herdr's over it: HERDR_OPENS, LEAVING.)
-    cx.timer.after(50, () => { if (!this.leaving) this.handle.focus(); });
+    // (Not once a key opened one of Herdr's over it: HERDR_OPENS, LEAVING. Kept
+    // for close(), which cancels it.)
+    this.refocus = cx.timer.after(50, () => { if (!this.leaving) this.handle.focus(); });
     this.done = false;
     // When a key that opens one of Herdr's ran (finish()); and whether the bar
     // has gone after it (goAfterOpen()).
@@ -531,7 +590,8 @@ export default class Prefix extends View {
   // when the command throws (Herdr refuses one whose arguments are wrong, such
   // as a pane given as a number): left open, the bar would cover the window and
   // take every key and click until Esc. A key that opens one of Herdr's own
-  // (HERDR_OPENS) keeps it up until that has the keyboard and is drawn.
+  // (HERDR_OPENS, or ^b x and ^b X closing a space: closesSpace()) keeps it up
+  // until that has the keyboard and is drawn.
   finish(c, cx) {
     if (this.done) return;
     this.done = true;
@@ -542,7 +602,8 @@ export default class Prefix extends View {
       });
       return;
     }
-    if (HERDR_OPENS.has(String(c).split(":")[0]) && cx) {
+    const name = String(c).split(":")[0];
+    if ((HERDR_OPENS.has(name) || (name === "app.help" && shared("layout") !== "ram") || closesSpace(c)) && cx) {
       this.leaving = Date.now();
       try { runCommand(c); } catch (e) { this.hide(); throw e; }
       cx.timer.after(OPENS_WAIT_MS, () => this.goAfterOpen());
@@ -777,16 +838,29 @@ export default class Prefix extends View {
   // The finder's line goes with it. Over comet's monitor, the monitor takes the
   // keyboard back (MONITOR_KB); over a dialog of RAM's, that one (RAM_KB); each
   // only when no key ran, or one that opens nothing (RAN, finish(); QUIET):
-  // after another, what it opened has it.
+  // after another, what it opened has it. And only when none of Herdr's own is
+  // left on top (overlaysLeft()).
   async close() {
     this.done = true;
+    // (Herdr keeps a closing copy while close() waits for its status, and its
+    // timers still run (v0.1.21 lifecycle.rs close(), scheduler.rs): the 50 ms
+    // focus would take the keyboard from what has it by then, and Herdr would
+    // give it to the top dialog's frame (restore_focus() on GPUI's focus-lost);
+    // part L-RAM8.)
+    this.refocus?.cancel?.();
     this.finding = null;
     if (this.nav) this.back();
     this.endNav();
-    if (!this.ran && shared("layout") === MONITOR) setShared(MONITOR_KB, { at: Date.now() });
-    if (!this.ran) setShared(RAM_KB, { at: Date.now(), n: `bar${++barCloses}` });
     // (Herdr closed it while it waited after HERDR_OPENS' key: it lets go now.)
     if (this.leaving) this.goAfterOpen();
+    if (this.ran) return;
+    const monitor = shared("layout") === MONITOR, opens = barOpens, left = await overlaysLeft();
+    // (A bar opened while Herdr answered has the keyboard now, and its own
+    // close decides: a stamp now, the answer's or the fallback's, would hand
+    // the keyboard to what's under it; part L-RAM8.)
+    if (barOpens !== opens) return;
+    if (monitor && (!left || !left.length)) setShared(MONITOR_KB, { at: Date.now() });
+    if (!left || !left.length || left[left.length - 1] === "ram") setShared(RAM_KB, { at: Date.now(), n: `bar${++barCloses}` });
   }
 
   cancel() {

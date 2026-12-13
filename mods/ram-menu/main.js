@@ -29,6 +29,26 @@ import { writeKey } from "./keytext.js";
 export const COMET_MARK = "comet.mark", COMET_DO = "ram.comet.do", COMET_TRACK = "comet.track";
 let picks = 0;
 const cometPick = (action, space, extra = {}) => setShared(COMET_DO, { at: Date.now(), n: `menu-${++picks}`, action, space, ...extra });
+// Herdr's own dialogs a pick opens: its rename prompt and its "Close space?"
+// (as prefix's HERDR_OPENS; part L-RAM7, the last review's issue 3). Closed
+// in the same moment, the menu let Herdr's restore_focus() give the new one's
+// frame the keyboard (v0.1.21 window.rs:1947-1973): the prompt's field had it
+// again only 0.6 s on, the question's Enter not at all. So the menu stays
+// until the keyboard has left it and a frame has drawn the new one (render():
+// its timer 0 runs after that frame's paint), at most OPENS_WAIT_MS.
+const HERDR_OPENS = new Set(["space.rename", "space.close"]);
+const OPENS_WAIT_MS = 400;
+
+// Whether closing PANE closes its space, which Herdr asks about first
+// ("Close space?"): the only pane of its space's only tab (v0.1.21 window.rs:
+// pane.close on a tab's only pane closes the tab, tab.close on a space's only
+// tab the space, and space.close asks a person first). Close pane then waits
+// as Close does (choose(); part L-RAM8).
+export function lastPane(pane) {
+  const all = panes(), tab = all.find(p => p.pane === pane)?.tab;
+  if (!tab || all.filter(p => p.tab === tab).length !== 1) return false;
+  return spaces().find(s => (s.tabs ?? []).some(t => t.id === tab))?.tabs?.length === 1;
+}
 
 // A HEAP row's item (T: { space, terminal, label }): comet tracks its
 // terminal (RAM's strip marks its space first), or stops on the one tracked.
@@ -102,7 +122,7 @@ export function items(p, git = null) {
       ? { label: "Use Herdr right-click menu", icon: icon("terminal"), steps: [["terminal.right_click", { terminal: term.address, to: "menu" }]] }
       : { label: "Send right-clicks to pane", icon: icon("terminal"), steps: [["terminal.right_click", { terminal: term.address, to: "program" }]] }] : []),
     ...(parent ? [{ label: `Send back to ${parent.name || parent.address}`, icon: icon("terminal"), steps: [["terminal.park", { terminal: term.address }]] }] : []),
-    ...(inTab ? [{ label: "Close pane", icon: icon("x"), steps: [["pane.close", { pane: tg.pane }]], key: "pane.close", line: true }] : []),
+    ...(inTab ? [{ label: "Close pane", icon: icon("x"), steps: [["pane.close", { pane: tg.pane }]], key: "pane.close", line: true, asks: lastPane(tg.pane) }] : []),
   ];
 }
 
@@ -141,6 +161,10 @@ export default class RamMenu extends View {
     this.git = null;
     this.handle = cx.focus_handle();
     this.handle.focus();
+    // When a pick that opens one of Herdr's ran (choose()); and whether the
+    // menu has gone after it (goAfterOpen()).
+    this.leaving = 0;
+    this.leftOpen = false;
     // A space's: whether it's in a git checkout, for the worktree items (as Herdr's menu asks).
     const p = props(), space = p?.tab === "space" && spaces().find(s => s.id === p.target?.id);
     const folder = space && place(space);
@@ -153,11 +177,22 @@ export default class RamMenu extends View {
   // Run the item's steps, then close: closing hands the keyboard back to the
   // focused pane, so it goes last (the right-clicked one is focused by then).
   // The worktree dialog and comet's picks after the close, as Herdr's menu
-  // opens its dialog.
-  choose(i) {
+  // opens its dialog. A pick that opens one of Herdr's (HERDR_OPENS, or Close
+  // pane on a space's last pane: its "Close space?", asks) keeps the menu up
+  // until that has the keyboard and is drawn; once only (a second Enter while
+  // it waits would run the rename again, and Herdr closes an open prompt on a
+  // second rename).
+  choose(i, cx) {
+    if (this.leaving) return;
     const it = items(props(), this.git)[i], space = props()?.target?.id;
     if (!it) return;
     for (const [name, args] of it.steps ?? []) run(name, args);
+    if (cx && (it.asks || (it.steps ?? []).some(([name]) => HERDR_OPENS.has(name)))) {
+      this.leaving = Date.now();
+      cx.timer.after(OPENS_WAIT_MS, () => this.goAfterOpen());
+      cx.notify();
+      return;
+    }
     closeOverlay(props()?.overlay);
     if (it.dialog) openOverlay({ mod: "worktree", kind: "dialog", ...(it.dialog.action === "open" ? { width: 560, height: 480 } : { width: 440, height: 260 }), props: it.dialog });
     if (it.comet) cometPick(it.comet, space);
@@ -167,15 +202,30 @@ export default class RamMenu extends View {
     }
   }
 
-  render() {
+  // Once, after a pick that opens one of Herdr's: from render() or at OPENS_WAIT_MS.
+  goAfterOpen() {
+    if (this.leftOpen) return;
+    this.leftOpen = true;
+    closeOverlay(props()?.overlay);
+  }
+
+  render(cx) {
+    // After a pick that opened one of Herdr's: once the keyboard has left the
+    // menu, this frame draws the new one too, and the menu goes after its
+    // paint (timer 0); until then it looks again a frame on.
+    if (this.leaving && !this.leftOpen) {
+      if (!this.handle.is_focused?.()) cx.timer.after(0, () => this.goAfterOpen());
+      else if (!this.looking) { this.looking = true; cx.timer.after(16, (cx) => { this.looking = false; cx.notify(); }); }
+    }
     const t = theme(), list = items(props(), this.git);
     this.at = Math.max(0, Math.min(this.at, list.length - 1));
     return v_flex().id("ram-menu").track_focus(this.handle).w_full().min_h(0).p(5).bg(t.popover).text_size(12.8)
       .on_key_down((e, cx) => {
+        if (this.leaving) return;
         if (!list.length) { if (e.key === "escape") closeOverlay(props()?.overlay); return; }
         if (e.key === "down" || e.key === "j") this.at = (this.at + 1) % list.length;
         else if (e.key === "up" || e.key === "k") this.at = (this.at + list.length - 1) % list.length;
-        else if (e.key === "enter") this.choose(this.at);
+        else if (e.key === "enter") this.choose(this.at, cx);
         else if (e.key === "escape") closeOverlay(props()?.overlay);
         else return;
         cx.stop_propagation();
@@ -187,7 +237,7 @@ export default class RamMenu extends View {
           .text_color(t.foreground)
           .when(i === this.at, el => el.bg(t.selected))
           .hover(s => s.bg(t.hover))
-          .on_click(() => this.choose(i))
+          .on_click((_e, cx) => this.choose(i, cx))
           .child(svg(it.icon).size(14).flex_none().text_color(t.muted))
           .child(div().flex_1().min_w(0).truncate().child(it.label))
           .child(div().flex_none().text_size(11).text_color(t.dim).child(hint(it.key))))));

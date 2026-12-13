@@ -62,6 +62,7 @@ macOS and on Linux, where it's tested on Omarchy.
 | `mods/ram/` | the layout's mod: the strip, the side column, the sticks, LANG, GIT's dialog, the search window (and `ram-search`), Files, Rift, the clipboard button, the CPU and memory gauge, comet's icon (with comet), the key list, the settings, the hint bar and the credits |
 | `mods/ram-menu/` | the terminals' right-click menu: Copy and Paste, then Herdr's own items |
 | `mods/ram-toast/` | the notification cards: Herdr's own, with a switch in RAM's settings for agents' cards |
+| `mods/ram-notice/` | a notification's whole text, when its card cuts it short: a dialog with Copy and Close |
 | `mods/prefix/` | the `ctrl-b` key bar, in every layout (with `^b w` navigate mode, `^b r` to find a key, `^b g` lazygit and `^b /` search) |
 | `mods/text-bigger/`, `mods/text-smaller/` | ⌘+ and ⌘−: the terminals' text a size bigger or smaller |
 | `keys.json` | my whole keymap, the same on my Mac and my Linux PC: the `ctrl-b` keys, ⌘+/⌘−, and my terminal keys |
@@ -740,7 +741,8 @@ files and git each time.
 ```sh
 H=~/.config/herdr-app
 herdr-app do layout.switch '{"name":"main"}'
-rm -rf "$H"/mods/ram "$H"/mods/ram-menu "$H"/mods/ram-toast "$H"/data/ram "$H"/data/ram-menu "$H"/data/ram-toast
+rm -rf "$H"/mods/ram "$H"/mods/ram-menu "$H"/mods/ram-toast "$H"/mods/ram-notice
+rm -rf "$H"/data/ram "$H"/data/ram-menu "$H"/data/ram-toast "$H"/data/ram-notice
 rm -f "$H"/layouts/ram.json "$H"/layouts/ram.svg "$H"/layouts/.state/ram.json "$H"/themes/ram.json
 rm -f ~/.local/bin/ram-search
 rm -f ~/.local/bin/rift; cargo uninstall rift   # the rift program, if nothing else uses it

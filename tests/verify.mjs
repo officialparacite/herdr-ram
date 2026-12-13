@@ -5531,7 +5531,7 @@ console.log("PASS: the search window's replace (Ctrl-R): ripgrep's JSON gives ea
     try { node = sorted(); } finally { String.prototype.localeCompare = was; }
     const want = [[["Python", ["Utils/b.py", "api/c.py", "core/a.py"]], ["no extension", ["COPYING", "LICENSE", "bin/run"]]], ["Text", "reStructuredText"]];
     assert.deepEqual([herdr, node], [want, want], "ties in RAM's order (Python before no extension, Utils/ before api/ and core/, Text before reStructuredText), in Herdr's engine and in node alike");
-    for (const dir of ["mods/ram", `mods/${BAR}`, `mods/${BIG}`, `mods/${SMALL}`, "mods/ram-menu", "mods/ram-toast"])
+    for (const dir of ["mods/ram", `mods/${BAR}`, `mods/${BIG}`, `mods/${SMALL}`, "mods/ram-menu", "mods/ram-toast", "mods/ram-notice"])
       for (const f of (await readdir(new URL(`${dir}/`, home))).filter(f => f.endsWith(".js")))
         assert(!/\.localeCompare\s*\(/.test(await read(`${dir}/${f}`)), `${dir}/${f} sorts with no localeCompare (Herdr's engine collates otherwise than node: model.js byText())`);
   }
@@ -7489,7 +7489,11 @@ console.log("PASS: RAM's right-click menu: Copy and Paste (on the terminal right
 {
   assert.equal(layout.toast, "ram-toast", "the layout shows Herdr's notices with RAM's card");
   assert.deepEqual(JSON.parse(await read("mods/ram-toast/mod.json")), { place: "none" });
-  const rt = await import(await load("mods/ram-toast/main.js"));
+  // (Part L-RAM8, the review of 7652ffe's issue 4: a card's whole text, RAM's notice, is a dialog of its own mod, placed
+  // nowhere: under the card's name, Herdr's status named it as a card, and the ^b bar took it for one.)
+  assert.deepEqual(JSON.parse(await read("mods/ram-notice/mod.json")), { place: "none" }, "(part L-RAM8) RAM's notice: a mod of its own, placed nowhere");
+  const rt = await import(await load("mods/ram-toast/main.js")), rn = await import(await load("mods/ram-notice/main.js"));
+  const notice = (n, overlay) => { host.props = n === undefined ? {} : { notice: n, overlay }; host.closed = []; const v = new rn.default(); v.init({}, cx); return v; };
   const card = (p, overlay = "oT") => { host.props = { ...p, overlay }; host.closed = []; const v = new rt.default(); v.init({}, cx); return v; };
   const needs = { title: "Claude needs you", body: "api / 1", level: "error", action: { name: "agent.focus", args: { terminal: "t2" } } };
   // On (the default): an agent's card as Herdr draws it; a click goes there.
@@ -7518,7 +7522,7 @@ console.log("PASS: RAM's right-click menu: Copy and Paste (on the terminal right
   assert.deepEqual(host.closed, ["oT"], "turned off while it showed: closed");
   host.shared.delete("ram.alerts");
   // Longer than the card: its first line, "Click to read it all", and a click
-  // opens it whole (a dialog of this mod), with Copy and Close.
+  // opens it whole (a dialog of RAM's notice, its own mod), with Copy and Close.
   const long = { title: "Terminal failed to start", body: "zsh: no such file or directory: /opt/tools/bin/thing\nsecond line", level: "error" };
   assert.deepEqual([long, { title: "Short", body: "short" }, { title: "Short", body: "one\ntwo" }, { title: "Two\nlines", body: "" },
     { title: "T".repeat(35), body: "" }, { title: "Short", body: "b".repeat(37) }, { title: "T".repeat(34), body: "b".repeat(36) }].map(rt.cutShort),
@@ -7527,8 +7531,8 @@ console.log("PASS: RAM's right-click menu: Copy and Paste (on the terminal right
   assert.deepEqual(textOf(v.render(cx)), ["Terminal failed to start", "zsh: no such file or directory: /opt/tools/bin/thing", "Click to read it all"]);
   host.overlays = [];
   click(v.render(cx), "toast");
-  assert.deepEqual([host.overlays.at(-1), host.closed], [{ mod: "ram-toast", kind: "dialog", width: 560,
-    props: { notice: { title: long.title, body: long.body, level: "error" } } }, ["oT"]], "a click: the whole notice, and the card closes");
+  assert.deepEqual([host.overlays.at(-1), host.closed], [{ mod: "ram-notice", kind: "dialog", width: 560,
+    props: { notice: { title: long.title, body: long.body, level: "error" } } }, ["oT"]], "a click: the whole notice (part L-RAM8: in RAM's notice, its own mod), and the card closes");
   const agentLong = card({ ...needs, body: "a long space name / a long tab name, longer than fits" });
   assert.deepEqual(textOf(agentLong.render(cx)).slice(-1),
     ["a long space name / a long tab name, longer than fits"], "an agent's card cut short goes to the agent (no \"read it all\")");
@@ -7536,7 +7540,7 @@ console.log("PASS: RAM's right-click menu: Copy and Paste (on the terminal right
   click(agentLong.render(cx), "toast");
   assert.deepEqual([host.overlays, host.calls, host.closed], [[], [{ name: "agent.focus", args: { terminal: "t2" } }], ["oT"]],
     "its click: to the agent only");
-  const nv = card({ notice: { title: long.title, body: long.body, level: "error" } }, "oN");
+  const nv = notice({ title: long.title, body: long.body, level: "error" }, "oN");
   const nt = nv.render(cx);
   assert.deepEqual(textOf(nt).slice(0, 3), [long.title, "zsh: no such file or directory: /opt/tools/bin/thing", "second line"], "every line");
   assert.equal(op(withId(nt, "ram-notice-text"), "h"), undefined, "as tall as its text");
@@ -7545,15 +7549,70 @@ console.log("PASS: RAM's right-click menu: Copy and Paste (on the terminal right
   assert.equal(host.clipboard, `${long.title}\n${long.body}`, "Copy: all of it");
   click(nv.render(cx), "ram-notice-close");
   assert.deepEqual(host.closed, ["oN"], "Close");
+  // (Part L-RAM9, the fifth review's issue 1: as the notice closes, Herdr hands the keyboard to the top dialog's frame
+  // (window.rs remove_overlay(), restore_focus()), so CATALYST's settings under it went deaf until ^b, Esc. Its close()
+  // asks Herdr's status, as the ^b bar does, and tells RAM's dialogs (ram.kb.took { at, n: "notice<k>" }) only when
+  // the top one left is RAM's, cards and Herdr's windows left out (the bar's TOASTS); with Herdr's own or another
+  // notice on top, nothing left, or no answer in time, nothing.)
+  {
+    const realNow9 = Date.now, statusWas9 = host.statusOverlays, hookWas9 = host.execHook, execsWas9 = host.execs, tookWas9 = host.shared.get("ram.kb.took");
+    const asks9 = () => host.execs.filter(e => e.command === "herdr-app" && e.args?.[0] === "status").map(e => [e.args, e.opts?.timeout]);
+    let clock9 = 7e12; Date.now = () => clock9;
+    try {
+      const seen9 = new Set();
+      for (const [list, what, took] of [
+        [["ram"], "CATALYST's settings", true],
+        [["ram", "ram-toast"], "CATALYST's settings under a card", true],
+        [["ram", "toast", "frame-whatsnew", "frame-welcome", "frame-feedback"], "CATALYST's settings, a toast and Herdr's three windows (drawn under them)", true],
+        [["ram", "frame-settings"], "Herdr's settings over CATALYST's", false],
+        [["ram", "ram-notice"], "another notice over CATALYST's settings", false],
+        [["ram", "prefix"], "the ^b bar over CATALYST's settings", false],
+        [["frame-settings"], "Herdr's settings alone", false],
+        [[], "nothing", false]]) {
+        // (Two closes in the same moment, the clock held: each its own n.)
+        for (const k of [1, 2]) {
+          host.statusOverlays = list; host.execs = []; host.shared.set("ram.kb.took", { at: 1, n: "bar1" });
+          await notice({ title: "T", body: "b", level: "error" }, "oN9").close();
+          const t9 = host.shared.get("ram.kb.took");
+          if (took) {
+            assert(t9?.at === clock9 && /^notice\d+$/.test(t9?.n) && !seen9.has(t9.n), `(part L-RAM9) the notice closed with ${what} left: ram.kb.took { at: now, n: a new "notice<k>" } (close ${k}; got ${JSON.stringify(t9)})`);
+            seen9.add(t9.n);
+          } else assert.deepEqual(t9, { at: 1, n: "bar1" }, `(part L-RAM9) the notice closed with ${what} left (status ${JSON.stringify(list)}): ram.kb.took as it was`);
+          assert.deepEqual(asks9(), [[["status"], 150]], `(part L-RAM9) the notice closed (${what}): Herdr's status asked once, within 150 ms (Herdr keeps a closing copy 250 ms)`);
+        }
+        clock9 += 1000;
+      }
+      // Not known (no answer, a wrong one, too slow): nothing, as before, and no error.
+      for (const [what, hook] of [
+        ["status failed", () => ({ code: 1, stdout: "", stderr: "no Herdr window" })],
+        ["an answer without overlays", () => ({ code: 0, stdout: JSON.stringify({ error: "expected { do }" }), stderr: "" })],
+        ["not JSON", () => ({ code: 0, stdout: "herdr-app 0.1.21", stderr: "" })],
+        ["too slow (stopped at its timeout)", () => Promise.reject(new Error("herdr.exec: herdr-app took longer than 0.15 s and was stopped"))]]) {
+        host.execHook = (command, args) => command === "herdr-app" && args[0] === "status" ? hook() : undefined;
+        host.statusOverlays = ["ram"]; host.shared.set("ram.kb.took", { at: 1, n: "bar1" }); clock9 += 1000;
+        await notice({ title: "T", body: "b", level: "error" }, "oN9").close();
+        assert.deepEqual(host.shared.get("ram.kb.took"), { at: 1, n: "bar1" }, `(part L-RAM9) the notice closed, what's open not known (${what}): ram.kb.took as it was`);
+      }
+    } finally {
+      Date.now = realNow9; host.statusOverlays = statusWas9; host.execHook = hookWas9; host.execs = execsWas9;
+      if (tookWas9 === undefined) host.shared.delete("ram.kb.took"); else host.shared.set("ram.kb.took", tookWas9);
+    }
+    // (Its TOASTS are the bar's: a mod can't import another mod's files.)
+    const toasts9 = async f => (await read(f)).split("\n").filter(l => l.startsWith("const TOASTS = "));
+    assert.deepEqual(await toasts9("mods/ram-notice/main.js"), await toasts9(`mods/${BAR}/main.js`), "(part L-RAM9) RAM's notice leaves out the same cards and windows as the ^b bar (one TOASTS line each, the same)");
+    assert.equal((await toasts9(`mods/${BAR}/main.js`)).length, 1, "(part L-RAM9: one TOASTS line in the bar)");
+  }
   const many = Array.from({ length: 21 }, (_, i) => `line ${i}`).join("\n");
-  assert.deepEqual(op(withId(card({ notice: { title: "Many", body: many, level: "info" } }, "oM").render(cx), "ram-notice-text"), "h"), [400],
+  assert.deepEqual(op(withId(notice({ title: "Many", body: many, level: "info" }, "oM").render(cx), "ram-notice-text"), "h"), [400],
     "past 20 lines: a box of its own that scrolls");
+  // (Part L-RAM8: drawn with no notice, as herdr-app check draws it: a plain one, no error.)
+  assert.deepEqual(textOf(notice(undefined).render(cx)).filter(x => x.trim()), ["Notice", "Copy", "Close"], "(part L-RAM8) RAM's notice drawn with nothing to show (herdr-app check): Notice, Copy, Close");
   // A login notice keeps Herdr's own look: the command and Copy.
   v = card({ title: "Machine needs login", body: "box needs login; run hc machine login box", level: "warning" });
   assert.deepEqual(textOf(v.render(cx)), ["box needs a login: run", "hc machine login box", "Copy"]);
   host.props = {};
 }
-console.log("PASS: RAM's notification card (the layout's own, mods/ram-toast): Herdr's notices as Herdr draws them, agent cards dropped while RAM's settings turn them off, a notice cut short opened whole on a click");
+console.log("PASS: RAM's notification card (the layout's own, mods/ram-toast): Herdr's notices as Herdr draws them, agent cards dropped while RAM's settings turn them off, a notice cut short opened whole on a click (in RAM's notice, mods/ram-notice: part L-RAM8)");
 
 // ---- Every click has a key: the new ones are bound -------------------------------------------
 {
@@ -7687,8 +7746,9 @@ console.log("PASS: keys: C, < >, { }, I, P, s and o are bound after ^b (e is fre
 console.log("PASS: credits: a click on the strip's space name or ^b R opens them (RAM, its copyright and license, no Made by line, and its address, which opens in the browser), as wide as their longest line; Close, Enter and Esc close them");
 
 // ---- CATALYST on screen (round 18, R4f; the owner: "The project is called CATALYST right. So it should say that
-// instead"): no word any mod RAM ships draws or notifies names RAM (every string of mods/ram, mods/prefix, mods/ram-menu
-// and mods/ram-toast: the ids, folders, shared keys and commands stay ram, lower case, and comments may say RAM), and
+// instead"): no word any mod RAM ships draws or notifies names RAM (every string of mods/ram, mods/prefix, mods/ram-menu,
+// mods/ram-toast and mods/ram-notice: the ids, folders, shared keys and commands stay ram, lower case, and comments may
+// say RAM), and
 // the words that said RAM say CATALYST. (Every notification this run makes is read at the end too.)
 {
   // A JS source's strings: its quoted ones and its template literals' text (each piece between ${...}), comments and
@@ -7738,12 +7798,12 @@ console.log("PASS: credits: a click on the strip's space name or ^b R opens them
   assert.deepEqual(jsStrings('const a = "x RAM"; // RAM\n/* RAM */ const r = /["\']RAM/g, b = `t ${f("in")} RAM ${{ k: 1 }.k} end`, d = 4 / 2, e = \'q\';', "(a test's)"),
     ["x RAM", "t ", "in", " RAM ", " end", "q"], "(the scan: strings and template text, not comments or regular expressions)");
   const files = [];
-  for (const dir of ["mods/ram", `mods/${BAR}`, "mods/ram-menu", "mods/ram-toast"])
+  for (const dir of ["mods/ram", `mods/${BAR}`, "mods/ram-menu", "mods/ram-toast", "mods/ram-notice"])
     for (const f of (await readdir(new URL(`${dir}/`, home))).filter(f => f.endsWith(".js")).sort()) files.push(`${dir}/${f}`);
   const said = new Map();
   for (const f of files) said.set(f, jsStrings(await read(f), f));
   const total = [...said.values()].reduce((a, x) => a + x.length, 0);
-  assert(files.length >= 25 && files.includes("mods/ram-toast/main.js") && files.includes("mods/ram-menu/main.js") && total > 9000, `(every mod RAM ships: ${files.length} files, ${total} strings)`);
+  assert(files.length >= 25 && files.includes("mods/ram-toast/main.js") && files.includes("mods/ram-notice/main.js") && files.includes("mods/ram-menu/main.js") && total > 9000, `(every mod RAM ships: ${files.length} files, ${total} strings)`);
   const ram = [...said].flatMap(([f, list]) => list.filter(x => /\bRAM\b/.test(x)).map(x => `${f}: ${x}`));
   assert.deepEqual(ram, [], `no string in a mod RAM ships names RAM (it says CATALYST):\n  ${ram.join("\n  ")}`);
   // (Nor does ram-search, the search window's command, say RAM to anyone: its words are its comments.)
@@ -7776,7 +7836,7 @@ console.log("PASS: credits: a click on the strip's space name or ^b R opens them
   assert(said.get("mods/ram/credits.js").includes("CATALYST") && (await read("mods/ram/credits.js")).includes("textW(STRIP_NAME, TITLE)")
     && (await read("mods/ram/credits.js")).includes(".text_color(CYAN).child(STRIP_NAME))"), "(the credits' title is the strip's word, its width counted with it)");
 }
-console.log("PASS: CATALYST on screen (R4f): no string in any mod RAM ships (mods/ram, prefix, ram-menu, ram-toast) names RAM (R5: nor a key for comet; the comet icon's and the Monitor section's words say the mouse way); the credits' title, the settings' corner, the key list's and the ^b bar's group, Files' own keys, git's, rift's, the clipboard's, the gauge's and comet-core's words, and the Settings button's hint say CATALYST");
+console.log("PASS: CATALYST on screen (R4f): no string in any mod RAM ships (mods/ram, prefix, ram-menu, ram-toast, ram-notice) names RAM (R5: nor a key for comet; the comet icon's and the Monitor section's words say the mouse way); the credits' title, the settings' corner, the key list's and the ^b bar's group, Files' own keys, git's, rift's, the clipboard's, the gauge's and comet-core's words, and the Settings button's hint say CATALYST");
 
 // ---- Find: the bottom row's fourth button, Herdr's find bar in the terminal you're in -----------
 {
@@ -8014,7 +8074,7 @@ assert(!host.calls.some(c => !c.name.startsWith("layout.")), "an empty window ru
 for (const file of ["mods/ram/main.js", "mods/ram/ui.js", "mods/ram/all.js", "mods/ram/model.js", "mods/ram/git.js", "mods/ram/langs.js",
   "mods/ram/pointers.js", "mods/ram/procs.js", "mods/ram/gitinit.js", "mods/ram/credits.js", "mods/ram/settings.js", "mods/ram/files.js", "mods/ram/find.svg",
   "mods/ram/mod.json", "mods/ram-menu/main.js", "mods/ram-menu/mod.json", "mods/ram-menu/copy.svg", "mods/ram-menu/paste.svg",
-  "mods/ram-toast/main.js", "mods/ram-toast/mod.json", "mods/ram/filekeys.js", "mods/ram/keys.js", "mods/ram/fileops.js",
+  "mods/ram-toast/main.js", "mods/ram-toast/mod.json", "mods/ram-notice/main.js", "mods/ram-notice/mod.json", "mods/ram/filekeys.js", "mods/ram/keys.js", "mods/ram/fileops.js",
   ...["folder", "file", "monitor", "trash", "terminal"].map(n => `mods/ram/icons/${n}.svg`),
   "layouts/ram.json", "layouts/ram.svg", "themes/ram.json", `mods/${BAR}/main.js`]) {
   const content = await read(file);
@@ -8026,6 +8086,7 @@ for (const file of ["mods/ram/main.js", "mods/ram/ui.js", "mods/ram/all.js", "mo
 for (const file of ["main.js", "ui.js", "all.js", "langs.js", "gitinit.js", "credits.js", "search.js", "settings.js", "files.js"])
   assert(!(await read(`mods/ram/${file}`)).includes(".tooltip("), `no tooltips in ${file}`);
 assert(!(await read("mods/ram-toast/main.js")).includes(".tooltip("), "no tooltips in RAM's notification card either");
+assert(!(await read("mods/ram-notice/main.js")).includes(".tooltip("), "no tooltips in RAM's notice (a card's whole text) either");
 Object.assign(host, { spaces, panes, agents: agentList, raw });
 for (const zoom of ["meta", "space"]) {
   host.shared.set("ram.zoom", zoom);
@@ -10082,6 +10143,12 @@ console.log("PASS: settings window, Monitor (round 18, comet): a row per space o
         "layout.toggle:sidebar", "app.zoom_in", "app.zoom_out", "app.zoom_reset"];
       assert.deepEqual(quietKeys.filter(k => !keyList.some(x => x.section === `mod:${BAR}` && x.action === `${BAR}.${k}`)), [],
         "(part L-RAM6: each key that opens nothing is one the bar binds)");
+      // (Part L-RAM7, the last review's issue 4b: every other key the bar binds may open something, so it counts as run:
+      // one put among QUIET by mistake (^b C, Herdr's New menu, say) would hand the keyboard to what's under the menu.)
+      const opens = [...new Set(keyList.filter(x => x.section === `mod:${BAR}` && x.action.startsWith(`${BAR}.`))
+        .map(x => x.action.slice(BAR.length + 1)))]
+        .filter(a => !quietKeys.some(q => q.split(":")[0] === a.split(":")[0]) && !["navigate", "find", "lazygit", "rg"].includes(a));
+      assert(opens.includes("newmenu") && opens.includes("app.palette") && opens.length >= 15, `(part L-RAM7: the bar's other keys, ${opens.length}: ${opens.join(" ")})`);
       const fromFinder = (action, words) => async b => {
         b.dispatch("find", cx2); b.finding.pick = b.found().findIndex(m => m.row.action === action); host.calls = [];
         b.findKey({ key: "enter", keystroke: "enter", modifiers: {} }, cx2);
@@ -10096,6 +10163,7 @@ console.log("PASS: settings window, Monitor (round 18, comet): a row per space o
         // (The re-review's issue 3: outside RAM ^b / and ^b g ask git first, and the bar closes after its answer.)
         ["(part L-RAM6) ^b / outside RAM (search, after git's answer)", async b => { b.finish("rg", cx2); await settle(); await b.close(); }, true],
         ...quietKeys.map(k => [`(part L-RAM6) a key that opens nothing (${k})`, async b => { b.finish(k); await b.close(); }]),
+        ...opens.map(k => [`(part L-RAM7) a key that may open something (${k})`, async b => { b.finish(k); await b.close(); }, true]),
         ...["tab.rename", "space.rename"].map(k => [`(part L-RAM6) a key that opens Herdr's prompt (${k})`, async b => { b.finish(k); await b.close(); }, true]),
         ["Esc (Herdr closes it)", async b => { await b.close(); }],
         ["a click outside the bar", async b => { layerOf(b).handlers["on_mouse_down:left"]({}, cx2); await b.close(); }],
@@ -10145,6 +10213,129 @@ console.log("PASS: settings window, Monitor (round 18, comet): a row per space o
           assert.deepEqual([host.shared.get("comet.kb"), host.shared.get("ram.kb.took")?.at], [{ at: 1 }, clock],
             `(part L-RAM6) a key that opens nothing (^b n) in ${lay ?? "no layout known"}: ram.kb.took { at: now }, comet.kb left alone`);
         }
+        // (Part L-RAM7, the last review's issue 1: one of Herdr's own between the bar and RAM's dialog or the monitor.
+        // As it closes with no key run, or a QUIET one, the bar asks Herdr's status once (each overlay's mod, bottom to
+        // top) and tells RAM's dialogs only when the top one left is RAM's or none is, comet's monitor only when none is
+        // (it takes the keyboard from under any, comet's own settings window too); toasts and the bar itself aside. Its
+        // scenario A: CATALYST's settings, ^b s, then ^b + and Down, Enter went to CATALYST's settings under Herdr's; B:
+        // comet's layout, ^b s, ^b +, then Esc reached the monitor and Herdr's settings stayed open.)
+        const execsWas7 = host.execs, statusWas7 = host.statusOverlays, hookWas7 = host.execHook;
+        const asks = () => host.execs.filter(e => e.command === "herdr-app" && e.args?.[0] === "status");
+        try {
+          const lefts = [
+            [["ram", "frame-settings"], "Herdr's settings over CATALYST's", false, false],
+            [["ram", "frame-palette"], "Herdr's palette over CATALYST's settings", false, false],
+            [["ram", "prompt"], "a rename prompt over them", false, false],
+            [["frame-settings"], "Herdr's settings over the monitor", false, false],
+            [["comet"], "comet's own settings window", false, false],
+            [["ram"], "CATALYST's settings alone", true, false],
+            [["frame-settings", "ram"], "CATALYST's settings over Herdr's", true, false],
+            [["ram", "toast", "ram-toast"], "CATALYST's settings under two toasts", true, false],
+            // (Part L-RAM8, the review of 7652ffe's issue 2: Herdr took the closing bar out of its list before close(),
+            // so a "prefix" listed is another bar, opened by ^b after this one closed, on top.)
+            [["ram", "prefix"], "(part L-RAM8) another bar over CATALYST's settings", false, false],
+            // (Part L-RAM8, the review of 7652ffe's issue 3: Herdr's own windows (What's new, Welcome, Feedback) are drawn
+            // under every dialog and popup and never handed the keyboard: as toasts. With What's new open after an update,
+            // ^b then Esc gave comet's monitor nothing, and CATALYST's settings opened before it kept only their frame's.)
+            [["ram", "frame-whatsnew"], "(part L-RAM8) Herdr's What's new opened after CATALYST's settings (drawn under them)", true, false],
+            [["frame-whatsnew"], "(part L-RAM8) only Herdr's What's new", true, true],
+            [["ram", "frame-welcome"], "(part L-RAM8) Herdr's Welcome opened after CATALYST's settings", true, false],
+            [["frame-welcome"], "(part L-RAM8) only Herdr's Welcome", true, true],
+            [["ram", "frame-feedback"], "(part L-RAM8) Herdr's Feedback window opened after CATALYST's settings", true, false],
+            [["frame-feedback"], "(part L-RAM8) only Herdr's Feedback window", true, true],
+            [["frame-settings", "frame-welcome"], "(part L-RAM8) Herdr's settings with its Welcome opened after (drawn under them)", false, false],
+            // (Part L-RAM8, the review of 7652ffe's issue 4: RAM's notice, a card's whole text, is a dialog on top.)
+            [["ram", "ram-notice"], "(part L-RAM8) RAM's notice over CATALYST's settings", false, false],
+            [["ram-notice"], "(part L-RAM8) only RAM's notice", false, false],
+            [[], "nothing", true, true],
+            [["toast"], "only a toast", true, true]];
+          for (const [list, what, took, kb] of lefts) for (const [how, closeIt] of [
+            ["Esc", async b => { await b.close(); }],
+            ["^b + (a key that opens nothing)", async b => { b.finish("app.zoom_in"); await b.close(); }]]) {
+            host.shared.set("layout", "comet"); host.shared.set("comet.kb", { at: 1 }); host.props = { overlay: "oKb7" };
+            host.statusOverlays = list; host.execs = [];
+            clock += 1000;
+            const tookBefore = host.shared.get("ram.kb.took");
+            const b = new Prefix(); b.init({}, cx2);
+            await closeIt(b);
+            const got = [host.shared.get("comet.kb")?.at === clock, host.shared.get("ram.kb.took")?.at === clock];
+            assert.deepEqual(got, [kb, took], `(part L-RAM7) ${how} with ${what} left (status ${JSON.stringify(list)}): comet.kb ${kb ? "{ at: now }" : "as it was"}, ram.kb.took ${took ? "{ at: now }" : "as it was"}`);
+            if (!took) assert.deepEqual(host.shared.get("ram.kb.took"), tookBefore, `(part L-RAM7: ${how}, ${what}: ram.kb.took untouched)`);
+            assert.deepEqual(asks().map(e => [e.args, e.opts?.timeout]), [[["status"], 150]], `(part L-RAM7) ${how}: Herdr's status asked once as the bar closed, within 150 ms (Herdr keeps a closing copy 250 ms)`);
+          }
+          // (Part L-RAM8, the review of 7652ffe's issue 4: a card cut short, clicked open over CATALYST's settings: Herdr's
+          // status names what it opened by its mod, and the bar counts it as on top, so ^b then Esc leaves the settings
+          // under it be (under the card's name it passed for a card, and Down, Enter or Space changed them unseen); a
+          // card itself, as a toast.)
+          {
+            const RT8 = await import(await load("mods/ram-toast/main.js")), overlaysWas8 = host.overlays;
+            try {
+              host.props = { title: "Terminal failed to start", body: "one\ntwo", level: "error", overlay: "oT8" }; host.overlays = [];
+              const card8 = new RT8.default(); card8.init({}, cx2);
+              click(card8.render(cx2), "toast");
+              const opened8 = host.overlays.at(-1)?.mod;
+              for (const [list, what, took] of [[["ram", "ram-toast"], "a card", true], [["ram", opened8], `the notice it opened (${opened8})`, false]]) {
+                host.statusOverlays = list; clock += 1000;
+                const tookBefore8 = host.shared.get("ram.kb.took");
+                host.props = { overlay: "oKb8" };
+                const b8 = new Prefix(); b8.init({}, cx2);
+                await b8.close();
+                assert.deepEqual(host.shared.get("ram.kb.took"), took ? { at: clock, n: host.shared.get("ram.kb.took")?.n } : tookBefore8,
+                  `(part L-RAM8) Esc with ${what} over CATALYST's settings: ram.kb.took ${took ? "{ at: now }" : "as it was"}`);
+              }
+            } finally { host.overlays = overlaysWas8; }
+          }
+          // Its answer comes first: nothing told before it.
+          let answer7; host.statusHold = new Promise(r => { answer7 = r; }); host.statusOverlays = [];
+          host.shared.set("comet.kb", { at: 1 }); clock += 1000;
+          const h = new Prefix(); h.init({}, cx2);
+          const closing = h.close();
+          await settle();
+          assert.deepEqual(host.shared.get("comet.kb"), { at: 1 }, "(part L-RAM7) Esc, Herdr's status not answered yet: nothing told");
+          answer7(); await closing; host.statusHold = undefined;
+          assert.deepEqual(host.shared.get("comet.kb"), { at: clock }, "(part L-RAM7) ... once it answers (nothing left): comet.kb { at: now }");
+          // (Part L-RAM8, the review of 7652ffe's issue 2: ^b again before Herdr answered: the new bar has the keyboard,
+          // so the bar closed tells nothing, with an answer that lists the new bar or with none in time (the fallback);
+          // else what's under the new bar took the keyboard from it, and its next key went there.)
+          for (const [what, hook] of [
+            ["the new bar listed", () => ({ code: 0, stdout: JSON.stringify({ overlays: ["ram", "prefix"] }), stderr: "" })],
+            ["no answer in time", () => Promise.reject(new Error("herdr-app took longer than 0.15 s and was stopped"))]]) {
+            let go; const held = new Promise(r => { go = r; });
+            host.execHook = (command, args) => command === "herdr-app" && args[0] === "status" ? held.then(hook) : undefined;
+            host.shared.set("comet.kb", { at: 1 }); clock += 1000;
+            const tookWas8 = host.shared.get("ram.kb.took");
+            const old8 = new Prefix(); old8.init({}, cx2);
+            const closing8 = old8.close();
+            const next8 = new Prefix(); next8.init({}, cx2);
+            go(); await closing8;
+            assert.deepEqual([host.shared.get("comet.kb"), host.shared.get("ram.kb.took")], [{ at: 1 }, tookWas8],
+              `(part L-RAM8) Esc, then ^b before Herdr answered (${what}): the bar closed tells neither`);
+            host.execHook = hookWas7;
+            next8.finish("app.palette"); await next8.close();
+          }
+          // Not known (no answer, a wrong one, too slow: exec stops it at its timeout): both, as before.
+          for (const [what, hook] of [
+            ["status failed", () => ({ code: 1, stdout: "", stderr: "no Herdr window" })],
+            ["an answer without overlays", () => ({ code: 0, stdout: JSON.stringify({ error: "expected { do }" }), stderr: "" })],
+            ["not JSON", () => ({ code: 0, stdout: "herdr-app 0.1.21", stderr: "" })],
+            ["too slow (stopped at its timeout)", () => Promise.reject(new Error("herdr-app took longer than 0.15 s and was stopped"))]]) {
+            host.execHook = (command, args) => command === "herdr-app" && args[0] === "status" ? hook() : undefined;
+            host.statusOverlays = ["ram", "frame-settings"];
+            host.shared.set("comet.kb", { at: 1 }); clock += 1000;
+            const n = new Prefix(); n.init({}, cx2);
+            await n.close();
+            assert.deepEqual([host.shared.get("comet.kb"), host.shared.get("ram.kb.took")?.at], [{ at: clock }, clock],
+              `(part L-RAM7) Esc, what's open not known (${what}): comet.kb and ram.kb.took { at: now }, as before`);
+          }
+          host.execHook = hookWas7;
+          // After a key that ran (^b :), nothing is asked.
+          host.statusOverlays = []; host.execs = [];
+          const k7 = new Prefix(); k7.init({}, cx2);
+          k7.finish("app.palette"); await k7.close();
+          assert.deepEqual(asks(), [], "(part L-RAM7) after a key that ran (^b :): Herdr's status not asked");
+        } finally {
+          host.execs = execsWas7; host.statusOverlays = statusWas7; host.execHook = hookWas7; host.statusHold = undefined;
+        }
       } finally {
         Date.now = realNow;
         if (kbWas === undefined) host.shared.delete("comet.kb"); else host.shared.set("comet.kb", kbWas);
@@ -10157,11 +10348,16 @@ console.log("PASS: settings window, Monitor (round 18, comet): a row per space o
       // Herdr's restore_focus() finds the field inside the new one and leaves it there. Gone in the same moment, it gave
       // the new one's frame the keyboard until the palette's (and the prompts') own focus 0.6 s on, and letters typed
       // sooner went nowhere. At most 400 ms if the keyboard never leaves it; any other key, at once.
-      const kbWas6 = host.keyboard, closedWas6 = host.closed, callsWas6 = host.calls, timers = [];
+      const kbWas6 = host.keyboard, closedWas6 = host.closed, callsWas6 = host.calls, timers = [], layoutWas6 = host.shared.get("layout");
       const cx6 = { ...cx, notify() {}, timer: { after: (ms, fn) => { const t = { ms, fn, dead: false }; timers.push(t); return { cancel() { t.dead = true; } }; } } };
       const fire = ms => { for (const t of timers.filter(x => !x.dead && x.ms === ms)) { t.dead = true; t.fn(cx6); } };
       try {
-        for (const [key, words] of [["app.palette", "^b :"], ["tab.rename", "^b T"], ["space.rename", "its space rename"], ["app.settings", "^b s"]]) {
+        // (Part L-RAM7, the last review's issue 2: and Herdr's "Close space?" (^b D: it focuses itself only as it opens,
+        // so its Enter did nothing until it was clicked), and outside RAM Herdr's keys list (^b ?: its filter as the
+        // palette's), in a layout not RAM's.)
+        host.shared.set("layout", "traveler");
+        for (const [key, words] of [["app.palette", "^b :"], ["tab.rename", "^b T"], ["space.rename", "its space rename"], ["app.settings", "^b s"],
+          ["space.close", "(part L-RAM7) ^b D"], ["app.help", "(part L-RAM7) ^b ? outside RAM"]]) {
           timers.length = 0; host.closed = []; host.props = { overlay: "oL6" };
           const b = new Prefix(); b.init({}, cx6);
           assert.equal(host.keyboard, b.handle, `(part L-RAM6: the bar has the keyboard as it opens, before ${words})`);
@@ -10189,6 +10385,17 @@ console.log("PASS: settings window, Monitor (round 18, comet): a row per space o
         fire(400);
         assert.deepEqual(host.closed, ["oL6b"], "(part L-RAM6) the keyboard never left the bar after ^b T: it goes after 400 ms");
         await w.close();
+        // (Part L-RAM7, the last review's issue 4a: one of them refused at once (a keys.json key giving ^b T a number for
+        // its id, which Herdr refuses): the bar closes all the same, else it stayed up, redrawn every 16 ms, until Esc.)
+        const cmdsWas7 = host.commands;
+        try {
+          host.commands = [{ name: "tab.rename", args: [{ name: "id", required: false }] }];
+          timers.length = 0; host.closed = []; host.props = { overlay: "oL6d" };
+          const z = new Prefix(); z.init({}, cx6);
+          assert.throws(() => z.finish("tab.rename:3", cx6), /argument id must be a string/, "(Herdr refuses ^b T with a number for its id)");
+          assert.deepEqual(host.closed, ["oL6d"], "(part L-RAM7) one of Herdr's own refused (^b T with a number): the bar closes at once");
+          await z.close();
+        } finally { host.commands = cmdsWas7; }
         for (const key of ["tab.next", "ram.usage", "pane.split:right"]) {
           timers.length = 0; host.closed = []; host.props = { overlay: "oL6c" };
           const o = new Prefix(); o.init({}, cx6);
@@ -10196,8 +10403,66 @@ console.log("PASS: settings window, Monitor (round 18, comet): a row per space o
           assert.deepEqual(host.closed, ["oL6c"], `(part L-RAM6) ${key}: the bar goes at once, as before`);
           await o.close();
         }
+        // (Part L-RAM7: ^b ? in RAM's layout opens RAM's own key list, ram.keys: at once, as before.)
+        host.shared.set("layout", "ram");
+        timers.length = 0; host.closed = []; host.props = { overlay: "oL7h" }; host.calls = [];
+        const hk = new Prefix(); hk.init({}, cx6);
+        hk.finish("app.help", cx6);
+        assert.deepEqual([host.calls.map(c => c.name), host.closed], [["ram.keys"], ["oL7h"]], "(part L-RAM7) ^b ? in RAM's layout: RAM's key list, and the bar goes at once, as before");
+        await hk.close();
+        // (Part L-RAM8, the review of 7652ffe's issue 1: closed in its first 50 ms, Herdr's status still on its way
+        // (Herdr keeps a closing copy until close() settles, its timers running): its 50 ms focus doesn't run, else it
+        // takes the keyboard from what has it by then (keepKeys(): CATALYST's settings), and Herdr gives it to the top
+        // dialog's frame.)
+        let answer8f; host.statusHold = new Promise(r => { answer8f = r; });
+        try {
+          timers.length = 0; host.closed = []; host.props = { overlay: "oL8f" };
+          const q8 = new Prefix(); q8.init({}, cx6);
+          const closing8f = q8.close();
+          host.keyboard = "CATALYST's settings";
+          fire(50);
+          assert.equal(host.keyboard, "CATALYST's settings", "(part L-RAM8) closed before its 50 ms focus, Herdr not answered yet: the focus doesn't run");
+          answer8f(); await closing8f;
+        } finally { host.statusHold = undefined; }
+        // (Part L-RAM8, the review of 7652ffe's issue 5: ^b x on the shown space's last pane and ^b X on its last tab
+        // close the space, and Herdr asks "Close space?" first: the bar waits for it as after ^b D, else the question's
+        // Enter did nothing until it was clicked. Elsewhere they ask nothing, and the bar goes at once.)
+        const spacesWas8 = host.spaces, panesWas8 = host.panes, focusedWas9 = host.focused;
+        try {
+          const T1 = { id: "tabX", index: 1, active: true }, T2 = { id: "tabX2", index: 2, active: false };
+          const P1 = { pane: "pX", terminal: "tX", tab: "tabX" }, P2 = { pane: "pX2", terminal: "tX2", tab: "tabX" }, P3 = { pane: "pX3", terminal: "tX3", tab: "tabX2" };
+          // (Part L-RAM9, the fifth review's issue 4: with a terminal block of the layout focused, focused() says pane
+          // null, and Herdr refuses ^b x ("a terminal layout block is focused, not a pane") and asks nothing: the bar goes
+          // at once, else it waited 400 ms beside Herdr's "pane.close failed" card, its keys dropped. ^b X needs no pane:
+          // its question still comes.)
+          const BLOCK = { space: "sX", tab: "tabX", pane: null, terminal: "tBlock" };
+          for (const [key, words, tabs, pn, waits, fo] of [
+            ["pane.close", "^b x on the space's only pane", [T1], [P1], true],
+            ["tab.close", "^b X on the space's only tab (of two panes)", [T1], [P1, P2], true],
+            ["pane.close", "^b x in a tab of two panes", [T1], [P1, P2], false],
+            ["pane.close", "^b x on a tab's only pane, the space's two tabs", [T1, T2], [P1, P3], false],
+            ["tab.close", "^b X in a space of two tabs", [T1, T2], [P1, P3], false],
+            ["pane.close", "(part L-RAM9) ^b x with a terminal block of the layout focused, the space one tab of one pane", [T1], [P1], false, BLOCK],
+            ["tab.close", "(part L-RAM9) ^b X with a terminal block of the layout focused, the space one tab", [T1], [P1], true, BLOCK]]) {
+            host.focused = fo ?? focusedWas9;
+            host.spaces = [...(spacesWas8 ?? []).map(s => ({ ...s, active: false })), { id: "sX", name: "x", active: true, tabs }];
+            host.panes = [...(panesWas8 ?? []), ...pn];
+            timers.length = 0; host.closed = []; host.props = { overlay: "oL8x" }; host.calls = [];
+            const b = new Prefix(); b.init({}, cx6);
+            b.finish(key, cx6);
+            assert.deepEqual(host.calls.map(c => c.name), [key], `(part L-RAM8) ${words}: its command ran`);
+            if (!waits) { assert.deepEqual(host.closed, ["oL8x"], `(part L-RAM8) ${words}: Herdr asks nothing, the bar goes at once`); await b.close(); continue; }
+            assert.deepEqual(host.closed, [], `(part L-RAM8) ${words}: Herdr's "Close space?" comes, the bar still up`);
+            b.render(cx6); fire(0);
+            assert.deepEqual(host.closed, [], `(part L-RAM8) ${words}, drawn while the bar still has the keyboard: still up`);
+            host.keyboard = "Herdr's Close space?"; fire(16); b.render(cx6); fire(0);
+            assert.deepEqual(host.closed, ["oL8x"], `(part L-RAM8) ${words}: the keyboard gone to Herdr's question, a frame drawn: the bar goes after it`);
+            await b.close();
+          }
+        } finally { host.spaces = spacesWas8; host.panes = panesWas8; host.focused = focusedWas9; }
       } finally {
         host.keyboard = kbWas6; host.closed = closedWas6; host.calls = callsWas6; host.props = {};
+        if (layoutWas6 === undefined) host.shared.delete("layout"); else host.shared.set("layout", layoutWas6);
       }
     }
   } finally {
@@ -11339,6 +11604,96 @@ console.log("PASS: ^b M gone (round 18, R5: no key for comet): keys.json binds n
     assert.deepEqual([host.shared.get("ram.comet.do")?.action, host.shared.get("ram.comet.do")?.space], ["unmark", "s3"], "picked: the mark cleared");
     host.calls = []; mv.choose(0);
     assert.deepEqual(host.calls.filter(c => c.name === "space.rename"), [{ name: "space.rename", args: { id: "s3" } }], "Rename as Herdr's menu's");
+    {
+      // (Part L-RAM7, the last review's issue 3: Rename and Close open Herdr's rename prompt and its "Close space?", and
+      // the menu closing in the same moment let Herdr give the new one's frame the keyboard: the prompt's field had it
+      // only 0.6 s on, the question's Enter never. As the bar does: the menu stays until the keyboard has left it and a
+      // frame has drawn the new one (then its timer 0), at most 400 ms; and once only, a second Enter or click running
+      // nothing (Herdr closes an open prompt on a second rename). A terminal's Copy, at once.)
+      const kbWas7 = host.keyboard, closedWas7 = host.closed, callsWas7 = host.calls, propsWas7 = host.props, timers7 = [];
+      let notified7 = 0;
+      const cx7 = { ...cx, notify() { notified7++; }, timer: { after: (ms, fn) => { const t = { ms, fn, dead: false }; timers7.push(t); return { cancel() { t.dead = true; } }; } } };
+      const fire7 = ms => { for (const t of timers7.filter(x => !x.dead && x.ms === ms)) { t.dead = true; t.fn(cx7); } };
+      const menuKey = (v, key) => withId(v.render(cx7), "ram-menu").handlers.on_key_down({ key }, cx7);
+      const rowClick = (v, i) => withId(v.render(cx7), `ram-mi-${i}`).handlers.on_click({}, cx7);
+      try {
+        for (const [row, cmd, words] of [[0, "space.rename", "Rename"], [2, "space.close", "Close"]]) for (const how of ["Enter", "a click"]) {
+          timers7.length = 0; host.closed = [];
+          const v = spaceMenu("s0"); await settle();
+          assert.equal(host.keyboard, v.handle, `(part L-RAM7: the space menu has the keyboard as it opens, before ${words})`);
+          host.calls = [];
+          if (how === "Enter") { v.at = row; menuKey(v, "enter"); } else rowClick(v, row);
+          assert.deepEqual([host.calls, host.closed], [[{ name: cmd, args: { id: "s0" } }], []], `(part L-RAM7) ${words} by ${how}: its command ran, the menu still up`);
+          if (how === "Enter") menuKey(v, "enter"); else rowClick(v, row);
+          v.choose(row, cx7);
+          assert.deepEqual(host.calls.length, 1, `(part L-RAM7) ${words} by ${how}: a second pick while it waits runs nothing`);
+          // (Its keys do nothing meanwhile: j would light another row, Esc close it before Herdr's is drawn.)
+          const atWas7 = v.at; menuKey(v, "j"); menuKey(v, "escape");
+          assert.deepEqual([v.at, host.closed], [atWas7, []], `(part L-RAM7) ${words} by ${how}: while it waits, j and Esc do nothing in it`);
+          v.render(cx7); fire7(0);
+          assert.deepEqual(host.closed, [], `(part L-RAM7) ${words}, drawn while the menu still has the keyboard: still up`);
+          // (And it looks again a frame on: a 16 ms timer that draws it again, else it would go only at 400 ms.)
+          const n7 = notified7;
+          assert(timers7.some(t => !t.dead && t.ms === 16), `(part L-RAM7) ${words}: drawn with the keyboard still on it, it looks again 16 ms on`);
+          fire7(16);
+          assert.equal(notified7, n7 + 1, `(part L-RAM7) ${words}: ... and draws again then`);
+          host.keyboard = `Herdr's ${cmd}`;
+          v.render(cx7);
+          assert.deepEqual(host.closed, [], `(part L-RAM7: ${words}, the keyboard gone to the new one: not during the draw)`);
+          fire7(0);
+          assert.deepEqual(host.closed, ["oS-s0"], `(part L-RAM7) ${words} by ${how}: the keyboard gone to Herdr's, a frame drawn: the menu goes after it`);
+          fire7(400); v.render(cx7); fire7(0);
+          assert.deepEqual(host.closed, ["oS-s0"], `(part L-RAM7) ${words}: it goes once`);
+        }
+        // The keyboard never leaving it (no prompt came): it goes at 400 ms.
+        timers7.length = 0; host.closed = [];
+        const w7 = spaceMenu("s0"); await settle();
+        w7.choose(0, cx7); w7.render(cx7); fire7(0); fire7(16); w7.render(cx7); fire7(0);
+        assert.deepEqual([host.closed, timers7.some(t => !t.dead && t.ms === 400)], [[], true], "(part L-RAM7: the keyboard still on the menu: up, its 400 ms wait set)");
+        fire7(400);
+        assert.deepEqual(host.closed, ["oS-s0"], "(part L-RAM7) the keyboard never left the menu after Rename: it goes after 400 ms");
+        // A terminal's Copy: at once, as before.
+        timers7.length = 0; host.props = { tab: "pane", target: { pane: "p0", terminal: "t1" }, overlay: "oR7" }; host.closed = [];
+        const t7 = new MENU.default(); t7.init({}, cx7);
+        t7.choose(0, cx7);
+        assert.deepEqual(host.closed, ["oR7"], "(part L-RAM7) a terminal's Copy: the menu goes at once, as before");
+        // (Part L-RAM8, the review of 7652ffe's issue 5: a terminal's Close pane on its space's only pane closes the
+        // space, and Herdr asks "Close space?" first (pane.close on a tab's only pane closes the tab, tab.close on a
+        // space's only tab the space): the menu waits for it as the space menu's Close does, else the question's Enter
+        // did nothing until it was clicked. With a second pane in the tab, or a second tab in the space, Herdr asks
+        // nothing, and it goes at once.)
+        const spacesWas8 = host.spaces, panesWas8 = host.panes;
+        try {
+          const one = { id: "sL", name: "last", active: false, tabs: [{ id: "tabL", index: 1, active: true }] };
+          const pL = { pane: "pL", terminal: "tL", tab: "tabL" };
+          for (const [what, sp, pn, waits] of [
+            ["its space's only pane", one, [pL], true],
+            ["a tab of two panes", one, [pL, { pane: "pL2", terminal: "tL2", tab: "tabL" }], false],
+            ["a space of two tabs", { ...one, tabs: [...one.tabs, { id: "tabL2", index: 2 }] }, [pL, { pane: "pL3", terminal: "tL3", tab: "tabL2" }], false]])
+          // (Part L-RAM9, the fifth review's gap: by a click too, not only Enter: the row's click passes its cx to choose().)
+          for (const how of ["Enter", "a click"]) {
+            host.spaces = [...(spacesWas8 ?? []), sp]; host.panes = [...(panesWas8 ?? []), ...pn];
+            timers7.length = 0; host.closed = []; host.calls = [];
+            host.props = { tab: "pane", target: { pane: "pL", terminal: "tL" }, overlay: "oR8" };
+            const c8 = new MENU.default(); c8.init({}, cx7);
+            const at8 = MENU.items(host.props).findIndex(it => it.label === "Close pane");
+            assert(at8 >= 0, `(part L-RAM8: ${what}: a Close pane item)`);
+            if (how === "Enter") { c8.at = at8; menuKey(c8, "enter"); } else rowClick(c8, at8);
+            assert.deepEqual(host.calls.filter(c => c.name === "pane.close"), [{ name: "pane.close", args: { pane: "pL" } }], `(part L-RAM8) Close pane on ${what} by ${how}: its command ran`);
+            if (!waits) { assert.deepEqual(host.closed, ["oR8"], `(part L-RAM8) Close pane on ${what} by ${how}: Herdr asks nothing, the menu goes at once`); continue; }
+            assert.deepEqual(host.closed, [], `(part L-RAM8) Close pane on ${what} by ${how}: Herdr's "Close space?" comes, the menu still up`);
+            if (how === "Enter") menuKey(c8, "enter"); else rowClick(c8, at8);
+            assert.deepEqual(host.calls.filter(c => c.name === "pane.close").length, 1, `(part L-RAM9) Close pane on ${what} by ${how}: a second pick while it waits runs nothing`);
+            c8.render(cx7); fire7(0);
+            assert.deepEqual(host.closed, [], `(part L-RAM8) Close pane on ${what} by ${how}, drawn while the menu still has the keyboard: still up`);
+            host.keyboard = "Herdr's Close space?"; fire7(16); c8.render(cx7); fire7(0);
+            assert.deepEqual(host.closed, ["oR8"], `(part L-RAM8) Close pane on ${what} by ${how}: the keyboard gone to Herdr's question, a frame drawn: the menu goes after it`);
+          }
+        } finally { host.spaces = spacesWas8; host.panes = panesWas8; }
+      } finally {
+        host.keyboard = kbWas7; host.closed = closedWas7; host.calls = callsWas7; host.props = propsWas7;
+      }
+    }
 
     // ---- The marked space's row: comet's icon (STACK in the BP view, the main stick, the sticks with room); its right-click
     host.shared.set("comet.mark", { space: "s1", at: clock });
@@ -18252,7 +18607,7 @@ console.log("PASS: files: yazi's keys (two-key commands with a which-key box, vi
       assert.equal((1831).toLocaleString("en-US"), "1831", "(this run's toLocaleString is Herdr's: no commas)");
       assert.deepEqual([0, 7, 999, 1000, 1831, 3000, 12345, 999999, 1234567, 1000000, -1831].map(UIK.commas),
         ["0", "7", "999", "1,000", "1,831", "3,000", "12,345", "999,999", "1,234,567", "1,000,000", "-1,831"], "commas(): every thousand parted");
-      for (const dir of ["mods/ram", `mods/${BAR}`, `mods/${BIG}`, `mods/${SMALL}`, "mods/ram-menu", "mods/ram-toast"])
+      for (const dir of ["mods/ram", `mods/${BAR}`, `mods/${BIG}`, `mods/${SMALL}`, "mods/ram-menu", "mods/ram-toast", "mods/ram-notice"])
         for (const f of (await readdir(new URL(`${dir}/`, home))).filter(f => f.endsWith(".js")))
           assert(!/\.toLocaleString\s*\(/.test(await read(`${dir}/${f}`)), `${dir}/${f} writes no number with toLocaleString (Herdr's puts no commas in: commas() does)`);
       const grepWas = RIFT.grep, moreWas = RIFT.grepMore;
@@ -21489,6 +21844,23 @@ console.log("PASS: files: yazi's keys (two-key commands with a which-key box, vi
         R(sv5, sp5); await settle(); R(sv5, sp5); await settle();
         assert.equal(host.keyboard, sv5.settingsView.handle, `(part L-RAM6) CATALYST's settings open, ${words} (it opens nothing): they take the keyboard back`);
       }
+      // (Part L-RAM7, the last review's scenario A: Herdr's settings over them (^b s), then ^b + or ^b then Esc: Herdr's
+      // settings' frame keeps the keyboard. Down and Enter went to CATALYST's settings under Herdr's, unseen.)
+      const statusWas7b = host.statusOverlays;
+      try {
+        for (const [key, words] of [["app.zoom_in", "^b +"], [null, "^b then Esc"]]) {
+          await new Promise(r => setTimeout(r, 3));
+          host.statusOverlays = ["ram", "frame-settings"];
+          host.keyboard = "Herdr's settings' frame"; await barOver(key);
+          R(sv5, sp5); await settle(); R(sv5, sp5); await settle();
+          assert.equal(host.keyboard, "Herdr's settings' frame", `(part L-RAM7) Herdr's settings over CATALYST's, ${words}: Herdr's keep the keyboard, CATALYST's under them don't take it`);
+        }
+        await new Promise(r => setTimeout(r, 3));
+        host.statusOverlays = ["ram"];
+        host.keyboard = "the settings' frame"; await barOver(null);
+        R(sv5, sp5); await settle(); R(sv5, sp5); await settle();
+        assert.equal(host.keyboard, sv5.settingsView.handle, "(part L-RAM7) Herdr's settings closed, ^b then Esc: CATALYST's settings take the keyboard back");
+      } finally { host.statusOverlays = statusWas7b; }
       await sv5.close();
     }
     host.props = { role: "side" }; rv.kbTake();
@@ -29187,7 +29559,7 @@ console.log("PASS: one way to write a key (keytext.js, the same file in RAM's, r
   }).flatMap(([dir, names]) => names.map(n => `${dir}/${n.includes(".") ? n : `${n}.svg`}`));
   assert(!HERDR.includes("frame/settings/check.svg") && HERDR.includes("mods/pane/close.svg"), "(0.1.20's list)");
   // RAM's own folders (the key bar and the text-size mods too): their files are here on disk.
-  const OWN = /^mods\/(ram|ram-menu|ram-toast|prefix|ram-prefix|text-bigger|text-smaller|ram-text-bigger|ram-text-smaller)\//;
+  const OWN = /^mods\/(ram|ram-menu|ram-toast|ram-notice|prefix|ram-prefix|text-bigger|text-smaller|ram-text-bigger|ram-text-smaller)\//;
   // What RAM names must be its own or Herdr's; a picture these checks drew
   // for another layout (Traveler's art) only has to be on disk.
   const herdrs = p => p.startsWith("frame/") || HERDR.some(h => h.split("/").slice(0, 2).join("/") === p.split("/").slice(0, 2).join("/"));
@@ -29195,7 +29567,7 @@ console.log("PASS: one way to write a key (keytext.js, the same file in RAM's, r
   // Every path RAM's files name, every icon its menus can show (each
   // builder asked for every kind of menu), and every picture these checks drew.
   const sources = [...(await readdir(new URL("mods/ram/", home))).filter(f => f.endsWith(".js")).map(f => `mods/ram/${f}`),
-    "mods/ram-menu/main.js", "mods/ram-toast/main.js", `mods/${BAR}/main.js`, `mods/${BIG}/main.js`, `mods/${SMALL}/main.js`];
+    "mods/ram-menu/main.js", "mods/ram-toast/main.js", "mods/ram-notice/main.js", `mods/${BAR}/main.js`, `mods/${BIG}/main.js`, `mods/${SMALL}/main.js`];
   const named = new Set();
   for (const f of sources) {
     for (const [, p] of (await read(f)).matchAll(/["'`]((?:frame|mods)\/[A-Za-z0-9_./-]+\.(?:svg|png))["'`]/g)) named.add(p);

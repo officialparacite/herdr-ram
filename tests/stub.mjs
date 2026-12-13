@@ -184,6 +184,12 @@ export const STUB = `
     // A test's own answers first (host.execHook returns one, or nothing for the rest).
     const hooked = host.execHook && host.execHook(command, args, opts);
     if (hooked) return hooked;
+    // Herdr's status (herdr-app status): its overlays, each one's mod, bottom to top, as a test sets
+    // them (host.statusOverlays; none when it sets none). host.statusHold (a promise) holds the answer.
+    if (command === "herdr-app" && args[0] === "status") {
+      if (host.statusHold) await host.statusHold;
+      return { code: 0, stdout: JSON.stringify({ space: "s0", overlays: host.statusOverlays ?? [], errors: [] }), stderr: "" };
+    }
     if (command === "herdr-app") return { code: 0, stdout: JSON.stringify({ space: "s0", tab: "tabNEW", terminal: "tNEW" }), stderr: "" };
     // A scripted repo per folder (host.repoOut[cwd]), for git.js's parsing.
     // git.js runs check-ignore through sh, to give git a stdin (sh -c
