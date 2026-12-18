@@ -1807,8 +1807,10 @@ export default class Ram extends View {
   // ---------------------------------------------------------------- the clipboard
 
   // The clipboard's button, in one of three looks: plain; lit (amber) while
-  // its editor is open (clipEditing()); red while the clipboard holds
-  // something new (clipFresh()): other text than it held when the button was
+  // its editor is open (clipEditing()); green while the clipboard holds
+  // something new (clipFresh(); green, not red, since the owner's "after copy
+  // clipboard should be green. red is associated with something usually gone
+  // bad", Dec 15 2026): other text than it held when the button was
   // last seen (the pointer on it, a click or ^b y, a press to drag it) or its
   // editor last put back. Drag it onto a Rift line and that text goes there,
   // waiting, as a paste does (over the marked lines when there are some;
@@ -1824,13 +1826,13 @@ export default class Ram extends View {
     const has = this.clipHas === true, editing = clipEditing(), fresh = this.clipFresh(), big = has && this.clipBig === true;
     const file = has && this.clipFile?.text === this.clipText ? this.clipFile.path : null;
     const n = has ? this.clipLines : 0;
-    const color = fresh ? RED : editing ? AMBER : null;
+    const color = fresh ? GREEN : editing ? AMBER : null;
     // The looks in words, for the hint bar (new: also while the pointer that
     // saw it new stays on the button, which is plain again by then).
     const notes = [has && (fresh || this.clipNewHover) && "new since you last looked", editing && "its editor is open"].filter(Boolean);
     const said = notes.length ? ` (${notes.join("; ")})` : "";
     const el = hint(div().id("ram-clip").size(26 * U).flex_none().flex().items_center().justify_center().rounded(2)
-      .border(1).border_color(color ?? t.input).when(fresh, b => b.bg("#3a1118")).when(!fresh && editing, b => b.bg(AMBER + "1f"))
+      .border(1).border_color(color ?? t.input).when(fresh, b => b.bg(GREEN + "1f")).when(!fresh && editing, b => b.bg(AMBER + "1f"))
       .cursor_pointer().hover(st => st.bg(t.hover)), "ram-clip",
       has ? `The clipboard: ${n} ${n === 1 ? "line" : "lines"}${said}` + (big ? ` \u00b7 Too big to edit or drag (more than ${CLIP_MAX} characters)`
         : " \u00b7 Click: edit it in your editor (it goes back on the clipboard when you quit)"
@@ -1845,7 +1847,7 @@ export default class Ram extends View {
   // Whether the clipboard holds something new: other text than what counts
   // as seen (clipSeen).
   clipFresh() { return this.clipHas === true && this.clipSeen !== undefined && this.clipText !== this.clipSeen; }
-  // What the clipboard holds now counts as seen: the button isn't red.
+  // What the clipboard holds now counts as seen: the button isn't green.
   seeClip(cx) {
     if (this.clipSeen === this.clipText) return;
     this.clipSeen = this.clipText;

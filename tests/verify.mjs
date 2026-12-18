@@ -26158,7 +26158,7 @@ console.log("PASS: rift: the SP view's side column (Stack | Rift, ^b d): the SP 
   assert.deepEqual(withId(CV(), "ram-levels").kids.map(idOf), ["ram-usage", "ram-comet", "ram-clip", "ram-level-meta", "ram-level-space"],
     "left of SP\u25b8 and BP\u25b8, right of the CPU and memory gauge (nothing after them now: RAM's settings are the side column's Settings, \u21e7-click)");
   const look = n => [op(n, "border_color")?.[0], op(n, "bg")?.[0], op(svgOf(n), "text_color")?.[0]];
-  const PLAIN = [host.colors.input, undefined, host.colors.muted], NEW = ["#ff5f6d", "#3a1118", "#ff5f6d"], LIT = ["#ffb547", "#ffb5471f", "#ffb547"];
+  const PLAIN = [host.colors.input, undefined, host.colors.muted], NEW = ["#7dff9b", "#7dff9b1f", "#7dff9b"], LIT = ["#ffb547", "#ffb5471f", "#ffb547"];
   assert.deepEqual([op(b, "size")?.[0], op(b, "border_color")?.[0], op(b, "bg"), svgOf(b)?.kids[0], op(svgOf(b), "text_color")?.[0], op(svgOf(b), "size")?.[0]],
     [26 * 1.25, host.colors.input, undefined, "mods/ram/icons/clipboard.svg", host.colors.muted, 14 * 1.25], "plain: nothing on the clipboard");
   assert.equal(tip(b), "The clipboard is empty \u00b7 A selection in a terminal copies itself  ^b y");
@@ -26173,7 +26173,7 @@ console.log("PASS: rift: the SP view's side column (Stack | Rift, ^b d): the SP 
   host.active = true;
   for (const t of secondly) t.fn(cx);
   assert.deepEqual([cv.clipHas, cv.clipText], [true, "hello\nworld"], "each second: it has text");
-  assert.deepEqual(look(clip()), NEW, "red: new since the button was last seen (the pointer was on it while it was empty)");
+  assert.deepEqual(look(clip()), NEW, "green: new since the button was last seen (the pointer was on it while it was empty)");
   assert.equal(tip(clip()), "The clipboard: 2 lines (new since you last looked) \u00b7 Click: edit it in your editor (it goes back on the"
     + " clipboard when you quit) \u00b7 Drag: onto a Rift line to paste it there (over the marked lines, if any), onto a terminal to type the path of a file holding it  ^b y",
     "the hint says why it's red");
@@ -26182,7 +26182,7 @@ console.log("PASS: rift: the SP view's side column (Stack | Rift, ^b d): the SP 
   host.clipboard = "three\nlines\nnow";
   for (const t of secondly) t.fn(cx);
   assert.deepEqual([cv.clipHas, cv.clipText], [true, "three\nlines\nnow"], "other text while it had some: seen each second too");
-  assert.deepEqual(look(clip()), NEW, "other text copied: red again");
+  assert.deepEqual(look(clip()), NEW, "other text copied: green again");
   assert(tip(clip()).startsWith("The clipboard: 3 lines (new since you last looked) \u00b7"), tip(clip()));
   {
     // A change the poll sees redraws the strip (the button turns red at once); the same text again doesn't.
@@ -26250,7 +26250,7 @@ console.log("PASS: rift: the SP view's side column (Stack | Rift, ^b d): the SP 
   // copy made while the pointer is on the button is seen at once: it never
   // turns red under the pointer.
   host.clipboard = "a new copy"; for (const t of secondly) t.fn(cx);
-  assert.deepEqual(look(clip()), NEW, "(something new: red)");
+  assert.deepEqual(look(clip()), NEW, "(something new: green)");
   clip().handlers["on_mouse_down:left"]({ button: "left", click_count: 1, modifiers: {} }, cx);
   assert.deepEqual(look(clip()), PLAIN, "a press: seen, plain");
   withId(CV(), "ram-strip").handlers["on_window_mouse_up:left"]({ button: "left" }, cx); await settle();   // (that drag over)
@@ -26263,7 +26263,7 @@ console.log("PASS: rift: the SP view's side column (Stack | Rift, ^b d): the SP 
     // The pointer that saw it new stays on it: drawn again (plain by then),
     // the hint still says it was new; the pointer gone and back, it doesn't.
     host.clipboard = "new under a still pointer"; for (const t of secondly) t.fn(cx);
-    assert.deepEqual(look(clip()), NEW, "(something new: red)");
+    assert.deepEqual(look(clip()), NEW, "(something new: green)");
     const said = () => (host.shared.get("ram.hint") ?? []).find(x => x.id === "ram-clip")?.text;
     const still = clip();
     still.handlers.on_hover(true, cx); await settle();
@@ -26359,7 +26359,7 @@ console.log("PASS: rift: the SP view's side column (Stack | Rift, ^b d): the SP 
   assert.deepEqual(look(clip()), LIT, "its editor open: lit");
   assert(tip(clip()).startsWith("The clipboard: 2 lines (its editor is open) \u00b7"), tip(clip()));
   host.clipboard = "copied meanwhile"; for (const t of secondly) t.fn(cx);
-  assert.deepEqual(look(clip()), NEW, "something new while it's open: red, over lit");
+  assert.deepEqual(look(clip()), NEW, "something new while it's open: green, over lit");
   assert(tip(clip()).startsWith("The clipboard: 1 line (new since you last looked; its editor is open) \u00b7"), "both, in words");
   assert.deepEqual(look(clip()), LIT, "seen: lit again (its editor is still open)");
   host.clipboard = "hello\nworld"; for (const t of secondly) t.fn(cx);
@@ -27132,7 +27132,7 @@ if (!args.includes("-n")) process.stdout.write("\\n");
   }
   host.tabNews = [];
   host.clipboard = "for the key"; for (const t of secondly) t.fn(cx);
-  assert.deepEqual(look(clip()), NEW, "(something new: red)");
+  assert.deepEqual(look(clip()), NEW, "(something new: green)");
   await takeCv("clip"); await settle();
   assert.deepEqual(host.tabNews.map(a => a.slice(0, 6)), [["do", "tab.new", "--space", "s0", "--name", "clipboard"]], "^b y: the editor, as a click");
   assert.deepEqual(look(clip()), PLAIN, "^b y is a look too, as a click: plain");
@@ -27331,7 +27331,7 @@ if (!args.includes("-n")) process.stdout.write("\\n");
   spaces[0].tabs.length = tabsWere; panes.length = panesWere;
   host.shared.clear(); for (const [k, v] of savedShared) host.shared.set(k, v);
 }
-console.log("PASS: the clipboard's button (left of SP\u25b8; plain, red while something new is on the clipboard until the pointer, a press, a click or ^b y sees it, lit while its editor is open; polled each second while active, and on hover): hovering writes the text to Rift's folder and the button drags that file, a press announces the drag to Rift (ram.clip.drag, over 60 ms after any release), a click or ^b y opens it in $EDITOR in a tool tab in the space on screen, in the view you're in, and the file goes back on the clipboard when the editor quits (not new then; on Linux under Wayland with wl-clipboard by wl-copy from that file, at once with the window in front or in the back, read back by wl-paste, the text never on a command line; else, and on a Mac and X11, by Herdr's write, read back, on Wayland only while the window is active: in the back it waits, something copied while it was away stays, an empty read is no copy, and a write the compositor refuses goes again 250 ms on 8 times, then each second; a 5 MB clipboard's lines counted once a text, not on every draw); each view remembers whether its side column had the keyboard and gives it back there (kbView, kbBack), unless a newer ^b d / ^b F claim, follow or a hidden column says otherwise");
+console.log("PASS: the clipboard's button (left of SP\u25b8; plain, green while something new is on the clipboard until the pointer, a press, a click or ^b y sees it, lit while its editor is open; polled each second while active, and on hover): hovering writes the text to Rift's folder and the button drags that file, a press announces the drag to Rift (ram.clip.drag, over 60 ms after any release), a click or ^b y opens it in $EDITOR in a tool tab in the space on screen, in the view you're in, and the file goes back on the clipboard when the editor quits (not new then; on Linux under Wayland with wl-clipboard by wl-copy from that file, at once with the window in front or in the back, read back by wl-paste, the text never on a command line; else, and on a Mac and X11, by Herdr's write, read back, on Wayland only while the window is active: in the back it waits, something copied while it was away stays, an empty read is no copy, and a write the compositor refuses goes again 250 ms on 8 times, then each second; a 5 MB clipboard's lines counted once a text, not on every draw); each view remembers whether its side column had the keyboard and gives it back there (kbView, kbBack), unless a newer ^b d / ^b F claim, follow or a hidden column says otherwise");
 
 // ---- The CPU and memory gauge (the strip, left of the clipboard's button) and its window (usage.js) ----
 // (Round 18.) Two thin bars, CPU (every core together) and memory, each with
@@ -30161,7 +30161,7 @@ console.log("PASS: Round 17 part 2c, I: the git jobs read Herdr only when not dr
     host.clipboard = `copied ${Date.now()}`;
     st.clipAt -= 1000;
     await fire(st);
-    assert.deepEqual([st.clipText, st.clipFresh()], [host.clipboard, true], "a copy: seen within the second (the button red)");
+    assert.deepEqual([st.clipText, st.clipFresh()], [host.clipboard, true], "a copy: seen within the second (the button green)");
     host.active = false;
     R(st, {}); await calm();
     const was = st.clipText;
