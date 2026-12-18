@@ -1,0 +1,146 @@
+[
+ [
+  "lr8-0 a comment only (must survive)",
+  "mods/prefix/main.js",
+  "    // timers still run (v0.1.21 lifecycle.rs close(), scheduler.rs): the 50 ms\n",
+  "    // timers still run (v0.1.21 lifecycle.rs close(), scheduler.rs): the 50 ms (a comment)\n"
+ ],
+ [
+  "lr8-1 the closed bar's 50 ms focus not cancelled (the review's issue 1)",
+  "mods/prefix/main.js",
+  "    this.refocus?.cancel?.();\n",
+  ""
+ ],
+ [
+  "lr8-2 a bar opened while Herdr answered: the stamps all the same (the review's issue 2)",
+  "mods/prefix/main.js",
+  "    if (barOpens !== opens) return;\n",
+  ""
+ ],
+ [
+  "lr8-3 bar opens never counted",
+  "mods/prefix/main.js",
+  "    ++barOpens;\n",
+  ""
+ ],
+ [
+  "lr8-4 the count taken after the answer (a bar opened meanwhile never seen)",
+  "mods/prefix/main.js",
+  "    const monitor = shared(\"layout\") === MONITOR, opens = barOpens, left = await overlaysLeft();\n",
+  "    const monitor = shared(\"layout\") === MONITOR, left = await overlaysLeft(), opens = barOpens;\n"
+ ],
+ [
+  "lr8-5 Herdr's What's new counted as on top (the review's issue 3)",
+  "mods/prefix/main.js",
+  "const TOASTS = new Set([\"toast\", \"ram-toast\", \"frame-whatsnew\", \"frame-welcome\", \"frame-feedback\"]);\n",
+  "const TOASTS = new Set([\"toast\", \"ram-toast\", \"frame-welcome\", \"frame-feedback\"]);\n"
+ ],
+ [
+  "lr8-6 Herdr's Welcome counted as on top",
+  "mods/prefix/main.js",
+  "const TOASTS = new Set([\"toast\", \"ram-toast\", \"frame-whatsnew\", \"frame-welcome\", \"frame-feedback\"]);\n",
+  "const TOASTS = new Set([\"toast\", \"ram-toast\", \"frame-whatsnew\", \"frame-feedback\"]);\n"
+ ],
+ [
+  "lr8-7 Herdr's Feedback window counted as on top",
+  "mods/prefix/main.js",
+  "const TOASTS = new Set([\"toast\", \"ram-toast\", \"frame-whatsnew\", \"frame-welcome\", \"frame-feedback\"]);\n",
+  "const TOASTS = new Set([\"toast\", \"ram-toast\", \"frame-whatsnew\", \"frame-welcome\"]);\n"
+ ],
+ [
+  "lr8-8 none of Herdr's windows left out (the review's)",
+  "mods/prefix/main.js",
+  "const TOASTS = new Set([\"toast\", \"ram-toast\", \"frame-whatsnew\", \"frame-welcome\", \"frame-feedback\"]);\n",
+  "const TOASTS = new Set([\"toast\", \"ram-toast\"]);\n"
+ ],
+ [
+  "lr8-9 the card opens the notice under its own name again (the review's issue 4)",
+  "mods/ram-toast/main.js",
+  "        else if (!login && cutShort(p)) openOverlay({ mod: \"ram-notice\", kind: \"dialog\", width: 560,\n",
+  "        else if (!login && cutShort(p)) openOverlay({ mod: \"ram-toast\", kind: \"dialog\", width: 560,\n"
+ ],
+ [
+  "lr8-10 RAM's notice taken for a card (left out of what's open)",
+  "mods/prefix/main.js",
+  "const TOASTS = new Set([\"toast\", \"ram-toast\", \"frame-whatsnew\", \"frame-welcome\", \"frame-feedback\"]);\n",
+  "const TOASTS = new Set([\"toast\", \"ram-toast\", \"ram-notice\", \"frame-whatsnew\", \"frame-welcome\", \"frame-feedback\"]);\n"
+ ],
+ [
+  "lr8-11 RAM's notice with nothing to show throws (herdr-app check draws it so)",
+  "mods/ram-notice/main.js",
+  "    return this.whole(p.notice ?? {}, p.overlay, cx);\n",
+  "    return this.whole(p.notice, p.overlay, cx);\n"
+ ],
+ [
+  "lr8-12 the notice's Close closes nothing",
+  "mods/ram-notice/main.js",
+  "        .child(button(\"ram-notice-close\", \"Close\", () => closeOverlay(overlay))));\n",
+  "        .child(button(\"ram-notice-close\", \"Close\", () => null)));\n"
+ ],
+ [
+  "lr8-13 the notice's Copy copies nothing",
+  "mods/ram-notice/main.js",
+  "cx => { cx.write_to_clipboard(text); this.copied = true; cx.notify(); }",
+  "cx => { this.copied = true; cx.notify(); }"
+ ],
+ [
+  "lr8-14 a comment only in ram-notice (must survive: mutate.py's PARTS has the folder)",
+  "mods/ram-notice/main.js",
+  "// Its own mod, not the card's (part L-RAM8): Herdr's status names each\n",
+  "// Its own mod, not the card's (part L-RAM8): Herdr's status names each (a comment)\n"
+ ],
+ [
+  "lr8-15 Close pane on a space's last pane never waits (the review's issue 5)",
+  "mods/ram-menu/main.js",
+  "    if (cx && (it.asks || (it.steps ?? []).some(([name]) => HERDR_OPENS.has(name)))) {\n",
+  "    if (cx && ((it.steps ?? []).some(([name]) => HERDR_OPENS.has(name)))) {\n"
+ ],
+ [
+  "lr8-16 the menu's Close pane waits in a tab of two panes too",
+  "mods/ram-menu/main.js",
+  "  if (!tab || all.filter(p => p.tab === tab).length !== 1) return false;\n",
+  "  if (!tab) return false;\n"
+ ],
+ [
+  "lr8-17 the menu's Close pane waits in a space of two tabs too",
+  "mods/ram-menu/main.js",
+  "  return spaces().find(s => (s.tabs ?? []).some(t => t.id === tab))?.tabs?.length === 1;\n",
+  "  return true;\n"
+ ],
+ [
+  "lr8-18 the menu's item never marked",
+  "mods/ram-menu/main.js",
+  " line: true, asks: lastPane(tg.pane) }] : []),",
+  " line: true }] : []),"
+ ],
+ [
+  "lr8-19 ^b x and ^b X never wait (the review's optional part)",
+  "mods/prefix/main.js",
+  "    if ((HERDR_OPENS.has(name) || (name === \"app.help\" && shared(\"layout\") !== \"ram\") || closesSpace(c)) && cx) {\n",
+  "    if ((HERDR_OPENS.has(name) || (name === \"app.help\" && shared(\"layout\") !== \"ram\")) && cx) {\n"
+ ],
+ [
+  "lr8-20 ^b x and ^b X wait in a space of two tabs too",
+  "mods/prefix/main.js",
+  "  return tabs.length === 1 && (c === \"tab.close\" || panes().filter((p) => p.tab === tabs[0].id).length === 1);\n",
+  "  return tabs.length >= 1 && (c === \"tab.close\" || panes().filter((p) => p.tab === tabs[0].id).length === 1);\n"
+ ],
+ [
+  "lr8-21 ^b x waits in a tab of two panes too",
+  "mods/prefix/main.js",
+  "  return tabs.length === 1 && (c === \"tab.close\" || panes().filter((p) => p.tab === tabs[0].id).length === 1);\n",
+  "  return tabs.length === 1;\n"
+ ],
+ [
+  "lr8-22 ^b X waits only when the tab has one pane",
+  "mods/prefix/main.js",
+  "  return tabs.length === 1 && (c === \"tab.close\" || panes().filter((p) => p.tab === tabs[0].id).length === 1);\n",
+  "  return tabs.length === 1 && panes().filter((p) => p.tab === tabs[0].id).length === 1;\n"
+ ],
+ [
+  "lr8-23 ^b X never counted (only pane.close looked at)",
+  "mods/prefix/main.js",
+  "  if (c !== \"pane.close\" && c !== \"tab.close\") return false;\n",
+  "  if (c !== \"pane.close\") return false;\n"
+ ]
+]

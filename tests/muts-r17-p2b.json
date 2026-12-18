@@ -1,0 +1,902 @@
+[
+ [
+  "T4 guarded: a read begun before an answer that landed after it counts again",
+  "mods/ram/rift.js",
+  "return this.acts.some(a => (a.done === null || a.done > at) && (fk ? a.fks.has(fk) : a.rks.has(rk)));",
+  "return this.acts.some(a => (a.done === null) && (fk ? a.fks.has(fk) : a.rks.has(rk)));"
+ ],
+ [
+  "T4 guarded: a scan's root never guarded (only files)",
+  "mods/ram/rift.js",
+  "(fk ? a.fks.has(fk) : a.rks.has(rk))",
+  "(fk ? a.fks.has(fk) : false)"
+ ],
+ [
+  "T4 guarded: nothing ever guarded",
+  "mods/ram/rift.js",
+  "    return this.acts.some(a => (a.done === null || a.done > at)",
+  "    return false && this.acts.some(a => (a.done === null || a.done > at)"
+ ],
+ [
+  "T4 landed: a scan counts as every diff's read back too",
+  "mods/ram/rift.js",
+  "for (const k of [...a.need]) if (keys.includes(k) || (scan && k.startsWith(\"s:\"))) a.need.delete(k);",
+  "for (const k of [...a.need]) if (keys.includes(k) || scan) a.need.delete(k);"
+ ],
+ [
+  "T4 landed: a scan doesn't count for the act's scan",
+  "mods/ram/rift.js",
+  "if (keys.includes(k) || (scan && k.startsWith(\"s:\"))) a.need.delete(k);",
+  "if (keys.includes(k)) a.need.delete(k);"
+ ],
+ [
+  "T4 settleActs: an act's settled() not called (Enter's code stays going in)",
+  "mods/ram/rift.js",
+  "if (a.done !== null && a.need && !a.need.size) { a.settled?.(a, cx); continue; }",
+  "if (a.done !== null && a.need && !a.need.size) { continue; }"
+ ],
+ [
+  "T4 shifting: in todo a review doesn't hold the next m on that file",
+  "mods/ram/rift.js",
+  "(a.kind !== \"stage\" || src === \"todo\" || src === \"staged\")",
+  "(a.kind !== \"stage\" || src === \"staged\")"
+ ],
+ [
+  "T4 shifting: never",
+  "mods/ram/rift.js",
+  "    return this.acts.some(a => (a.kind !== \"stage\"",
+  "    return false && this.acts.some(a => (a.kind !== \"stage\""
+ ],
+ [
+  "T4 m: the hold on a shifting file not said (sent anyway)",
+  "mods/ram/rift.js",
+  "if (still) { this.say(`${baseName(still.path)} is still changing: m again in a moment`, cx); return; }",
+  ""
+ ],
+ [
+  "T4 d: the hold at d not said (asked anyway)",
+  "mods/ram/rift.js",
+  "if (still) { this.say(`${baseName(still.row.f.path)} is still changing: d again in a moment`, cx); return; }",
+  ""
+ ],
+ [
+  "T4 d: the hold at yes not said (thrown away anyway)",
+  "mods/ram/rift.js",
+  "if (still) { this.say(`${baseName(still.row.f.path)} is still changing: nothing was thrown away (d again in a moment)`, cx); return; }",
+  ""
+ ],
+ [
+  "T4 pump: the newest queued goes first (LIFO)",
+  "mods/ram/rift.js",
+  "const act = this.queue.shift();",
+  "const act = this.queue.pop();"
+ ],
+ [
+  "T4 pump: two at once to the program",
+  "mods/ram/rift.js",
+  "if (this.running || !this.queue.length || !cx) return;",
+  "if (!this.queue.length || !cx) return;"
+ ],
+ [
+  "T4 pump: the answer numbered after its read back is asked",
+  "mods/ram/rift.js",
+  "      act.done = ++this.clock;\n      const refused = typeof failed === \"number\" ? failed : null;\n      if (refused !== null) this.putBack(act, refused, cx);\n      act.finish?.(act, refused, cx);\n      this.readBackAct(act, cx);",
+  "      const refused = typeof failed === \"number\" ? failed : null;\n      if (refused !== null) this.putBack(act, refused, cx);\n      act.finish?.(act, refused, cx);\n      this.readBackAct(act, cx);\n      act.done = ++this.clock;"
+ ],
+ [
+  "T4 putBack: a refusal puts nothing back",
+  "mods/ram/rift.js",
+  "if (refused !== null) this.putBack(act, refused, cx);",
+  ""
+ ],
+ [
+  "T4 putBack: a queued change on the same files not dropped",
+  "mods/ram/rift.js",
+  "if (q.after === act || [...q.fks].some(fk => fks.has(fk))) {",
+  "if (q.after === act) {"
+ ],
+ [
+  "T4 putBack: a queued change on the same files kept, the u after it too",
+  "mods/ram/rift.js",
+  "if (q.after === act || [...q.fks].some(fk => fks.has(fk))) {",
+  "if (false) {"
+ ],
+ [
+  "T4 putBack: what else didn't go not said",
+  "mods/ram/rift.js",
+  "if (drop.length && this.error?.message) this.error =",
+  "if (false) this.error ="
+ ],
+ [
+  "T4 putBack: the marks it took not given back",
+  "mods/ram/rift.js",
+  "if (!this.marks.size && marks.length) { this.marks = new Set(marks); this.visual = act.visual; }",
+  ""
+ ],
+ [
+  "T4 putBack: the dropped ones not put back on screen",
+  "mods/ram/rift.js",
+  "      for (const j of [...q.jobs].reverse()) back(j);\n      q.dropped?.(q, cx);",
+  "      q.dropped?.(q, cx);"
+ ],
+ [
+  "T4 undo: u while its change is unanswered undoes the one before",
+  "mods/ram/rift.js",
+  "    const on = [...this.acts].reverse().find(a => (redo ? a.redoable : a.undoable) && a.done === null && !(redo ? a.redoneBy : a.undoneBy)\n      && !(redo && this.acts.some(b => b.kind !== \"undo\" && b.n > a.n))) ?? null;",
+  "    const on = redo ? [...this.acts].reverse().find(a => a.redoable && a.done === null && !a.redoneBy && !this.acts.some(b => b.kind !== \"undo\" && b.n > a.n)) ?? null : null;"
+ ],
+ [
+  "T4 undo: u queued after a change finds no record of it",
+  "mods/ram/rift.js",
+  "const last = rec ?? on?.record ?? null;",
+  "const last = rec;"
+ ],
+ [
+  "T4 undo: a refused undo leaves its record taken",
+  "mods/ram/rift.js",
+  "        if (m) m.undoneBy = null;\n",
+  ""
+ ],
+ [
+  "T2 startAct: each job's snapshot taken after its effect",
+  "mods/ram/rift.js",
+  "for (const j of act.jobs) { j.prev = this.snapshot(j.fks); j.effect?.(act); }",
+  "for (const j of act.jobs) j.effect?.(act); for (const j of act.jobs) j.prev = this.snapshot(j.fks);"
+ ],
+ [
+  "T2 startAct: the act names no files",
+  "mods/ram/rift.js",
+  "act.fks = new Set(act.jobs.flatMap(j => [...j.fks]));",
+  "act.fks = new Set();"
+ ],
+ [
+  "T2 startAct: the act names no repositories",
+  "mods/ram/rift.js",
+  "act.rks = new Set(act.jobs.map(j => j.rk).filter(Boolean));",
+  "act.rks = new Set();"
+ ],
+ [
+  "T2 startAct: the marks stay after m and d",
+  "mods/ram/rift.js",
+  "if (clear) { this.marks = new Set(); this.visual = null; }",
+  ""
+ ],
+ [
+  "T2 snapshot: the open diffs not kept",
+  "mods/ram/rift.js",
+  "diffs.push([e, e.diff, e.failed])",
+  "diffs.push([e, null, e.failed])"
+ ],
+ [
+  "T2 snapshot: the files' entries not kept",
+  "mods/ram/rift.js",
+  "for (const f of r.files ?? []) if (fks.has(fkOf(r.machine ?? null, top, f.path))) files.push([rootKeyOf(r), f]);",
+  ""
+ ],
+ [
+  "T2 restore: into another view's roots too",
+  "mods/ram/rift.js",
+  "if (snap.roots.get(key) !== JSON.stringify(r.src ?? null)) return null;",
+  ""
+ ],
+ [
+  "T2 restore: the files not in the list's order",
+  "mods/ram/rift.js",
+  "      const files = [...was.filter(f => !mine(f)), ...snap.files.filter(([k, f]) => k === key && mine(f)).map(([, f]) => f)]\n        .sort((a, b) => byPath(a.path, b.path));",
+  "      const files = [...was.filter(f => !mine(f)), ...snap.files.filter(([k, f]) => k === key && mine(f)).map(([, f]) => f)];"
+ ],
+ [
+  "T2 restore: the root's counts not moved with its files'",
+  "mods/ram/rift.js",
+  "return { files, add: (r.add ?? 0) + sum(files, \"add\") - sum(was, \"add\"), del: (r.del ?? 0) + sum(files, \"del\") - sum(was, \"del\") };",
+  "return { files };"
+ ],
+ [
+  "T2 restore: who made each file's change not put back",
+  "mods/ram/rift.js",
+  "for (const fk of only) { const o = snap.owner.get(fk); if (o) this.owner.set(fk, o); else this.owner.delete(fk); }",
+  "for (const fk of only) this.owner.delete(fk);"
+ ],
+ [
+  "T2 restore: a diff put back to one of other lines keeps its marks",
+  "mods/ram/rift.js",
+  "      if (!into && e.diff && diff && e.diff.patch !== diff.patch) this.dropMarks(e);\n      e.diff = diff;",
+  "      e.diff = diff;"
+ ],
+ [
+  "T2 editRoots: the spaces keep the old roots",
+  "mods/ram/rift.js",
+  "into.spaces = (into.spaces ?? []).map(p => p.roots.some(r => swap.has(r)) ? { ...p, roots: p.roots.map(r => swap.get(r) ?? r) } : p);",
+  ""
+ ],
+ [
+  "T2 editRoots: a root changed in place",
+  "mods/ram/rift.js",
+  "for (const r of into.roots ?? []) { const patch = edit(r); if (patch) swap.set(r, { ...r, ...patch }); }",
+  "for (const r of into.roots ?? []) { const patch = edit(r); if (patch) { Object.assign(r, patch); swap.set(r, r); } }"
+ ],
+ [
+  "T2 editFiles: a file's entry changed in place",
+  "mods/ram/rift.js",
+  "        add += (g.add ?? 0) - (f.add ?? 0);\n        del += (g.del ?? 0) - (f.del ?? 0);\n        return g;",
+  "        add += (g.add ?? 0) - (f.add ?? 0);\n        del += (g.del ?? 0) - (f.del ?? 0);\n        return Object.assign(f, g);"
+ ],
+ [
+  "T2 editLines: a line changed in place",
+  "mods/ram/rift.js",
+  "const lines = h.lines.map(l => { if (!pick(l)) return l; hit = true; return fn(l); });",
+  "const lines = h.lines.map(l => { if (!pick(l)) return l; hit = true; return Object.assign(l, fn(l)); });"
+ ],
+ [
+  "T2 editLines: the diff changed in place",
+  "mods/ram/rift.js",
+  "if (any) e.diff = { ...d, hunks };",
+  "if (any) d.hunks = hunks;"
+ ],
+ [
+  "T2 editLines: who shows the change not noted",
+  "mods/ram/rift.js",
+  "      if (any) e.diff = { ...d, hunks };\n    }\n    if (act) for (const fk of fks) this.owner.set(fk, act);",
+  "      if (any) e.diff = { ...d, hunks };\n    }"
+ ],
+ [
+  "T2 readChanged: the act's own read back takes its file from it",
+  "mods/ram/rift.js",
+  "if (a.done !== null && a.done < at && !a.back.has(k)) { a.back.add(k); return; }",
+  ""
+ ],
+ [
+  "T2 readChanged: an outside change leaves the file the act's",
+  "mods/ram/rift.js",
+  "    if (a.done !== null && a.done < at && !a.back.has(k)) { a.back.add(k); return; }\n    this.owner.delete(fk);",
+  "    if (a.done !== null && a.done < at && !a.back.has(k)) { a.back.add(k); return; }"
+ ],
+ [
+  "T2 readBackAct: every open diff read back",
+  "mods/ram/rift.js",
+  "const entries = whole ? [...this.opened.values()] : this.entriesOf(act.fks, null);",
+  "const entries = [...this.opened.values()];"
+ ],
+ [
+  "T2 readBackAct: the diffs not read back",
+  "mods/ram/rift.js",
+  "    this.load(cx, act.kind, !whole);\n    for (const e of entries) this.loadEntry(e, cx);",
+  "    this.load(cx, act.kind, !whole);"
+ ],
+ [
+  "T2 readBackAct: settled once the scan lands (the diffs not waited for)",
+  "mods/ram/rift.js",
+  "act.need = new Set([\"s:\", ...entries.map(e => `e:${e.key}`)]);",
+  "act.need = new Set([\"s:\"]);"
+ ],
+ [
+  "T2 m: the lines not shown reviewed at once",
+  "mods/ram/rift.js",
+  "    this.editLines(new Set([fk]), l => changed(l) && keys.has(lineKey(l)), l => ({ ...l, reviewed: on }), act);\n",
+  ""
+ ],
+ [
+  "T2 m: the file's reviewed count not moved at once",
+  "mods/ram/rift.js",
+  "const reviewed = clamp((f.reviewed ?? 0) + (on ? n : -n), 0, f.changed);",
+  "const reviewed = f.reviewed ?? 0;"
+ ],
+ [
+  "T2 m: the review taken back doesn't lower the count",
+  "mods/ram/rift.js",
+  "const reviewed = clamp((f.reviewed ?? 0) + (on ? n : -n), 0, f.changed);",
+  "const reviewed = clamp((f.reviewed ?? 0) + (on ? n : 0), 0, f.changed);"
+ ],
+ [
+  "T2 m: todo's counts not moved at once",
+  "mods/ram/rift.js",
+  "if (src === \"todo\") { g.add = Math.max(0, (f.add ?? 0) - (on ? plus : -plus)); g.del = Math.max(0, (f.del ?? 0) - (on ? minusN : -minusN)); }",
+  ""
+ ],
+ [
+  "T2 m: todo's added and removed counts swapped",
+  "mods/ram/rift.js",
+  "g.add = Math.max(0, (f.add ?? 0) - (on ? plus : -plus)); g.del = Math.max(0, (f.del ?? 0) - (on ? minusN : -minusN));",
+  "g.add = Math.max(0, (f.add ?? 0) - (on ? minusN : -minusN)); g.del = Math.max(0, (f.del ?? 0) - (on ? plus : -plus));"
+ ],
+ [
+  "T2 m: a part taken back says nothing is staged",
+  "mods/ram/rift.js",
+  "staged: on || reviewed > 0 || Boolean(f.old_path && f.staged)",
+  "staged: on"
+ ],
+ [
+  "T2 m whole file: its lines not shown reviewed at once",
+  "mods/ram/rift.js",
+  "    this.editLines(fks, changed, l => ({ ...l, reviewed: on }), act);\n",
+  ""
+ ],
+ [
+  "T2 m whole file: its count not moved at once",
+  "mods/ram/rift.js",
+  "      if (typeof f.changed === \"number\") g.reviewed = on ? f.changed : 0;\n",
+  ""
+ ],
+ [
+  "T2 m whole file: todo's counts not cleared",
+  "mods/ram/rift.js",
+  "      if (src === \"todo\" && on) { g.add = 0; g.del = 0; }\n",
+  ""
+ ],
+ [
+  "T2 d: lines not marked going",
+  "mods/ram/rift.js",
+  "keys.has(lineKey(l)), l => ({ ...l, going: true }), act) });",
+  "keys.has(lineKey(l)), l => ({ ...l }), act) });"
+ ],
+ [
+  "T2 d: the whole file's row not marked going",
+  "mods/ram/rift.js",
+  "this.editFiles(j.fks, f => isNew(f) || !f.staged ? { ...f, going: true } : null, act);",
+  ""
+ ],
+ [
+  "T2 d: a whole file partly reviewed marked going too",
+  "mods/ram/rift.js",
+  "f => isNew(f) || !f.staged ? { ...f, going: true } : null",
+  "f => ({ ...f, going: true })"
+ ],
+ [
+  "T2 d: a whole file's reviewed lines marked going too",
+  "mods/ram/rift.js",
+  "this.editLines(j.fks, l => changed(l) && l.reviewed !== true, l => ({ ...l, going: true }), act);",
+  "this.editLines(j.fks, l => changed(l), l => ({ ...l, going: true }), act);"
+ ],
+ [
+  "T2 u: a kept snapshot used whatever the file showed since",
+  "mods/ram/rift.js",
+  "const fits = Boolean(s?.prev) && s.prev.view === viewKey(this.source()) && [...fks].every(fk => this.owner.get(fk) === leftBy(from, fk));",
+  "const fits = Boolean(s?.prev);"
+ ],
+ [
+  "T2 u: a kept snapshot never used",
+  "mods/ram/rift.js",
+  "const fits = Boolean(s?.prev) && s.prev.view",
+  "const fits = false && Boolean(s?.prev) && s.prev.view"
+ ],
+ [
+  "T2 u: a kept snapshot used in another view",
+  "mods/ram/rift.js",
+  "Boolean(s?.prev) && s.prev.view === viewKey(this.source()) && [...fks]",
+  "Boolean(s?.prev) && [...fks]"
+ ],
+ [
+  "T2 u: no mark when how it looked isn't known",
+  "mods/ram/rift.js",
+  "this.editFiles(fks, f => ({ ...f, back: redo ? \"redo\" : true }), act);",
+  ""
+ ],
+ [
+  "T2 u: every undo keeps its snapshot (no bound)",
+  "mods/ram/rift.js",
+  "      for (const old of list.slice(0, -SNAPS)) for (const j of this.undoMeta.get(old)?.jobs ?? []) j.prev = null;\n",
+  ""
+ ],
+ [
+  "T2 u: a refused undo takes its parts' jobs away",
+  "mods/ram/rift.js",
+  "} else if (m && last) m.jobs = m.jobs.slice(0, last.parts.length);",
+  "}"
+ ],
+ [
+  "T2 Enter: not shown going in at once",
+  "mods/ram/rift.js",
+  "effect: act => { this.pending = { ...p, going: true, act }; this.moving = null; this.owner.set(fk, act); } }],",
+  "effect: act => { this.owner.set(fk, act); } }],"
+ ],
+ [
+  "T2 Enter: who shows the change not noted (u after it can't show at once)",
+  "mods/ram/rift.js",
+  "effect: act => { this.pending = { ...p, going: true, act }; this.moving = null; this.owner.set(fk, act); } }],",
+  "effect: act => { this.pending = { ...p, going: true, act }; this.moving = null; } }],"
+ ],
+ [
+  "T2 Enter refused: it doesn't wait again",
+  "mods/ram/rift.js",
+  "if (failed !== null) { if (this.pending?.act === act) this.pending = p; return; }",
+  "if (failed !== null) { return; }"
+ ],
+ [
+  "T2 Enter: code going in cleared as soon as it's answered (not read back)",
+  "mods/ram/rift.js",
+  "        this.noteMine(act.out.root ?? p.root, act.out.files, p.from, p.machine);",
+  "        this.noteMine(act.out.root ?? p.root, act.out.files, p.from, p.machine); if (this.pending?.act === act) this.pending = null;"
+ ],
+ [
+  "T2 Enter: the file's read leaves the code going in",
+  "mods/ram/rift.js",
+  "if (out && this.pending?.going && this.pending.key === e.key && this.pending.act?.done !== null && this.pending.act.done < at) {",
+  "if (false) {"
+ ],
+ [
+  "T2 Enter: going in still takes keys (held)",
+  "mods/ram/rift.js",
+  "waits() { return Boolean((this.pending && !this.pending.going) || (this.change && !this.change.going)); }",
+  "waits() { return Boolean(this.pending || this.change); }"
+ ],
+ [
+  "T2 keepChange: not shown going in at once",
+  "mods/ram/rift.js",
+  "effect: act => { this.change = { ...c, going: true, act }; for (const fk of fks) this.owner.set(fk, act); } }],",
+  "effect: act => { for (const fk of fks) this.owner.set(fk, act); } }],"
+ ],
+ [
+  "T2 keepChange: who shows the change not noted",
+  "mods/ram/rift.js",
+  "effect: act => { this.change = { ...c, going: true, act }; for (const fk of fks) this.owner.set(fk, act); } }],",
+  "effect: act => { this.change = { ...c, going: true, act }; } }],"
+ ],
+ [
+  "T2 keepChange refused: it doesn't wait again",
+  "mods/ram/rift.js",
+  "if (failed !== null) { if (this.change?.act === act) this.change = c; return; }",
+  "if (failed !== null) { return; }"
+ ],
+ [
+  "T2 p: no READING row",
+  "mods/ram/rift.js",
+  "if (this.incoming) rows.push({ kind: \"incoming\", id: \"ri:head\", h: FILE_ROW, what: this.incoming.what });",
+  ""
+ ],
+ [
+  "T2 p: the footer doesn't say it's reading",
+  "mods/ram/rift.js",
+  "    else if (this.incoming) {\n      text = this.incoming.what",
+  "    else if (false) {\n      text = this.incoming.what"
+ ],
+ [
+  "T2 p: arriving() shows nothing",
+  "mods/ram/rift.js",
+  "const on = this.incoming = { what, n: ++this.clock };",
+  "const on = { what, n: ++this.clock };"
+ ],
+ [
+  "T2 p: the READING row stays after the answer",
+  "mods/ram/rift.js",
+  "if (on && this.incoming === on) { this.incoming = null; cx?.notify?.(); }",
+  ""
+ ],
+ [
+  "T2 p: the list isn't built again for what's arriving",
+  "mods/ram/rift.js",
+  "p?.going, this.incoming];",
+  "p?.going];"
+ ],
+ [
+  "T2 p: the list isn't built again for a change going in (neither the change nor its going)",
+  "mods/ram/rift.js",
+  "c, c?.note, c?.notes, c?.files, c?.ticked, c?.off, c?.going, s, s?.items,",
+  "c?.note, c?.notes, c?.files, c?.ticked, c?.off, s, s?.items,"
+ ],
+ [
+  "T2 p: the list isn't built again for code going in (neither the code nor its going)",
+  "mods/ram/rift.js",
+  "p, p?.key, p?.lost, p?.mode, p?.at, p?.ranges, p?.lines, p?.lines?.length, p?.going, this.incoming];",
+  "p?.key, p?.lost, p?.mode, p?.at, p?.ranges, p?.lines, p?.lines?.length, this.incoming];"
+ ],
+ [
+  "T2 b: the kept view never comes back at once",
+  "mods/ram/rift.js",
+  "if (kept?.spaces?.length && this.keptFits(kept, heads)) {",
+  "if (false) {"
+ ],
+ [
+  "T2 b: a view not seen shows the view before's files",
+  "mods/ram/rift.js",
+  "      this.comeBack = kept;\n      this.spaces = [];\n      this.roots = [];",
+  "      this.comeBack = kept;"
+ ],
+ [
+  "T2 b: show comes back at once after a commit",
+  "mods/ram/rift.js",
+  "return kept.roots.every(r => !r.repo || (heads.has(rootKeyOf(r)) && heads.get(rootKeyOf(r)) === r.repo.head));",
+  "return true;"
+ ],
+ [
+  "T2 b: kept view fits other folders",
+  "mods/ram/rift.js",
+  "if (!p || (p.machine ?? null) !== (x.machine ?? null) || !sameList(p.folders, x.folders)) return false;",
+  "if (!p) return false;"
+ ],
+ [
+  "T2 b: kept view fits other spaces",
+  "mods/ram/rift.js",
+  "    if (now.length !== kept.spaces.length) return false;\n",
+  ""
+ ],
+ [
+  "T2 b: a kept view brought back not read again",
+  "mods/ram/rift.js",
+  "      this.load(cx, \"source\");\n      for (const e of kept.open) if (this.opened.get(e.key) === e) this.loadEntry(e, cx);",
+  "      this.load(cx, \"source\");"
+ ],
+ [
+  "T2 b: what a show view brought back for other commits stays",
+  "mods/ram/rift.js",
+  "if (was.commits !== this.commitsShown()) { for (const k of was.keys) this.closeEntry(k, cx); this.settle(cx); }",
+  ""
+ ],
+ [
+  "T2 b: the cursor not put back with the view",
+  "mods/ram/rift.js",
+  "      if (kept.at) this.atId = kept.at;\n",
+  ""
+ ],
+ [
+  "draw: going lines not struck",
+  "mods/ram/rift.js",
+  ".when(struck, el => el.line_through())",
+  ""
+ ],
+ [
+  "draw: going lines not dimmed",
+  "mods/ram/rift.js",
+  ".when(going, el => el.opacity(GOING_TEXT))\n",
+  "\n"
+ ],
+ [
+  "draw: going lines' pieces not told they're struck",
+  "mods/ram/rift.js",
+  ".children(pieceEls(row, going))));",
+  ".children(pieceEls(row))));"
+ ],
+ [
+  "draw: a going file's name not struck nor dimmed",
+  "mods/ram/rift.js",
+  ".when(going, el => el.opacity(GOING_TEXT).line_through())",
+  ""
+ ],
+ [
+  "draw: no ↶ on a file being put back",
+  "mods/ram/rift.js",
+  "      .when(back, el => el.child(div().id(`rift-back-${r.id}`).flex_none().text_size(10.5 * U).text_color(CYAN).child(redo ? \"\\u21b7\" : \"\\u21b6\")))\n",
+  ""
+ ],
+ [
+  "draw: a going line's hint says nothing of it",
+  "mods/ram/rift.js",
+  "const state = changed(line) && !waiting ? (going ? \", going: Rift is throwing it away\" : ok ?",
+  "const state = changed(line) && !waiting ? (ok ?"
+ ],
+ [
+  "draw: a going file's hint says nothing of it",
+  "mods/ram/rift.js",
+  "+ `${going ? \", going: Rift is throwing it away\" : redo ? \", being done again\" : back ? \", being put back as it was\" : \"\"}`",
+  ""
+ ],
+ [
+  "draw: GOING IN not said",
+  "mods/ram/rift.js",
+  ".child(going ? \"GOING IN\" : bad ? \"WON'T FIT\" : \"WAITING\"))",
+  ".child(bad ? \"WON'T FIT\" : \"WAITING\"))"
+ ],
+ [
+  "draw: going in, its keep button still on",
+  "mods/ram/rift.js",
+  "\"enter\", cx => this.keep(cx), GREEN, bad || going))",
+  "\"enter\", cx => this.keep(cx), GREEN, bad))"
+ ],
+ [
+  "draw: the READING row says it's reading a change for file:line text",
+  "mods/ram/rift.js",
+  "const text = r.what === \"places\" ? \"Finding the places it names\\u2026\" : \"Reading the change\\u2026\";",
+  "const text = \"Reading the change\\u2026\";"
+ ],
+ [
+  "T3 load: an old scan puts back a root a change of Rift's shows",
+  "mods/ram/rift.js",
+  "chosen.set(key, same && this.guarded(rk, null, at) ? was : this.rootAs(same ? was : null, root, machine, src, changed, stale));",
+  "chosen.set(key, this.rootAs(same ? was : null, root, machine, src, changed, stale));"
+ ],
+ [
+  "T3 rootAs: a root that says the same is a new object",
+  "mods/ram/rift.js",
+  "    if (was && this.raw.get(was) === text) return was;\n",
+  ""
+ ],
+ [
+  "T3 rootAs: a file that says the same is a new object",
+  "mods/ram/rift.js",
+  "if (same >= 0) return prev.get(f.path).splice(same, 1)[0];",
+  "if (same >= 0) prev.get(f.path).splice(same, 1);"
+ ],
+ [
+  "T3 rootAs: a changed entry's diff not read again (stale)",
+  "mods/ram/rift.js",
+  "      if ((prev.get(f.path) ?? []).some(p => this.raw.has(p))) stale.add(fk);\n",
+  ""
+ ],
+ [
+  "T3 rootAs: the index not compared (staged elsewhere unseen)",
+  "mods/ram/rift.js",
+  "const t = JSON.stringify(f), same =",
+  "const t = JSON.stringify({ ...f, index: undefined }), same ="
+ ],
+ [
+  "T3 rootAs: a file gone not named changed",
+  "mods/ram/rift.js",
+  "    for (const [path, left] of prev) if (left.length) changed.add(fkOf(machine, topOf(was), path));\n",
+  ""
+ ],
+ [
+  "T3 load: stale diffs read again though being read since",
+  "mods/ram/rift.js",
+  "if (stale.has(this.entryFk(e)) && (e.readAt ?? 0) < at && !e.loading) this.loadEntry(e, cx);",
+  "if (stale.has(this.entryFk(e)) && !e.loading) this.loadEntry(e, cx);"
+ ],
+ [
+  "T3 load: stale diffs never read again",
+  "mods/ram/rift.js",
+  "if (stale.has(this.entryFk(e)) && (e.readAt ?? 0) < at && !e.loading) this.loadEntry(e, cx);",
+  ""
+ ],
+ [
+  "T3 load: the drag's patches of changed files kept",
+  "mods/ram/rift.js",
+  "      else for (const k of Object.keys(this.patches)) if (changed.has(k.slice(k.indexOf(\"\\u0001\") + 1))) delete this.patches[k];\n",
+  ""
+ ],
+ [
+  "T3 loadEntry: a diff that says the same is a new object",
+  "mods/ram/rift.js",
+  "const same = Boolean(out && prev && this.raw.get(prev) === raw);",
+  "const same = false;"
+ ],
+ [
+  "T3 loadEntry: a guarded read is used anyway",
+  "mods/ram/rift.js",
+  "      if (this.guarded(null, fk, at)) { cx.notify(); return; }\n",
+  ""
+ ],
+ [
+  "T3 gitPlan: what git.js's look says moved never counts (seenAll always)",
+  "mods/ram/rift.js",
+  "const seenAll = this.gitSeen !== undefined && this.gitMark() === this.gitSeen;",
+  "const seenAll = true;"
+ ],
+ [
+  "T3 gitPlan: a repository seen first not read whole",
+  "mods/ram/rift.js",
+  "          if (this.loadedAt) want(rk, { all: true });\n",
+  ""
+ ],
+ [
+  "T3 gitPlan: HEAD moved reads only what the paths say",
+  "mods/ram/rift.js",
+  "if (log.all || log.head) want(rk, { all: true });",
+  "if (log.all) want(rk, { all: true });"
+ ],
+ [
+  "T3 gitPlan: the log's paths not read",
+  "mods/ram/rift.js",
+  "else want(rk, { index: log.index || log.remote, paths: log.paths });",
+  "else want(rk, { index: log.index || log.remote, paths: new Set() });"
+ ],
+ [
+  "T3 gitPlan: a change the watch never saw reads only the scan",
+  "mods/ram/rift.js",
+  "if (moved && (g.logN ?? 0) === (was.logN ?? 0) && !git.wholeAfter?.(g.repo, g.logN ?? 0)) want(rk, { all: true });",
+  ""
+ ],
+ [
+  "T3 gitPlan: the log's place not moved on (read again every tick)",
+  "mods/ram/rift.js",
+  "        if (log.last > seen) {\n          this.logSeen.set(g.repo, log.last);",
+  "        if (log.last > seen) {"
+ ],
+ [
+  "T3 gitPlan: a polled repository read by its log",
+  "mods/ram/rift.js",
+  "if (p.machine || git.unwatchable?.has(g.top) || !git.since) {",
+  "if (p.machine || !git.since) {"
+ ],
+ [
+  "T3 gitPlan: other spaces shown read nothing",
+  "mods/ram/rift.js",
+  "let all = !seenAll && this.gitIds !== undefined && ids !== this.gitIds;",
+  "let all = false;"
+ ],
+ [
+  "T3 reread: every open diff of the repository read for a path",
+  "mods/ram/rift.js",
+  "if (!x || !(x.all || covers(x.paths, e.path))) continue;",
+  "if (!x) continue;"
+ ],
+ [
+  "T3 reread: a repository read whole reads only its scan",
+  "mods/ram/rift.js",
+  "if (!x || !(x.all || covers(x.paths, e.path))) continue;",
+  "if (!x || !covers(x.paths, e.path)) continue;"
+ ],
+ [
+  "T3 reread: the diffs asked before the scan (read twice when the diff is quicker)",
+  "mods/ram/rift.js",
+  "    this.load(cx, \"git\", true);\n    for (const e of this.opened.values()) {\n      const x = plan.get(rkOf(e.machine, e.top ?? e.root));\n      if (!x || !(x.all || covers(x.paths, e.path))) continue;\n      for (const k of Object.keys(this.patches)) if (k.endsWith(`\\u0001${this.entryFk(e)}`)) delete this.patches[k];\n      this.loadEntry(e, cx);\n    }\n  }",
+  "    for (const e of this.opened.values()) {\n      const x = plan.get(rkOf(e.machine, e.top ?? e.root));\n      if (!x || !(x.all || covers(x.paths, e.path))) continue;\n      for (const k of Object.keys(this.patches)) if (k.endsWith(`\\u0001${this.entryFk(e)}`)) delete this.patches[k];\n      this.loadEntry(e, cx);\n    }\n    this.load(cx, \"git\", true);\n  }"
+ ],
+ [
+  "T3 gitPlan: the log not moved on (each tick reads it again)",
+  "mods/ram/rift.js",
+  "if (log.last > seen) {\n          this.logSeen.set(g.repo, log.last);\n",
+  "if (log.last > seen) {\n"
+ ],
+ [
+  "T3 covers: a folder doesn't cover the files in it",
+  "mods/ram/rift.js",
+  "[...paths].some(p => p === \"\" || path === p || path.startsWith(`${p}/`))",
+  "[...paths].some(p => p === \"\" || path === p)"
+ ],
+ [
+  "T3 covers: a path covers files that only start with it",
+  "mods/ram/rift.js",
+  "path.startsWith(`${p}/`))",
+  "path.startsWith(p))"
+ ],
+ [
+  "T3 readPatches: a file whose diff is being read asked again",
+  "mods/ram/rift.js",
+  "const want = files.filter(r => !this.patchOf(r) && !this.opened.get(r.id)?.loading);",
+  "const want = files.filter(r => !this.patchOf(r));"
+ ],
+ [
+  "git.js: the index's lock counts as git's own (head)",
+  "mods/ram/git.js",
+  "if (/^(worktrees\\/[^/]+\\/)?index(\\.lock)?$/.test(inGit)) item.index = true;",
+  "if (/^(worktrees\\/[^/]+\\/)?index$/.test(inGit)) item.index = true;"
+ ],
+ [
+  "git.js: a fetch counts as HEAD",
+  "mods/ram/git.js",
+  "        else if (/^(FETCH_HEAD|refs\\/remotes)(\\/|$)/.test(inGit)) item.remote = true;\n",
+  ""
+ ],
+ [
+  "git.js: the index counts as HEAD",
+  "mods/ram/git.js",
+  "if (/^(worktrees\\/[^/]+\\/)?index(\\.lock)?$/.test(inGit)) item.index = true;\n        else if",
+  "if (false) item.index = true;\n        else if"
+ ],
+ [
+  "git.js: git's own files count as nothing",
+  "mods/ram/git.js",
+  "        else item.head = true;\n        look = true;",
+  "        look = true;"
+ ],
+ [
+  "git.js: the folder itself not logged as everything",
+  "mods/ram/git.js",
+  "{ look = files = item.all = true; continue; }",
+  "{ look = files = true; continue; }"
+ ],
+ [
+  "git.js: .gitattributes doesn't count as HEAD",
+  "mods/ram/git.js",
+  "{ look = files = true; item.head = true; continue; }",
+  "{ look = files = true; continue; }"
+ ],
+ [
+  "git.js: a known path not logged",
+  "mods/ram/git.js",
+  "if (ign.known(rel)) { look = files = true; item.paths.push(rel); continue; }",
+  "if (ign.known(rel)) { look = files = true; continue; }"
+ ],
+ [
+  "git.js: .gitignore's own path not logged",
+  "mods/ram/git.js",
+  "{ relearn = true; look = files = true; item.paths.push(rel); continue; }",
+  "{ relearn = true; look = files = true; continue; }"
+ ],
+ [
+  "git.js: unknown paths of a batch that counts not logged",
+  "mods/ram/git.js",
+  "    if (files) item.paths.push(...unknown);\n",
+  ""
+ ],
+ [
+  "git.js: the paths git doesn't ignore not logged",
+  "mods/ram/git.js",
+  "      if (count.length) this.mark(repo, true, { paths: count }, w.at);",
+  "      if (count.length) this.mark(repo, true, null, w.at);"
+ ],
+ [
+  "git.js: a watch let go or started again not logged as everything",
+  "mods/ram/git.js",
+  "if (reload) this.mark(info.repo, true, { all: true }, Date.now(), !elsewhere);",
+  "if (reload) this.mark(info.repo, true, null, Date.now(), !elsewhere);"
+ ],
+ [
+  "git.js: no bound on the log",
+  "mods/ram/git.js",
+  "      if (log.items.length > LOG) log.dropped = log.items.splice(0, log.items.length - LOG).at(-1).n;\n",
+  ""
+ ],
+ [
+  "git.js: since() doesn't say what was dropped",
+  "mods/ram/git.js",
+  "    if (n < log.dropped) out.all = true;\n",
+  ""
+ ],
+ [
+  "git.js: since() takes the batch it was given again",
+  "mods/ram/git.js",
+  "      if (x.n <= n) continue;",
+  "      if (x.n < n) continue;"
+ ],
+ [
+  "git.js: since() says the last it was given",
+  "mods/ram/git.js",
+  "      out.last = x.n;\n",
+  ""
+ ],
+ [
+  "git.js: since() drops the paths",
+  "mods/ram/git.js",
+  "      for (const p of x.paths) out.paths.add(p);\n",
+  ""
+ ],
+ [
+  "git.js: since() drops HEAD",
+  "mods/ram/git.js",
+  "out.all ||= x.all; out.head ||= x.head;",
+  "out.all ||= x.all;"
+ ],
+ [
+  "git.js: check() doesn't say where the log was",
+  "mods/ram/git.js",
+  "info.logN = this.loggedAt(info.repo, at);",
+  "info.logN = 0;"
+ ],
+ [
+  "git.js: logged() always 0",
+  "mods/ram/git.js",
+  "logged(repo) { return this.log[repo]?.items.at(-1)?.n ?? 0; }",
+  "logged(repo) { return 0; }"
+ ],
+ [
+  "T3 gitPlan: other folders of the spaces shown read nothing",
+  "mods/ram/rift.js",
+  "const ids = places.map(p => [p.s.id, p.machine ?? \"\", ...p.folders].join(\"\\u0000\")).join(\",\");",
+  "const ids = places.map(p => p.s.id).join(\",\");"
+ ],
+ [
+  "T3 hide: a diff whose read was dropped isn't read again when shown",
+  "mods/ram/rift.js",
+  "for (const e of this.opened.values()) if (!e.loading && (e.again || (!e.diff && !e.failed))) this.loadEntry(e, cx);",
+  "for (const e of this.opened.values()) if (!e.loading && !e.diff && !e.failed) this.loadEntry(e, cx);"
+ ],
+ [
+  "T3 hide: a diff being read again isn't marked to read again",
+  "mods/ram/rift.js",
+  "for (const e of this.opened.values()) { if (e.loading) e.again = true; e.seq++; e.loading = false; }",
+  "for (const e of this.opened.values()) { e.seq++; e.loading = false; }"
+ ],
+ [
+  "T3 loadEntry: the mark to read again never cleared (read again at every render)",
+  "mods/ram/rift.js",
+  "const seq = ++e.seq;\n    e.again = false;",
+  "const seq = ++e.seq;"
+ ],
+ [
+  "T3 render: shown again after a dropped read, what git says now counts as seen",
+  "mods/ram/rift.js",
+  "if (!this.loadedAt && !this.loading) this.load(cx, \"first\");",
+  "if (!this.loadedAt && !this.loading) { this.gitSeen = this.gitMark(); this.load(cx, \"first\"); }"
+ ],
+ [
+  "T2 b: the view before's scan under way lands as this view's list",
+  "mods/ram/rift.js",
+  "    if (this.loading) { this.seq++; this.loading = false; }\n    this.want = null;\n    this.wantKeep = null;\n",
+  ""
+ ],
+ [
+  "git.js: since() drops the index",
+  "mods/ram/git.js",
+  "out.index ||= x.index; out.remote ||= x.remote;",
+  "out.remote ||= x.remote;"
+ ]
+]

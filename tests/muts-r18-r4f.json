@@ -1,0 +1,254 @@
+[
+ [
+  "r4f-0 a comment only (must survive)",
+  "mods/ram/comet.js",
+  "// The last item (cometItems()): Close every comet, its tip what it does now (E: P.EVERY).",
+  "// The last item (cometItems()): Close every comet, its tip what it does then (E: P.EVERY)."
+ ],
+ [
+  "r4f-1 the credits' title RAM again",
+  "mods/ram/credits.js",
+  ".text_color(CYAN).child(STRIP_NAME))",
+  ".text_color(CYAN).child(\"RAM\"))"
+ ],
+ [
+  "r4f-2 the settings window's corner RAM again",
+  "mods/ram/settings.js",
+  ".text_size(10.5 * U).text_color(t.dim).child(\"CATALYST\")))",
+  ".text_size(10.5 * U).text_color(t.dim).child(\"RAM\")))"
+ ],
+ [
+  "r4f-3 the key list's group RAM again",
+  "mods/ram/keys.js",
+  "  [\"CATALYST\", a => /^ram\\./.test(a)",
+  "  [\"RAM\", a => /^ram\\./.test(a)"
+ ],
+ [
+  "r4f-4 the ^b bar's group RAM again",
+  "mods/prefix/main.js",
+  "  [\"CATALYST\", /^ram\\./],",
+  "  [\"RAM\", /^ram\\./],"
+ ],
+ [
+  "r4f-5 git too old for RAM",
+  "mods/ram/git.js",
+  "'s git is too old for CATALYST`",
+  "'s git is too old for RAM`"
+ ],
+ [
+  "r4f-6 rift older than RAM (the find line)",
+  "mods/ram/rift.js",
+  "(f.failed.old ? \"rift is older than CATALYST\" :",
+  "(f.failed.old ? \"rift is older than RAM\" :"
+ ],
+ [
+  "r4f-7 the clipboard: RAM edits and drags",
+  "mods/ram/main.js",
+  "body: `CATALYST edits and drags up to ${CLIP_MAX} characters.`",
+  "body: `RAM edits and drags up to ${CLIP_MAX} characters.`"
+ ],
+ [
+  "r4f-8 the gauge: RAM only shows it",
+  "mods/ram/usage.js",
+  "in one of your terminals: CATALYST only shows it (",
+  "in one of your terminals: RAM only shows it ("
+ ],
+ [
+  "r4f-9 comet-core's odd answer: a way RAM doesn't read (the strip's)",
+  "mods/ram/comet.js",
+  "\"it answered in a way CATALYST doesn't read\"",
+  "\"it answered in a way RAM doesn't read\""
+ ],
+ [
+  "r4f-10 Files' own keys under RAM again",
+  "mods/ram/filekeys.js",
+  "\"a terminal here\", \"CATALYST\"]",
+  "\"a terminal here\", \"RAM\"]"
+ ],
+ [
+  "r4f-11 a job's error names RAM",
+  "mods/ram/main.js",
+  "throw new Error(`CATALYST's ${name} job",
+  "throw new Error(`RAM's ${name} job"
+ ],
+ [
+  "r4f-12 Behavior: Where RAM takes you",
+  "mods/ram/settings.js",
+  "about: \"Where CATALYST takes you, and when.\"",
+  "about: \"Where RAM takes you, and when.\""
+ ],
+ [
+  "r4f-13 ram-menu says RAM (the scan reads every mod)",
+  "mods/ram-menu/main.js",
+  "{ label: \"Paste\", icon: \"mods/ram-menu/paste.svg\"",
+  "{ label: \"Paste in RAM\", icon: \"mods/ram-menu/paste.svg\""
+ ],
+ [
+  "r4f-14 ram-toast says RAM (the scan reads every mod)",
+  "mods/ram-toast/main.js",
+  ".child(\"Click to read it all\")))",
+  ".child(\"Click to read it all in RAM\")))"
+ ],
+ [
+  "r4f-15 the Settings button's hint: RAM's settings",
+  "mods/ram/main.js",
+  "\\u21e7-click: CATALYST's settings (each view's",
+  "\\u21e7-click: RAM's settings (each view's"
+ ],
+ [
+  "r4f-16 the pane.go words: in RAM",
+  "mods/ram/keys.js",
+  "\"the pane to the left (in CATALYST: the side column)\"",
+  "\"the pane to the left (in RAM: the side column)\""
+ ],
+ [
+  "r4f-20 Dock records the mark again",
+  "mods/ram/main.js",
+  "    setShared(COMET_PANES, { ...this.cometPanes().kept, [d.token]: { pane: made.pane, beside: d.beside } });",
+  "    setShared(COMET_PANES, { ...this.cometPanes().kept, [d.token]: { pane: made.pane, beside: d.beside, point: markOf(shared(COMET_MARK))?.space } });"
+ ],
+ [
+  "r4f-22 Dock's tip: the space marked (re-aimed DOCK-2C2: the line changed, the same intent)",
+  "mods/ram/comet.js",
+  "as a pane: ${empty} (Herdr's pane dots",
+  "as a pane: it shows the space marked (Herdr's pane dots"
+ ],
+ [
+  "r4f-30 the drawing's CATALYST not bold",
+  "layouts/ram.svg",
+  "fill=\"#ffb547\" font-weight=\"bold\">CATALYST</text>",
+  "fill=\"#ffb547\">CATALYST</text>"
+ ],
+ [
+  "r4f-31 the drawing's number in amber",
+  "layouts/ram.svg",
+  "fill=\"#6fe3d3\" font-size=\"3.5\">0x02</text>",
+  "fill=\"#ffb547\" font-size=\"3.5\">0x02</text>"
+ ],
+ [
+  "r4f-32 the drawing's number not the space it lights",
+  "layouts/ram.svg",
+  "fill=\"#6fe3d3\" font-size=\"3.5\">0x02</text>",
+  "fill=\"#6fe3d3\" font-size=\"3.5\">0x01</text>"
+ ],
+ [
+  "r4f-33 the drawing's first tab under the number",
+  "layouts/ram.svg",
+  "<rect x=\"41.5\" y=\"9\" width=\"34\"",
+  "<rect x=\"34\" y=\"9\" width=\"34\""
+ ],
+ [
+  "r4f-40 the item never off",
+  "mods/ram/comet.js",
+  "line: true, off: !what.length,",
+  "line: true, off: false,"
+ ],
+ [
+  "r4f-41 no parting line above it",
+  "mods/ram/comet.js",
+  "line: true, off: !what.length,",
+  "line: false, off: !what.length,"
+ ],
+ [
+  "r4f-42 its tip doesn't say what stays (re-aimed comet's TRACK-2Cg: its line changed in eecde83; again by comet's FIX-2Ce)",
+  "mods/ram/comet.js",
+  "  const kept = stay ? ` \\u00b7 ${count(stay, \"space\")} watched all the time stay${stay === 1 ? \"s\" : \"\"} (Settings \\u203a Monitor)` : \"\",\n",
+  "  const kept = \"\",\n"
+ ],
+ [
+  "r4f-43 the lone pane closed too",
+  "mods/ram/main.js",
+  "      if (this.cometAlone(live.get(e.pane), live, going)) left[token] = unpointed(e);",
+  "      if (false) left[token] = unpointed(e);"
+ ],
+ [
+  "r4f-45 a pane no record names left open",
+  "mods/ram/main.js",
+  "    for (const p of live.values()) if (p.mod === MONITOR && !named.has(p.pane) && !going.has(p.pane) && !this.cometAlone(p, live, going)) {",
+  "    for (const p of live.values()) if (false) {"
+ ],
+ [
+  "r4f-46 the mark kept",
+  "mods/ram/main.js",
+  "    if (shared(COMET_MARK) != null) setShared(COMET_MARK, null);\n    if (shared(COMET_TRACK) != null)",
+  "    if (shared(COMET_TRACK) != null)"
+ ],
+ [
+  "r4f-47 the tracking kept (re-aimed TRACK-2C: its line changed)",
+  "mods/ram/main.js",
+  "    if (shared(COMET_TRACK) != null) setShared(COMET_TRACK, null);\n    // ((Comet's part TRACK-2Cb) And what narrows each space's comet view",
+  "    // ((Comet's part TRACK-2Cb) And what narrows each space's comet view"
+ ],
+ [
+  "r4f-48 the spaces watched all the time closed too",
+  "mods/ram/main.js",
+  "...(mark ? [mark] : [])])].filter(id => !always.has(id));",
+  "...(mark ? [mark] : [])])].filter(id => true);"
+ ],
+ [
+  "r4f-49 the mark's space not asked",
+  "mods/ram/main.js",
+  "...(mark ? [mark] : [])])].filter(id => !always.has(id));",
+  "...[]])].filter(id => !always.has(id));"
+ ],
+ [
+  "r4f-50 a refusal not said (re-aimed comet's FIX-2Ca: its line changed; again by comet's FIX-2Ce)",
+  "mods/ram/main.js",
+  "    if (!failed.length) return;\n    // ((Comet's part FIX-2Ca, item 1) Init by its name.) ((Comet's part FIX-2Ce",
+  "    return;\n    // ((Comet's part FIX-2Ca, item 1) Init by its name.) ((Comet's part FIX-2Ce"
+ ],
+ [
+  "r4f-51 a gone space (no_space) said as a failure",
+  "mods/ram/main.js",
+  "      else if (got?.code === \"no_space\") {\n        const list = openSpaces(shared(COMET_OPEN));\n        if (list.some(s => s.id === id))",
+  "      else if (got?.code === \"no_space!\") {\n        const list = openSpaces(shared(COMET_OPEN));\n        if (list.some(s => s.id === id))"
+ ],
+ [
+  "r4f-52 no engine said as a failure",
+  "mods/ram/main.js",
+  "      else if (got?.code !== \"no_engine\" && got?.code !== \"bad_args\") failed.push(",
+  "      else if (got?.code !== \"bad_args\") failed.push("
+ ],
+ [
+  "r4f-53 comet.open not written from the answers",
+  "mods/ram/main.js",
+  "      if (got?.spaces) { if (openKey(got.spaces) !== openKey(openSpaces(shared(COMET_OPEN)))) setShared(COMET_OPEN, { at: Date.now(), spaces: got.spaces }); }\n      else if (got?.code === \"no_space\") {",
+  "      if (got?.spaces) { }\n      else if (got?.code === \"no_space\") {"
+ ],
+ [
+  "r4f-54 the strip ignores the pick",
+  "mods/ram/main.js",
+  "      else if (req.action === \"closeall\") this.cometMark(\"closeall\", null, cx);\n",
+  ""
+ ],
+ [
+  "r4f-56 the menu without what's open (re-aimed DOCK-2C2: the line changed, the same intent) (re-aimed by ALERT-2C)",
+  "mods/ram/main.js",
+  "    openCometMenu(st.mark, { ...m, at: m.at ?? at ?? null }, every, dock);",
+  "    openCometMenu(st.mark, { ...m, at: m.at ?? at ?? null });"
+ ],
+ [
+  "r4f-57 counts never singular",
+  "mods/ram/comet.js",
+  "const count = (n, one) => `${n} ${one}${n === 1 ? \"\" : \"s\"}`;",
+  "const count = (n, one) => `${n} ${one}s`;"
+ ],
+ [
+  "r4f-58 one note a space (the names not together)",
+  "mods/ram/main.js",
+  "    notify({ title: `Comet couldn't stop recording ${failed.map(([id]) => name(id)).join(\", \")}`,",
+  "    notify({ title: `Comet couldn't stop recording ${name(failed[0][0])}`,"
+ ],
+ [
+  "r4f-59 the mark's queue skips it",
+  "mods/ram/main.js",
+  "          if (action === \"closeall\") { await this.cometCloseAll(); cx.notify(); continue; }",
+  "          if (action === \"closeall\") { cx.notify(); continue; }"
+ ],
+ [
+  "r4f-70 the HEAP drag's hint without comet panes",
+  "mods/ram/main.js",
+  "let go on comet's icon in the strip, or on a comet pane, to track it in comet",
+  "let go on comet's icon in the strip to track it in comet"
+ ]
+]

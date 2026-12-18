@@ -1,0 +1,308 @@
+[
+ [
+  "D1 halves: each as tall as what it holds (not half each)",
+  "mods/ram/halves.js",
+  "const el = v_flex().id(id).flex_1().min_h(0).overflow_scroll().children(kids);",
+  "const el = v_flex().id(id).flex_none().min_h(0).overflow_scroll().children(kids);"
+ ],
+ [
+  "D2 halves: the divider 4 * U",
+  "mods/ram/halves.js",
+  "export const DIVIDER_H = 6 * U;",
+  "export const DIVIDER_H = 4 * U;"
+ ],
+ [
+  "D3 halves: HEAP's rows at its top (nothing takes the room they leave)",
+  "mods/ram/halves.js",
+  "const kids = bottom ? [div().flex_1().min_h(0)] : [];",
+  "const kids = [];"
+ ],
+ [
+  "D4 halves: every draw brings the pointer's row into view",
+  "mods/ram/halves.js",
+  "else if (target !== state.seen) { state.seen = target; reveal = indexOf(target); }",
+  "else { state.seen = target; reveal = indexOf(target); }"
+ ],
+ [
+  "D5 halves: another space's heap keeps the old place (scope ignored)",
+  "mods/ram/halves.js",
+  "if (scope !== state.scope) {",
+  "if (false) {"
+ ],
+ [
+  "D6 halves: the keyboard's ask ignored",
+  "mods/ram/halves.js",
+  "if (state.ask !== null) { const i = indexOf(state.ask); if (i >= 0) reveal = i; state.ask = null; }",
+  "if (state.ask !== null) { state.ask = null; }"
+ ],
+ [
+  "D7 halves: the keyboard's ask kept (asked again every draw)",
+  "mods/ram/halves.js",
+  "if (i >= 0) reveal = i; state.ask = null; }",
+  "if (i >= 0) reveal = i; }"
+ ],
+ [
+  "D8 halves: no pin (where it lands isn't drawn)",
+  "mods/ram/halves.js",
+  "    if (reveal >= 0) { state.pin = { key: items[reveal].key, until: now + PIN_MS }; h.scroll_to_item(first + reveal); }\n",
+  "    if (reveal >= 0) h.scroll_to_item(first + reveal);\n"
+ ],
+ [
+  "D9 halves: the pin kept for good",
+  "mods/ram/halves.js",
+  "if (state.pin && state.pin.until > now) {",
+  "if (state.pin) {"
+ ],
+ [
+  "D10 halves: no rows past the edges (BUFFER 0)",
+  "mods/ram/halves.js",
+  "export const BUFFER = 2;",
+  "export const BUFFER = 0;"
+ ],
+ [
+  "D11 halves: always lands with the row on top",
+  "mods/ram/halves.js",
+  "views.push(clamp(b - t > room || t < y ? t : b > y + room ? b - room : y, 0, max));",
+  "views.push(clamp(t, 0, max));"
+ ],
+ [
+  "D12 halves: every row drawn however long",
+  "mods/ram/halves.js",
+  "const windowed = ranges.length > 1 || ranges[0][0] > 0 || ranges[0][1] < total;",
+  "const windowed = false;"
+ ],
+ [
+  "D13 halves: the rows not drawn as one box (their places shift)",
+  "mods/ram/halves.js",
+  "      kids.push(div().h(it.hs ? hs[i] : it.h).flex_none());",
+  "      if (!kids.at(-1)?.spacer) { const box = div().h(it.hs ? hs[i] : it.h).flex_none(); box.spacer = true; kids.push(box); }"
+ ],
+ [
+  "D14 halves: rows not drawn aren't the keyboard's",
+  "mods/ram/halves.js",
+  "      if (it.kb && view?.kbList) view.kbList.push({ id: it.kb.id, ...it.kb.act });\n",
+  ""
+ ],
+ [
+  "D15 halves: the wheel goes only by where Herdr has it",
+  "mods/ram/halves.js",
+  "if (!shown(was) || !shown(was + dy)) cx.notify();",
+  "if (!shown(was)) cx.notify();"
+ ],
+ [
+  "D16 halves: the wheel's step not over the zoom",
+  "mods/ram/halves.js",
+  "dy = -(Number(e?.delta?.y) || 0) / zoom;",
+  "dy = -(Number(e?.delta?.y) || 0);"
+ ],
+ [
+  "D17 halves: where it's scrolled to never read (drawn from the top)",
+  "mods/ram/halves.js",
+  "const y = h && total > room ? clamp(offsetOf(h), 0, max) : 0, now = Date.now();",
+  "const y = 0, now = Date.now();"
+ ],
+ [
+  "D18 halves: no scroll handle (Herdr's own place, lost as it hides)",
+  "mods/ram/halves.js",
+  "  if (h) el.track_scroll(h);\n",
+  ""
+ ],
+ [
+  "D19 halves: scrolls up and down only (a sideways swipe scrolls it)",
+  "mods/ram/halves.js",
+  ".overflow_scroll().children(kids);",
+  ".overflow_y_scroll().children(kids);"
+ ],
+ [
+  "D20 halves: a row's place without HEAP's first part",
+  "mods/ram/halves.js",
+  "    if (reveal >= 0) { state.pin = { key: items[reveal].key, until: now + PIN_MS }; h.scroll_to_item(first + reveal); }\n",
+  "    if (reveal >= 0) { state.pin = { key: items[reveal].key, until: now + PIN_MS }; h.scroll_to_item(reveal); }\n"
+ ],
+ [
+  "D21 halves: a wheel handler on every half",
+  "mods/ram/halves.js",
+  "if (windowed) el.on_scroll_wheel((e, cx) => {",
+  "if (true) el.on_scroll_wheel((e, cx) => {"
+ ],
+ [
+  "M1 side: the halves' least as before (one stack row for both)",
+  "mods/ram/main.js",
+  "const MEMORY_MIN = 2 * SIDE_LABEL_H + DIVIDER_H + 2 * SIDE_STACK_ROW;",
+  "const MEMORY_MIN = 2 * SIDE_LABEL_H + DIVIDER_H + SIDE_STACK_ROW;"
+ ],
+ [
+  "M2 side: GIT's file names give way where they did",
+  "mods/ram/main.js",
+  "if (this.size.height - fixed(gitFiles) < 2 * SIDE_STACK_ROW) gitFiles = 0;",
+  "if (this.size.height - fixed(gitFiles) < SIDE_STACK_ROW) gitFiles = 0;"
+ ],
+ [
+  "M3 side: the halves' room counted without the divider",
+  "mods/ram/main.js",
+  "const room = Math.max(0, memoryH - 2 * SIDE_LABEL_H - DIVIDER_H) / 2, zoom = settings()?.zoom;",
+  "const room = Math.max(0, memoryH - 2 * SIDE_LABEL_H) / 2, zoom = settings()?.zoom;"
+ ],
+ [
+  "M4 side: the halves' room below the column's least",
+  "mods/ram/main.js",
+  "const memoryH = Math.max(MEMORY_MIN, this.size.height - 2 - SWITCH_H - Math.min(detailsH, detailsRoom) - KEYS_H);",
+  "const memoryH = this.size.height - 2 - SWITCH_H - Math.min(detailsH, detailsRoom) - KEYS_H;"
+ ],
+ [
+  "M5 side: STACK's half ignores navigate mode",
+  "mods/ram/main.js",
+  "const stackAt = s ? `stack-${nav && data.spaces.some(x => x.id === nav) ? nav : s.id}` : null;",
+  "const stackAt = s ? `stack-${s.id}` : null;"
+ ],
+ [
+  "M6 side: HEAP's half not the agent that needs you first",
+  "mods/ram/main.js",
+  "const heapAt = mine.find(a => a.status === \"blocked\") ?? mine[0] ?? null;",
+  "const heapAt = mine[0] ?? null;"
+ ],
+ [
+  "M7 side: another space's heap keeps the old place (no scope)",
+  "mods/ram/main.js",
+  "target: heapAt ? `heap-${heapAt.address}` : null, scope: s?.id ?? null }))",
+  "target: heapAt ? `heap-${heapAt.address}` : null }))"
+ ],
+ [
+  "M8 side: a space's row the keyboard moves onto doesn't come into view",
+  "mods/ram/main.js",
+  "scroll: () => this.stackHalf.want(`stack-${sp.id}`) } } }))",
+  "scroll: () => {} } } }))"
+ ],
+ [
+  "M9 side: an agent's row the keyboard moves onto doesn't come into view",
+  "mods/ram/main.js",
+  "scroll: () => this.heapHalf.want(`heap-${a.address}`) } } }));",
+  "scroll: () => {} } } }));"
+ ],
+ [
+  "M10 side: no space: STACK's half says nothing",
+  "mods/ram/main.js",
+  ".text_size(13 * U).text_color(t.muted).child(\"No space yet\") }];",
+  ".text_size(13 * U).text_color(t.muted).child(\"No space yet\") }].slice(1);"
+ ],
+ [
+  "M11 side: no divider",
+  "mods/ram/main.js",
+  "      .child(divider(\"ram-divider\", t, 14 * U, this.screen, zoom))\n",
+  ""
+ ],
+ [
+  "M12 sticks: STACK's half always at the BP",
+  "mods/ram/main.js",
+  "const pointed = s.floors.some(f => f.id === spTab) ? spTab : bpId;",
+  "const pointed = bpId;"
+ ],
+ [
+  "M13 sticks: HEAP's half not the agent that needs you first",
+  "mods/ram/main.js",
+  "const heapAt = pointedHeap.find(a => a.status === \"blocked\") ?? pointedHeap[0] ?? null;",
+  "const heapAt = pointedHeap[0] ?? null;"
+ ],
+ [
+  "M14 sticks: the halves' room counted without the box's border",
+  "mods/ram/main.js",
+  "const room = Math.max(0, height - PINS_H - 2 - (HEADER_H + 2 * LABELS_H + DIVIDER_H + 8 * U + BOTTOM_H)) / 2;",
+  "const room = Math.max(0, height - PINS_H - (HEADER_H + 2 * LABELS_H + DIVIDER_H + 8 * U + BOTTOM_H)) / 2;"
+ ],
+ [
+  "M15 sticks: their least height as before",
+  "mods/ram/main.js",
+  "const REGION_MIN_H = HEADER_H + 2 * LABELS_H + DIVIDER_H + 8 * U + BOTTOM_H + PINS_H + 2 * HEAP_H + 2;",
+  "const REGION_MIN_H = 110 * U;"
+ ],
+ [
+  "M16 sticks: the halves' job not on the copy's timer",
+  "mods/ram/main.js",
+  "[\"tails\", () => this.tailsJob(cx)], [\"halves\", () => this.halvesJob()]);",
+  "[\"tails\", () => this.tailsJob(cx)]);"
+ ],
+ [
+  "M17 sticks: a gone space's scroll positions kept",
+  "mods/ram/main.js",
+  "if (this.drewHalves && !this.drewHalves.has(id)) {",
+  "if (false) {"
+ ],
+ [
+  "M18 sticks: what a drawing drew kept as it goes (one cut off lets go)",
+  "mods/ram/main.js",
+  "    this.drawingHalves = new Set();\n",
+  "    this.drawingHalves = this.drewHalves = new Set();\n"
+ ],
+ [
+  "M19 sticks: no scroll positions made as the copy starts",
+  "mods/ram/main.js",
+  "      this.sticksHalves([...spaces().map(s => s.id), ...this.history.map(a => a.space)].filter(Boolean));\n",
+  ""
+ ],
+ [
+  "M20 sticks: the timer makes no scroll position",
+  "mods/ram/main.js",
+  "      for (const x of [hv.stack, hv.heap]) if (!x.handle) x.handle = ScrollHandle.new();\n",
+  ""
+ ],
+ [
+  "M21 sticks: no divider",
+  "mods/ram/main.js",
+  "      .child(divider(`region-divider-${s.id}`, t, 12 * U, i === 1 ? this.screen : null, zoom))\n",
+  ""
+ ],
+ [
+  "L1 layout: the sticks' block's least height as before",
+  "layouts/ram.json",
+  "\"min\": 190,",
+  "\"min\": 168,"
+ ],
+ [
+  "A1 main stick: the halves' room counted with the pins",
+  "mods/ram/all.js",
+  "const room = Math.max(0, height - PINS_H - 2 - (HEADER_H + STACK_H + DIVIDER_H + LABEL_H + HEAP_GAP + BOTTOM_H)) / 2;",
+  "const room = Math.max(0, height - 2 - (HEADER_H + STACK_H + DIVIDER_H + LABEL_H + HEAP_GAP + BOTTOM_H)) / 2;"
+ ],
+ [
+  "A2 main stick: the tree ignores navigate mode",
+  "mods/ram/all.js",
+  "const nav = navigating(), here = nav && data.spaces.some(x => x.id === nav) ? nav : data.spaces.find(x => x.active)?.id;",
+  "const here = data.spaces.find(x => x.active)?.id;"
+ ],
+ [
+  "A3 main stick: the tree drawn in part (its groups' rows not the keyboard's)",
+  "mods/ram/all.js",
+  "scale: v.screen?.scale, view: v, windowing,",
+  "scale: v.screen?.scale, view: v, windowing: true,"
+ ],
+ [
+  "A4 main stick: HEAP's half not the agent that needs you first",
+  "mods/ram/all.js",
+  "const at = mine.find(a => a.status === \"blocked\") ?? mine[0] ?? null;",
+  "const at = mine[0] ?? null;"
+ ],
+ [
+  "A5 main stick: an agent's row the keyboard moves onto doesn't come into view",
+  "mods/ram/all.js",
+  "scroll: () => this.heapHalf.want(`all-heap-${a.address}`) } } })) });",
+  "scroll: () => {} } } })) });"
+ ],
+ [
+  "A6 main stick: a space's row the keyboard moves onto doesn't come into view",
+  "mods/ram/all.js",
+  "      fold: count > 0 ? want => fold(want) : null, scroll: () => this.treeHalf.want(`g:${s.id}`), hint: \"show\" };",
+  "      fold: count > 0 ? want => fold(want) : null, scroll: () => {}, hint: \"show\" };"
+ ],
+ [
+  "A7 main stick: HEAP's words always (past the edge at 240)",
+  "mods/ram/all.js",
+  "const showStatus = statusW > 0 && least + 70 * U + 4 * GAP + statusW <= space;",
+  "const showStatus = statusW > 0;"
+ ],
+ [
+  "A8 main stick: no divider",
+  "mods/ram/all.js",
+  "      divider(\"ram-all-divider\", t, 12 * U, this.view.screen, settings()?.zoom),\n",
+  ""
+ ]
+]

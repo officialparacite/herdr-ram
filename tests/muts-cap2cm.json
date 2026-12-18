@@ -1,0 +1,20 @@
+[
+ [
+  "CAP2CMR-0 comment only (must survive)",
+  "mods/ram/main.js",
+  "  // nav.js lone() has it. A tab Herdr lists no pane in counts as there.)",
+  "  // nav.js lone() has it.  A tab Herdr lists no pane in counts as there.)"
+ ],
+ [
+  "CAP2CMR-1 (REV-CAP-2Ck's probe 49) cometAlone counts every tab of the space, one whose only pane is closing too: of two comet panes each alone in a tab of a two-tab space, both are closed, the second Herdr's \"Close space?\"",
+  "mods/ram/main.js",
+  "    return Boolean(s) && (s.tabs ?? []).filter(t => t.id === p.tab || !listed(t).length || listed(t).some(stays)).length === 1;",
+  "    return Boolean(s) && (s.tabs ?? []).length === 1;"
+ ],
+ [
+  "CAP2CMR-2 (CAP-2Cm) a tab Herdr lists no pane in counts as gone: a comet pane beside it, alone in its own tab, is taken for one alone in its space and never closed",
+  "mods/ram/main.js",
+  "    return Boolean(s) && (s.tabs ?? []).filter(t => t.id === p.tab || !listed(t).length || listed(t).some(stays)).length === 1;",
+  "    return Boolean(s) && (s.tabs ?? []).filter(t => t.id === p.tab || listed(t).some(stays)).length === 1;"
+ ]
+]

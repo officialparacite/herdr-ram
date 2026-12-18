@@ -18,7 +18,7 @@ import { mkdtempSync, rmSync, realpathSync, mkdirSync, writeFileSync, readFileSy
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 // The strict Herdr stub (shared with bench-render.mjs and same-picture.mjs).
-import { STUB, harness } from "./stub.mjs";
+import { STUB, harness, loader } from "./stub.mjs";
 
 // Herdr's engine has no locales: there toLocaleString() writes a number as
 // toString() does (1831, never 1,831; a probe under herdr-app check, Dec
@@ -314,13 +314,28 @@ function plainHovers() {
   return [...new Set(bad.map(o => saidIn(o).replace(/\s+/g, " ").trim().slice(0, 50) || o.kind))];
 }
 // Every PASS line: no task failed meanwhile, and every hover light follows
-// the pointer.
+// the pointer. ((Comet's part CAP-2Cg) And Herdr showed no red toast for a
+// command it refused as it ran it (stub.mjs: a second pane.close of a pane it
+// had taken out).)
 {
   const log = console.log;
   console.log = (...a) => {
     if (typeof a[0] === "string" && a[0].startsWith("PASS") && host.errors.length) {
       const errs = host.errors.splice(0).map(e => String(e?.stack ?? e).split("\n").slice(0, 4).join("\n")).join("\n---\n");
       throw new Error(`a task failed before "${a[0].slice(0, 60)}":\n${errs}`);
+    }
+    if (typeof a[0] === "string" && a[0].startsWith("PASS") && host.herdrToasts?.length) {
+      const toasts = host.herdrToasts.splice(0).map(t => `${t.title}: ${t.body}`).join("; ");
+      throw new Error(`Herdr showed its red toast before "${a[0].slice(0, 60)}": ${toasts}`);
+    }
+    // ((Comet's part CAP-2Cm) Nor its "Close space?" for a close of a comet
+    // pane (stub.mjs host.closeSpace: a pane alone in its space's only tab,
+    // once the tabs whose panes a close took out are gone): RAM's cap and
+    // Close every comet leave such a pane. (A person's own Close pane on a
+    // space's only terminal asks it, as Herdr does: the terminal menu's.)
+    if (typeof a[0] === "string" && a[0].startsWith("PASS") && host.closeSpace?.length) {
+      const asked = host.closeSpace.splice(0).filter(c => c.mod === "comet").map(c => `${c.pane} (${c.space})`).join(", ");
+      if (asked) throw new Error(`Herdr asked "Close space?" before "${a[0].slice(0, 60)}": a close of comet pane ${asked}`);
     }
     const plain = typeof a[0] === "string" && a[0].startsWith("PASS") ? plainHovers() : [];
     if (plain.length) throw new Error(`parts that light on hover without an id (their light lags) before "${a[0].slice(0, 60)}":\n  ${plain.join("\n  ")}`);
@@ -3779,6 +3794,10 @@ console.log("PASS: the search window's options: \u2325v \u2325i \u2325p \u2325u 
   const LIST = "/tmp/T/ram-search-list.AbCdEf";
   const p = { role: "search", list: LIST, cwd: "/repo/api", target: { pane: null, terminal: "shell" } };
   host.focused = { space: "s0", tab: "tabS", pane: "pS", terminal: null, cwd: null };
+  // ((Comet's part CAP-2Ch) Herdr lists ram-search's tab's pane (its stub shows Herdr's red toast for a close of a pane it
+  // doesn't list); each window below is a tab of its own, its pane pS anew.)
+  const tabPane = () => { const at = panes.findIndex(x => x.pane === "pS"); if (at >= 0) panes.splice(at, 1); panes.push({ pane: "pS", terminal: null, mod: "ram", tab: "tabS", title: "search", status: null, focused: true }); };
+  tabPane();
   const sv = view(p); await settle();
   const T = () => R(sv, p);
   const k = (ks, extra = {}) => { withId(T(), "ram-search").handlers.on_key_down({ key: ks.split("-").pop(), keystroke: ks, modifiers: {}, ...extra }, cx); };
@@ -3857,6 +3876,7 @@ console.log("PASS: the search window's options: \u2325v \u2325i \u2325p \u2325u 
   await sv.close();
   assert.deepEqual(stops, [[String(9003), DIR(3), LIST, ""]], "closing stops its run and removes the list");
   // Esc in the tab (no dialog: Esc comes as a key) closes it too.
+  tabPane();
   const sv2 = view(p); await settle();
   host.calls = [];
   withId(R(sv2, p), "ram-search").handlers.on_key_down({ key: "escape", keystroke: "escape", modifiers: {} }, cx);
@@ -3877,6 +3897,7 @@ console.log("PASS: the search window's options: \u2325v \u2325i \u2325p \u2325u 
   host.files = filesBefore;
   host.execHook = null;
   host.focused = null;
+  { const at = panes.findIndex(x => x.pane === "pS"); if (at >= 0) panes.splice(at, 1); }
 }
 {
   // The preview scrolls: ^d ^u by half its height, the wheel by lines, down to the
@@ -10227,7 +10248,15 @@ console.log("PASS: settings window, Monitor (round 18, comet): a row per space o
             [["ram", "frame-palette"], "Herdr's palette over CATALYST's settings", false, false],
             [["ram", "prompt"], "a rename prompt over them", false, false],
             [["frame-settings"], "Herdr's settings over the monitor", false, false],
-            [["comet"], "comet's own settings window", false, false],
+            // (Part L-RAM9, comet's SHOW-M5: comet's settings window takes the keyboard back on a newer comet.kb, and comet's
+            // monitor takes nothing while one is open, so the bar writes it when the window is the top one left; else after
+            // ^b then Esc over it its keys went nowhere (Herdr gave its frame the keyboard).)
+            [["comet"], "(part L-RAM9) comet's own settings window", false, true],
+            [["comet", "toast", "frame-whatsnew"], "(part L-RAM9) comet's settings window under a toast and Herdr's What's new", false, true],
+            [["frame-settings", "comet"], "(part L-RAM9) comet's settings window over Herdr's settings", false, true],
+            [["ram", "comet"], "(part L-RAM9) comet's settings window over CATALYST's settings", false, true],
+            [["comet", "frame-settings"], "(part L-RAM9) Herdr's settings over comet's settings window", false, false],
+            [["comet", "ram"], "(part L-RAM9) CATALYST's settings over comet's settings window", true, false],
             [["ram"], "CATALYST's settings alone", true, false],
             [["frame-settings", "ram"], "CATALYST's settings over Herdr's", true, false],
             [["ram", "toast", "ram-toast"], "CATALYST's settings under two toasts", true, false],
@@ -10263,6 +10292,18 @@ console.log("PASS: settings window, Monitor (round 18, comet): a row per space o
             if (!took) assert.deepEqual(host.shared.get("ram.kb.took"), tookBefore, `(part L-RAM7: ${how}, ${what}: ram.kb.took untouched)`);
             assert.deepEqual(asks().map(e => [e.args, e.opts?.timeout]), [[["status"], 150]], `(part L-RAM7) ${how}: Herdr's status asked once as the bar closed, within 150 ms (Herdr keeps a closing copy 250 ms)`);
           }
+          // (Part L-RAM9: comet's settings window the top one left outside comet's layout (opened from a comet pane):
+          // comet.kb only in comet's layout, as before.)
+          for (const lay of ["ram", "traveler"]) {
+            host.shared.set("layout", lay); host.shared.set("comet.kb", { at: 1 }); host.props = { overlay: "oKb9" };
+            host.statusOverlays = ["comet"]; host.execs = []; clock += 1000;
+            const tookBefore9 = host.shared.get("ram.kb.took");
+            const b9 = new Prefix(); b9.init({}, cx2);
+            await b9.close();
+            assert.deepEqual([host.shared.get("comet.kb"), host.shared.get("ram.kb.took")], [{ at: 1 }, tookBefore9],
+              `(part L-RAM9) Esc with comet's settings window left, in ${lay}'s layout: comet.kb and ram.kb.took as they were (comet.kb only in comet's layout)`);
+          }
+          host.shared.set("layout", "comet");
           // (Part L-RAM8, the review of 7652ffe's issue 4: a card cut short, clicked open over CATALYST's settings: Herdr's
           // status names what it opened by its mod, and the bar counts it as on top, so ^b then Esc leaves the settings
           // under it be (under the card's name it passed for a card, and Down, Enter or Space changed them unseen); a
@@ -10505,13 +10546,20 @@ console.log("PASS: ^b M gone (round 18, R5: no key for comet): keys.json binds n
   host.active = true; host.keyboard = null;
   host.freshShared = true;
   const BIN = "/home/tester/.local/bin/comet-core";
-  const CC = { open: [], always: [], engine: true, calls: [], refuseOpen: null, refuseClose: null };
+  // ((Comet's part TRACK-2Cc) TRACKS: the terminals comet's Init records, as comet-core's track keeps them.)
+  const CC = { open: [], always: [], engine: true, calls: [], refuseOpen: null, refuseClose: null, tracks: [] };
   const answer = () => ({ code: 0, stdout: JSON.stringify({ comet: 1, kind: "open", spaces: CC.open.map(s => ({ ...s })) }) + "\n", stderr: "" });
   const refuse = (code, message, help = null) =>
     ({ code: 1, stdout: JSON.stringify({ comet: 1, kind: "error", code, message, help, at: null }) + "\n", stderr: "" });
   const fake = args => {
     const [cmd, ...rest] = args, id = rest.length === 2 && rest[0] === "--space" && rest[1] ? rest[1] : null;
     if (cmd === "always" && !rest.length) return { code: 0, stdout: JSON.stringify({ comet: 1, kind: "always", spaces: [...CC.always] }) + "\n", stderr: "" };
+    // ((Comet's part TRACK-2Cc) track --space mac [--terminal T on|off]: Init's terminals after the change.)
+    if (cmd === "track" && rest[0] === "--space" && rest[1] === "mac" && (rest.length === 2 || (rest.length === 5 && rest[2] === "--terminal" && rest[3] && (rest[4] === "on" || rest[4] === "off")))) {
+      if (!CC.engine) return refuse("no_engine", "no socket at /home/tester/.local/state/comet/sock", "start it with comet-core serve");
+      if (rest.length === 5) { CC.tracks = CC.tracks.filter(t => t !== rest[3]); if (rest[4] === "on") CC.tracks.push(rest[3]); }
+      return { code: 0, stdout: JSON.stringify({ comet: 1, kind: "track", space: "mac", terminals: [...CC.tracks] }) + "\n", stderr: "" };
+    }
     if ((cmd === "open" && (!rest.length || id)) || (cmd === "close" && id)) {
       if (!CC.engine) return refuse("no_engine", "no socket at /home/tester/.local/state/comet/sock", "start it with comet-core serve");
       if (id && !spaces.some(s => s.id === id) && !CC.open.some(s => s.id === id)) return refuse("no_space", `no space ${id}`);
@@ -10534,9 +10582,22 @@ console.log("PASS: ^b M gone (round 18, R5: no key for comet): keys.json binds n
     return Promise.resolve(fake(args));
   };
   const asked = () => CC.calls.map(c => c.args.join(" "));
+  // ((Comet's part TRACK-2Cc) The asks but Init's track ones (Close every comet asks Init's terminals after its closes).)
+  const closesAsked = () => asked().filter(c => !c.startsWith("track "));
   const listed = (...xs) => ({ at: Date.now(), spaces: xs.map(([id, name, unseen = 0]) => ({ id, name, unseen })) });
   const ran = [];
   let madePanes = 0;
+  // ((Comet's part CAP-2Cb, rule 4) A dock's record carries its time (`at`): checked to be a time, then left out of the
+  // exact checks below.)
+  const noAt = e => { assert(Number.isFinite(e?.at), `(CAP-2Cb) the dock's record stamped with its time (${JSON.stringify(e)})`); const { at: _, ...rest } = e; return rest; };
+  // ((Comet's part CAP-2Cg) A check that gives a comet pane a world of its own again, where nothing closed it yet: Herdr
+  // has it, so its next close is a first one (stub.mjs host.panesClosed; a second close is Herdr's red toast), and no
+  // closing entry names it (RAM reads comet.closing).)
+  const paneBack = id => {
+    const p = panes.find(x => x.pane === id), c = host.shared.get("comet.closing");
+    if (p) host.panesClosed?.delete(p);
+    if (c && Object.prototype.hasOwnProperty.call(c, id)) { const n = { ...c }; delete n[id]; host.shared.set("comet.closing", n); }
+  };
   host.onRun = (name, args) => {
     ran.push({ name, args });
     if (name === "pane.focus") host.keyboard = null;
@@ -10612,10 +10673,26 @@ console.log("PASS: ^b M gone (round 18, R5: no key for comet): keys.json binds n
     // (R4g) Comet installed (its layout here), nothing marked or watched all the time, no comet pane: the icon all the
     // same, dim, its hint saying nothing's open (comet.open alone opens nothing: the list of open monitors went).
     // (R5: no key after it: ^b M went.)
-    const IDLE = "comet: nothing open \u00b7 Click: comet's layout \u00b7 Right-click: its menu \u00b7 Drag onto the terminals: pick a side of the terminal you're on to dock it there";
+    // ((Comet's part DOCK-2C2, the review's finding 6) Nothing recording; the docked panes showing no space counted.)
+    const IDLE = "comet: nothing recording \u00b7 Click: comet's layout \u00b7 Right-click: its menu \u00b7 Drag onto the terminals: pick a side of the terminal you're on to dock it there";
+    const IDLE1 = IDLE.replace(" \u00b7 Click:", " \u00b7 1 docked pane shows no space \u00b7 Click:");
+    // ((Comet's part DOCK-2C3, the review of DOCK-2C2's issue 3) comet.open listing a space comet-core still records (one of
+    // Herdr's): the words say so, as Close every comet counts it.)
+    const IDLE_API = IDLE.replace("comet: nothing recording", "comet: nothing marked \u00b7 comet-core still records 1 space (api)");
     const iconColor = () => flatten(icon()).find(n => n?.kids?.[0] === "mods/ram/comet.svg")?.ops.find(([k]) => k === "text_color")?.[1];
-    assert.deepEqual([Boolean(icon()), tip(icon()), iconColor(), Boolean(withId(icon(), "ram-comet-dot"))], [true, IDLE, host.colors.dim, false],
-      "comet.open lists a space, nothing marked or watched all the time: the icon, dim, nothing open in its hint, no red dot");
+    assert.deepEqual([Boolean(icon()), tip(icon()), iconColor(), Boolean(withId(icon(), "ram-comet-dot"))], [true, IDLE_API, host.colors.dim, false],
+      "comet.open lists a space, nothing marked or watched all the time: the icon, dim, its hint naming what comet-core still records, no red dot");
+    // (DOCK-2C3, issue 3) The icon's words and Close every comet's agree: the one space comet-core records, and none once
+    // comet.open lists only a space Herdr no longer has (comet-core forgets such a space by itself).
+    {
+      const openWas3 = host.shared.get("comet.open"), everyTip = () => CM.cometItems({ mark: null, alerts: [], every: sv.cometEvery(sv.cometState()) }).at(-1).tip;
+      assert.deepEqual([sv.cometRecorded(), everyTip()], [["s0"], "Close every comet: comet-core stops recording 1 space"], "(DOCK-2C3) Close every comet counts the same space");
+      host.shared.set("comet.open", listed(["sGone", "old", 1]));
+      assert.deepEqual([tip(icon()), sv.cometRecorded(), everyTip()], [IDLE, [], "Nothing of comet's is open"], "(DOCK-2C3) comet.open listing only a space Herdr closed: nothing recording, nothing for Close every comet to stop");
+      host.shared.set("comet.open", { at: Date.now(), spaces: [{ id: "mac", name: "Init", unseen: 0 }, { id: "s1", name: "web", unseen: 0 }] });
+      assert.equal(tip(icon()), IDLE.replace("comet: nothing recording", "comet: nothing marked \u00b7 comet-core still records 2 spaces (Init, web)"), "(DOCK-2C3) Init counts (comet-core's own space), named");
+      host.shared.set("comet.open", openWas3);
+    }
     assert.deepEqual(withId(SV(), "ram-levels").kids.map(idOf), ["ram-usage", "ram-comet", "ram-clip", "ram-level-meta", "ram-level-space"], "(the strip: the icon left of the clipboard's)");
     // The job: comet-core always once while the window is in front, then again only when shared comet.always.at
     // changes (comet's contract, Dec 10 2026, ~05:30: whoever changes which spaces are watched all the time writes it);
@@ -10630,7 +10707,7 @@ console.log("PASS: ^b M gone (round 18, R5: no key for comet): keys.json binds n
     assert.deepEqual(asked(), ["always"], "5 s on: nothing again");
     CC.always = ["s1"];
     tick(60000); assert.equal(sv.cometJob(cx), Infinity, "(nothing due by the clock)"); await settle();
-    assert.deepEqual([asked(), tip(icon())], [["always"], IDLE], "a minute on, comet.always.at as it was: not asked again (no 10 s pace), the icon still says nothing's open");
+    assert.deepEqual([asked(), tip(icon())], [["always"], IDLE_API], "a minute on, comet.always.at as it was: not asked again (no 10 s pace), the icon still says nothing's open");
     // comet.always.at changes (the monitor's W, a settings window): the strip's draw sees it and wakes its timer, which asks.
     // (The wakes a draw asks of the strip's timer, ms from now: the others its draw asks are later.)
     const wakesIn = draw => {
@@ -10696,17 +10773,25 @@ console.log("PASS: ^b M gone (round 18, R5: no key for comet): keys.json binds n
     host.shared.set("comet.open", same);
     tick(2000); sv.cometJob(cx); await settle();
     assert.equal(host.shared.get("comet.open").at, same.at, "the same list again: comet.open as it was (its at kept)");
+    // ((Comet's part ALERT-2C, re-aimed) comet-core's count of alerts not seen yet moving writes nothing (nothing shows them:
+    // no red dot, no "N new alerts"); r18-dock wrote comet.open again with unseen 3.)
     CC.open[0].unseen = 3;
     tick(2000); sv.cometJob(cx); await settle();
-    assert.deepEqual([host.shared.get("comet.open").spaces, host.shared.get("comet.open").at], [[{ id: "s1", name: "web", unseen: 3 }], clock],
-      "a count changed: written, now");
+    assert.equal(host.shared.get("comet.open").at, same.at, "(ALERT-2C) its alerts not seen yet counted up: comet.open as it was (nothing reads that count)");
+    CC.open[0].name = "web2";
+    tick(2000); sv.cometJob(cx); await settle();
+    assert.deepEqual([host.shared.get("comet.open").spaces, host.shared.get("comet.open").at], [[{ id: "s1", name: "web2" }], clock],
+      "a name changed: written, now, each space its id and name alone (ALERT-2C: no unseen kept)");
+    CC.open[0].name = "web";
     host.shared.set("comet.open", listed(["s0", "api", 2]));
     assert.equal(withId(icon(), "ram-comet-dot"), undefined, "api's alerts: neither marked nor watched all the time, no red dot");
     host.shared.set("comet.open", listed(["s0", "api", 2], ["s1", "web", 1]));
-    assert(withId(icon(), "ram-comet-dot"), "web (watched all the time) has an alert: the red dot");
-    assert.equal(tip(icon()), "Comet: no space marked (it shows the plain grid) \u00b7 Watched all the time: web (1 new alert) \u00b7 Click: comet's layout"
-      + " \u00b7 Right-click: show, dock, or mark a space with alerts \u00b7 A STACK row's right-click marks one \u00b7 Drag onto the terminals: pick a side of the terminal you're on to dock it there",
-      "(R5) its hint: no mark, what's watched all the time and its alerts, a click, a right-click, how to mark one (a STACK row's right-click, no M), a drag, no key");
+    // ((Comet's part ALERT-2C, re-aimed: the owner's "it's ok if there is no sign") r18-dock drew the red dot here and said
+    // "web (1 new alert)" and "or mark a space with alerts".)
+    assert.equal(withId(icon(), "ram-comet-dot"), undefined, "(ALERT-2C) web (watched all the time) has an alert not seen: no red dot");
+    assert.equal(tip(icon()), "Comet: no space marked (it shows the plain grid) \u00b7 Watched all the time: web \u00b7 Click: comet's layout"
+      + " \u00b7 Right-click: show, dock \u00b7 A STACK row's right-click marks one \u00b7 Drag onto the terminals: pick a side of the terminal you're on to dock it there",
+      "(R5) its hint: no mark, what's watched all the time ((ALERT-2C) nothing of its alerts), a click, a right-click, how to mark one (a STACK row's right-click, no M), a drag, no key");
     host.shared.set("comet.open", listed(["s0", "api", 2], ["s1", "web", 0]));
     assert.equal(tip(icon()), "Comet: no space marked (it shows the plain grid) \u00b7 Watched all the time: web \u00b7 Click: comet's layout"
       + " \u00b7 Right-click: show, dock \u00b7 A STACK row's right-click marks one \u00b7 Drag onto the terminals: pick a side of the terminal you're on to dock it there",
@@ -10716,11 +10801,87 @@ console.log("PASS: ^b M gone (round 18, R5: no key for comet): keys.json binds n
     host.shared.set("comet.open", listed(["s3", "docs", 0], ["s0", "api", 4]));
     assert(icon() && !withId(icon(), "ram-comet-dot"), "docs marked, no alert of its own: the icon, no dot (api's 4 aren't the mark's)");
     host.shared.set("comet.open", listed(["s3", "docs", 3]));
-    assert(withId(icon(), "ram-comet-dot"), "the marked space's alerts: the red dot");
-    assert.equal(tip(icon()), "Comet shows docs (3 new alerts), the space marked \u00b7 Click: comet's layout \u00b7 Right-click: show, dock, clear the mark"
-      + " \u00b7 Drag onto the terminals: pick a side of the terminal you're on to dock it there", "the mark in words (R5: nothing on how to mark one, no key)");
+    // ((ALERT-2C, re-aimed) r18-dock: the red dot and "docs (3 new alerts)".)
+    assert.equal(withId(icon(), "ram-comet-dot"), undefined, "(ALERT-2C) the marked space's alerts not seen: no red dot");
+    assert.equal(tip(icon()), "Comet shows docs, the space marked \u00b7 Click: comet's layout \u00b7 Right-click: show, dock, clear the mark"
+      + " \u00b7 Drag onto the terminals: pick a side of the terminal you're on to dock it there", "the mark in words (R5: nothing on how to mark one, no key; (ALERT-2C) nothing of its alerts)");
+    // ((Comet's part DOCK-2C4, the review of DOCK-2C3's issue 1) The mark on a space Herdr closed: comet.open's name while it
+    // lists it, else "a closed space", never its raw id, in the icon's words and the menu's head.)
+    {
+      const openWas4 = host.shared.get("comet.open"), SPX = "s9dead0000000000000000000000000ab";
+      host.shared.set("comet.mark", { space: SPX, at: clock });
+      host.shared.set("comet.open", listed([SPX, "old", 0]));
+      assert(tip(icon()).startsWith("Comet shows old (no longer in Herdr), the space marked \u00b7 Click: comet's layout"), tip(icon()));
+      host.shared.set("comet.open", listed());
+      assert(tip(icon()).startsWith("Comet shows a closed space (no longer in Herdr), the space marked \u00b7 Click: comet's layout") && !tip(icon()).includes("s9dead"), tip(icon()));
+      assert.equal(CM.cometItems({ mark: sv.cometState().mark, alerts: [] })[0].label, "a closed space (no longer in Herdr)", "(DOCK-2C4) the menu's head names it so");
+      host.shared.set("comet.open", openWas4);
+    }
+    // ((Comet's part FIX-2Ca, item 1) The mark on Init (comet's Whole Mac, no space of Herdr's): named "Init", as comet's tab
+    // and the Dock item name it, wherever RAM shows it: the icon's words, the menu a right-click opens (its head row, every
+    // row's words on the hint bar) and the notifications that name it, whether comet.open lists it by the engine's name
+    // ("Whole Mac", the real engine's) or not at all; never said to be no longer in Herdr. Fails on 3ee9076d ("Whole Mac (no
+    // longer in Herdr)", "a closed space (no longer in Herdr)", "mac").)
+    {
+      const openWasI = host.shared.get("comet.open"), ccOpenWas = CC.open, notesWas = host.notes.length;
+      const bad = s => /Whole Mac|a closed space|no longer in Herdr|\bmac\b/.test(String(s ?? ""));
+      host.shared.set("comet.mark", { space: "mac", at: clock });
+      for (const [how, open] of [["listed by the engine's name", listed(["mac", "Whole Mac", 0])], ["unlisted", listed()]]) {
+        host.shared.set("comet.open", open);
+        assert(tip(icon()).startsWith("Comet shows Init, the space marked \u00b7 Click: comet's layout") && !bad(tip(icon())), `(FIX-2Ca) Init marked, ${how}: the icon's words name it Init (${tip(icon())})`);
+        host.overlays = [];
+        withId(SV(), "ram-comet").handlers["on_mouse_down:right"]({ button: "right", position: { x: 1300, y: 40 }, modifiers: {} }, cx);
+        const spec = host.overlays.at(-1), P = { ...spec?.props, overlay: `oInit-${how.length}` }, menu = R(view(P), P);
+        const rowsI = flatten(menu).filter(x => /^comet-mi-\d+$/.test(idOf(x) ?? "")).map(r => textOf(r).filter(x => x && !x.endsWith(".svg")).join(" "));
+        const items = CM.cometItems(spec?.props ?? {});
+        assert.equal(rowsI[0], "Init", `(FIX-2Ca) Init marked, ${how}: the menu's head row says Init (${JSON.stringify(rowsI)})`);
+        assert(!items.some(it => bad(it.label) || bad(it.tip)) && items.find(it => it.id === "show")?.tip === "Show comet's layout: Init, as you left it"
+          && items.find(it => it.id === "head")?.tip === "Comet shows Init, the space marked", `(FIX-2Ca) Init marked, ${how}: every row's words name it Init (${JSON.stringify(items.map(it => [it.label, it.tip]))})`);
+      }
+      // (Its Clear refused by comet-core, then Close every comet refused: the notifications name Init.)
+      CC.open = [{ id: "mac", name: "Whole Mac", since: 1, unseen: 0 }]; CC.refuseClose = "io"; CC.calls = [];
+      host.shared.set("comet.open", listed(["mac", "Whole Mac", 0]));
+      sv.cometMark("unmark", "mac", cx); await settleLong();
+      sv.cometMark("closeall", null, cx); await settleLong();
+      const titles = host.notes.slice(notesWas).map(n => n.title);
+      assert(titles.includes("Couldn't clear comet's mark on Init") && titles.includes("Comet couldn't stop recording Init") && !titles.some(bad),
+        `(FIX-2Ca) comet-core refusing Init's Clear and Close every comet: the notifications name it Init (${JSON.stringify(titles)})`);
+      CC.refuseClose = null; CC.open = ccOpenWas; CC.calls = []; CC.tracks = [];
+      host.shared.set("comet.open", openWasI);
+    }
+    // ((Comet's part FIX-2Ce, item 4; REV-FIX-2Ca's issue 4 and its "outside this diff") A space Herdr no longer has, named in
+    // the notifications as the icon names it (comet.open's name while it lists it, else "a closed space"), never by its raw
+    // id: comet-core refusing the Clear of the mark on it, then Close every comet. And Init watched all the time (comet's own
+    // pin), named in the icon's "Watched all the time" list. Fails on d58c5424 (both notifications say "s9dead…"; the list
+    // leaves Init out).)
+    {
+      const openWasX = host.shared.get("comet.open"), ccOpenWas = CC.open, alwaysWasX = sv.cometAlways, SPX = "s9dead0000000000000000000000000ab";
+      // (Unlisted: comet-core still records it, but comet.open no longer lists it, as a comet copy leaves comet.open when its
+      // close was sent unread: nav.js openWithout.)
+      for (const [how, listedSpx, want] of [["listed by comet.open as old", true, "old"], ["unlisted", false, "a closed space"]]) {
+        const n0 = host.notes.length;
+        host.shared.set("comet.mark", { space: SPX, at: clock });
+        CC.open = [{ id: SPX, name: "old", since: 1, unseen: 0 }]; CC.refuseClose = "io"; CC.calls = [];
+        host.shared.set("comet.open", listedSpx ? listed([SPX, "old", 0]) : listed());
+        sv.cometMark("unmark", SPX, cx); await settleLong();
+        sv.cometMark("closeall", null, cx); await settleLong();
+        const titles = host.notes.slice(n0).map(n => n.title);
+        assert(titles.includes(`Couldn't clear comet's mark on ${want}`) && titles.includes(`Comet couldn't stop recording ${want}`) && !titles.some(t => t.includes("s9dead")),
+          `(FIX-2Ce) comet-core refusing the Clear and Close every comet for a space Herdr closed, ${how}: the notifications name it ${want}, never its id (d58c5424: ${JSON.stringify(titles)})`);
+        CC.refuseClose = null; CC.calls = []; CC.tracks = [];
+      }
+      host.shared.set("comet.mark", { space: "s1", at: clock });
+      host.shared.set("comet.open", listed(["s1", "web", 0], ["mac", "Whole Mac", 0]));
+      sv.cometAlways = new Set(["mac", "s2"]);
+      const listX = (tip(icon()).match(/Watched all the time: ([^\u00b7]*)/)?.[1] ?? "").trim().split(", ").filter(Boolean);
+      assert(tip(icon()).startsWith("Comet shows web, the space marked \u00b7 Watched all the time: ") && listX.length === 2 && listX[0] === "Init" && !/Whole Mac|\bmac\b/.test(tip(icon())),
+        `(FIX-2Ce) Init watched all the time (comet's pin): the icon's "Watched all the time" list names it Init, beside s2, never by the engine's name or its id (d58c5424: ${tip(icon())})`);
+      sv.cometAlways = alwaysWasX; CC.open = ccOpenWas;
+      host.shared.set("comet.open", openWasX);
+    }
     host.shared.set("comet.mark", { space: "", at: clock });
-    assert.equal(tip(icon()), IDLE, "a mark without a space is none: nothing open (R4g: the icon, dim)");
+    // ((DOCK-2C3, issue 3) comet.open still lists docs: comet-core records it, said.)
+    assert.equal(tip(icon()), IDLE.replace("comet: nothing recording", "comet: nothing marked \u00b7 comet-core still records 1 space (docs)"), "a mark without a space is none: nothing open (R4g: the icon, dim)");
 
     // ---- Nothing past the strip's edge: the gauge gives way first, then the icon (ported from the icon's block before the mark)
     {
@@ -10782,37 +10943,43 @@ console.log("PASS: ^b M gone (round 18, R5: no key for comet): keys.json binds n
     assert.deepEqual([host.shared.get("comet.back"), host.calls, host.shared.has("comet.show")],
       ["ram", [{ name: "layout.switch", args: { name: "comet" } }], false], "a click: comet.back is RAM, then comet's layout (it shows the mark); no comet.show");
 
-    // ---- A right-click: the menu (head, Show, Dock, Clear the mark, then the spaces with alerts)
+    // ---- A right-click: the menu (head, Show, Dock, Clear the mark, Close every comet; (comet's part ALERT-2C) no rows
+    // ---- for the spaces with alerts not seen, no red dots)
     CC.always = ["s1", "s2"]; sv.cometAlways = new Set(["s1", "s2"]);
     host.shared.set("comet.open", listed(["s3", "docs", 1], ["s1", "web", 2], ["s2", "ops", 0]));
     host.overlays = [];
     withId(SV(), "ram-comet").handlers["on_mouse_down:right"]({ button: "right", position: { x: 1300, y: 40 }, modifiers: {} }, cx);
     const spec = host.overlays.at(-1);
-    assert.deepEqual([spec?.mod, spec?.kind, spec?.props?.role, spec?.props?.mark?.id, spec?.props?.alerts?.map(s => s.id)],
-      ["ram", "popup", "comet-menu", "s3", ["s1"]], "the menu at the pointer: the mark's, and the spaces watched all the time with alerts (web; ops has none)");
+    // ((ALERT-2C, re-aimed) r18-dock handed it the spaces watched all the time with alerts (web) for rows of their own.)
+    assert.deepEqual([spec?.mod, spec?.kind, spec?.props?.role, spec?.props?.mark?.id, "alerts" in (spec?.props ?? {})],
+      ["ram", "popup", "comet-menu", "s3", false], "the menu at the pointer: the mark's; (ALERT-2C) nothing of the spaces with alerts not seen (web has 2)");
     const popup = (P, overlay) => { const Q = { ...P, overlay }, v = view(Q); return { v, Q, T: () => R(v, Q) }; };
     const rows = p => flatten(p.T()).filter(x => /^comet-mi-\d+$/.test(idOf(x) ?? ""));
     const rowText = p => rows(p).map(r => textOf(r).filter(x => x && !x.endsWith(".svg")).join(" "));
     const keyIn = (p, e) => { host.stopped = false; withId(p.T(), "ram-comet-menu").handlers.on_key_down({ modifiers: {}, ...e }, cx); };
     let pm = popup(spec.props, "oMark1");
-    assert.deepEqual(rowText(pm), ["docs", "Show", "Dock beside the terminal", "Clear the mark", "web", "Close every comet"],
-      "its rows (R4f: Close every comet last), no key column (R6)");
+    assert.deepEqual(rowText(pm), ["docs", "Show", "Dock beside the terminal", "Clear the mark", "Close every comet"],
+      "its rows (R4f: Close every comet last), no key column (R6); (ALERT-2C) no row for web, which has alerts not seen (r18-dock: web before the line)");
     assert(!flatten(pm.T()).some(n => op(n, "text_size")?.[0] === 11), "(R6) nothing drawn in the key column's size");
-    assert(flatten(rows(pm)[0]).some(x => op(x, "bg")?.[0] === "#ff5f6d") && flatten(rows(pm)[4]).some(x => op(x, "bg")?.[0] === "#ff5f6d")
-      && !flatten(rows(pm)[1]).some(x => op(x, "bg")?.[0] === "#ff5f6d"), "the head and web: their red dots");
+    assert(!rows(pm).some(r => flatten(r).some(x => op(x, "bg")?.[0] === "#ff5f6d")), "(ALERT-2C) no red dot in any row, docs's 1 alert not seen (r18-dock: the head's and web's)");
+    { // (A popup an older strip opened with ALERTS in its props: still no rows for them, no dots.)
+      const old = popup({ ...spec.props, alerts: [{ id: "s1", name: "web", unseen: 2 }], mark: { ...spec.props.mark, unseen: 1 } }, "oMarkOld");
+      assert.deepEqual([rowText(old), old.T() && !rows(old).some(r => flatten(r).some(x => op(x, "bg")?.[0] === "#ff5f6d"))],
+        [["docs", "Show", "Dock beside the terminal", "Clear the mark", "Close every comet"], true], "(ALERT-2C) props with alerts in them: the same rows, no dots");
+    }
     keyIn(pm, { key: "q", keystroke: "q", key_char: "Q" });
     assert.deepEqual([host.shared.get("ram.comet.do"), host.stopped], [undefined, false], "Caps Lock's q (the character Q): nothing, the key not kept");
     keyIn(pm, { key: "q", keystroke: "q", key_char: "q" });
     assert.equal(host.shared.get("ram.comet.do"), undefined, "a plain q: nothing");
-    // ⇧Q: the pick (unmark docs), which the strip takes: comet-core close docs, no mark, the panes showing docs closed by
-    // id (comet's part PS: each pane shows its record's point, else the space it sits in; R4e).
+    // ⇧Q: the pick (unmark docs), which the strip takes: comet-core close docs, no mark, ((DOCK-2C) the panes showing docs
+    // left showing nothing, none closed: a docked pane closes only by its own x; each pane shows its record's point, else
+    // nothing; R4e).
     panes.push({ pane: "pQ1", terminal: null, mod: "comet", tab: "tab3-0", title: "comet" }, { pane: "pQ2", terminal: null, mod: "comet", tab: "tab1-0", title: "comet" },
       { pane: "pQ3", terminal: null, mod: "comet", tab: "tab3-1", title: "comet" }, { pane: "pQ4", terminal: null, mod: "comet", tab: "tab0-0", title: "comet" },
       { pane: "pQ5", terminal: null, mod: "comet", tab: "tab3-0", title: "comet" });
-    const keptQ = { k3: { pane: "pQ3", space: "s3", beside: "p3", point: "s1" }, k4: { pane: "pQ4", space: "s3", beside: "p0" },
-      k5: { pane: "pQ5", space: "s3", beside: "p3", closed: true } };
-    host.shared.set("comet.panes", { k1: { pane: "pQ1", space: "s0", beside: "p3" }, k2: { pane: "pQ2", space: null, beside: "p1", point: "s3" }, ...keptQ,
-      k6: { pane: "pGone", space: "s3", beside: "p0" } });
+    const keptQ = { k3: { pane: "pQ3", beside: "p3", point: "s1" }, k4: { pane: "pQ4", beside: "p0" }, k5: { pane: "pQ5", space: "s3", beside: "p3" } };
+    host.shared.set("comet.panes", { k1: { pane: "pQ1", beside: "p3", point: "s3" }, k2: { pane: "pQ2", beside: "p1", point: "s3" }, ...keptQ,
+      k6: { pane: "pGone", beside: "p0", point: "s3" } });
     CC.open = [{ id: "s3", name: "docs", since: 1, unseen: 1 }]; CC.calls = []; ran.length = 0;
     keyIn(pm, { key: "q", keystroke: "shift-q", key_char: "Q", modifiers: { shift: true } });
     assert.deepEqual([host.shared.get("ram.comet.do"), host.stopped], [undefined, false], "(R6) \u21e7Q: nothing, the key not kept");
@@ -10823,16 +10990,21 @@ console.log("PASS: ^b M gone (round 18, R5: no key for comet): keys.json binds n
     SV(); await settleLong();
     assert.deepEqual([asked(), host.shared.get("comet.mark"), host.shared.get("comet.open")?.spaces], [["close --space s3"], null, []],
       "the strip: comet-core close docs (even watched all the time it would), no mark, comet.open from its answer");
-    assert.deepEqual([ran.filter(c => c.name === "pane.close").map(c => c.args), host.shared.get("comet.panes")], [[{ pane: "pQ1" }, { pane: "pQ2" }], keptQ],
-      "the panes showing docs closed by their ids (one sitting in it, one pointed at it), the others kept as they are (one in docs pointed at web, "
-      + "one in api docked when docs was marked, one closed), the gone entry dropped");
+    assert.deepEqual([ran.filter(c => c.name === "pane.close").map(c => c.args), host.shared.get("comet.panes")],
+      [[], { k1: { pane: "pQ1", beside: "p3" }, k2: { pane: "pQ2", beside: "p1" }, ...keptQ }],
+      "(DOCK-2C) no pane closed: the panes showing docs (one sitting in it, one elsewhere) kept, their points dropped (they show nothing); the others as "
+      + "they are (one in docs pointed at web, one showing nothing, one an older dock's with a space and no point), the gone entry dropped");
     for (const id of ["pQ1", "pQ2", "pQ3", "pQ4", "pQ5"]) panes.splice(panes.findIndex(p => p.pane === id), 1);
     host.shared.delete("comet.panes");
-    // A pick of a space with alerts marks it: the old one closed unless watched all the time, the new one opened.
+    // A pick that marks a space (ram-menu's space tab, Watch in comet: the menu's own rows for spaces with alerts went,
+    // comet's part ALERT-2C): the old one closed unless watched all the time, the new one opened.
     host.shared.set("comet.mark", { space: "s0", at: clock }); CC.open = [{ id: "s0", name: "api", since: 1, unseen: 0 }]; CC.calls = [];
+    // (Its props with ALERTS, as r18-dock's strip handed them: no row for web all the same.)
     pm = popup({ role: "comet-menu", mark: { id: "s0", name: "api", unseen: 0, gone: false }, alerts: [{ id: "s1", name: "web", unseen: 2 }] }, "oMark2");
     keyIn(pm, { key: "down" }); keyIn(pm, { key: "down" }); keyIn(pm, { key: "down" }); keyIn(pm, { key: "enter" });
-    assert.deepEqual([host.shared.get("ram.comet.do")?.action, host.shared.get("ram.comet.do")?.space], ["mark", "s1"], "Enter on web: mark it");
+    assert.notEqual(host.shared.get("ram.comet.do")?.action, "mark", "(ALERT-2C) three downs and Enter in the menu mark no space (r18-dock: web, a space with alerts)");
+    host.shared.set("ram.comet.do", { at: Date.now(), n: CM.nextPick(), action: "mark", space: "s1" });
+    assert.deepEqual([host.shared.get("ram.comet.do")?.action, host.shared.get("ram.comet.do")?.space], ["mark", "s1"], "(the pick: mark web)");
     tick(1); SV(); await settleLong();
     assert.deepEqual([asked(), host.shared.get("comet.mark")], [["close --space s0", "open --space s1"], { space: "s1", at: clock }],
       "api closed (not watched all the time), web opened, then the mark");
@@ -10849,34 +11021,406 @@ console.log("PASS: ^b M gone (round 18, R5: no key for comet): keys.json binds n
     withId(pm.T(), "comet-mi-2").handlers.on_click({}, cx); tick(1); SV(); await settleLong();
     const split = ran.find(c => c.name === "pane.split");
     assert.deepEqual([split?.args?.mod, split?.args?.pane, Object.keys(split?.args?.props ?? {}), ran.map(c => c.name).slice(0, 2)],
-      ["comet", "p0", ["dock", "space"], ["pane.split", "pane.focus"]], "a click on Dock: a comet pane beside the terminal you're in, its props the dock token and its space, the keyboard back at once");
-    // (R4f, comet's part PS: a docked pane shows its own space: api's, where p0 sits, while web is marked.)
-    assert.equal(split?.args?.props?.space, "s0", "its props: the space it sits in (api, p0's tab's), not the one marked (web)");
+      ["comet", "p0", ["dock"], ["pane.split", "pane.focus"]], "(DOCK-2C) a click on Dock: a comet pane beside the terminal you're in, its props the dock token alone, the keyboard back at once");
+    // ((DOCK-2C) A docked pane shows no space until one is picked in it: not api's, where p0 sits, nor web, the mark.)
     const rec = Object.values(host.shared.get("comet.panes") ?? {});
-    assert.deepEqual(rec, [{ pane: `pM${madePanes}`, space: "s0", beside: "p0" }], "once Herdr has made it: kept in comet.panes, with the space it sits in (api), not the mark (web)");
+    assert(rec.length && rec.every(e => Number.isFinite(e.at)), `(CAP-2Cb) the dock's record stamped with its time (${JSON.stringify(rec)})`);
+    assert.deepEqual(rec.map(({ at: _, ...e }) => e), [{ pane: `pM${madePanes}`, beside: "p0" }], "(DOCK-2C) once Herdr has made it: kept in comet.panes, no space and no point (it shows nothing)");
     assert.equal(CM.cometItems({ mark: { id: "s1", name: "web", unseen: 0, gone: false }, alerts: [] }).find(x => x.id === "dock")?.tip,
-      "Dock comet beside the terminal you're in, as a pane: it shows the space it sits in (Herdr's pane dots then move it within its tab)",
-      "Dock's words: the pane shows the space it sits in");
+      "Dock comet beside the terminal you're in, as a pane: it shows no space until you pick one at its top (Herdr's pane dots then move it within its tab)",
+      "(DOCK-2C) Dock's words: the pane shows no space until one is picked");
+    // ((Comet's part DOCK-2C2, the review's finding 4) Its label and words by where it docks now (main.js cometDockPlace()).)
+    assert.deepEqual([{ kind: "tab", name: "api" }, { kind: "space", name: null }, { kind: "there", name: "api", shows: "web" }, { kind: "there", name: null, shows: null }]
+      .map(dock => { const d = CM.cometItems({ mark: null, alerts: [], dock }).find(x => x.id === "dock"); return [d.label, d.tip]; }), [
+      ["Dock in a new tab", "No pane is focused: dock comet in a new tab in api, as a pane: it shows no space until you pick one at its top"],
+      ["Dock in a new space", "Herdr has no space: dock comet in a new space, beside its terminal: it shows no space until you pick one at its top"],
+      ["Go to api's comet", "api has a comet already, showing web (one comet a tab): Dock gives it the keyboard"],
+      ["Go to this tab's comet", "This tab has a comet already, showing no space (one comet a tab): Dock gives it the keyboard"]], "(DOCK-2C2, DOCK-2C3's issue 6) Dock's label and words: a new tab, a new space, the comet already there (this tab's: \"Go to\", what the click does)");
+    assert.equal(CM.cometItems({ mark: { id: "s1", name: "web", unseen: 0, gone: false }, alerts: [] }).find(x => x.id === "unmark")?.tip,
+      "Clear the mark: comet stops watching web (unless it's watched all the time) and shows the plain grid; the panes showing it stay, showing nothing",
+      "(DOCK-2C) Clear's words: the panes showing it stay, showing nothing");
     panes.splice(panes.findIndex(p => p.pane === `pM${madePanes}`), 1); host.shared.delete("comet.panes");
     // One comet pane a tab: Dock where the tab has one gives that one the keyboard instead.
     panes.push({ pane: "pT1", terminal: null, mod: "comet", tab: "tab0-0", title: "comet" });
-    host.shared.set("comet.panes", { kT: { pane: "pT1", space: "s1", beside: "p0" } });
+    host.shared.set("comet.panes", { kT: { pane: "pT1", beside: "p0" } });
     ran.length = 0;
     sv.cometDock(cx); await settleLong();
     assert.deepEqual(ran.map(c => [c.name, c.args?.pane]), [["pane.focus", "pT1"]], "this tab has comet already: that pane gets the keyboard, no second one");
     panes.splice(panes.findIndex(p => p.pane === "pT1"), 1); host.shared.delete("comet.panes");
+    // (Comet's part CAP-2C) One comet pane at a time (COMET_PANE_CAP): Dock with a comet pane in another tab (api's tab
+    // 2, pO1) says the move, makes the new pane beside p0, records it, and only then closes the old one by its id
+    // (nothing else); comet.panes keeps the new record alone; one note on the hint bar. Lone or not, the agreement with
+    // comet's nav.js PANE_CAP is comet's tests/mod/cap2c.mjs's.
+    {
+      assert.equal(CM.COMET_PANE_CAP, 1, "(CAP-2C) comet.js COMET_PANE_CAP = 1");
+      const onRunWas = host.onRun, atClose = [];
+      panes.push({ pane: "pO1", terminal: null, mod: "comet", tab: "tab0-1", title: "comet" });
+      host.shared.set("comet.panes", { kO: { pane: "pO1", beside: "p1", point: "s3" } });
+      host.shared.delete("ram.usage.note");
+      try {
+        const d = CM.cometItems({ mark: null, alerts: [], dock: sv.cometDockWords() }).find(x => x.id === "dock");
+        assert.deepEqual([d.label, d.tip.replace(/api \u203a \S+/, "api \u203a T")], ["Move comet here",
+          "Move comet beside the terminal you're in, as a pane: it shows no space until you pick one at its top; the comet pane in api \u203a T closes (comet keeps one pane for now)"],
+          "(CAP-2C) Dock's label and words with a comet pane elsewhere: the move");
+        host.onRun = (name, args) => { if (name === "pane.close") atClose.push(JSON.parse(JSON.stringify(host.shared.get("comet.panes") ?? null))); return onRunWas(name, args); };
+        ran.length = 0;
+        // ((Comet's part CAP-2Cf) comet.closing as RAM finds it: an entry past COMET_CLOSING_MS (a listed pane's, kept across
+        // a restart) and one of a pane Herdr no longer lists.)
+        host.shared.set("comet.closing", { p0: Date.now() - CM.COMET_CLOSING_MS - 1, pGoneC: Date.now() });
+        sv.cometDock(cx); await settleLong();
+        const made = `pM${madePanes}`, rec = host.shared.get("comet.panes");
+        assert.deepEqual(ran.filter(c => c.name === "pane.close").map(c => c.args), [{ pane: "pO1" }], "(CAP-2C) the old comet pane closed by its id, nothing else");
+        assert(Object.values(atClose[0] ?? {}).some(e => e.pane === made), "(CAP-2C) the new pane recorded before the old one's close");
+        assert.deepEqual(Object.values(rec ?? {}).map(e => e.pane), [made], "(CAP-2C) comet.panes: the new pane's record alone");
+        assert.match(host.shared.get("ram.usage.note")?.text ?? "", /^The comet pane in api \u203a \S+ closed: comet keeps one pane for now$/, "(CAP-2C) one note on the hint bar");
+        // ((Comet's part CAP-2Cc, REV-CAP-2C's issue 4) The space the closed pane showed, for comet.letgo: its own copy, or a
+        // comet copy's watch once it's gone, lets it go.)
+        assert.deepEqual(Object.entries(host.shared.get("comet.letgo") ?? {}).map(([k, v]) => [k, v.space, Number.isFinite(v.at)]), [["pO1", "s3", true]],
+          "(CAP-2Cc) the closed pane's space written to comet.letgo");
+        host.shared.delete("comet.letgo");
+        // ((Comet's part CAP-2Cf) The closed pane in comet.closing as its close is asked, so comet's watch counts it as closing
+        // while Herdr still lists it (comet's cap2c 36: Herdr's close 30 s late, the pane never seen by a comet copy, the new
+        // pane stays); the entry past COMET_CLOSING_MS and the unlisted pane's dropped; the key and the time comet's (cap2c 9).)
+        assert.deepEqual([CM.COMET_CLOSING, Object.entries(host.shared.get("comet.closing") ?? {}).map(([k, v]) => [k, Number.isFinite(v) && Math.abs(Date.now() - v) < 5000])],
+          ["comet.closing", [["pO1", true]]], "(CAP-2Cf) the closed pane written to comet.closing, the stale entries dropped");
+        host.shared.delete("comet.closing");
+        // The tab has the comet (the new one): Dock gives it the keyboard, closes nothing.
+        ran.length = 0;
+        panes.splice(panes.findIndex(p => p.pane === "pO1"), 1);
+        sv.cometDock(cx); await settleLong();
+        assert.deepEqual(ran.map(c => [c.name, c.args?.pane]), [["pane.focus", made]], "(CAP-2C) then Dock where the tab has the comet: the keyboard, nothing closed");
+        panes.splice(panes.findIndex(p => p.pane === made), 1);
+      } finally { host.onRun = onRunWas; host.shared.delete("comet.panes"); host.shared.delete("ram.usage.note"); const i = panes.findIndex(p => p.pane === "pO1"); if (i >= 0) panes.splice(i, 1); }
+    }
+    // ((Comet's part CAP-2Cg; REV-CAP-2Ce, the lead's call: RAM reads comet.closing too) A comet pane either mod asked Herdr to
+    // close (shared comet.closing, its entry under COMET_CLOSING_MS old either way) that Herdr still lists is gone for RAM:
+    // Dock's words don't name it, RAM's cap never closes it again, it isn't counted beside another pane. Herdr takes a closed
+    // pane out of its model at once and lists it until it publishes its model again, and a second pane.close of it is
+    // Herdr's red toast "pane.close failed: no pane …" (v0.1.21 window.rs run() → command_error; stub.mjs keeps them in
+    // host.herdrToasts, and every PASS line fails on one).
+    {
+      const ST = await import(stub), cpane = (pane, tab) => ({ pane, terminal: null, mod: "comet", tab, title: "comet" });
+      const closes = () => ran.filter(c => c.name === "pane.close").map(c => c.args.pane), toasts = () => (host.herdrToasts ?? []).map(t => `${t.title}: ${t.body}`);
+      const mine = [];
+      const add = (...ps) => { for (const p of ps) { panes.push(p); mine.push(p); } };
+      const drop = () => { for (const id of [...mine.map(p => p.pane), `pM${madePanes}`]) { const i = panes.findIndex(p => p.pane === id); if (i >= 0) panes.splice(i, 1); } mine.length = 0;
+        for (const k of ["comet.panes", "comet.closing", "comet.letgo", "comet.pending", "ram.usage.note", "ram.comet.do"]) host.shared.delete(k); };
+      try {
+        // (a) The stub as Herdr: a first close of a pane it lists is no toast; a second close of it, Herdr listing it yet, is
+        // the toast in Herdr's words. (A pane alone in its space's only tab isn't taken out: Herdr asks "Close space?" first.)
+        add(cpane("pX1", "tab0-1"));
+        ran.length = 0;
+        ST.run("pane.close", { pane: "pX1" });
+        assert.deepEqual(toasts(), [], "(CAP-2Cg) the stub: a first close of a pane Herdr lists, no toast");
+        ST.run("pane.close", { pane: "pX1" });
+        assert.deepEqual(host.herdrToasts.splice(0), [{ title: "pane.close failed", body: "no pane \"pX1\"", level: "error" }],
+          "(CAP-2Cg) the stub: a second close of it while Herdr lists it yet: Herdr's red toast in its words (v0.1.21 window.rs command_error, its \"pane.close\")");
+        panes.splice(panes.findIndex(p => p.pane === "pX1"), 1);
+        ST.run("pane.close", { pane: "pX1" });
+        assert.deepEqual(host.herdrToasts.splice(0).map(t => t.body), ["no pane \"pX1\""], "(CAP-2Cg) the stub: and once Herdr lists it no more (it published its model)");
+        // ((CAP-2Ch, REV-CAP-2Cg's Nit) A close of a pane Herdr never listed: its tab_of finds no tab, the same toast.)
+        ST.run("pane.close", { pane: "pX0" });
+        assert.deepEqual(host.herdrToasts.splice(0), [{ title: "pane.close failed", body: "no pane \"pX0\"", level: "error" }],
+          "(CAP-2Ch, REV-CAP-2Cg's Nit) the stub: a close of a pane Herdr never listed, Herdr's red toast too (v0.1.21 window.rs \"pane.close\": tab_of finds no tab)");
+        drop();
+        // (b) Comet's move with RAM's Dock at once: comet's moving copy has written its new pane's record (pB3, web's tab 1) and
+        // asked its old pane's close (pA3, api's tab 2: comet's shutDone dropped pA3's record and wrote comet.closing), which
+        // Herdr still lists. Dock's words name pB3 alone; RAM's dock records its own pane and closes pB3, never pA3 again; pA3's
+        // entry keeps its time.
+        add(cpane("pA3", "tab0-1"), cpane("pB3", "tab1-0"));
+        const t3 = clock;
+        host.shared.set("comet.panes", { kB3: { pane: "pB3", beside: "p5", point: "s3", at: t3 } });
+        ST.run("pane.close", { pane: "pA3" });
+        host.shared.set("comet.closing", { pA3: t3 });
+        tick(400);
+        assert.deepEqual([sv.cometDockWords().moves, sv.cometShutPanes()], ["web \u203a 1", 1], "(CAP-2Cg) comet's move in flight: Dock's words name its new pane alone, and Close every comet would close that one alone");
+        ran.length = 0;
+        sv.cometDock(cx); await settleLong();
+        let made = `pM${madePanes}`;
+        assert.deepEqual([closes(), Object.values(host.shared.get("comet.panes") ?? {}).map(e => e.pane), host.shared.get("comet.closing"), toasts()],
+          [["pB3"], [made], { pA3: t3, pB3: clock }, []], "(CAP-2Cg) RAM's Dock with comet's move in flight: comet's new pane closed by its id, never comet's closing one again (no red toast); its entry keeps its time");
+        assert.equal(host.shared.get("ram.usage.note")?.text, "The comet pane in web \u203a 1 closed: comet keeps one pane for now", "(CAP-2Cg) the note names the one RAM closed");
+        drop();
+        // (c) The compass's side the same way (its pick through the strip, left: the split, then the swap): the closing pane is
+        // left to Herdr.
+        add(cpane("pA4", "tab0-1"), cpane("pB4", "tab3-1"));
+        host.shared.set("comet.panes", { kB4: { pane: "pB4", beside: null, at: clock } });
+        ST.run("pane.close", { pane: "pA4" });
+        host.shared.set("comet.closing", { pA4: clock });
+        ran.length = 0;
+        host.shared.set("ram.comet.do", { at: clock, n: 9101, action: "dock", side: "left" }); tick(1); SV(); await settleLong();
+        made = `pM${madePanes}`;
+        assert.deepEqual([ran.filter(c => c.name === "pane.split" || c.name === "pane.swap").map(c => c.name), closes(), Object.values(host.shared.get("comet.panes") ?? {}).map(e => e.pane), toasts()],
+          [["pane.split", "pane.swap"], ["pB4"], [made], []], "(CAP-2Cg) the compass's left with comet's close in flight: the other comet pane closed, the closing one never again");
+        drop();
+        // (d) Entries that count for nothing (the pane closes as ever, a first close for Herdr): one COMET_CLOSING_MS old (a close
+        // Herdr never carried out, or one kept across a restart that brought its pane back), one dated that far ahead (a clock set
+        // back), one that's no time. One just under COMET_CLOSING_MS old counts: its pane is left alone.
+        add(cpane("pS1", "tab0-1"), cpane("pS2", "tab1-1"), cpane("pS3", "tab3-0"), cpane("pS4", "tab3-1"));
+        ST.run("pane.close", { pane: "pS4" });
+        host.shared.set("comet.closing", { pS1: clock - CM.COMET_CLOSING_MS, pS2: clock + CM.COMET_CLOSING_MS, pS3: "soon", pS4: clock - CM.COMET_CLOSING_MS + 1 });
+        assert.deepEqual([sv.cometShutPanes(), sv.cometDockWords().moves], [3, "api \u203a 2, web \u203a 2, docs \u203a 1"], "(CAP-2Cg) the stale entries' panes counted and named, the live one's not");
+        ran.length = 0;
+        sv.cometDock(cx); await settleLong();
+        assert.deepEqual([closes(), Object.keys(host.shared.get("comet.closing") ?? {}).sort(), toasts()], [["pS1", "pS2", "pS3"], ["pS1", "pS2", "pS3", "pS4"], []],
+          "(CAP-2Cg) RAM's Dock closes the panes of stale entries as ever (their entries new), never the one closing");
+        drop();
+        // (e) Two comet panes alone together in a space's only tab, comet closing one (pU1): the other (pU2), alone once pU1
+        // goes, stays showing nothing (closing it would close the space, Herdr asking "Close space?"), as comet's capPlan has
+        // it: nothing closed, its record's point dropped, Dock's words and the note say why.
+        const solo = { id: "s11", name: "lone3", index: 9, machine: null, active: false, folder: "", tabs: [{ id: "tab-s11", name: "1", named: false, index: 1, active: true, settled: false, status: null }] };
+        spaces.push(solo);
+        try {
+          add(cpane("pU1", "tab-s11"), cpane("pU2", "tab-s11"));
+          host.shared.set("comet.panes", { kU2: { pane: "pU2", beside: null, point: "s3" } });
+          ST.run("pane.close", { pane: "pU1" });
+          host.shared.set("comet.closing", { pU1: clock });
+          const dw = sv.cometDockWords();
+          assert.deepEqual([dw.moves ?? null, dw.empties ?? null, sv.cometShutPanes()], [null, "lone3 \u203a 1", 0], "(CAP-2Cg) comet closing pU1 beside pU2 in a space's only tab: Dock's words, pU2 stays showing nothing; Close every comet would close none");
+          ran.length = 0;
+          sv.cometDock(cx); await settleLong();
+          assert.deepEqual([closes(), host.shared.get("comet.panes")?.kU2, toasts()], [[], { pane: "pU2", beside: null }, []], "(CAP-2Cg) RAM's Dock: nothing closed (pU1 never again, pU2 alone once it goes), pU2's point dropped");
+          assert.equal(host.shared.get("ram.usage.note")?.text, "The comet pane in lone3 \u203a 1 stays, showing nothing: it's alone in its space, and closing it would close the space (comet keeps one pane for now)",
+            "(CAP-2Cg) the note says why pU2 stays");
+          drop();
+        } finally { spaces.splice(spaces.indexOf(solo), 1); }
+        // ((Comet's part CAP-2Ci, the lead's call 1) A comet pane that came back (Herdr didn't carry out a close of it, so comet
+        // drew it again and marked its record `back`) is left alone by RAM's Dock elsewhere until he acts on it: Dock's words
+        // name no move (a plain dock), nothing is closed or emptied, its record stays as it was, no note. Close every comet
+        // still counts it (his own act on it closes it).)
+        add(cpane("pK1", "tab0-1"));
+        const back = { pane: "pK1", beside: "p5", at: clock - 5000, back: clock - 1000 };
+        host.shared.set("comet.panes", { kK1: back });
+        host.shared.delete("ram.usage.note");
+        const dk = sv.cometDockWords();
+        assert.deepEqual([dk.moves ?? null, dk.empties ?? null, sv.cometShutPanes()], [null, null, 1], "(CAP-2Ci) a pane that came back: Dock's words name no move; Close every comet would close it");
+        ran.length = 0;
+        sv.cometDock(cx); await settleLong();
+        made = `pM${madePanes}`;
+        assert.deepEqual([closes(), host.shared.get("comet.panes")?.kK1, Object.values(host.shared.get("comet.panes") ?? {}).map(e => e.pane).sort(), host.shared.get("ram.usage.note") ?? null, toasts()],
+          [[], back, ["pK1", made].sort(), null, []], "(CAP-2Ci, the lead's call 1) RAM's Dock elsewhere leaves a pane that came back alone: nothing closed, its record as it was, no note");
+        drop();
+        // ((Comet's part CAP-2Cj, the lead's call 2 on CAP-2Ci) A space picked in a pane that came back makes it the one kept.
+        // Before the pick (pK1 back, both records naming it marked as comet's keptOpen marks them; pK2 the comet pane kept
+        // elsewhere), Dock's words name pK2 alone, and Close every comet would close both. Comet's pick in pK1 (nav.js point)
+        // drops the mark from every record naming it, stamps it the newest and closes pK2 at once (its record gone, comet.closing
+        // written, Herdr listing it yet). RAM's cap and Dock's words agree with comet's from then: they name and close pK1 alone
+        // on a Dock elsewhere, never pK2 again (no red toast), and the note names pK1.)
+        add(cpane("pK1", "tab0-1"), cpane("pK2", "tab1-0"));
+        host.shared.set("comet.panes", { kK1: { pane: "pK1", beside: "p5", at: clock - 5000, back: clock - 1000 }, kK1b: { pane: "pK1", beside: "p5", at: clock - 6000, back: clock - 1000 },
+          kK2: { pane: "pK2", beside: "p6", point: "s3", at: clock - 3000 } });
+        host.shared.delete("ram.usage.note");
+        let dj = sv.cometDockWords();
+        assert.deepEqual([dj.moves ?? null, dj.empties ?? null, sv.cometShutPanes()], ["web \u203a 1", null, 2], "(CAP-2Cj) before the pick: Dock's words name pK2 alone (pK1 came back: left alone); Close every comet would close both");
+        host.shared.set("comet.panes", { kK1: { pane: "pK1", beside: "p5", at: clock, point: "s3" }, kK1b: { pane: "pK1", beside: "p5", at: clock - 6000 } });
+        ST.run("pane.close", { pane: "pK2" });
+        host.shared.set("comet.closing", { pK2: clock });
+        tick(400);
+        dj = sv.cometDockWords();
+        assert.deepEqual([dj.moves ?? null, dj.empties ?? null, sv.cometShutPanes()], ["api \u203a 2", null, 1],
+          "(CAP-2Cj, the lead's call 2 on CAP-2Ci) after comet's pick in pK1: Dock's words name pK1 alone, the one kept, never pK2, closing; Close every comet would close pK1 alone");
+        ran.length = 0;
+        sv.cometDock(cx); await settleLong();
+        made = `pM${madePanes}`;
+        assert.deepEqual([closes(), Object.values(host.shared.get("comet.panes") ?? {}).map(e => e.pane), Object.keys(host.shared.get("comet.closing") ?? {}).sort(), toasts()],
+          [["pK1"], [made], ["pK1", "pK2"], []], "(CAP-2Cj) RAM's Dock elsewhere then moves comet: pK1 closed by its id, both its records gone; pK2 never asked again (no red toast)");
+        assert.equal(host.shared.get("ram.usage.note")?.text, "The comet pane in api \u203a 2 closed: comet keeps one pane for now", "(CAP-2Cj) the note names pK1 alone");
+        drop();
+        // ((Comet's part CAP-2Cm, REV-CAP-2Ck's probe 49) Two comet panes, each alone in a tab of a two-tab space (pA in duo2 ›
+        // 1, pB in duo2 › 2, both showing docs): Herdr closes a tab with its only pane, so once it takes pA, pB is alone in
+        // duo2's only tab, and its close would be Herdr's "Close space?" (the stub keeps it in host.closeSpace, and every PASS
+        // line fails on one). RAM's Dock elsewhere and Close every comet close pA alone and leave pB showing nothing, as two
+        // alone together in one tab; Dock's words and the count say so. (Before, cometAlone counted duo2's two tabs while pA
+        // closed: both were closed, the second Herdr's question.)
+        const duo = { id: "s12", name: "duo2", index: 9, machine: null, active: false, folder: "", tabs: [{ id: "tab-s12a", name: "1", named: false, index: 1, active: true, settled: false, status: null },
+          { id: "tab-s12b", name: "2", named: false, index: 2, active: false, settled: false, status: null }] };
+        spaces.push(duo);
+        try {
+          for (const how of ["Dock", "Close every comet"]) {
+            add(cpane("pA", "tab-s12a"), cpane("pB", "tab-s12b"));
+            const t = clock;
+            host.shared.set("comet.panes", { kA: { pane: "pA", beside: null, point: "s3", at: t - 4000 }, kB: { pane: "pB", beside: null, point: "s3", at: t - 3000 } });
+            host.shared.delete("ram.usage.note"); host.shared.delete("comet.mark"); host.shared.delete("comet.track");
+            const dd = sv.cometDockWords();
+            assert.deepEqual([dd.moves ?? null, dd.empties ?? null, sv.cometShutPanes()], ["duo2 \u203a 1", "duo2 \u203a 2", 1],
+              "(CAP-2Cm) pA and pB each alone in a tab of duo2's two: Dock's words close pA and leave pB showing nothing (alone once pA's tab goes); Close every comet would close one");
+            ran.length = 0;
+            const cs0 = (host.closeSpace ?? []).length;
+            if (how === "Dock") sv.cometDock(cx); else sv.cometMark("closeall", null, cx);
+            await settleLong();
+            made = `pM${madePanes}`;
+            const left = Object.fromEntries(Object.entries(host.shared.get("comet.panes") ?? {}).filter(([, e]) => e.pane !== made));
+            assert.deepEqual([closes(), left, (host.closeSpace ?? []).slice(cs0), toasts()], [["pA"], { kB: { pane: "pB", beside: null, at: t - 3000 } }, [], []],
+              `(CAP-2Cm, REV-CAP-2Ck's probe 49) ${how}: pA closed by its id; pB, alone in duo2's only tab once pA's tab goes, never asked (no "Close space?"), its point dropped`);
+            if (how === "Dock") assert.equal(host.shared.get("ram.usage.note")?.text, "The comet pane in duo2 \u203a 1 closed; the one in duo2 \u203a 2 stays, showing nothing (alone in its space): comet keeps one pane for now",
+              "(CAP-2Cm) the note names both");
+            drop();
+          }
+          // (A tab Herdr lists no pane in counts as there: pB alone in duo2 › 2, duo2 › 1 listing none, is closed by the Dock.)
+          add(cpane("pB", "tab-s12b"));
+          host.shared.set("comet.panes", { kB: { pane: "pB", beside: null, point: "s3", at: clock - 3000 } });
+          assert.deepEqual([sv.cometDockWords().moves ?? null, sv.cometShutPanes()], ["duo2 \u203a 2", 1], "(CAP-2Cm) duo2 › 1 listing no pane counts as there: pB, alone in duo2 › 2, isn't alone in its space");
+          ran.length = 0;
+          sv.cometDock(cx); await settleLong();
+          assert.deepEqual([closes(), toasts()], [["pB"], []], "(CAP-2Cm) RAM's Dock closes pB, by its id");
+          drop();
+        } finally { spaces.splice(spaces.indexOf(duo), 1); }
+      } finally { drop(); }
+    }
+    // (Comet's part CAP-2Cb) RAM's dock asks comet-core nothing (the lead's call 2: the closed or emptied pane's own copy
+    // lets its space go, comet's one place for it); its record is stamped with the dock's time (rule 4: comet's watch keeps
+    // the newest pane); an old pane alone in its space's only tab stays, its point dropped, the words and the note say so;
+    // then, with only that empty lone pane elsewhere, Dock is a plain dock (its words as before, nothing closed, no note).
+    {
+      const spacesWas = host.spaces;
+      host.spaces = [...spacesWas, { id: "sSolo", name: "solo", index: spacesWas.length + 1, folder: "/solo", machine: null, active: false, tabs: [{ id: "tabSolo", name: "1", index: 1, active: true }] }];
+      panes.push({ pane: "pL1", terminal: null, mod: "comet", tab: "tabSolo", title: "comet" });
+      host.shared.set("comet.panes", { kL: { pane: "pL1", beside: null, point: "s3" } });
+      host.shared.delete("ram.usage.note");
+      const drop = id => { for (let i = panes.findIndex(p => p.pane === id); i >= 0; i = panes.findIndex(p => p.pane === id)) panes.splice(i, 1); };
+      try {
+        let d = CM.cometItems({ mark: null, alerts: [], dock: sv.cometDockWords() }).find(x => x.id === "dock");
+        assert.deepEqual([d.label, d.tip], ["Move comet here", "Move comet beside the terminal you're in, as a pane: it shows no space until you pick one at its top; the comet pane in solo \u203a 1 stays, showing nothing: it's alone in its space (comet keeps one pane for now)"],
+          "(CAP-2Cb) Dock's words with a lone comet pane showing a space elsewhere: it stays, showing nothing");
+        CC.calls = []; ran.length = 0;
+        sv.cometDock(cx); await settleLong();
+        const made = `pM${madePanes}`, rec = host.shared.get("comet.panes"), mine = Object.values(rec ?? {}).find(e => e.pane === made);
+        assert.deepEqual([ran.filter(c => c.name === "pane.close"), rec?.kL], [[], { pane: "pL1", beside: null }], "(CAP-2Cb) the lone pane not closed, its point dropped");
+        assert.deepEqual(Object.entries(host.shared.get("comet.letgo") ?? {}).map(([k, v]) => [k, v.space]), [["pL1", "s3"]], "(CAP-2Cc) the emptied pane's space written to comet.letgo");
+        host.shared.delete("comet.letgo");
+        assert(mine && Number.isFinite(mine.at) && mine.beside === "p0", `(CAP-2Cb) the new pane's record stamped with the dock's time (${JSON.stringify(mine)})`);
+        assert.equal(host.shared.get("ram.usage.note")?.text, "The comet pane in solo \u203a 1 stays, showing nothing: it's alone in its space, and closing it would close the space (comet keeps one pane for now)", "(CAP-2Cb) the note says it stays and why");
+        assert.deepEqual(CC.calls, [], "(CAP-2Cb, the lead's call 2) RAM asks comet-core nothing at a dock: the closed or emptied pane's own copy lets its space go");
+        // Only the empty lone pane elsewhere (the new one closed meanwhile): a plain dock.
+        drop(made);
+        host.shared.set("comet.panes", { kL: { pane: "pL1", beside: null } }); host.shared.delete("ram.usage.note");
+        d = CM.cometItems({ mark: null, alerts: [], dock: sv.cometDockWords() }).find(x => x.id === "dock");
+        assert.equal(d.label, "Dock beside the terminal", "(CAP-2Cb) only an empty lone pane elsewhere: Dock's words as before");
+        ran.length = 0;
+        sv.cometDock(cx); await settleLong();
+        assert.deepEqual([ran.filter(c => c.name === "pane.close"), host.shared.get("ram.usage.note") ?? null, host.shared.get("comet.panes")?.kL], [[], null, { pane: "pL1", beside: null }],
+          "(CAP-2Cb) then a dock closes nothing and says nothing, the lone pane as it was");
+        drop(`pM${madePanes}`);
+        assert.equal(CM.cometItems({ mark: null, alerts: [], dock: { kind: "beside", moves: "api \u203a 2", empties: "solo \u203a 1" } }).find(x => x.id === "dock")?.tip,
+          "Move comet beside the terminal you're in, as a pane: it shows no space until you pick one at its top; the comet pane in api \u203a 2 closes, the one in solo \u203a 1 stays, showing nothing (alone in its space): comet keeps one pane for now",
+          "(CAP-2Cb) a comet pane that closes and a lone one showing a space: the words name each");
+        // ((CAP-2Cb, the review's finding 4) Two comet panes alone together in solo's only tab: the first closes, the
+        // second, alone now, is emptied (closing both would close the space).)
+        panes.push({ pane: "pL2", terminal: null, mod: "comet", tab: "tabSolo", title: "comet" });
+        host.shared.set("comet.panes", { kL: { pane: "pL1", beside: null, point: "s3" }, kL2: { pane: "pL2", beside: null, point: "s3" } }); host.shared.delete("ram.usage.note");
+        // ((Comet's part CAP-2Cc, REV-CAP-2C's issue 5) Dock's words as cometCap will do it (cometCapPlan()): one closes, one stays.)
+        d = CM.cometItems({ mark: null, alerts: [], dock: sv.cometDockWords() }).find(x => x.id === "dock");
+        assert.equal(d.tip, "Move comet beside the terminal you're in, as a pane: it shows no space until you pick one at its top; the comet pane in solo \u203a 1 closes, the one in solo \u203a 1 stays, showing nothing (alone in its space): comet keeps one pane for now",
+          "(CAP-2Cc) two comet panes alone together: Dock's words say one closes and one stays, showing nothing");
+        ran.length = 0;
+        sv.cometDock(cx); await settleLong();
+        assert.deepEqual([ran.filter(c => c.name === "pane.close").map(c => c.args), host.shared.get("comet.panes")?.kL, host.shared.get("comet.panes")?.kL2],
+          [[{ pane: "pL1" }], undefined, { pane: "pL2", beside: null }], "(CAP-2Cb) two comet panes alone together in a space's only tab: one closes, the other is emptied");
+        drop(`pM${madePanes}`); drop("pL2");
+        // (CAP-2C's other move words: no pane focused, a new tab or a new space.)
+        assert.deepEqual(["tab", "space"].map(kind => { const x = CM.cometItems({ mark: null, alerts: [], dock: { kind, name: "api", moves: "web › 1" } }).find(y => y.id === "dock"); return [x.label, x.tip]; }),
+          [["Move comet to a new tab", "No pane is focused: move comet to a new tab in api, as a pane: it shows no space until you pick one at its top; the comet pane in web › 1 closes (comet keeps one pane for now)"],
+            ["Move comet to a new space", "Herdr has no space: move comet to a new space, beside its terminal: it shows no space until you pick one at its top; the comet pane in web › 1 closes (comet keeps one pane for now)"]],
+          "(CAP-2C) with no pane focused, Dock's move words: a new tab, a new space");
+      } finally { host.spaces = spacesWas; host.shared.delete("comet.panes"); host.shared.delete("ram.usage.note"); drop("pL1"); }
+    }
     // A dock whose pane never comes (Herdr's run() only queues the split), and a split Herdr refuses outright (ported).
     {
       const onRunWas = host.onRun, afterMs = [], realAfter = cx.timer.after;
       cx.timer.after = (ms, fn) => { afterMs.push(ms); return realAfter(ms, fn); };
       try {
-        // Not there in 2 s (40 looks, 50 ms apart): nothing kept, said (the keyboard went back with the split).
+        // ((Comet's part CAP-2Cc; the lead's call on CAP-2Cb's open item 1) Not there in 10 s (200 looks, 50 ms apart):
+        // nothing kept, said: the dock didn't happen (the keyboard went back with the split).)
         host.onRun = (name, args) => { ran.push({ name, args }); if (name === "pane.focus") host.keyboard = null; };
         ran.length = 0; host.notes = []; host.shared.delete("comet.panes");
-        sv.cometDock(cx); await settleLong(400);
+        sv.cometDock(cx); await settleLong(600);
         assert.deepEqual([ran.map(c => c.name), host.notes.map(x => [x.title, x.body]), host.shared.get("comet.panes"), afterMs.filter(ms => ms === 50).length],
-          [["pane.split", "pane.focus"], [["Couldn't dock comet", "Its pane didn't come in 2 s (Herdr says why when it can't split a pane)."]], undefined, 40],
-          "no pane in 2 s: 40 looks, nothing kept, said (the keyboard back already, with the split)");
+          [["pane.split", "pane.focus"], [["Couldn't dock comet", "The dock didn't happen: its pane didn't come in 10 s (Herdr says why when it can't make a pane)."]], undefined, 200],
+          "(CAP-2Cc) no pane in 10 s: 200 looks, nothing kept, said: the dock didn't happen (the keyboard back already, with the split)");
+        // ((CAP-2Cc) A comet pane elsewhere (pO2, api's tab 2, recorded): Herdr busy makes the dock's pane late (after 120
+        // looks, 6 s): it's the dock's, recorded with its time, and only then pO2 closes, by its id, said on the hint bar;
+        // Herdr never makes it: in 10 s nothing closes, pO2's record as it was, said that the dock didn't happen.)
+        const old2 = { pane: "pO2", beside: "p1", point: "s3" };
+        panes.push({ pane: "pO2", terminal: null, mod: "comet", tab: "tab0-1", title: "comet" });
+        let late = null, lateAt = 120;
+        try {
+          host.onRun = (name, args) => {
+            ran.push({ name, args });
+            if (name === "pane.focus") host.keyboard = null;
+            if (name === "pane.split" && args?.mod === "comet") late = { pane: `pM${++madePanes}`, terminal: null, mod: "comet", tab: panes.find(p => p.pane === args.pane)?.tab ?? null, title: "comet", focused: true };
+          };
+          cx.timer.after = (ms, fn) => { afterMs.push(ms); if (late && afterMs.length === lateAt) { panes.push(late); late = null; } return realAfter(ms, fn); };
+          for (const comes of [true, false]) {
+            lateAt = comes ? 120 : Infinity;
+            ran.length = 0; host.notes = []; afterMs.length = 0; host.shared.set("comet.panes", { kO2: old2 }); host.shared.delete("ram.usage.note"); paneBack("pO2");
+            sv.cometDock(cx);
+            // ((CAP-2Cc, REV-CAP-2C's issue 2) The dock pending in shared comet.pending as its split is asked (run() only
+            // queues it), so a comet copy can record its pane if RAM's copy ends first; gone with the record or the give-up.)
+            const tok = ran.find(c => c.name === "pane.split")?.args?.props?.dock, pe = host.shared.get("comet.pending")?.[tok];
+            assert.deepEqual([pe?.tab, pe?.beside, pe?.before?.includes("pO2"), Number.isFinite(pe?.at)], ["tab0-0", "p0", true, true],
+              `(CAP-2Cc) the dock pending as its split is asked: its tab, the pane beside, the panes before, its time (${JSON.stringify(pe)})`);
+            await settleLong(600);
+            assert.equal(host.shared.get("comet.pending")?.[tok], undefined, `(CAP-2Cc) the pending entry gone (${comes ? "recorded" : "given up"})`);
+            const rec = host.shared.get("comet.panes"), made = `pM${madePanes}`, mine = Object.values(rec ?? {}).find(e => e.pane === made);
+            if (comes) {
+              assert.deepEqual([ran.filter(c => c.name === "pane.close").map(c => c.args), Object.keys(rec ?? {}).length, host.notes],
+                [[{ pane: "pO2" }], 1, []], `(CAP-2Cc) the dock's pane 6 s late: the old comet pane closed by its id, one record, no failure said (${JSON.stringify(rec)})`);
+              assert(mine && Number.isFinite(mine.at) && mine.beside === "p0", `(CAP-2Cc) the late pane recorded as the dock's, stamped with its time (${JSON.stringify(rec)})`);
+              assert.match(host.shared.get("ram.usage.note")?.text ?? "", /^The comet pane in api \u203a \S+ closed: comet keeps one pane for now$/, "(CAP-2Cc) then the move's note on the hint bar");
+              const i = panes.findIndex(p => p.pane === made); if (i >= 0) panes.splice(i, 1);
+            } else {
+              assert.deepEqual([ran.filter(c => c.name === "pane.close"), rec, host.notes.map(x => x.body), host.shared.get("ram.usage.note") ?? null],
+                [[], { kO2: old2 }, ["The dock didn't happen: its pane didn't come in 10 s (Herdr says why when it can't make a pane)."], null],
+                "(CAP-2Cc) the dock's pane never comes: in 10 s nothing closes, the old pane's record as it was, said that the dock didn't happen");
+              late = null;
+            }
+          }
+          // ((Comet's part CAP-2Cd, REV-CAP-2Cb's Nit 4) The new pane's comet copy, which Herdr starts as it makes the pane in
+          // the tab shown, leaves RAM's entry to RAM for comet's ADOPT_WAIT_MS (1 s, since comet's MERGE-2M2h; its cap2c 29
+          // checks that half): RAM's look 50 ms on records the pane, closes the old one and says the move on RAM's hint bar, and
+          // the copy's adoption after that finds the record and does nothing. (Before that fix the copy adopted at once: the
+          // case below, now the rarer path, when RAM's look comes late.))
+          {
+            let adopted = false;
+            host.onRun = (name, args) => {
+              ran.push({ name, args });
+              if (name === "pane.focus") host.keyboard = null;
+              if (name === "pane.split" && args?.mod === "comet") {
+                const pane = `pM${++madePanes}`, tok = args.props.dock;
+                setTimeout(() => panes.push({ pane, terminal: null, mod: "comet", tab: "tab0-0", title: "comet", focused: true }), 0);
+                setTimeout(() => { const rec = host.shared.get("comet.panes") ?? {}; if (!rec[tok] && host.shared.get("comet.pending")?.[tok]) { adopted = true; host.shared.set("comet.panes", { ...rec, [tok]: { pane, beside: "p0", at: 1 } }); } }, 1000);
+              }
+            };
+            cx.timer.after = (ms, fn) => { afterMs.push(ms); return realAfter(ms, fn); };
+            ran.length = 0; host.notes = []; host.shared.set("comet.panes", { kO2: old2 }); host.shared.delete("ram.usage.note"); paneBack("pO2");
+            sv.cometDock(cx); await settleLong(600); await new Promise(r => setTimeout(r, 1100)); await settleLong();
+            const recNow = Object.values(host.shared.get("comet.panes") ?? {});
+            assert.deepEqual([ran.filter(c => c.name === "pane.close").map(c => c.args), recNow.map(e => e.pane), recNow[0]?.at !== 1, adopted, host.notes],
+              [[{ pane: "pO2" }], [`pM${madePanes}`], true, false, []], `(CAP-2Cd) the new pane's comet copy leaves RAM's entry for its 1 s: RAM records the pane (its stamp), closes the old one by its id (${JSON.stringify(recNow)})`);
+            assert.match(host.shared.get("ram.usage.note")?.text ?? "", /^The comet pane in api \u203a \S+ closed: comet keeps one pane for now$/, "(CAP-2Cd) and the move's note is on RAM's hint bar");
+            { const i = panes.findIndex(p => p.pane === `pM${madePanes}`); if (i >= 0) panes.splice(i, 1); }
+          }
+          // ((CAP-2Cc) A comet copy recorded the pane first (its adoptPending, the cap and the note with it): RAM records
+          // nothing again and closes nothing.)
+          host.onRun = (name, args) => {
+            ran.push({ name, args });
+            if (name === "pane.focus") host.keyboard = null;
+            if (name === "pane.split" && args?.mod === "comet") {
+              const pane = `pM${++madePanes}`;
+              setTimeout(() => { panes.push({ pane, terminal: null, mod: "comet", tab: "tab0-0", title: "comet", focused: true }); host.shared.set("comet.panes", { [args.props.dock]: { pane, beside: "p0", at: 1 } }); }, 0);
+            }
+          };
+          cx.timer.after = (ms, fn) => { afterMs.push(ms); return realAfter(ms, fn); };
+          ran.length = 0; host.notes = []; host.shared.set("comet.panes", { kO2: old2 }); host.shared.delete("ram.usage.note");
+          sv.cometDock(cx); await settleLong(600);
+          assert.deepEqual([ran.filter(c => c.name === "pane.close"), Object.values(host.shared.get("comet.panes") ?? {}).map(e => [e.pane, e.at]), host.notes, host.shared.get("ram.usage.note") ?? null],
+            [[], [[`pM${madePanes}`, 1]], [], null], "(CAP-2Cc) recorded by a comet copy first: RAM records nothing again, closes nothing, says nothing");
+          { const i = panes.findIndex(p => p.pane === `pM${madePanes}`); if (i >= 0) panes.splice(i, 1); }
+        } finally {
+          cx.timer.after = (ms, fn) => { afterMs.push(ms); return realAfter(ms, fn); };
+          const i = panes.findIndex(p => p.pane === "pO2"); if (i >= 0) panes.splice(i, 1);
+          host.shared.delete("comet.panes"); host.shared.delete("ram.usage.note");
+        }
         // A split Herdr refuses (run() throws): said in its words, nothing else (no look, the keyboard not moved).
         host.onRun = (name, args) => { if (name === "pane.split") throw new Error("pane.split: refused (a test's)"); return onRunWas(name, args); };
         ran.length = 0; host.notes = []; host.calls = []; afterMs.length = 0;
@@ -10884,6 +11428,168 @@ console.log("PASS: ^b M gone (round 18, R5: no key for comet): keys.json binds n
         assert.deepEqual([host.calls.map(c => c.name), host.notes.map(x => [x.title, x.body]), host.shared.get("comet.panes"), afterMs.filter(ms => ms === 50).length],
           [["pane.split"], [["Couldn't dock comet", "pane.split: refused (a test's)"]], undefined, 0], "a split Herdr refuses: said in its words, nothing else");
       } finally { cx.timer.after = realAfter; host.onRun = onRunWas; }
+    }
+    // ---- (DOCK-2C, the owner's "I can't dock when I open empty CATALYST") Dock with no pane focused: Herdr v0.1.21 reports
+    // none while it has no space at all (or while a layout's own terminal block has the keyboard), and Dock said "Nowhere
+    // to dock comet" and did nothing. Now: a new tab of comet in the space shown (tab.new with its mod, its props the token
+    // alone, as comet's Dock where?'s New tab), recorded { pane, beside: null }; with no space at all a new space
+    // (space.new, as Herdr starts one for a new tab asked with no space open), then comet split right of its terminal,
+    // the keyboard back to it, recorded; the compass's drop with no pane focused docks the same way at once (no side).
+    {
+      const onRunWas = host.onRun, focusedWas = host.focused, spacesWas = host.spaces, panesWas = host.panes;
+      let n = 0;
+      host.onRun = (name, args) => {
+        ran.push({ name, args });
+        if (name === "pane.focus") host.keyboard = null;
+        if (name === "tab.new" && args?.mod === "comet") {
+          const tab = `tabN${++n}`;
+          host.spaces.find(s => s.id === args.space)?.tabs?.push({ id: tab, name: "", named: false, index: 9, active: false, settled: false, status: null });
+          setTimeout(() => host.panes.push({ pane: `pN${n}`, terminal: null, mod: "comet", tab, title: "comet", focused: true }), 0);
+        }
+        if (name === "space.new") {
+          const id = `sN${++n}`, tab = `tabS${n}`, pane = `pS${n}`;
+          setTimeout(() => {
+            host.spaces.push({ id, name: "", index: 1, machine: null, active: true, folder: "/home/tester", tabs: [{ id: tab, name: "1", named: false, index: 1, active: true, settled: false, status: null }] });
+            host.panes.push({ pane, terminal: `t${pane}`, tab, title: "zsh", focused: true });
+            host.focused = { space: id, tab, pane, terminal: `t${pane}`, cwd: "/home/tester" };
+          }, 0);
+        }
+        if (name === "pane.split" && args?.mod === "comet") {
+          const tab = host.panes.find(p => p.pane === args.pane)?.tab ?? null;
+          setTimeout(() => host.panes.push({ pane: `pM${++madePanes}`, terminal: null, mod: "comet", tab, title: "comet", focused: true }), 0);
+        }
+        if (name === "pane.focus" && args?.pane) { const p = host.panes.find(x => x.pane === args.pane); if (p) host.focused = { ...(host.focused ?? {}), tab: p.tab, pane: p.pane, terminal: p.terminal }; }
+      };
+      try {
+        // Spaces there, no pane focused: ((Comet's part DOCK-2C2, the review's finding 8) as Herdr reports it, a layout's
+        // terminal block with the keyboard, focused() { space, tab, pane: null, terminal } (v0.1.21 window.rs 2159-2161,
+        // 2198-2206; with spaces it's never null)): a new tab in the one shown.
+        const shown = spaces.find(s => s.active)?.id ?? spaces[0].id, shownSp = spaces.find(s => s.id === shown);
+        const BLOCK = () => ({ space: shown, tab: (shownSp.tabs ?? []).find(t => t.active)?.id ?? shownSp.tabs?.[0]?.id ?? null, pane: null, terminal: "tblock", cwd: "/home/tester" });
+        const dropNewTabs = () => { host.panes.splice(0, host.panes.length, ...host.panes.filter(p => !String(p.pane).startsWith("pN"))); host.shared.delete("comet.panes");
+          for (const s of spaces) if (s.tabs) s.tabs = s.tabs.filter(t => !String(t.id).startsWith("tabN")); };
+        // ((DOCK-2C2, finding 7) A comet pane in another space only: still a new tab in the one shown.)
+        {
+          const other = spaces.find(s => s.id !== shown && (s.tabs ?? []).length), otab = other.tabs[0].id;
+          host.panes.push({ pane: "pOther", terminal: null, mod: "comet", tab: otab, title: "comet", focused: false });
+          host.shared.set("comet.panes", { kO: { pane: "pOther", beside: null } });
+          host.focused = BLOCK(); ran.length = 0; host.notes = [];
+          sv.cometDock(cx); await settleLong();
+          // ((Comet's part CAP-2C) And the dock moves comet: once the new pane is recorded, pOther closes.)
+          assert.deepEqual([ran.map(c => c.name), ran[0]?.args?.space, ran[1]?.args], [["tab.new", "pane.close"], shown, { pane: "pOther" }], "(DOCK-2C2) a comet pane in another space only: a new tab in the space shown; (CAP-2C) then the old pane closed");
+          host.panes.splice(host.panes.findIndex(p => p.pane === "pOther"), 1);
+          dropNewTabs();
+        }
+        // ((Comet's part CAP-2Cd, REV-CAP-2Cb's Low 2) Another dock's comet pane (a split beside the shown tab's terminal,
+        // comet's own, say) listed first, in a tab Herdr listed at the ask: the new tab's entry keeps those tab ids, and the
+        // look leaves that pane and records the new tab's. (It took the first comet pane not listed before: the other
+        // dock's, whose own pane then came with no record.))
+        {
+          const onRunNow = host.onRun, rivalTab = BLOCK().tab;
+          host.onRun = (name, args) => {
+            if (name === "tab.new" && args?.mod === "comet") host.panes.push({ pane: "pRival", terminal: null, mod: "comet", tab: rivalTab, title: "comet", focused: false });
+            return onRunNow(name, args);
+          };
+          try {
+            host.focused = BLOCK(); ran.length = 0; host.notes = []; host.shared.delete("comet.panes"); host.shared.delete("comet.pending");
+            const tabsThen = [...new Set([...host.spaces.flatMap(s => (s.tabs ?? []).map(t => t.id)), ...host.panes.map(p => p.tab)].filter(Boolean))].sort();
+            sv.cometDock(cx);
+            const tok = ran.find(c => c.name === "tab.new")?.args?.props?.dock, pe = host.shared.get("comet.pending")?.[tok];
+            assert.deepEqual([pe?.tab, [...(pe?.tabs ?? [])].sort()], [null, tabsThen], `(CAP-2Cd) a new tab's pending entry keeps the tab ids Herdr listed at the ask (${JSON.stringify(pe)})`);
+            await settleLong();
+            assert.deepEqual(Object.entries(host.shared.get("comet.panes") ?? {}).map(([t, e]) => [t, e.pane]), [[tok, `pN${n}`]],
+              "(CAP-2Cd) another dock's comet pane first, in a tab listed at the ask: the look leaves it and records the new tab's pane");
+          } finally {
+            host.onRun = onRunNow;
+            { const i = host.panes.findIndex(p => p.pane === "pRival"); if (i >= 0) host.panes.splice(i, 1); }
+            host.shared.delete("comet.pending");
+            dropNewTabs();
+          }
+        }
+        host.focused = BLOCK(); ran.length = 0; host.notes = []; host.shared.delete("comet.panes");
+        // ((DOCK-2C2, finding 4) The icon's menu says where Dock goes: a new tab in the space shown.)
+        host.overlays = [];
+        withId(SV(), "ram-comet").handlers["on_mouse_down:right"]({ button: "right", position: { x: 1300, y: 40 }, modifiers: {} }, cx);
+        const shownName = shownSp.name || shown;
+        assert.deepEqual([host.overlays.at(-1)?.props?.dock, CM.cometItems(host.overlays.at(-1)?.props ?? {}).find(x => x.id === "dock")?.label],
+          [{ kind: "tab", name: shownName, shows: null }, "Dock in a new tab"], "(DOCK-2C2) no pane focused: the menu's Dock says a new tab in the space shown");
+        host.overlays = [];
+        sv.cometDock(cx); await settleLong();
+        const nt = ran.find(c => c.name === "tab.new");
+        assert.deepEqual([ran.map(c => c.name), nt?.args, host.notes.map(x => x.title)], [["tab.new"], { space: shown, mod: "comet", props: { dock: nt?.args?.props?.dock } }, []],
+          `(DOCK-2C) no pane focused: a new tab of comet in the space shown (${shown}), its props the token alone, nothing said`);
+        assert.deepEqual(Object.values(host.shared.get("comet.panes") ?? {}).map(noAt), [{ pane: `pN${n}`, beside: null }], "(DOCK-2C) once there: recorded, no space, no point");
+        // ((DOCK-2C2, the review's finding 7) Dock again, still no pane focused: the space's comet pane gets the keyboard, no
+        // second comet tab; the menu says so.)
+        host.focused = BLOCK(); ran.length = 0; host.notes = [];
+        // (That comet showing another space: the menu names it.)
+        const pointTo = spaces.find(s => s.id !== shown), [tokN] = Object.keys(host.shared.get("comet.panes") ?? {});
+        host.shared.set("comet.panes", { [tokN]: { pane: `pN${n}`, beside: null, point: pointTo.id } });
+        withId(SV(), "ram-comet").handlers["on_mouse_down:right"]({ button: "right", position: { x: 1300, y: 40 }, modifiers: {} }, cx);
+        assert.deepEqual([host.overlays.at(-1)?.props?.dock, CM.cometItems(host.overlays.at(-1)?.props ?? {}).find(x => x.id === "dock")?.label],
+          [{ kind: "there", name: shownName, shows: pointTo.name || pointTo.id }, `Go to ${shownName}'s comet`], "(DOCK-2C2) the space has a comet: the menu's Dock says it goes there and what that comet shows");
+        host.overlays = [];
+        sv.cometDock(cx); await settleLong();
+        assert.deepEqual([ran.map(c => [c.name, c.args?.pane ?? null]), Object.keys(host.shared.get("comet.panes") ?? {}).length, host.notes],
+          [[["pane.focus", `pN${n}`]], 1, []], "(DOCK-2C2) no pane focused, the space shown has a comet pane: it gets the keyboard, no new tab, nothing said");
+        dropNewTabs();
+        // ((Comet's part DOCK-2C3, the review of DOCK-2C2's issue 7) Comets in the space's other tab (recorded first) and in
+        // the tab on screen: Dock goes to the one on screen, with a block focused or focused() null (a block with no
+        // terminal: v0.1.21 window.rs 2198-2201); its words name what that one shows.)
+        {
+          const onTab = BLOCK().tab, offTab = (shownSp.tabs ?? []).find(t => t.id !== onTab)?.id;
+          host.panes.push({ pane: "pOff", terminal: null, mod: "comet", tab: offTab, title: "comet", focused: false }, { pane: "pOn", terminal: null, mod: "comet", tab: onTab, title: "comet", focused: false });
+          host.shared.set("comet.panes", { kOff: { pane: "pOff", beside: null, point: "s1" }, kOn: { pane: "pOn", beside: null } });
+          for (const f of [BLOCK(), null]) {
+            const how = f ? "a block focused" : "focused() null";
+            host.focused = f; ran.length = 0; host.notes = [];
+            assert.deepEqual(sv.cometDockWords(), { kind: "there", name: shownName, shows: null }, `(DOCK-2C3) ${how}: Dock's words name the comet on screen (it shows no space)`);
+            sv.cometDock(cx); await settleLong();
+            assert.deepEqual(ran.map(c => [c.name, c.args?.pane ?? null]), [["pane.focus", "pOn"]], `(DOCK-2C3) ${how}: the comet in the tab on screen gets the keyboard, not the one recorded first`);
+          }
+          // ((DOCK-2C3, issue 8) What that comet shows, named: Init by its name; a space Herdr closed by comet-core's last
+          // name for it, said closed, else "a closed space": never its raw id.)
+          host.focused = BLOCK();
+          const openWas = host.shared.get("comet.open");
+          for (const [point, open, says] of [["mac", null, "Init"], ["sGone", { at: Date.now(), spaces: [{ id: "sGone", name: "old", unseen: 0 }] }, "old (closed)"],
+            ["sGone", { at: Date.now(), spaces: [] }, "a closed space"], ["s1", null, "web"]]) {
+            host.shared.set("comet.panes", { kOff: { pane: "pOff", beside: null, point: "s1" }, kOn: { pane: "pOn", beside: null, point } });
+            if (open) host.shared.set("comet.open", open); else host.shared.delete("comet.open");
+            assert.equal(sv.cometDockWords().shows, says, `(DOCK-2C3) the comet there shows ${point}: "${says}"`);
+          }
+          if (openWas === undefined) host.shared.delete("comet.open"); else host.shared.set("comet.open", openWas);
+          host.panes.splice(0, host.panes.length, ...host.panes.filter(p => p.pane !== "pOff" && p.pane !== "pOn"));
+          host.shared.delete("comet.panes"); ran.length = 0; host.focused = BLOCK();
+        }
+        // The compass's drop with no pane focused: no compass, the same dock at once.
+        host.focused = BLOCK(); ran.length = 0; host.overlays = [];
+        sv.cometCompass({ x: 900, y: 500 }, null, cx); await settleLong();
+        assert.deepEqual([host.overlays.length, ran.map(c => c.name), ran[0]?.args?.space], [0, ["tab.new"], shown], "(DOCK-2C) the compass with no pane focused: no popup, the dock at once (a new tab)");
+        dropNewTabs();
+        // ((DOCK-2C2, the review's finding 8) The same through a drag of the icon let go below the strip (cometDrop(), GPUI's
+        // order: the window's observers, then the timers): no compass, the dock at once.)
+        {
+          const ICON = { x: 1290, y: 30, width: 32.5, height: 32.5 }, STRIP = { x: 0, y: 0, width: 2000, height: 92.5 };
+          host.focused = BLOCK(); ran.length = 0; host.overlays = [];
+          withId(SV(), "ram-comet").handlers["on_mouse_down:left"]({ button: "left", position: { x: 1300, y: 40 }, local_position: { x: 10, y: 10 }, bounds: ICON, click_count: 1, modifiers: {} }, cx);
+          withId(SV(), "ram-strip").handlers.on_window_mouse_move({ position: { x: 1300, y: 300 }, local_position: { x: 1300, y: 300 }, bounds: STRIP, pressed_button: "left", modifiers: {} }, cx);
+          withId(SV(), "ram-strip").handlers["on_window_mouse_up:left"]({ button: "left", position: { x: 1300, y: 300 }, local_position: { x: 1300, y: 300 }, bounds: STRIP, click_count: 1, modifiers: {} }, cx);
+          await settleLong();
+          // (The drag's end hands the keyboard back first, cometKeysBack(): a pane.focus.)
+          assert.deepEqual([host.overlays.map(o => o.props?.role), ran.filter(c => c.name !== "pane.focus").map(c => c.name), ran.find(c => c.name === "tab.new")?.args?.space], [[], ["tab.new"], shown],
+            "(DOCK-2C2) the icon dragged and let go below the strip with no pane focused: no compass, the dock at once (a new tab)");
+          dropNewTabs();
+        }
+        // No space at all (Herdr's empty window): space.new, then comet beside its terminal, the keyboard back to it.
+        host.spaces = []; host.panes = []; host.focused = null; ran.length = 0; host.notes = [];
+        sv.cometDock(cx); await settleLong();
+        const sp = host.spaces[0], term = host.panes.find(p => p.terminal);
+        assert(sp && term, "(Herdr made the new space)");
+        assert.deepEqual(ran.map(c => [c.name, c.args?.pane ?? null]), [["space.new", null], ["pane.split", term.pane], ["pane.focus", term.pane]],
+          `(DOCK-2C) no space at all: a new space, then comet split right of its terminal, the keyboard back to it (${host.notes.map(x => x.title)})`);
+        assert.deepEqual([ran[1].args.props, Object.values(host.shared.get("comet.panes") ?? {}).map(noAt), host.focused?.pane, host.notes],
+          [{ dock: ran[1].args.props.dock }, [{ pane: `pM${madePanes}`, beside: term.pane }], term.pane, []], "(DOCK-2C) its props the token alone, recorded, the keyboard in the new terminal, nothing said");
+      } finally { host.onRun = onRunWas; host.focused = focusedWas; host.spaces = spacesWas; host.panes = panesWas; host.shared.delete("comet.panes"); }
     }
     // A drag of the icon let go outside the strip docks it as Dock does (GPUI's order: the window's observers, then the timers).
     {
@@ -11028,9 +11734,9 @@ console.log("PASS: ^b M gone (round 18, R5: no key for comet): keys.json binds n
           const split = ran.find(c => c.name === "pane.split");
           assert.deepEqual([ran.map(c => c.name), split?.args?.direction, split?.args?.pane, split?.args?.mod, Object.keys(split?.args?.props ?? {}),
             ran.find(c => c.name === "pane.swap")?.args ?? null, ran.at(-1)?.args],
-            [swap ? ["pane.split", "pane.swap", "pane.focus"] : ["pane.split", "pane.focus"], along, "p0", "comet", ["dock", "space"], swap ? { target: "p0" } : null, { pane: "p0" }],
+            [swap ? ["pane.split", "pane.swap", "pane.focus"] : ["pane.split", "pane.focus"], along, "p0", "comet", ["dock"], swap ? { target: "p0" } : null, { pane: "p0" }],
             `docked ${side}: ${swap ? `split ${along}, then the new pane (the tab's focused one) swapped with p0 by pane.swap {target}, ` : `Herdr's split ${along}, `}the keyboard back to p0`);
-          assert.deepEqual(Object.values(host.shared.get("comet.panes") ?? {}), [{ pane: `pM${madePanes}`, space: "s0", beside: "p0" }], `(${side}: kept in comet.panes as Dock keeps it)`);
+          assert.deepEqual(Object.values(host.shared.get("comet.panes") ?? {}).map(noAt), [{ pane: `pM${madePanes}`, beside: "p0" }], `(${side}: kept in comet.panes as Dock keeps it)`);
         }
         dropMade();
         // Esc (Herdr closes the popup: close()), a click on it off the arrows: nothing docked, the words gone.
@@ -11062,6 +11768,26 @@ console.log("PASS: ^b M gone (round 18, R5: no key for comet): keys.json binds n
         assert.deepEqual([op(withId(T, "ram-comet-compass"), "w")?.[0], withId(T, "ram-compass-half"), words()], [152, undefined, "Click: dock comet left of the terminal you're on"],
           "(no block: no half to light)");
         pc.v.close(cx);
+        // ((Comet's part CAP-2Cc, REV-CAP-2C's issue 3) A comet pane elsewhere (pE7, another tab, recorded): the compass
+        // carries where Dock goes (its props' dock), and its words, like the icon's drag hint, say the move, as Dock's tip.)
+        {
+          const recWas = host.shared.get("comet.panes");
+          panes.push({ pane: "pE7", terminal: null, mod: "comet", tab: "tab0-1", title: "comet" });
+          host.shared.set("comet.panes", { kE7: { pane: "pE7", beside: "p1" } });
+          try {
+            drop(100, 300); await settleLong(); spec = host.overlays.at(-1);
+            assert.match(spec?.props?.dock?.moves ?? "", /\u203a/, `(CAP-2Cc) the compass's props carry the move (${JSON.stringify(spec?.props)})`);
+            pc = popup(spec.props, "oC-move"); T = pc.T();
+            const tail = /; the comet pane in [^;]+ closes \(comet keeps one pane for now\)/;
+            assert(words()?.startsWith("Moving comet: point at a side of the terminal you're on, click to move it there; the comet pane in ") && tail.test(words()), `(CAP-2Cc) its words say the move (${words()})`);
+            withId(pc.T(), "ram-compass-left").handlers.on_hover(true, cx); T = pc.T();
+            assert(words()?.startsWith("Click: move comet left of the terminal you're on; the comet pane in ") && tail.test(words()), `(CAP-2Cc) pointing at a side: the move (${words()})`);
+            pc.v.close(cx);
+            const tip = sv.cometWords(sv.cometState());
+            assert(/Drag onto the terminals: pick a side of the terminal you're on to move comet there; the comet pane in [^;]+ closes \(comet keeps one pane for now\)$/.test(tip), `(CAP-2Cc) the icon's drag hint says the move (${tip})`);
+          } finally { const i = panes.findIndex(p => p.pane === "pE7"); if (i >= 0) panes.splice(i, 1); host.shared.set("comet.panes", recWas); }
+          assert(sv.cometWords(sv.cometState()).endsWith("Drag onto the terminals: pick a side of the terminal you're on to dock it there"), "(CAP-2Cc) with none elsewhere the drag hint as before");
+        }
         // The side column hidden, the sticks shown (the SP view): from the row's padding, above the sticks.
         host.layout = LAY(true, false);
         drop(1300, 300); await settleLong(); spec = host.overlays.at(-1);
@@ -11096,7 +11822,7 @@ console.log("PASS: ^b M gone (round 18, R5: no key for comet): keys.json binds n
     console.log("PASS: (R7) the docking compass: comet's icon let go over the terminals opens a round popup at the pointer (four arrows round comet's icon); pointing at one lights it and the hint bar names its side; with one pane the popup covers the terminals block (its place from the strip, the side column, the sticks and the hint bar, zoom scaled) and the arrow's half lights; with several, only the arrow (said); a click docks: right and down split, left and up split then pane.swap {target}, the keyboard back; Esc or a click off the arrows docks nothing");
     // No mark: Clear can't be picked; Show and Dock can (the plain grid; a pane follows the mark later).
     pm = popup({ role: "comet-menu", mark: null, alerts: [{ id: "s2", name: "ops", unseen: 1 }] }, "oMark5");
-    assert.deepEqual(rowText(pm), ["No space marked", "Show", "Dock beside the terminal", "Clear the mark", "ops", "Close every comet"], "no mark: its rows");
+    assert.deepEqual(rowText(pm), ["No space marked", "Show", "Dock beside the terminal", "Clear the mark", "Close every comet"], "no mark: its rows ((ALERT-2C) r18-dock had ops, a space with alerts, before the line)");
     host.shared.delete("ram.comet.do");
     withId(pm.T(), "comet-mi-3").handlers.on_click({}, cx);
     assert.equal(host.shared.get("ram.comet.do"), undefined, "no mark: a click on Clear the mark clears nothing");
@@ -11114,9 +11840,10 @@ console.log("PASS: ^b M gone (round 18, R5: no key for comet): keys.json binds n
         host.shared.set("comet.open", listed(["s1", "web", 1], ["s0", "api", 2], ["s2", "ops", 3], ["s3", "docs", 4]));
         host.overlays = [];
         right(1300, 650);
+        // ((Comet's part ALERT-2C, re-aimed) Its five rows: r18-dock's three more for api, ops and docs (alerts not seen) went.)
         const low = host.overlays.at(-1), items = CM.cometItems(low.props);
-        assert(items.length === 8 && low.at.y + low.height <= HB.y - 8 + 1e-9 && low.height === CM.cometMenuHeight(items),
-          `a right-click near the bottom: moved up, whole, above the hint bar (${JSON.stringify([items.length, low.at, low.height])})`);
+        assert(items.length === 5 && low.at.y + low.height <= HB.y - 8 + 1e-9 && low.height === CM.cometMenuHeight(items),
+          `a right-click near the bottom: moved up, whole, above the hint bar ((ALERT-2C) its five rows) (${JSON.stringify([items.length, low.at, low.height])})`);
         host.zoom = 2;
         right(1300, 650);
         const zoomed = host.overlays.at(-1);
@@ -11207,23 +11934,23 @@ console.log("PASS: ^b M gone (round 18, R5: no key for comet): keys.json binds n
         ran.length = 0; CC.calls = [];
         sv.cometMark("unmark", "s0", cx); await settleLong();
         assert.deepEqual([asked(), ran.filter(c => c.name === "pane.close").map(c => c.args), host.shared.get("comet.panes"), host.shared.get("comet.mark")],
-          [["close --space s0"], [{ pane: "pTwo" }, { pane: "pWith" }], { kS: { pane: "pSolo", space: "s0", beside: "p9", point: "s0", closed: true } }, null],
-          "cleared: a pane alone in its space's only tab stays (its entry too, closed); one alone in a tab of a space with two closes, and one beside a terminal in a space's only tab");
-        // Alone, the only pane showing it: its entry closed all the same (nothing else changed).
+          [["close --space s0"], [], { kS: { pane: "pSolo", space: "s0", beside: "p9" }, kT: { pane: "pTwo", space: "s0", beside: "p9" }, kW: { pane: "pWith", space: "s0", beside: "pTerm" } }, null],
+          "(DOCK-2C) cleared: no pane closed, wherever it is (alone in its space's only tab, alone in a tab of a space with two, beside a terminal): each entry kept, its point dropped (it shows nothing)");
+        // Alone, the only pane showing it: its point dropped all the same (nothing else changed).
         host.shared.set("comet.mark", { space: "s0", at: clock }); CC.open = [{ id: "s0", name: "api", since: 1, unseen: 0 }];
         host.shared.set("comet.panes", { kS: { pane: "pSolo", space: "s0", beside: "p9", point: "s0" } });
         ran.length = 0; CC.calls = [];
         sv.cometMark("unmark", "s0", cx); await settleLong();
         assert.deepEqual([asked(), ran.filter(c => c.name === "pane.close"), host.shared.get("comet.panes")],
-          [["close --space s0"], [], { kS: { pane: "pSolo", space: "s0", beside: "p9", point: "s0", closed: true } }], "cleared, the lone pane alone: its entry closed");
-        // Sitting in the space the mark is cleared from (no point): the same.
+          [["close --space s0"], [], { kS: { pane: "pSolo", space: "s0", beside: "p9" } }], "(DOCK-2C) cleared, the lone pane alone: its point dropped");
+        // ((DOCK-2C) Sitting in the space the mark is cleared from with no point: it shows nothing already, kept as it is.)
         host.shared.set("comet.mark", { space: "s5", at: clock }); CC.open = [{ id: "s5", name: "solo", since: 1, unseen: 0 }];
         host.shared.set("comet.panes", { kS: { pane: "pSolo", space: "s0", beside: "p9" }, kT: { pane: "pTwo", space: "s5", beside: "p9" } });
         ran.length = 0; CC.calls = [];
         sv.cometMark("unmark", "s5", cx); await settleLong();
         assert.deepEqual([asked(), ran.filter(c => c.name === "pane.close"), host.shared.get("comet.panes")],
-          [["close --space s5"], [], { kS: { pane: "pSolo", space: "s0", beside: "p9", closed: true }, kT: { pane: "pTwo", space: "s5", beside: "p9" } }],
-          "solo cleared: the pane sitting in it (alone in its only tab) closed in its entry; the one in docs docked when solo was marked kept as it is");
+          [["close --space s5"], [], { kS: { pane: "pSolo", space: "s0", beside: "p9" }, kT: { pane: "pTwo", space: "s5", beside: "p9" } }],
+          "(DOCK-2C) solo cleared: the panes showing nothing (one sitting in it, alone in its only tab; one docked when solo was marked) kept as they are");
       } finally {
         for (const id of ["s5", "s6"]) spaces.splice(spaces.findIndex(x => x.id === id), 1);
         for (const id of ["pSolo", "pTwo", "pWith", "pTerm"]) panes.splice(panes.findIndex(x => x.pane === id), 1);
@@ -11231,10 +11958,10 @@ console.log("PASS: ^b M gone (round 18, R5: no key for comet): keys.json binds n
       }
     }
 
-    // ---- (R4e) comet's part PS: each docked pane shows its own space (its record's point, else the space it sits in, else
-    // where it was docked; nothing once its record says closed), so a move of the mark leaves the old space open while a
-    // pane still shows it (closed, the pane would open it again 1.5 s later, its record forgotten), as comet's own @ does;
-    // a clear closes only the panes showing it (above); and an entry RAM writes back keeps comet's fields.
+    // ---- (R4e) comet's part PS, ((DOCK-2C) Dec 13 2026: each docked pane shows the space picked in its @ list, its record's
+    // point, else nothing: not the space it sits in, not where it was docked), so a move of the mark leaves the old space
+    // open while a pane still shows it (closed, the pane would open it again 1.5 s later), as comet's own @ does; a clear
+    // leaves the panes showing it, showing nothing (above); and an entry RAM writes back keeps comet's fields.
     {
       const openWas = host.shared.get("comet.open"), ccWas = CC.open, alwaysWas = sv.cometAlways;
       panes.push({ pane: "pA", terminal: null, mod: "comet", tab: "tab0-0", title: "comet", focused: false },
@@ -11246,9 +11973,10 @@ console.log("PASS: ^b M gone (round 18, R5: no key for comet): keys.json binds n
           CM.paneShows({ pane: "pX", space: "s3" }, live, spaces), CM.paneShows({ pane: "pX", space: null }, live, spaces),
           CM.paneShows({ pane: "pA", space: "s3", closed: true }, live, spaces), CM.paneShows({ pane: "pA", space: "s3", point: "s2", closed: true }, live, spaces),
           CM.paneShows({ pane: "pA", space: "s3", point: "" }, live, spaces), CM.paneShows(null, live, spaces)],
-          ["s0", "s2", "s3", null, null, null, "s0", null], "what a pane shows: its point, else the space it sits in, else where it was docked; nothing once closed");
+          [null, "s2", null, null, null, null, null, null], "(DOCK-2C, DOCK-2C2) what a pane shows: its point, else nothing (not the space it sits in, not where an older dock put it, nor an older record's point left closed)");
+        assert.deepEqual([CM.paneShows({ pane: "pA", beside: "b", point: "s2", closed: false }), CM.paneShows({ pane: "pA", beside: "b", point: "s2" })], ["s2", "s2"], "(DOCK-2C2) only closed: true shows nothing");
         assert.deepEqual(CM.dockedPanes({ k: { pane: "p", space: "s1", beside: "b", point: "s2", closed: true }, j: { pane: 5 }, i: { pane: "q", space: 3 } }),
-          { k: { pane: "p", space: "s1", beside: "b", point: "s2", closed: true }, i: { pane: "q", space: null, beside: null } }, "an entry keeps comet's fields");
+          { k: { pane: "p", space: "s1", beside: "b", point: "s2", closed: true }, i: { pane: "q", space: 3, beside: null } }, "an entry keeps its fields");
         sv.cometAlways = new Set(); CC.open = [{ id: "s0", name: "api", since: 1, unseen: 0 }];
         const move = async (from, to, rec, what) => {
           host.shared.set("comet.mark", { space: from, at: clock }); host.shared.set("comet.panes", rec);
@@ -11258,38 +11986,50 @@ console.log("PASS: ^b M gone (round 18, R5: no key for comet): keys.json binds n
           assert.deepEqual(host.shared.get("comet.panes"), rec, `(${what}: the record as it was)`);
           return asked();
         };
-        assert.deepEqual(await move("s0", "s1", { kA: { pane: "pA", space: "s3", beside: "p0" } }, "sitting"), ["open --space s1"],
-          "api to web, a pane sitting in api (docked when docs was marked): api stays open, web opened");
+        assert.deepEqual(await move("s0", "s1", { kA: { pane: "pA", space: "s3", beside: "p0" } }, "sitting"), ["close --space s0", "open --space s1"],
+          "(DOCK-2C) api to web, a pane sitting in api showing nothing (an older dock's record): api closed, web opened");
         assert.deepEqual(await move("s1", "s3", { kA: { pane: "pA", space: "s0", beside: "p0", point: "s1" } }, "pointed"), ["open --space s3"],
           "web to docs, a pane in api pointed at web: web stays open");
         assert.deepEqual(await move("s3", "s0", { kA: { pane: "pA", space: "s3", beside: "p0", point: "s2" }, kB: { pane: "pB", space: "s3", beside: "p1" } }, "elsewhere"),
           ["close --space s3", "open --space s0"], "docs to api, the panes showing ops (pointed) and web (sitting), whatever they were docked for: docs closed");
-        assert.deepEqual(await move("s0", "s1", { kA: { pane: "pA", space: "s0", beside: "p0", closed: true } }, "closed"), ["close --space s0", "open --space s1"],
-          "api to web, the pane in api closed (it shows nothing): api closed");
+        assert.deepEqual(await move("s0", "s1", { kA: { pane: "pA", beside: "p0" } }, "nothing"), ["close --space s0", "open --space s1"],
+          "api to web, the pane in api showing nothing: api closed");
         assert.deepEqual(await move("s1", "s0", { kG: { pane: "pGone", space: "s1", beside: "p0" } }, "gone"), ["close --space s1", "open --space s0"],
           "web to api, the pane docked in web gone from Herdr: web closed");
+        // ((Comet's part TRACK-2Cc) The mark moved off comet's Init with no pane showing it: Init closed in comet-core, and the
+        // terminals it records (comet-core's track) stopped too; a pane pointed at Init keeps it open, its terminals with it.)
+        CC.tracks = ["t4"];
+        assert.deepEqual([await move("mac", "s1", { kA: { pane: "pA", beside: "p0" } }, "Init left"), CC.tracks],
+          [["close --space mac", "open --space s1", "track --space mac", "track --space mac --terminal t4 off"], []],
+          "(TRACK-2Cc) Init to web, no pane showing Init: Init closed and each terminal it records stopped");
+        CC.tracks = ["t4"];
+        assert.deepEqual([await move("mac", "s0", { kA: { pane: "pA", beside: "p0", point: "mac" } }, "Init in a pane"), CC.tracks], [["open --space s0"], ["t4"]],
+          "(TRACK-2Cc) Init to api, a pane pointed at Init: Init stays open, its terminals recorded");
+        CC.tracks = [];
         sv.cometAlways = new Set(["s0"]);
-        assert.deepEqual(await move("s0", "s1", { kA: { pane: "pA", space: "s0", beside: "p0" } }, "both"), ["open --space s1"],
+        assert.deepEqual(await move("s0", "s1", { kA: { pane: "pA", beside: "p0", point: "s0" } }, "both"), ["open --space s1"],
           "watched all the time and shown by a pane: open (as either keeps it)");
         sv.cometAlways = new Set();
-        // A clear: closed all the same, and only the panes showing it.
+        // A clear: closed all the same, ((DOCK-2C) the panes showing it left showing nothing, none closed).
         host.shared.set("comet.mark", { space: "s0", at: clock });
-        host.shared.set("comet.panes", { kA: { pane: "pA", space: "s0", beside: "p0" }, kB: { pane: "pB", space: "s0", beside: "p1", point: "s2" } });
+        host.shared.set("comet.panes", { kA: { pane: "pA", beside: "p0", point: "s0" }, kB: { pane: "pB", beside: "p1", point: "s2" } });
         CC.calls = []; ran.length = 0;
         sv.cometMark("unmark", "s0", cx); await settleLong();
         assert.deepEqual([asked(), ran.filter(c => c.name === "pane.close").map(c => c.args), host.shared.get("comet.panes"), host.shared.get("comet.mark")],
-          [["close --space s0"], [{ pane: "pA" }], { kB: { pane: "pB", space: "s0", beside: "p1", point: "s2" } }, null],
-          "cleared from api while its pane sits there: api closed and that pane, the one pointed at ops kept as it is");
+          [["close --space s0"], [], { kA: { pane: "pA", beside: "p0" }, kB: { pane: "pB", beside: "p1", point: "s2" } }, null],
+          "(DOCK-2C) cleared from api while a pane shows it: api closed, that pane kept showing nothing (none closed), the one pointed at ops kept as it is");
         panes.splice(panes.findIndex(p => p.pane === "pA"), 1);
-        // A dock keeps the other panes' fields (an @ point, a Q's closed) as it records its own.
+        // A dock keeps the other panes' fields (an @ point, an older record's own) as it records its own.
         host.shared.set("comet.mark", { space: "s1", at: clock });
         const others = { kB: { pane: "pB", space: "s1", beside: "p1", point: "s2" }, kC: { pane: "pB", space: "s1", beside: "p1", closed: true } };
         host.shared.set("comet.panes", others);
         ran.length = 0;
         sv.cometDock(cx); await settleLong();
         const after = host.shared.get("comet.panes") ?? {};
-        assert.deepEqual([ran.filter(c => c.name === "pane.split").length, Object.keys(after).length, after.kB, after.kC],
-          [1, 3, others.kB, others.kC], "a dock: the other panes' entries kept whole (web's point at ops, a closed one), its own beside them");
+        // ((Comet's part CAP-2C) One comet pane at a time: the dock moves comet, so pB closes once the new pane is recorded,
+        // and both entries naming it go; the new pane's record alone.)
+        assert.deepEqual([ran.filter(c => c.name === "pane.split").length, ran.filter(c => c.name === "pane.close").map(c => c.args), Object.keys(after).length, after.kB, after.kC],
+          [1, [{ pane: "pB" }], 1, undefined, undefined], "a dock: (CAP-2C) the other comet pane closed, both its entries gone, the new pane's record alone");
       } finally {
         for (const id of ["pA", "pB", ...Array.from({ length: madePanes - made0 }, (_, k) => `pM${made0 + k + 1}`)]) {
           const at = panes.findIndex(p => p.pane === id);
@@ -11302,7 +12042,8 @@ console.log("PASS: ^b M gone (round 18, R5: no key for comet): keys.json binds n
 
     // ---- (R4f) Close every comet, the icon menu's last item (the owner: "I can right click comet icon on to close
     // everything. Will come in handy when CPU or mem goes too high"): every comet pane closed by its id as comet's own Q
-    // closes one (one alone in its space's only tab stays, its record kept closed), the mark and comet.track cleared,
+    // closes one, ((DOCK-2C) showing a space or not; one alone in its space's only tab stays, its record kept with its
+    // point dropped), the mark and comet.track cleared,
     // then comet-core close for every space it records (comet.open's, the mark's) but those watched all the time, which
     // stay (its tip says how many); off while nothing of comet's is open; what went wrong said as the Clear says it.
     {
@@ -11318,7 +12059,7 @@ console.log("PASS: ^b M gone (round 18, R5: no key for comet): keys.json binds n
         { pane: "pFree", terminal: null, mod: "comet", tab: "tab1-0", title: "comet", focused: false }];
       panes.push(...mine);
       try {
-        const solo = { pane: "pSolo", space: "s5", beside: "p9" };
+        const solo = { pane: "pSolo", beside: "p9", point: "s5" };
         host.shared.set("comet.mark", { space: "s3", at: clock });
         host.shared.set("comet.track", { space: "s3", terminal: "t4", label: "&1 cargo test", at: clock });
         host.shared.set("comet.panes", { kS: solo, kT: { pane: "pTwo", space: "s3", beside: "p3" }, kW: { pane: "pWith", space: "s6", beside: "pTerm", point: "s1" },
@@ -11326,19 +12067,26 @@ console.log("PASS: ^b M gone (round 18, R5: no key for comet): keys.json binds n
         CC.open = [["s3", "docs"], ["s1", "web"], ["s0", "api"], ["s2", "ops"]].map(([id, name]) => ({ id, name, since: 1, unseen: 0 }));
         host.shared.set("comet.open", listed(["s3", "docs"], ["s1", "web"], ["s0", "api"], ["s2", "ops"]));
         CC.always = ["s1", "s2"]; sv.cometAlways = new Set(["s1", "s2"]);
+        // ((Comet's part TRACK-2Cb) Places with what narrowed their views: docs', web's (watched all the time), Init's.)
+        host.shared.set("comet.place.s3", { sel: "circle:9@1/cargo", find: "cargo", kinds: ["read"], count: 3, nest: 2 });
+        host.shared.set("comet.place.s1", { find: "rg", sel: null });
+        host.shared.set("comet.place.mac", { kinds: ["alert"], sel: null });
+        // ((Comet's part TRACK-2Cc) Init records two terminals (comet-core's track).)
+        CC.tracks = ["t4", "t9"];
         // The menu: the item last, after a parting line, its tip what it does now.
         host.overlays = [];
         withId(SV(), "ram-comet").handlers["on_mouse_down:right"]({ button: "right", position: { x: 1300, y: 40 }, modifiers: {} }, cx);
         const spec = host.overlays.at(-1), items = CM.cometItems(spec?.props);
-        assert.deepEqual(spec?.props?.every, { panes: 4, spaces: 2, always: 2, mark: true, track: true },
-          "what it would close: 4 comet panes (one no record names; the gone record not counted), docs and api, the mark and the tracking; web and ops stay");
+        assert.deepEqual(spec?.props?.every, { panes: 3, spaces: 2, always: 2, mark: true, track: true },
+          "(DOCK-2C) what it would close: the 3 comet panes it closes (showing a space or not, one no record names; not the one alone in its space's only tab; the gone record not counted), docs and api, the mark and the tracking; web and ops stay");
         assert.deepEqual([items.at(-1).id, items.at(-1).label, items.at(-1).off, items.at(-1).line, items.at(-1).key, spec.height],
           ["closeall", "Close every comet", false, true, "", CM.cometMenuHeight(items)], "the last item, after a parting line, no key of its own");
         assert.equal(CM.cometMenuHeight(items), 10 + 5 * 31 + 9, "(its parting line counted in the menu's height)");
-        assert.equal(items.at(-1).tip, "Close every comet: 4 panes close, the mark and the tracking clear, comet-core stops recording 2 spaces"
+        assert.equal(items.at(-1).tip, "Close every comet: 3 panes close, the mark and the tracking clear, comet-core stops recording 2 spaces"
           + " \u00b7 2 spaces watched all the time stay (Settings \u203a Monitor)", "its tip: what closes, and how many watched all the time stay");
         let pm = popup(spec.props, "oEvery1");
-        assert.deepEqual(rowText(pm), ["docs", "Show", "Dock beside the terminal", "Clear the mark", "Close every comet"], "the menu's rows");
+        // ((Comet's part CAP-2C) Comet panes elsewhere: Dock moves comet, and says so.)
+        assert.deepEqual(rowText(pm), ["docs", "Show", "Move comet here", "Clear the mark", "Close every comet"], "the menu's rows");
         host.shared.delete("ram.comet.do");
         keyIn(pm, { key: "down" }); keyIn(pm, { key: "down" }); keyIn(pm, { key: "down" }); pm.T();
         assert.equal(host.shared.get("ram.menu.hint")?.text, items.at(-1).tip, "lit (drawn again): its tip on the hint bar");
@@ -11348,10 +12096,17 @@ console.log("PASS: ^b M gone (round 18, R5: no key for comet): keys.json binds n
         tick(1); SV(); await settleLong();
         assert.deepEqual(ran.filter(c => c.name === "pane.close").map(c => c.args), [{ pane: "pTwo" }, { pane: "pWith" }, { pane: "pFree" }],
           "every comet pane closed by its id (docs', the one pointed at web, the one no record names), but the one alone in its space's only tab");
-        assert.deepEqual(host.shared.get("comet.panes"), { kS: { ...solo, closed: true } }, "its record kept, closed (as comet's Q leaves it); the others' gone");
+        assert.deepEqual(Object.keys(host.shared.get("comet.closing") ?? {}).sort(), ["pFree", "pTwo", "pWith"], "(CAP-2Cf) each pane closed written to comet.closing (the lone one isn't)");
+        assert.deepEqual(host.shared.get("comet.panes"), { kS: { pane: "pSolo", beside: "p9" } }, "(DOCK-2C) its record kept, its point dropped (it shows nothing, as comet's Q leaves it); the others' gone");
         assert.deepEqual([host.shared.get("comet.mark"), host.shared.get("comet.track")], [null, null], "the mark and the tracking cleared");
-        assert.deepEqual(asked(), ["close --space s3", "close --space s0"], "comet-core stops recording docs and api, not web and ops (watched all the time)");
-        assert.deepEqual([host.shared.get("comet.open")?.spaces, host.notes], [[{ id: "s1", name: "web", unseen: 0 }, { id: "s2", name: "ops", unseen: 0 }], []],
+        assert.deepEqual(["s3", "s1", "mac"].map(id => host.shared.get(`comet.place.${id}`)), [{ sel: null, nest: 2, calmed: clock }, { sel: null, calmed: clock }, { sel: null, calmed: clock }],
+          "(TRACK-2Cb) what narrowed each space's comet view forgotten (docs', web's though watched all the time, Init's), the rest of each place kept; ((FIX-2Cx4) each stamped calmed)");
+        for (const id of ["s3", "s1", "mac"]) host.shared.delete(`comet.place.${id}`);
+        assert.deepEqual(closesAsked(), ["close --space s3", "close --space s0"], "comet-core stops recording docs and api, not web and ops (watched all the time)");
+        assert.deepEqual([CC.tracks, asked().filter(c => c.startsWith("track "))], [[], ["track --space mac", "track --space mac --terminal t4 off", "track --space mac --terminal t9 off"]],
+          "(TRACK-2Cc) and comet-core stops recording each terminal comet's Init records (its list asked, each turned off), so Init opens again recording none");
+        // ((Comet's part ALERT-2C) Each space its id and name: no unseen kept.)
+        assert.deepEqual([host.shared.get("comet.open")?.spaces, host.notes], [[{ id: "s1", name: "web" }, { id: "s2", name: "ops" }], []],
           "comet.open from its answers, nothing said");
         // Nothing open now (Herdr took the panes away): the item is off, and a click on it does nothing.
         for (const id of ["pTwo", "pWith", "pFree"]) panes.splice(panes.findIndex(x => x.pane === id), 1);
@@ -11371,13 +12126,97 @@ console.log("PASS: ^b M gone (round 18, R5: no key for comet): keys.json binds n
           tipOf({ panes: 2, spaces: 0, always: 0, mark: false, track: false }).tip, tipOf(undefined).off, tipOf({ panes: 0, spaces: 0, always: 3 }).off],
           ["Close every comet: 1 pane closes, the mark clears, comet-core stops recording 1 space \u00b7 1 space watched all the time stays (Settings \u203a Monitor)",
             "Close every comet: the tracking clears", "Close every comet: 2 panes close", true, true], "its words, counted");
+        // ((Comet's part CAP-2Cc; CAP-2Cb's open item 4) Comet panes alone together in a space's only tab: those Close
+        // every comet just closed count as gone when it asks whether the next is alone (as cometCap does), so the last
+        // one stays, showing nothing; closing them all closed the space, Herdr asking "Close space?". Two with records
+        // (pair), two no record names (twin), one of each (mix); its count says what closes.)
+        {
+          const more = [oneTab("s7", "pair"), oneTab("s8", "twin"), oneTab("s9", "mix")];
+          const cp = (pane, id) => ({ pane, terminal: null, mod: "comet", tab: `tab-${id}`, title: "comet", focused: false });
+          const two = [cp("pA", "s7"), cp("pB", "s7"), cp("pC", "s8"), cp("pD", "s8"), cp("pE", "s9"), cp("pF", "s9")];
+          spaces.push(...more); panes.push(...two);
+          try {
+            host.shared.set("comet.panes", { kA: { pane: "pA", beside: null, point: "s3" }, kB: { pane: "pB", beside: null, point: "s3" }, kE: { pane: "pE", beside: null, point: "s3" } });
+            assert.equal(sv.cometShutPanes(), 3, "(CAP-2Cc) Close every comet counts one pane of each pair (the last of each stays)");
+            ran.length = 0; CC.calls = []; host.notes = [];
+            sv.cometMark("closeall", null, cx); await settleLong();
+            assert.deepEqual(ran.filter(c => c.name === "pane.close").map(c => c.args.pane).sort(), ["pA", "pC", "pE"],
+              "(CAP-2Cc) of each two alone together in a space's only tab one closes, by its id; the other, alone now, stays (closing both would close the space)");
+            assert.deepEqual(host.shared.get("comet.panes"), { kB: { pane: "pB", beside: null } }, "(CAP-2Cc) the one that stays keeps its record, its point dropped (it shows nothing); the closed ones' records gone");
+            assert.deepEqual(Object.keys(host.shared.get("comet.closing") ?? {}).sort(), ["pA", "pC", "pE"], "(CAP-2Cf) the ones closed in comet.closing; the earlier closes' entries, their panes gone from Herdr, dropped");
+          } finally {
+            for (const x of more) spaces.splice(spaces.findIndex(y => y.id === x.id), 1);
+            for (const x of two) { const at = panes.findIndex(y => y.pane === x.pane); if (at >= 0) panes.splice(at, 1); }
+            host.shared.delete("comet.panes");
+          }
+        }
+        // ((Comet's part CAP-2Cg) Close every comet twice, Herdr listing the panes the first one closed (it publishes its model
+        // later), with closes of comet's in flight before it (comet.closing; a record a racing dock wrote may still name one):
+        // pH3 recorded, pH4 not, and pV1 beside pV2 in a space's only tab. The first closes pH1 and pH2 by their ids, never a
+        // closing one again; pV2, alone once pV1 goes, stays showing nothing (closing it would close the space); the second
+        // asks no close at all (each would be a second close: Herdr's red toast) and counts none; the entries keep their
+        // first times; once Herdr lists them no more, still nothing.)
+        {
+          const ST = await import(stub), cp = (pane, tab) => ({ pane, terminal: null, mod: "comet", tab, title: "comet", focused: false });
+          const lone = oneTab("s10", "lone2"), six = [cp("pH1", "tab0-1"), cp("pH2", "tab3-1"), cp("pH3", "tab1-1"), cp("pH4", "tab0-1"), cp("pV1", "tab-s10"), cp("pV2", "tab-s10")];
+          spaces.push(lone); panes.push(...six);
+          try {
+            const t0 = clock;
+            host.shared.set("comet.panes", { kH1: { pane: "pH1", beside: "p1", point: "s3" }, kH3: { pane: "pH3", beside: "p5", at: t0 }, kV2: { pane: "pV2", beside: null, point: "s1" } });
+            host.shared.delete("comet.mark"); host.shared.delete("comet.track");
+            for (const pane of ["pH3", "pH4", "pV1"]) ST.run("pane.close", { pane });
+            host.shared.set("comet.closing", { pH3: t0, pH4: t0, pV1: t0 });
+            tick(500);
+            const t1 = clock;
+            assert.equal(sv.cometShutPanes(), 2, "(CAP-2Cg) closes in flight on pH3, pH4 and pV1: Close every comet would close pH1 and pH2 (pV2 alone once pV1 goes)");
+            ran.length = 0;
+            sv.cometMark("closeall", null, cx); await settleLong();
+            assert.deepEqual([ran.filter(c => c.name === "pane.close").map(c => c.args.pane), host.shared.get("comet.closing"), host.shared.get("comet.panes") ?? {}],
+              [["pH1", "pH2"], { pH3: t0, pH4: t0, pV1: t0, pH1: t1, pH2: t1 }, { kV2: { pane: "pV2", beside: null } }],
+              "(CAP-2Cg) the first: pH1 and pH2 closed by their ids, never a closing one again (their entries keep their times, pH3's record goes); pV2 stays, its point dropped");
+            assert.equal(sv.cometShutPanes(), 0, "(CAP-2Cg) Herdr listing them all yet: Close every comet would close none");
+            tick(1000); ran.length = 0;
+            sv.cometMark("closeall", null, cx); await settleLong();
+            assert.deepEqual([ran.filter(c => c.name === "pane.close"), host.shared.get("comet.closing"), (host.herdrToasts ?? []).map(t => t.body)],
+              [[], { pH3: t0, pH4: t0, pV1: t0, pH1: t1, pH2: t1 }, []], "(CAP-2Cg) the second, Herdr listing them yet: no second close of any (no red toast), the entries as they were");
+            for (const x of six) if (x.pane !== "pV2") panes.splice(panes.indexOf(x), 1);
+            ran.length = 0;
+            sv.cometMark("closeall", null, cx); await settleLong();
+            assert.deepEqual([ran.filter(c => c.name === "pane.close"), sv.cometShutPanes()], [[], 0], "(CAP-2Cg) once Herdr lists them no more: nothing to close (pV2 alone in its space)");
+          } finally {
+            for (const x of six) { const at = panes.indexOf(x); if (at >= 0) panes.splice(at, 1); }
+            spaces.splice(spaces.indexOf(lone), 1);
+            host.shared.delete("comet.panes"); host.shared.delete("comet.closing");
+          }
+        }
+        // ((Comet's part CAP-2Ch, REV-CAP-2Cg's Low 1) Two records naming one comet pane, as R4e's kB and kC (comet's dock and
+        // RAM's Dock landing in one tab at once can make them: neither finder skips a pane another record names): Close every
+        // comet closes pD1 once, not once a record (a second close of it is Herdr's red toast "pane.close failed: no pane …"),
+        // and pD2 once; every record goes.)
+        {
+          const cp = (pane, tab) => ({ pane, terminal: null, mod: "comet", tab, title: "comet", focused: false });
+          const two = [cp("pD1", "tab0-1"), cp("pD2", "tab3-1")];
+          panes.push(...two);
+          try {
+            host.shared.set("comet.panes", { kD1: { pane: "pD1", beside: "p1", point: "s3" }, kD1old: { pane: "pD1", beside: "p1", closed: true }, kD2: { pane: "pD2", beside: "p5" } });
+            host.shared.delete("comet.closing"); host.shared.delete("comet.mark"); host.shared.delete("comet.track");
+            assert.equal(sv.cometShutPanes(), 2, "(CAP-2Ch) two records on pD1 and one on pD2: Close every comet would close two panes");
+            ran.length = 0;
+            sv.cometMark("closeall", null, cx); await settleLong();
+            assert.deepEqual([ran.filter(c => c.name === "pane.close").map(c => c.args.pane), Object.keys(host.shared.get("comet.closing") ?? {}).sort(), host.shared.get("comet.panes") ?? {}, (host.herdrToasts ?? []).map(t => t.body)],
+              [["pD1", "pD2"], ["pD1", "pD2"], {}, []], "(CAP-2Ch, REV-CAP-2Cg's Low 1) two records naming pD1: Close every comet closes it once (no red toast) and pD2 once, every record gone");
+          } finally {
+            for (const x of two) { const at = panes.indexOf(x); if (at >= 0) panes.splice(at, 1); }
+            host.shared.delete("comet.panes"); host.shared.delete("comet.closing");
+          }
+        }
         // A close comet-core refuses: the rest goes on, the mark cleared all the same, said once as the Clear says it.
         host.shared.set("comet.mark", { space: "s0", at: clock }); host.shared.delete("comet.panes");
         CC.open = [["s0", "api"], ["s3", "docs"]].map(([id, name]) => ({ id, name, since: 1, unseen: 0 }));
         host.shared.set("comet.open", listed(["s0", "api"], ["s3", "docs"]));
         CC.refuseClose = "io"; CC.calls = []; host.notes = []; ran.length = 0;
         sv.cometMark("closeall", null, cx); await settleLong();
-        assert.deepEqual([asked(), host.shared.get("comet.mark"), host.notes.map(x => [x.title, x.body, x.level])],
+        assert.deepEqual([closesAsked(), host.shared.get("comet.mark"), host.notes.map(x => [x.title, x.body, x.level])],
           [["close --space s0", "close --space s3"], null, [["Comet couldn't stop recording api, docs", "a folder couldn't be read", "error"]]],
           "refused: each asked, the mark cleared, one note naming them in comet-core's words");
         // An engine that isn't running records nothing: a close, nothing said. (comet.open names docs only: the mark's
@@ -11385,7 +12224,7 @@ console.log("PASS: ^b M gone (round 18, R5: no key for comet): keys.json binds n
         CC.refuseClose = null; CC.engine = false; CC.calls = []; host.notes = [];
         host.shared.set("comet.mark", { space: "s0", at: clock }); host.shared.set("comet.open", listed(["s3", "docs"]));
         sv.cometMark("closeall", null, cx); await settleLong();
-        assert.deepEqual([asked(), host.notes, host.shared.get("comet.mark")], [["close --space s3", "close --space s0"], [], null],
+        assert.deepEqual([closesAsked(), host.notes, host.shared.get("comet.mark")], [["close --space s3", "close --space s0"], [], null],
           "no engine: comet.open's and the mark's asked, nothing said");
         // (Part L-RAM: no comet-core at all records nothing either: the mark cleared, nothing said; it said "Comet
         // couldn't stop recording ...: comet-core isn't installed" once.)
@@ -11399,8 +12238,8 @@ console.log("PASS: ^b M gone (round 18, R5: no key for comet): keys.json binds n
         CC.engine = true; CC.calls = []; host.notes = []; CC.open = [{ id: "s1", name: "web", since: 1, unseen: 0 }];
         host.shared.set("comet.open", listed(["s9", "gone"], ["s1", "web"]));
         sv.cometMark("closeall", null, cx); await settleLong();
-        assert.deepEqual([asked(), host.notes, host.shared.get("comet.open")?.spaces], [["close --space s9"], [], [{ id: "s1", name: "web", unseen: 0 }]],
-          "a space gone from Herdr: asked, dropped from comet.open, nothing said (web watched all the time stays)");
+        assert.deepEqual([closesAsked(), host.notes, host.shared.get("comet.open")?.spaces], [["close --space s9"], [], [{ id: "s1", name: "web" }]],
+          "a space gone from Herdr: asked, dropped from comet.open, nothing said (web watched all the time stays; (ALERT-2C) its id and name alone)");
         // (Part L-RAM3, Dec 12 2026: with comet's layout there but no comet-core, as on the Linux PC, its words said
         // "the mark clears, comet-core stops recording 1 space" with nothing recording.) No comet-core (its always
         // answer: no such program, the missing one Clear and Close every comet take as nothing recording): only what
@@ -11414,7 +12253,7 @@ console.log("PASS: ^b M gone (round 18, R5: no key for comet): keys.json binds n
             const sp = host.overlays.at(-1);
             return [sp?.props?.every, CM.cometItems(sp?.props).at(-1).tip];
           };
-          host.shared.set("comet.panes", { kS: { ...solo, closed: true } }); host.shared.delete("comet.track");
+          host.shared.set("comet.panes", { kS: { pane: "pSolo", beside: "p9" } }); host.shared.delete("comet.track");
           host.shared.set("comet.mark", { space: "s0", at: clock }); host.shared.set("comet.open", listed(["s3", "docs"]));
           CC.always = ["s1"]; CC.missing = false; sv.askAlways(cx); await settleLong();
           const THERE = "Close every comet: the mark clears, comet-core stops recording 2 spaces \u00b7 1 space watched all the time stays (Settings \u203a Monitor)";
@@ -11527,14 +12366,38 @@ console.log("PASS: ^b M gone (round 18, R5: no key for comet): keys.json binds n
         keyIn(pm, { key: "enter" });
         assert.equal(host.shared.get("ram.comet.do")?.action, "show", "Enter: Show (lit as it opens)");
         host.shared.delete("ram.comet.do");
-        // A comet pane open, nothing marked or watched all the time: something's open, plain, the words as before.
+        // ((DOCK-2C) A comet pane showing a space (its record's point), nothing marked or watched all the time: something's
+        // open, plain, the words as before.)
         panes.push({ pane: "pIdle", terminal: null, mod: "comet", tab: "tab1-0", title: "comet", focused: false });
+        host.shared.set("comet.panes", { kI: { pane: "pIdle", beside: "p1", point: "s1" } });
         assert.deepEqual([iconColor(), tip(icon()).startsWith("Comet: no space marked (it shows the plain grid) \u00b7 Click: comet's layout")],
-          [host.colors.muted, true], "a comet pane open: the icon plain, its words as before");
-        // Its record says closed (comet's Q left it alone in its space's only tab): it shows nothing, so nothing's open.
-        host.shared.set("comet.panes", { kI: { pane: "pIdle", space: "s1", beside: "p1", closed: true } });
-        assert.deepEqual([iconColor(), tip(icon())], [host.colors.dim, IDLE], "the pane's record says closed: nothing open (dim)");
-        host.shared.delete("comet.panes"); panes.splice(panesAt);
+          [host.colors.muted, true], "a comet pane showing a space: the icon plain, its words as before");
+        // ((DOCK-2C) One showing nothing (no point: as a dock leaves it, or a close elsewhere; or no record at all): it records
+        // nothing, so nothing's open.)
+        host.shared.set("comet.panes", { kI: { pane: "pIdle", beside: "p1" } });
+        // ((Comet's part CAP-2Cc, REV-CAP-2C's issue 3) With that comet pane elsewhere, the drag moves comet: its words say so.)
+        const IDLE1M = IDLE1.replace("to dock it there", "to move comet there; the comet pane in web \u203a 1 closes (comet keeps one pane for now)");
+        assert.deepEqual([iconColor(), tip(icon())], [host.colors.dim, IDLE1M], "(DOCK-2C, DOCK-2C2) the pane shows nothing (no point): nothing recording (dim), the docked pane counted");
+        // ((DOCK-2C2, the review's finding 5) Its point a space Herdr no longer has: it shows nothing, nothing's recorded;
+        // ((DOCK-2C3, the review of DOCK-2C2's issue 2) also while comet.open still lists it, as it does when Herdr closed the
+        // space under the pane: comet-core forgets it by itself and nothing writes comet.open again with nothing marked);
+        // Init, comet-core's own space (id mac, which Herdr never lists), is open.)
+        host.shared.set("comet.panes", { kI: { pane: "pIdle", beside: "p1", point: "sGone" } });
+        assert.deepEqual([sv.cometOpenPanes(), iconColor(), tip(icon())], [0, host.colors.dim, IDLE1M], "(DOCK-2C2) pointed at a space Herdr no longer has: not open (dim)");
+        const openWas2 = host.shared.get("comet.open");
+        host.shared.set("comet.open", { at: clock, spaces: [{ id: "sGone", name: "api2", unseen: 0 }] });
+        assert.deepEqual([sv.cometOpenPanes(), iconColor(), tip(icon())], [0, host.colors.dim, IDLE1M], "(DOCK-2C3) comet.open still listing the gone point: not open (dim), nothing recording");
+        host.shared.set("comet.panes", { kI: { pane: "pIdle", beside: "p1", point: "mac" } });
+        host.shared.set("comet.open", { at: clock, spaces: [{ id: "mac", name: "Init", unseen: 0 }] });
+        assert.deepEqual([sv.cometOpenPanes(), iconColor()], [1, host.colors.muted], "(DOCK-2C2) pointed at Init (comet-core records it): open, plain");
+        host.shared.set("comet.open", { at: clock, spaces: [] });
+        assert.deepEqual([sv.cometOpenPanes(), iconColor()], [1, host.colors.muted], "(DOCK-2C3) pointed at Init, comet.open not listing it yet: open all the same (comet-core's own space)");
+        if (openWas2 === undefined) host.shared.delete("comet.open"); else host.shared.set("comet.open", openWas2);
+        host.shared.delete("comet.panes");
+        // ((CAP-2Cc) No record: the icon's hint works out no move (it does only while comet.panes records a pane; the
+        // compass, once let go, says it).)
+        assert.deepEqual([iconColor(), tip(icon())], [host.colors.dim, IDLE1], "(DOCK-2C) a comet pane no record names shows nothing either: dim");
+        panes.splice(panesAt);
         // One watched all the time (no mark, no pane): plain, as before.
         sv.cometAlways = new Set(["s2"]);
         assert.deepEqual([iconColor(), tip(icon()).startsWith("Comet: no space marked (it shows the plain grid) \u00b7 Watched all the time: ops")],
@@ -11822,6 +12685,18 @@ console.log("PASS: ^b M gone (round 18, R5: no key for comet): keys.json binds n
         [["open --space s0"], { space: "s0", at: clock }, { space: "s0", terminal: "t2", label: "&2 Claude", at: clock }, null, [], null],
         "let go on the icon: api marked first (opened), then comet.track; the drag taken; the release back on no row's click");
       assert(!lit(), "(not lit after)");
+      // ((Comet's part FIX-2Cx, item 3; REV-FIX-2Cr's issue 2) The tracked row let go on the icon again, a second later: no
+      // comet-core call, the mark as it was, comet.track kept with its `at`, the label as the row names it now (the track named
+      // it "&2 node" before), `again` the drop's time, as comet keeps a re-drop on its pane (its heapUp). A new `at` made comet's
+      // layout, kept through ← RAM with that track, forget it at a pane's end and come back with no tracking chip (db160f65 wrote
+      // one).)
+      tick(1000); CC.calls = [];
+      host.shared.set("comet.track", { ...host.shared.get("comet.track"), label: "&2 node" });
+      drag("heap-t2"); overIcon(10, 12);
+      upIcon(10, 12); rootSD().handlers["on_window_mouse_up:left"]({ button: "left", position: { x: 10, y: 12 } }, cx); await settleLong();
+      assert.deepEqual([asked(), host.shared.get("comet.mark"), host.shared.get("comet.track"), host.shared.get("ram.track.drag")],
+        [[], { space: "s0", at: clock - 1000 }, { space: "s0", terminal: "t2", label: "&2 Claude", at: clock - 1000, again: clock }, null],
+        "the tracked row let go on the icon again: no ask, the mark as it was, comet.track kept with its at, again the drop's time");
       // Another row of the space marked: no comet-core call, the track moves; a row of another space: marked there first.
       CC.calls = [];
       drag("heap-t1"); overIcon(5, 5);
@@ -11967,15 +12842,85 @@ console.log("PASS: ^b M gone (round 18, R5: no key for comet): keys.json binds n
       host.shared.set("comet.track", { space: "s1", terminal: "t6", label: "&2 node", at: clock });
       sv.cometMark("mark", "s1", cx); await settleLong();
       assert.equal(host.shared.get("comet.track")?.terminal, "t6", "the mark where it is: the track stays");
+      // ((Comet's part TRACK-2Cb) What narrows a space's comet view, kept in its place (comet.place.<id>: the pick, the
+      // search, the kind chips, the comet count), goes with a clear as with comet's Q, the rest kept; a refused clear and
+      // a move of the mark (a switch, not a close) keep it.)
+      const PL = id => host.shared.get(`comet.place.${id}`), web = { sel: "circle:9@1/cargo", find: "cargo", kinds: ["read"], count: 2, nest: 3 };
+      host.shared.set("comet.place.s1", web);
       CC.refuseClose = "io";
       sv.cometMark("unmark", "s1", cx); await settleLong();
+      assert.deepEqual(PL("s1"), web, "(TRACK-2Cb) a clear comet-core refuses: web's place kept as it was");
       assert.deepEqual([host.shared.get("comet.mark")?.space, host.shared.get("comet.track")?.terminal], ["s1", "t6"], "a clear comet-core refuses: the mark and the track stay");
       CC.refuseClose = null;
       sv.cometMark("mark", "s0", cx); await settleLong();
+      assert.deepEqual(PL("s1"), web, "(TRACK-2Cb) the mark moved from web to api: web's place kept (a switch, not a close)");
       assert.deepEqual([host.shared.get("comet.mark")?.space, host.shared.get("comet.track")], ["s0", null], "the mark moved to another space: comet.track cleared");
       host.shared.set("comet.track", { space: "s0", terminal: "t2", label: "&2 Claude", at: clock });
+      host.shared.set("comet.place.s0", { sel: "circle:9@1/cargo", find: "cargo", kinds: ["read", "alert"], nest: 2 });
       sv.cometMark("unmark", "s0", cx); await settleLong();
       assert.deepEqual([host.shared.get("comet.mark"), host.shared.get("comet.track")], [null, null], "the mark cleared: comet.track cleared too");
+      assert.deepEqual([PL("s0"), PL("s1")], [{ sel: null, nest: 2, calmed: clock }, web],
+        "(TRACK-2Cb) the mark cleared: api's place keeps nothing that narrowed its view (no search, chips or pick), the rest as it was; web's as it was");
+      // ((Comet's part FIX-2Cx4, item 2) Stamped calmed, as Close every comet stamps it, a place that held nothing too (his own clear in a
+      // comet pane leaves one so, unstamped): comet's layout drops what it kept for the space only from a place so stamped (comet's nav.js
+      // layoutVoid, leftVoid). A refused clear and a move stamp nothing (above: web's place as it was).)
+      host.shared.set("comet.mark", { space: "s0", at: clock });
+      host.shared.set("comet.place.s0", { sel: null, nest: 2 });
+      sv.cometMark("unmark", "s0", cx); await settleLong();
+      assert.deepEqual([host.shared.get("comet.mark"), PL("s0")], [null, { sel: null, nest: 2, calmed: clock }],
+        "(FIX-2Cx4) the mark cleared from a space whose place holds nothing that narrows (a pane cleared by hand): stamped calmed, the rest as it was");
+      // ((Comet's part FIX-2Cx5, item 2) A space comet wrote no place for (a comet view that narrowed nothing there): the Clear makes one,
+      // stamped calmed, so comet's living layout tells the Clear when it never drew it (RAM's next mark in the same turn).)
+      host.shared.delete("comet.place.s0");
+      host.shared.set("comet.mark", { space: "s0", at: clock });
+      sv.cometMark("unmark", "s0", cx); await settleLong();
+      assert.deepEqual([host.shared.get("comet.mark"), PL("s0")], [null, { sel: null, calmed: clock }],
+        "(FIX-2Cx5) the mark cleared from a space comet wrote no place for: one made, stamped calmed");
+      host.shared.delete("comet.place.s0"); host.shared.delete("comet.place.s1");
+      // ((Comet's part TRACK-2Cc) Clear the mark on comet's Init: Init closed in comet-core, and each terminal it records
+      // stopped (its list asked, each turned off), so Init opens again recording none.)
+      CC.tracks = ["t4", "t9"]; CC.calls = [];
+      host.shared.set("comet.mark", { space: "mac", at: clock });
+      sv.cometMark("unmark", "mac", cx); await settleLong();
+      assert.deepEqual([host.shared.get("comet.mark"), CC.tracks, asked()], [null, [], ["close --space mac", "track --space mac", "track --space mac --terminal t4 off", "track --space mac --terminal t9 off"]],
+        "(TRACK-2Cc) Clear the mark on Init: the mark cleared, Init closed, each terminal it records stopped");
+      CC.tracks = [];
+      // ((Comet's part TRACK-2Cf; the lead's call on TRACK-2Cc's choice 1) Init watched all the time (comet's pin) is
+      // spared at RAM's closes, as every space watched all the time: the Clear of the mark on it and Close every comet leave
+      // the terminal it records recording (none turned off), and their tips say so first; comet.open, written from the
+      // Clear's answer, keeps comet-core's word of which spaces are watched all the time (comet reads it: its tabs, and
+      // whether its own closes spare Init: nav.js macAlways). Fails on 9c566055. ((Comet's part TRACK-2Ch, REV-TRACK-2Cc's
+      // Medium) The tips name the one thing that stops it, comet's pin by its menu path (Settings › Monitor has no Init
+      // row): fails on f4c82bb7.)
+      {
+        const was = { always: sv.cometAlways, open: host.shared.get("comet.open"), panes: host.shared.get("comet.panes"), ccOpen: CC.open };
+        // ((Comet's part FIX-2Ce, item 7; REV-TRACK-2Ci's issue 1) The route right after "Init is watched all the time", and
+        // whole on the hint bar by RAM's own measure (ui.js textW at HINT_TEXT; the bar's room, the window less its 12 px pads:
+        // a menu's tip has no key) in a 1,512 px window and a 900 px one, Close every comet's with the most it can say too:
+        // the bar cuts a tip from its end, and the route that ended the words was cut below ~1,900 px. Fails on 2a71bdf.)
+        const KEPT = "Init is watched all the time (comet's \u2026 \u203a Watched all the time on Init stops that)";
+        const whole = (tip, W) => typeof tip === "string" && tip.includes(KEPT) && UIK.textW(tip.slice(0, tip.indexOf(KEPT) + KEPT.length), UIK.HINT_TEXT) <= W - 2 * 12 * UIK.U;
+        CC.tracks = ["t4"]; CC.always = ["mac"]; sv.cometAlways = new Set(["mac"]); CC.calls = [];
+        host.shared.set("comet.mark", { space: "mac", at: clock });
+        host.shared.set("comet.open", { at: clock, spaces: [{ id: "s1", name: "web" }] }); CC.open = [{ id: "mac", name: "Whole Mac", since: 1, unseen: 0, always: true }, { id: "s1", name: "web", since: 1, unseen: 0, always: true }];
+        const st = sv.cometState(), items = CM.cometItems({ mark: st.mark, every: sv.cometEvery(st) });
+        const most = CM.cometItems({ mark: st.mark, every: { panes: 12, spaces: 9, always: 3, mark: true, track: true, init: true } }).at(-1).tip;
+        const tips = [items.find(i => i.id === "unmark")?.tip, items.at(-1).tip, most];
+        assert(tips.every(t => [1512, 900].every(W => whole(t, W))),
+          `(TRACK-2Cf, FIX-2Ce) the mark on Init watched all the time: the Clear's and Close every comet's tips say what stops it, the route whole on the hint bar at 1,512 and 900 px (${tips.join(" | ")})`);
+        assert(tips[0].includes(`${KEPT}: it goes on recording its terminals`), `(TRACK-2Cf) the Clear's tip says Init goes on recording its terminals (${tips[0]})`);
+        sv.cometMark("unmark", "mac", cx); await settleLong();
+        assert.deepEqual([host.shared.get("comet.mark"), CC.tracks, asked().filter(c => c.startsWith("track "))], [null, ["t4"], []],
+          "(TRACK-2Cf) Clear the mark on Init watched all the time: the mark cleared, its terminal still recorded, none turned off");
+        assert.deepEqual(host.shared.get("comet.open")?.spaces, [{ id: "s1", name: "web", always: true }],
+          "(TRACK-2Cf) comet.open written from the Clear's answer keeps comet-core's word that web is watched all the time");
+        CC.calls = [];
+        sv.cometMark("closeall", null, cx); await settleLong();
+        assert.deepEqual([CC.tracks, asked().filter(c => c.startsWith("track "))], [["t4"], []],
+          "(TRACK-2Cf) Close every comet with Init watched all the time: its terminal still recorded, none turned off");
+        CC.tracks = []; CC.always = []; CC.open = was.ccOpen; sv.cometAlways = was.always; CC.calls = [];
+        for (const [k, v] of [["comet.open", was.open], ["comet.panes", was.panes]]) { if (v === undefined) host.shared.delete(k); else host.shared.set(k, v); }
+      }
       // A toggle-track pick (through ram.comet.do; R5: no key sends one now, M went): tracks, then stops on the one
       // tracked, the mark kept; untrack of another: nothing.
       CC.calls = [];
@@ -11987,6 +12932,53 @@ console.log("PASS: ^b M gone (round 18, R5: no key for comet): keys.json binds n
       assert.deepEqual([host.shared.get("comet.mark")?.space, host.shared.get("comet.track")], ["s0", null], "a toggle-track again on it: tracking stops, the mark stays");
       host.shared.set("ram.comet.do", { at: clock, n: "tt-4", action: "track", space: "s0", label: "x" }); tick(1); SV(); await settleLong();
       assert.equal(host.shared.get("comet.track"), null, "(a pick without a terminal: nothing)");
+      // ((Comet's part FIX-2Cx2; the lead's call) Stop tracking in comet while comet's layout, away from api, keeps the track it drew
+      // there (comet.left: comet's nav.js layoutWent; comet's own @-list move kept comet.track for a pane on api): that kept track goes
+      // too, its narrowing kept, as comet's chip's ✕ ends it (nav.js leftUntrack), so the layout following the mark back doesn't track
+      // it again; web's record, and Stop tracking another terminal, change nothing. bd0d78ae left the kept track.)
+      {
+        const T2 = { space: "s0", terminal: "t2", label: "&2 Claude", at: clock - 5 }, keptS0 = { narrows: { sel: null, find: "rg" }, track: T2, at: clock - 5 };
+        const keptS1 = { narrows: { sel: null }, track: { space: "s1", terminal: "t5", label: "&5 vim", at: clock - 5 }, at: clock - 5 };
+        host.shared.set("comet.left", { at: clock - 5, spaces: { s0: keptS0, s1: keptS1 } });
+        host.shared.set("comet.track", T2);
+        host.shared.set("ram.comet.do", { at: clock, n: "tt-5", action: "untrack", space: "s0", terminal: "t1", label: "&1 Claude" }); tick(1); SV(); await settleLong();
+        assert.deepEqual([host.shared.get("comet.track"), host.shared.get("comet.left")?.spaces], [T2, { s0: keptS0, s1: keptS1 }], "(FIX-2Cx2) Stop tracking another terminal: comet's kept records as they were");
+        host.shared.set("ram.comet.do", { at: clock, n: "tt-6", action: "untrack", space: "s0", terminal: "t2", label: "&2 Claude" }); tick(1); SV(); await settleLong();
+        assert.deepEqual([host.shared.get("comet.mark")?.space, host.shared.get("comet.track"), host.shared.get("comet.left")?.spaces], ["s0", null, { s0: { ...keptS0, track: null }, s1: keptS1 }],
+          "(FIX-2Cx2) Stop tracking in comet while comet's layout keeps that track for api (comet.left): gone there too, its narrowing kept, web's record as it was, the mark kept");
+        // ((Comet's part FIX-2Cx3, item 1; REV-FIX-2Cx's issue 1) The layout's kept track of api names another terminal: a comet pane
+        // on api tracked t2 after the layout left it tracking t9. Stop tracking t2 ends that kept track too, whatever terminal it
+        // names; 9e870ff5 kept it, and the layout following the mark back tracked t9 again.)
+        const keptOld = { ...keptS0, track: { space: "s0", terminal: "t9", label: "&9 make", at: clock - 9 } };
+        host.shared.set("comet.left", { at: clock - 5, spaces: { s0: keptOld, s1: keptS1 } });
+        host.shared.set("comet.track", T2);
+        const leftAt = host.shared.get("comet.left").at;
+        host.shared.set("ram.comet.do", { at: clock, n: "tt-7", action: "untrack", space: "s0", terminal: "t2", label: "&2 Claude" }); tick(1); SV(); await settleLong();
+        assert.deepEqual([host.shared.get("comet.mark")?.space, host.shared.get("comet.track"), host.shared.get("comet.left")?.spaces], ["s0", null, { s0: { ...keptOld, track: null }, s1: keptS1 }],
+          "(FIX-2Cx3) Stop tracking in comet while comet's layout keeps an older track of another terminal for api: that one gone too, its narrowing kept, web's record as it was, the mark kept");
+        // ((Comet's part FIX-2Cx3, item 6; REV-FIX-2Cx's Nit 7) comet.left's own stamp kept: comet's fresh start reads it to tell a
+        // record of this session from an old one's. 9e870ff5 stamped it now.)
+        assert.equal(host.shared.get("comet.left")?.at, leftAt, "(FIX-2Cx3) Stop tracking in comet keeps comet.left's own stamp");
+        // ((Comet's part FIX-2Cx3, item 4; REV-FIX-2Cx's issue 4) His Clear in RAM and Close every comet end every track comet's layout
+        // kept (comet.left), each record's narrowing and comet.left's stamp kept, as comet's own close of its layout does: a Clear the
+        // living layout never drew went unseen by comet, and the layout following RAM's next mark tracked a terminal from before it.
+        // 8d872620 left them.)
+        {
+          const was = { mark: host.shared.get("comet.mark"), track: host.shared.get("comet.track"), panes: host.shared.get("comet.panes"), open: host.shared.get("comet.open"), ccOpen: CC.open };
+          const kept = { s0: { ...keptS0, track: T2 }, s1: keptS1 }, calm = { s0: { ...keptS0, track: null }, s1: { ...keptS1, track: null } };
+          for (const how of ["unmark", "closeall"]) {
+            host.shared.set("comet.left", { at: clock - 5, spaces: kept });
+            host.shared.set("comet.mark", { space: "s0", at: clock }); CC.open = [{ id: "s0", name: "api", since: 1, unseen: 0 }]; CC.calls = [];
+            sv.cometMark(how, how === "unmark" ? "s0" : null, cx); await settleLong();
+            assert.deepEqual([host.shared.get("comet.mark"), host.shared.get("comet.left")], [null, { at: clock - 5, spaces: calm }],
+              `(FIX-2Cx3) ${how === "unmark" ? "Clear the mark" : "Close every comet"}: every track comet's layout kept goes, each record's narrowing and comet.left's stamp kept`);
+          }
+          host.shared.delete("comet.left");
+          for (const [k, v] of [["comet.mark", was.mark], ["comet.track", was.track], ["comet.panes", was.panes], ["comet.open", was.open]]) { if (v === undefined) host.shared.delete(k); else host.shared.set(k, v); }
+          CC.open = was.ccOpen;
+        }
+        host.shared.delete("comet.left");
+      }
       // The right-click: ram-menu's heap tab.
       host.overlays = [];
       withId(SD(), "heap-t2").handlers["on_mouse_down:right"]({ button: "right", position: { x: 50, y: 400 }, modifiers: {} }, cx);
@@ -12081,6 +13073,47 @@ console.log("PASS: ^b M gone (round 18, R5: no key for comet): keys.json binds n
           assert.deepEqual([Boolean(withId(t2Row, "alloc-comet-t2")), textOf(t2Row).includes("Needs you")], [false, true],
             "168, t1 tracked: t2's row has no icon to make room for, and keeps its Needs you");
         } finally { rams.size = { width: 1600, height: 500 }; host.shared.delete("comet.track"); }
+      }
+      {
+        // ((Comet's part TRACK-2C, Dec 16 2026; the owner: "also I close a tab and open it again, it does not resume from
+        // whichever process I was previously watching. That's just bad design. That kinda of behavior is not there
+        // anywhere. Why would anyone assume it does that.", which the lead read, with his first report, as: resuming is the
+        // bad design) Herdr's next start, told by the window's
+        // VM: RAM's module stamps comet.vm { at } as it loads (whichever of comet's and RAM's modules loads first; a stamp
+        // there already kept), and RAM's first copy of the VM forgets the mark and the track written before it, so STACK's
+        // and HEAP's comet icons show neither; a first copy keeps a mark and a track written since the VM began; a later
+        // copy of the same VM (a switch back, a hot reload's) forgets nothing.
+        const vmWas = globalThis["comet.vm"], freshWas = globalThis["ram.comet.fresh"], has = (tree, id) => Boolean(withId(tree, id));
+        try {
+          delete globalThis["comet.vm"];
+          await import(await loader(read, stub, "track2c-vm-1")("mods/ram/comet.js"));
+          assert.deepEqual(globalThis["comet.vm"], { at: clock }, "(TRACK-2C) RAM's module stamps the window's VM as it loads (comet.vm { at })");
+          globalThis["comet.vm"] = { at: 7 };
+          await import(await loader(read, stub, "track2c-vm-2")("mods/ram/comet.js"));
+          assert.deepEqual(globalThis["comet.vm"], { at: 7 }, "(TRACK-2C) a stamp there already (comet's module loaded first) kept");
+          // (A new start: the VM begun now, no RAM copy of it yet; the mark and the track from before.)
+          globalThis["comet.vm"] = { at: clock }; delete globalThis["ram.comet.fresh"];
+          host.shared.set("ram.zoom", "space");
+          const old = { mark: { space: "s0", at: clock - 60000 }, track: { space: "s0", terminal: "t2", label: "&2 Claude", at: clock - 60000 } };
+          host.shared.set("comet.mark", old.mark); host.shared.set("comet.track", old.track);
+          assert.deepEqual([has(SD(), "stack-comet-s0"), has(SD(), "heap-comet-t2")], [true, true], "(before: comet's icon on api's row and t2's)");
+          view({ role: "comet-compass" });
+          assert.deepEqual([host.shared.get("comet.mark"), host.shared.get("comet.track")], [null, null], "(TRACK-2C) RAM's first copy after a start: the mark and the track from before forgotten");
+          assert.deepEqual([has(SD(), "stack-comet-s0"), has(SD(), "heap-comet-t2")], [false, false], "(TRACK-2C) STACK and HEAP show no comet icon for what was watched before");
+          // (Another start: a mark and a track written since it began.)
+          delete globalThis["ram.comet.fresh"];
+          host.shared.set("comet.mark", { space: "s0", at: clock }); host.shared.set("comet.track", { ...old.track, at: clock });
+          view({ role: "comet-compass" });
+          assert.deepEqual([host.shared.get("comet.mark")?.space, host.shared.get("comet.track")?.terminal], ["s0", "t2"], "(TRACK-2C) a mark and a track written since the start: kept");
+          // (A later copy of the same VM: one from before kept.)
+          host.shared.set("comet.mark", old.mark); host.shared.set("comet.track", old.track);
+          view({ role: "comet-compass" });
+          assert.deepEqual([host.shared.get("comet.mark"), host.shared.get("comet.track")], [old.mark, old.track], "(TRACK-2C) a later copy of the same VM forgets nothing");
+        } finally {
+          globalThis["comet.vm"] = vmWas;
+          if (freshWas === undefined) delete globalThis["ram.comet.fresh"]; else globalThis["ram.comet.fresh"] = freshWas;
+          host.shared.delete("comet.mark"); host.shared.delete("comet.track");
+        }
       }
       host.props = {};
       for (const k of ["comet.mark", "comet.track", "ram.track.drag", "ram.comet.do"]) host.shared.delete(k);

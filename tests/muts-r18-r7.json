@@ -1,0 +1,320 @@
+[
+ [
+  "r7-0 a comment only (must survive)",
+  "mods/ram/comet.js",
+  "// The lit half's fill: amber, see-through.\n",
+  "// The lit half's fill: amber, see-through (a comment).\n"
+ ],
+ [
+  "r7-1 prefix: ^b c shown at once",
+  "mods/prefix/main.js",
+  "NEW_TAB_MS, true)) return run(\"tab.new\", { focus: false });",
+  "NEW_TAB_MS, true)) return run(\"tab.new\", {});"
+ ],
+ [
+  "r7-2 prefix: ^b c's wait without select",
+  "mods/prefix/main.js",
+  "newTabWait(spaces().find((x) => x.active), NEW_TAB_MS, true)) return",
+  "newTabWait(spaces().find((x) => x.active), NEW_TAB_MS)) return"
+ ],
+ [
+  "r7-3 prefix: newTabWait never says it wrote",
+  "mods/prefix/main.js",
+  "at: Date.now(), ms, ...(select ? { select: true } : {}) } });\n  return true;",
+  "at: Date.now(), ms, ...(select ? { select: true } : {}) } });\n  return false;"
+ ],
+ [
+  "r7-4 ui: newTab shown at once",
+  "mods/ram/ui.js",
+  "hostRun(\"tab.new\", { ...args, focus: false });",
+  "hostRun(\"tab.new\", args);"
+ ],
+ [
+  "r7-5 ui: select never written",
+  "mods/ram/ui.js",
+  "[space]: { tabs: s.tabs.map(t => t.id), at: Date.now(), ms, ...(select ? { select: true } : {}) } });",
+  "[space]: { tabs: s.tabs.map(t => t.id), at: Date.now(), ms } });"
+ ],
+ [
+  "r7-6 ui: newTab's wait without select",
+  "mods/ram/ui.js",
+  "if (newTabWait(args?.space, NEW_TAB_MS, true)) hostRun",
+  "if (newTabWait(args?.space, NEW_TAB_MS)) hostRun"
+ ],
+ [
+  "r7-7 ui: newTabWait never says it wrote",
+  "mods/ram/ui.js",
+  "ms, ...(select ? { select: true } : {}) } });\n  return true;\n}",
+  "ms, ...(select ? { select: true } : {}) } });\n  return false;\n}"
+ ],
+ [
+  "r7-8 strip: select waits dropped with after this tab",
+  "mods/ram/main.js",
+  "(!last && !w.select)",
+  "!last"
+ ],
+ [
+  "r7-9 strip: a select wait's tab moved, not shown",
+  "mods/ram/main.js",
+  "      if (w.select) { if (!made.some(t => t.active)) shows.push(made[made.length - 1].id); continue; }\n",
+  ""
+ ],
+ [
+  "r7-10 strip: the oldest made shown",
+  "mods/ram/main.js",
+  "shows.push(made[made.length - 1].id)",
+  "shows.push(made[0].id)"
+ ],
+ [
+  "r7-11 strip: shown when one made shows already",
+  "mods/ram/main.js",
+  "if (!made.some(t => t.active)) shows.push(",
+  "shows.push("
+ ],
+ [
+  "r7-12 strip: tab.select never run",
+  "mods/ram/main.js",
+  "      for (const id of shows) run(\"tab.select\", { id });\n",
+  ""
+ ],
+ [
+  "r7-13 strip: a select wait kept",
+  "mods/ram/main.js",
+  "shows.push(made[made.length - 1].id); continue; }",
+  "shows.push(made[made.length - 1].id); keep[id] = w; continue; }"
+ ],
+ [
+  "r7-14 lazygit: shown at once",
+  "mods/ram/main.js",
+  "\"--argv\", JSON.stringify(tool.argv), ...(end ? [\"--focus\", \"false\"] : [])]);",
+  "\"--argv\", JSON.stringify(tool.argv)]);"
+ ],
+ [
+  "r7-15 lazygit: unseen with after this tab too",
+  "mods/ram/main.js",
+  "\"--argv\", JSON.stringify(tool.argv), ...(end ? [\"--focus\", \"false\"] : [])]);",
+  "\"--argv\", JSON.stringify(tool.argv), \"--focus\", \"false\"]);"
+ ],
+ [
+  "r7-16 lazygit: its wait without select",
+  "mods/ram/main.js",
+  "        const end = newTabWait(s.id, NEW_TAB_MS, true);\n        const r = await exec(\"herdr-app\", [\"do\", \"tab.new\", \"--space\", s.id, \"--name\", name,",
+  "        const end = newTabWait(s.id, NEW_TAB_MS);\n        const r = await exec(\"herdr-app\", [\"do\", \"tab.new\", \"--space\", s.id, \"--name\", name,"
+ ],
+ [
+  "r7-17 clipboard: shown at once",
+  "mods/ram/main.js",
+  "\"sh\", path]), ...(end ? [\"--focus\", \"false\"] : [])]);",
+  "\"sh\", path])]);"
+ ],
+ [
+  "r7-18 drop: docked at once (no compass)",
+  "mods/ram/main.js",
+  "if (d.moved && d.at === \"below\") this.cometCompass(d.pos, d.strip, cx);",
+  "if (d.moved && d.at === \"below\") this.cometDock(cx);"
+ ],
+ [
+  "r7-19 drop: a compass on the strip too",
+  "mods/ram/main.js",
+  "if (d.moved && d.at === \"below\") this.cometCompass(",
+  "if (d.moved && d.at !== \"off\") this.cometCompass("
+ ],
+ [
+  "r7-20 compass: one pane never one",
+  "mods/ram/main.js",
+  "panes().filter(p => p.tab === tab).length === 1;",
+  "panes().filter(p => p.tab === tab).length === 0;"
+ ],
+ [
+  "r7-21 compass: the block with several panes",
+  "mods/ram/main.js",
+  "const box = one && there ? terminalsBox(strip) : null;",
+  "const box = there ? terminalsBox(strip) : null;"
+ ],
+ [
+  "r7-22 compass: the block though let go outside it",
+  "mods/ram/main.js",
+  "if (box && pos.x >= box.x && pos.y >= box.y && pos.x <",
+  "if (box && pos.y >= box.y && pos.x <"
+ ],
+ [
+  "r7-23 compass: mid not from the block's corner",
+  "mods/ram/main.js",
+  "mid: { x: (pos.x - box.x) / z, y: (pos.y - box.y) / z }",
+  "mid: { x: pos.x / z, y: pos.y / z }"
+ ],
+ [
+  "r7-24 compass: area in window px",
+  "mods/ram/main.js",
+  "const area = { width: box.width / z, height: box.height / z };",
+  "const area = { width: box.width, height: box.height };"
+ ],
+ [
+  "r7-25 compass: the round alone not centred",
+  "mods/ram/main.js",
+  "const at = there ? { x: Math.max(0, pos.x - r), y: Math.max(0, pos.y - r) } : null;",
+  "const at = there ? { x: pos.x, y: pos.y } : null;"
+ ],
+ [
+  "r7-26 block: the side column ignored",
+  "mods/ram/main.js",
+  "const side = shown(\"sidebar\") ? blockSizes.side?.width : 0,",
+  "const side = 0,"
+ ],
+ [
+  "r7-27 block: the sticks ignored",
+  "mods/ram/main.js",
+  "rams = shown(\"ram-rams\") ? blockSizes.rams?.height : 0;",
+  "rams = 0;"
+ ],
+ [
+  "r7-28 block: no gap after the side column",
+  "mods/ram/main.js",
+  "(side ? side + WORK_GAP : 0)",
+  "(side ? side : 0)"
+ ],
+ [
+  "r7-29 block: padding not zoomed",
+  "mods/ram/main.js",
+  "const x = strip.x + (WORK_PAD_X + (side ? side + WORK_GAP : 0)) * z,",
+  "const x = strip.x + WORK_PAD_X + (side ? side + WORK_GAP : 0) * z,"
+ ],
+ [
+  "r7-30 block: no padding over the hint bar",
+  "mods/ram/main.js",
+  "bottom = hintBox.y - (WORK_PAD_Y + (rams ? rams + MAIN_GAP : 0)) * z;",
+  "bottom = hintBox.y - (rams ? rams + MAIN_GAP : 0) * z;"
+ ],
+ [
+  "r7-31 block: the copies' sizes never kept",
+  "mods/ram/main.js",
+  "      if (this.role === \"side\" || this.role === \"rams\") blockSizes[this.role] = { width: w, height: h };\n",
+  ""
+ ],
+ [
+  "r7-32 block: the release's strip box not kept",
+  "mods/ram/main.js",
+  "        d.strip = e?.bounds ?? null;\n",
+  ""
+ ],
+ [
+  "r7-33 dock: up splits right",
+  "mods/ram/main.js",
+  "along = side === \"up\" || side === \"down\" ? \"down\" : \"right\";",
+  "along = side === \"down\" ? \"down\" : \"right\";"
+ ],
+ [
+  "r7-34 dock: no swap for up",
+  "mods/ram/main.js",
+  "if (side === \"left\" || side === \"up\") {",
+  "if (side === \"left\") {"
+ ],
+ [
+  "r7-35 dock: a swap by direction",
+  "mods/ram/main.js",
+  "try { run(\"pane.swap\", { target: beside }); }",
+  "try { run(\"pane.swap\", { direction: side }); }"
+ ],
+ [
+  "r7-36 dock: a refused swap not said",
+  "mods/ram/main.js",
+  "catch (e) { notify({ title: `Couldn't dock comet ${side === \"left\" ? \"on the left\" : \"above\"}`, body: errorWords(e), level: \"error\", timeout: 6000 }); }",
+  "catch (e) {}"
+ ],
+ [
+  "r7-37 take: the pick's side ignored",
+  "mods/ram/main.js",
+  "this.cometDock(cx, compassSide(req.side) ?? \"right\");",
+  "this.cometDock(cx);"
+ ],
+ [
+  "r7-38 compass: the pick names no side",
+  "mods/ram/comet.js",
+  "setShared(COMET_DO, { at: Date.now(), n: nextPick(), action: \"dock\", side });",
+  "setShared(COMET_DO, { at: Date.now(), n: nextPick(), action: \"dock\" });"
+ ],
+ [
+  "r7-39 compass: a pick leaves it open",
+  "mods/ram/comet.js",
+  "    shareMenuHint(null);\n    closeOverlay(props()?.overlay);\n  }\n  // Closed (Esc",
+  "    shareMenuHint(null);\n  }\n  // Closed (Esc"
+ ],
+ [
+  "r7-40 compass: closing leaves its words",
+  "mods/ram/comet.js",
+  "  // Closed (Esc, a click outside, a pick): its words leave the hint bar.\n  close() { shareMenuHint(null); }",
+  "  // Closed (Esc, a click outside, a pick): its words leave the hint bar.\n  close() {}"
+ ],
+ [
+  "r7-41 compass: a click off the arrows docks right",
+  "mods/ram/comet.js",
+  ".on_click((_e, cx) => { cx.stop_propagation(); shareMenuHint(null); closeOverlay(p.overlay); })",
+  ".on_click((_e, cx) => { cx.stop_propagation(); this.pick(\"right\"); })"
+ ],
+ [
+  "r7-42 compass: the left half on the right",
+  "mods/ram/comet.js",
+  "left: { x: 0, y: 0, width: w / 2, height: h }",
+  "left: { x: w / 2, y: 0, width: w / 2, height: h }"
+ ],
+ [
+  "r7-43 compass: the lower half at the top",
+  "mods/ram/comet.js",
+  "down: { x: 0, y: h / 2, width: w, height: h / 2 }",
+  "down: { x: 0, y: 0, width: w, height: h / 2 }"
+ ],
+ [
+  "r7-44 compass: a half lit with no arrow lit",
+  "mods/ram/comet.js",
+  "const half = area && compassSide(this.lit) ? compassHalf(this.lit, area) : null;",
+  "const half = area ? compassHalf(this.lit ?? \"right\", area) : null;"
+ ],
+ [
+  "r7-45 compass: pointing away keeps the light",
+  "mods/ram/comet.js",
+  "const next = h ? side : this.lit === side ? null : this.lit;",
+  "const next = h ? side : this.lit;"
+ ],
+ [
+  "r7-46 compass: the round not kept inside",
+  "mods/ram/comet.js",
+  "at = (v, n) => Math.min(n - r, Math.max(r, Number.isFinite(v) ? v : n / 2));",
+  "at = (v, n) => Number.isFinite(v) ? v : n / 2;"
+ ],
+ [
+  "r7-47 compass: a block too small taken",
+  "mods/ram/comet.js",
+  "a.width >= COMPASS_D && a.height >= COMPASS_D",
+  "a.width > 0 && a.height > 0"
+ ],
+ [
+  "r7-48 compass: several panes said always",
+  "mods/ram/comet.js",
+  "const many = one ? \"\" : \" \\u00b7 This tab has several panes",
+  "const many = \" \\u00b7 This tab has several panes"
+ ],
+ [
+  "r7-49 compass: the block not see-through",
+  "mods/ram/comet.js",
+  "return div().id(\"ram-comet-compass\").relative().w(area?.width ?? COMPASS_D).h(area?.height ?? COMPASS_D)",
+  "return div().id(\"ram-comet-compass\").relative().bg(t.popover).w(area?.width ?? COMPASS_D).h(area?.height ?? COMPASS_D)"
+ ],
+ [
+  "r7-50 compass: the round at the corner of mid",
+  "mods/ram/comet.js",
+  ".absolute().left(m.x - mid).top(m.y - mid)",
+  ".absolute().left(m.x).top(m.y)"
+ ],
+ [
+  "r7-51 compass: the lit arrow not amber",
+  "mods/ram/comet.js",
+  ".border(1).border_color(on ? AMBER : t.border).text_color(on ? AMBER : t.muted)",
+  ".border(1).border_color(t.border).text_color(on ? AMBER : t.muted)"
+ ],
+ [
+  "r7-52 compass: its words not on the hint bar",
+  "mods/ram/comet.js",
+  "    shareMenuHint({ tip: compassWords(this.lit, one, p.dock ?? null), key: \"\" });\n",
+  ""
+ ]
+]

@@ -1,0 +1,452 @@
+[
+ [
+  "15 ^j ^k: any row counts as a file (a row at a time, as j)",
+  "mods/ram/rift.js",
+  "const item = x => x.kind === \"file\" || x.kind === \"spot\" || x.kind === \"pendfile\";",
+  "const item = () => true;"
+ ],
+ [
+  "15 ^j ^k: a change waiting's files skipped",
+  "mods/ram/rift.js",
+  "x.kind === \"file\" || x.kind === \"spot\" || x.kind === \"pendfile\";",
+  "x.kind === \"file\" || x.kind === \"spot\";"
+ ],
+ [
+  "15 ^j ^k: places skipped",
+  "mods/ram/rift.js",
+  "x.kind === \"file\" || x.kind === \"spot\" || x.kind === \"pendfile\";",
+  "x.kind === \"file\" || x.kind === \"pendfile\";"
+ ],
+ [
+  "15 ^j at the last file: nothing said",
+  "mods/ram/rift.js",
+  "          : by > 0 ? \"That's the last file: there is none after it\" : \"That's the first file: there is none before it\", cx);",
+  "          : by > 0 ? \"\" : \"That's the first file: there is none before it\", cx);"
+ ],
+ [
+  "15 ^j with no file at all: said as at the last file",
+  "mods/ram/rift.js",
+  "this.say(!this.rows.some(item) ? \"No file here to go to\"",
+  "this.say(false ? \"No file here to go to\""
+ ],
+ [
+  "15 ^j: an open file below the screen not brought to the top",
+  "mods/ram/rift.js",
+  "            if (used > this.room) this.top = k;",
+  "            if (used > this.room) void k;"
+ ],
+ [
+  "15 ^j: every file below the screen brought to the top (open or not)",
+  "mods/ram/rift.js",
+  "if (by > 0 && this.rows[k].open && k > this.top) {",
+  "if (by > 0 && k > this.top) {"
+ ],
+ [
+  "15 riftkeys: ctrl-j unbound",
+  "mods/ram/riftkeys.js",
+  "  [[\"ctrl-j\"], \"nextfile\",",
+  "  [[\"ctrl-alt-j\"], \"nextfile\","
+ ],
+ [
+  "15 riftkeys: ctrl-k does ^j's",
+  "mods/ram/riftkeys.js",
+  "  [[\"ctrl-k\"], \"prevfile\",",
+  "  [[\"ctrl-k\"], \"nextfile\","
+ ],
+ [
+  "15 riftkeys: the hint bar with a diff open says nothing of ^j ^k",
+  "mods/ram/riftkeys.js",
+  "  if (state.open) return [...found, [\"j k\", \"move\"], [\"ctrl-j ctrl-k\", \"next, previous file\"],",
+  "  if (state.open) return [...found, [\"j k\", \"move\"],"
+ ],
+ [
+  "16 no ✓ on a reviewed line",
+  "mods/ram/rift.js",
+  "      .when(ok && changed(line), el2 => el2.child(this.okMark(r)));",
+  "      .when(false, el2 => el2.child(this.okMark(r)));"
+ ],
+ [
+  "16 a ✓ on every changed line",
+  "mods/ram/rift.js",
+  "      .when(ok && changed(line), el2 => el2.child(this.okMark(r)));",
+  "      .when(changed(line) && !waiting, el2 => el2.child(this.okMark(r)));"
+ ],
+ [
+  "16 the ✓ at the top of a wrapped line",
+  "mods/ram/rift.js",
+  ".w(OK_W).h_full().flex_none().justify_end()",
+  ".w(OK_W).h_full().flex_none()"
+ ],
+ [
+  "16 the ✓'s column only its ✓'s height (not the row's)",
+  "mods/ram/rift.js",
+  ".w(OK_W).h_full().flex_none().justify_end()",
+  ".w(OK_W).flex_none().justify_end()"
+ ],
+ [
+  "16 the ✓ red",
+  "mods/ram/rift.js",
+  ".text_size(9 * U).text_color(GREEN).child(\"\\u2713\"));",
+  ".text_size(9 * U).text_color(RED).child(\"\\u2713\"));"
+ ],
+ [
+  "16 rowsOf: the ✓ takes no room (screen px)",
+  "mods/ram/rift.js",
+  "      - (ok ? px(OK_W) + px((half ? 4 : 6) * U) : 0);",
+  "      - 0;"
+ ],
+ [
+  "16 rowsOf: the ✓ takes no gap (screen px)",
+  "mods/ram/rift.js",
+  "      - (ok ? px(OK_W) + px((half ? 4 : 6) * U) : 0);",
+  "      - (ok ? px(OK_W) : 0);"
+ ],
+ [
+  "16 rowsOf: a half's gap counted as a line's (screen px)",
+  "mods/ram/rift.js",
+  "      - (ok ? px(OK_W) + px((half ? 4 : 6) * U) : 0);",
+  "      - (ok ? px(OK_W) + px(6 * U) : 0);"
+ ],
+ [
+  "16 rowsOf: the ✓ takes no room before the scale is known",
+  "mods/ram/rift.js",
+  "        - (ok ? OK_W + (half ? 4 : 6) * U : 0);",
+  "        - 0;"
+ ],
+ [
+  "16 laidOut: the row's height counts no ✓",
+  "mods/ram/rift.js",
+  "const value = count ? this.rowsOf(list, r, half, ok).length :",
+  "const value = count ? this.rowsOf(list, r, half).length :"
+ ],
+ [
+  "16 laidOut: wrapped rows laid out with no ✓",
+  "mods/ram/rift.js",
+  ": wrap ? this.rowsOf(list, r, half, ok) : [list];",
+  ": wrap ? this.rowsOf(list, r, half) : [list];"
+ ],
+ [
+  "16 laidOut: a line laid out again at every draw",
+  "mods/ram/rift.js",
+  "    if (had?.key === key && had.line === line) return had.value;",
+  "    if (false) return had.value;"
+ ],
+ [
+  "16 side by side: no ✓ on a reviewed half",
+  "mods/ram/rift.js",
+  "        .when(ok && changed(line), el => el.child(this.okMark(r, which)));",
+  "        .when(false, el => el.child(this.okMark(r, which)));"
+ ],
+ [
+  "16 side by side: a half-reviewed pair's ✓ on both halves",
+  "mods/ram/rift.js",
+  "        .when(ok && changed(line), el => el.child(this.okMark(r, which)));",
+  "        .when((r.pair[0]?.reviewed === true || r.pair[1]?.reviewed === true) && changed(line), el => el.child(this.okMark(r, which)));"
+ ],
+ [
+  "17 staged after show in b's round",
+  "mods/ram/rift.js",
+  "export const SOURCES = [\"diff\", \"todo\", \"staged\", \"show\"];",
+  "export const SOURCES = [\"diff\", \"todo\", \"show\", \"staged\"];"
+ ],
+ [
+  "17 staged read as diff (no --source)",
+  "mods/ram/rift.js",
+  "return src.kind === \"todo\" || src.kind === \"staged\" ? [\"--source\", src.kind]",
+  "return src.kind === \"todo\" ? [\"--source\", src.kind]"
+ ],
+ [
+  "17 m in staged on a file partly staged reviews it (no unstage)",
+  "mods/ram/rift.js",
+  "const unstage = src === \"staged\" || (lines.every",
+  "const unstage = (lines.every"
+ ],
+ [
+  "17 lines in staged numbered as diff's (no --source)",
+  "mods/ram/rift.js",
+  "const srcArgs = src === \"todo\" || src === \"staged\" ? [\"--source\", src] : [];",
+  "const srcArgs = src === \"todo\" ? [\"--source\", src] : [];"
+ ],
+ [
+  "17 a whole file in staged without --source staged",
+  "mods/ram/rift.js",
+  "const j = { r: x.r, args: src === \"staged\" ? [...srcArgs] : [], fks:",
+  "const j = { r: x.r, args: [], fks:"
+ ],
+ [
+  "17 d in staged not refused",
+  "mods/ram/rift.js",
+  "    if (src === \"staged\") { this.say(\"That's reviewed: Rift never throws a review away (m takes the review back first)\", cx); return; }\n",
+  ""
+ ],
+ [
+  "17 shifting: in staged a review doesn't hold the next m on that file",
+  "mods/ram/rift.js",
+  "(a.kind !== \"stage\" || src === \"todo\" || src === \"staged\")",
+  "(a.kind !== \"stage\" || src === \"todo\")"
+ ],
+ [
+  "17 reviewLines: in staged counted as in diff",
+  "mods/ram/rift.js",
+  "      if (src === \"staged\") {\n        // (Everything it shows is reviewed",
+  "      if (false) {\n        // (Everything it shows is reviewed"
+ ],
+ [
+  "17 reviewWhole: in staged the file's counts kept",
+  "mods/ram/rift.js",
+  "      if (src === \"staged\" && !on) { g.add = 0; g.del = 0; if (typeof f.changed === \"number\") g.changed = 0; }\n",
+  ""
+ ],
+ [
+  "17 fileRow: a binary file staged, changed since: no ✓ in staged (as in diff)",
+  "mods/ram/rift.js",
+  "f.binary ? f.staged && (src === \"staged\" || f.todo === false)",
+  "f.binary ? f.staged && f.todo === false"
+ ],
+ [
+  "17 menu: throwing away offered in staged",
+  "mods/ram/rift.js",
+  "away: src !== \"show\" && src !== \"staged\" && (",
+  "away: src !== \"show\" && ("
+ ],
+ [
+  "17 menu: a file partly staged, in staged: Mark reviewed",
+  "mods/ram/rift.js",
+  "reviewed: (lines.length > 0 || files.length > 0) && (src === \"staged\" || (",
+  "reviewed: (lines.length > 0 || files.length > 0) && (false || ("
+ ],
+ [
+  "17 menu: the throw-away item's words in staged as diff's",
+  "mods/ram/rift.js",
+  "      tip: p.source === \"staged\" ? \"That's reviewed:",
+  "      tip: false ? \"That's reviewed:"
+ ],
+ [
+  "17 the not-in-this-view words in staged as show's",
+  "mods/ram/rift.js",
+  ": src === \"staged\" ? \"has nothing reviewed yet\" : \"isn't in this commit\";",
+  ": \"isn't in this commit\";"
+ ],
+ [
+  "17 the hint bar not told the view is staged",
+  "mods/ram/rift.js",
+  "show: this.source().kind === \"show\", staged: this.source().kind === \"staged\",",
+  "show: this.source().kind === \"show\","
+ ],
+ [
+  "17 riftkeys: the hint bar in staged as diff's (m review, d throw away)",
+  "mods/ram/riftkeys.js",
+  "  if (state.staged) return state.open",
+  "  if (false) return state.open"
+ ],
+ [
+  "17 the top row's words for staged lost",
+  "mods/ram/rift.js",
+  "  staged: \"what's reviewed: what's staged, against the last commit\", show:",
+  "  staged: \"what's staged\", show:"
+ ],
+ [
+  "18 riftkeys: U unbound",
+  "mods/ram/riftkeys.js",
+  "  [[\"U\", \"shift-cmd-z\"], \"redo\",",
+  "  [[\"shift-cmd-z\"], \"redo\","
+ ],
+ [
+  "18 riftkeys: ⇧⌘Z not redo",
+  "mods/ram/riftkeys.js",
+  "  [[\"U\", \"shift-cmd-z\"], \"redo\",",
+  "  [[\"U\"], \"redo\","
+ ],
+ [
+  "18 riftkeys: the hint bar says u alone",
+  "mods/ram/riftkeys.js",
+  "    [\"f\", \"filter\"], [\"/\", \"find\"], [\"p\", \"paste a change\"], [\"u U\", \"undo, redo\"],",
+  "    [\"f\", \"filter\"], [\"/\", \"find\"], [\"p\", \"paste a change\"], [\"u\", \"undo\"],"
+ ],
+ [
+  "18 U undoes (as u)",
+  "mods/ram/rift.js",
+  "  redo(cx) { this.undo(cx, true); }",
+  "  redo(cx) { this.undo(cx, false); }"
+ ],
+ [
+  "18 the way back kept in the same list (no redo record)",
+  "mods/ram/rift.js",
+  "    const into = redo ? \"undos\" : \"redos\";",
+  "    const into = redo ? \"redos\" : \"undos\";"
+ ],
+ [
+  "18 a change's redo applied backwards",
+  "mods/ram/rift.js",
+  "\"--patch\", part.undo, ...(redo ? [] : [\"--reverse\"])];",
+  "\"--patch\", part.undo, \"--reverse\"];"
+ ],
+ [
+  "18 the redo record keeps the undo's own file, not its answer",
+  "mods/ram/rift.js",
+  "act.next.push({ root: part.root, machine: part.machine ?? null, undo: last.kind === \"review\" ? out.redo ?? null : out.undo ?? null });",
+  "act.next.push({ root: part.root, machine: part.machine ?? null, undo: part.undo });"
+ ],
+ [
+  "18 a part done in an earlier go forgotten (an undo in two goes redoes only the last)",
+  "mods/ram/rift.js",
+  "          m.next = [...(m.next ?? []), ...act.next];",
+  "          m.next = [...act.next];"
+ ],
+ [
+  "18 a new change keeps what could be redone",
+  "mods/ram/rift.js",
+  "if (act.kind !== \"undo\") { act.redosWere = this.redos; this.redos = []; }",
+  "if (act.kind !== \"undo\") { act.redosWere = this.redos; }"
+ ],
+ [
+  "18 a change refused whole forgets the redo all the same",
+  "mods/ram/rift.js",
+  "    if (from === 0) this.passRedos(act);\n",
+  ""
+ ],
+ [
+  "18 a change refused part way brings the redo back",
+  "mods/ram/rift.js",
+  "    if (from === 0) this.passRedos(act);",
+  "    this.passRedos(act);"
+ ],
+ [
+  "18 a refused change brings the redo back though another change was asked after it",
+  "mods/ram/rift.js",
+  "    const next = this.acts.find(a => a !== act && a.kind !== \"undo\" && a.done === null && a.n > act.n);",
+  "    const next = null;"
+ ],
+ [
+  "18 U while a u is on its way doesn't wait for it",
+  "mods/ram/rift.js",
+  "undoable: redo, redoable: !redo,",
+  "undoable: redo, redoable: false,"
+ ],
+ [
+  "18 u while a U is on its way undoes the change before",
+  "mods/ram/rift.js",
+  "undoable: redo, redoable: !redo,",
+  "undoable: false, redoable: !redo,"
+ ],
+ [
+  "18 u, u on one file: the second not at once (the files counted as the undo's own)",
+  "mods/ram/rift.js",
+  "            const o = this.owner.get(fk) ?? (act.token ??= { done: 0, back: { has: () => true, add() {} } });",
+  "            const o = act;"
+ ],
+ [
+  "18 U looks for the undo itself, not what it put back",
+  "mods/ram/rift.js",
+  "[...fks].every(fk => this.owner.get(fk) === leftBy(from, fk));",
+  "[...fks].every(fk => this.owner.get(fk) === from);"
+ ],
+ [
+  "18 a put back's token kept through a read that says otherwise",
+  "mods/ram/rift.js",
+  "(act.token ??= { done: 0, back: { has: () => true, add() {} } });",
+  "(act.token ??= { done: 0, back: new Set() });"
+ ],
+ [
+  "18 a redo being done marked ↶",
+  "mods/ram/rift.js",
+  ".child(redo ? \"\\u21b7\" : \"\\u21b6\")",
+  ".child(\"\\u21b6\")"
+ ],
+ [
+  "18 a redo being done: its file's hint says put back",
+  "mods/ram/rift.js",
+  "\", going: Rift is throwing it away\" : redo ? \", being done again\" : back ?",
+  "\", going: Rift is throwing it away\" : back ?"
+ ],
+ [
+  "18 undoWhat: a change on its way not named while an older one is kept",
+  "mods/ram/rift.js",
+  "    if (on) return { did: on.did ?? \"the change on its way\", can: true };",
+  "    if (on && !(redo ? this.redos : this.undos).length) return { did: on.did ?? \"the change on its way\", can: true };"
+ ],
+ [
+  "18 a review's words as its record's (\"Undo 3 lines of ...\")",
+  "mods/ram/rift.js",
+  "did: unstage ? `taking back the review of ${what}` : `reviewing ${what}`,",
+  "did: what,"
+ ],
+ [
+  "18 a paste's words as its record's",
+  "mods/ram/rift.js",
+  "did: `putting ${put}`,",
+  "did: put,"
+ ],
+ [
+  "18 a throw-away's words on its way lost",
+  "mods/ram/rift.js",
+  "did: thrown([...new Set(jobs.flatMap(j => j.paths))]),",
+  "did: null,"
+ ],
+ [
+  "18 Did it again: names nothing",
+  "mods/ram/rift.js",
+  "this.say(redo ? `Did it again: ${this.didOf(last)}` :",
+  "this.say(redo ? \"Did it again\" :"
+ ],
+ [
+  "18 the undo button never dim",
+  "mods/ram/rift.js",
+  "\"u\", cx => this.undo(cx), t, !un?.can))",
+  "\"u\", cx => this.undo(cx), t, false))"
+ ],
+ [
+  "18 the redo button never dim",
+  "mods/ram/rift.js",
+  "\"U\", cx => this.redo(cx), t, !re?.can))",
+  "\"U\", cx => this.redo(cx), t, false))"
+ ],
+ [
+  "18 a dim box not dimmed",
+  "mods/ram/rift.js",
+  ".when(dim, el => el.opacity(0.45))",
+  ".when(false, el => el.opacity(0.45))"
+ ],
+ [
+  "18 the undo button's hint names nothing",
+  "mods/ram/rift.js",
+  ": un.can ? `Undo ${un.did} \\u00b7 Click:",
+  ": un.can ? `Undo \\u00b7 Click:"
+ ],
+ [
+  "18 the redo button's hint names nothing",
+  "mods/ram/rift.js",
+  ": re.can ? `Redo ${re.did} \\u00b7 Click:",
+  ": re.can ? `Redo \\u00b7 Click:"
+ ],
+ [
+  "18 fitTop: nothing gives way",
+  "mods/ram/rift.js",
+  "    return tries.find(f => need(f) <= width) ?? tries.at(-1);",
+  "    return tries[0];"
+ ],
+ [
+  "18 fitTop: the file count drawn though its words don't fit",
+  "mods/ram/rift.js",
+  "        ...(f.said ? [txt(said, 11 * U)] : f.spacer ? [0] : [])];",
+  "        ...(f.said ? [0] : f.spacer ? [0] : [])];"
+ ],
+ [
+  "18 fitTop: two of the boxes not counted",
+  "mods/ram/rift.js",
+  "      ...Array(6).fill(15 * U)];",
+  "      ...Array(4).fill(15 * U)];"
+ ],
+ [
+  "18 linkAnchor: the row's padding as wide as ever",
+  "mods/ram/rift.js",
+  "    const x = len(fit.pad) + title + base + len(fit.gap);",
+  "    const x = len(8 * U) + title + base + len(fit.gap);"
+ ],
+ [
+  "18 linkAnchor: RIFT counted where it gave way",
+  "mods/ram/rift.js",
+  "    const title = fit.title ? (this.topW?.title ?? text(\"RIFT\", 10.5 * U)) + len(fit.gap) : 0;",
+  "    const title = (this.topW?.title ?? text(\"RIFT\", 10.5 * U)) + len(fit.gap);"
+ ]
+]

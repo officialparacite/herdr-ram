@@ -1,0 +1,218 @@
+[
+ [
+  "r3-0 a comment only (must survive)",
+  "mods/ram/comet.js",
+  "// A drag older than this is one whose release nobody heard: over.",
+  "// A drag older than this is one whose release nobody heard, over."
+ ],
+ [
+  "r3-1 comet.track without a terminal accepted",
+  "mods/ram/comet.js",
+  "typeof v.terminal !== \"string\" || !v.terminal) return null;",
+  "typeof v.terminal !== \"string\") return null;"
+ ],
+ [
+  "r3-2 the icon doesn't show while a HEAP row is dragged",
+  "mods/ram/main.js",
+  "    if (!mark && !this.cometInstalled()) return null;",
+  "    if (!mark && (!this.cometInstalled() || trackDragOf(shared(TRACK_DRAG)))) return null;"
+ ],
+ [
+  "r3-3 the icon shows during a drag without comet there",
+  "mods/ram/main.js",
+  "    if (!mark && !this.cometInstalled()) return null;",
+  "    if (!mark && !this.cometInstalled() && !trackDragOf(shared(TRACK_DRAG))) return null;"
+ ],
+ [
+  "r3-4 the icon never lit",
+  "mods/ram/main.js",
+  ".when(lit, b => b.border_color(AMBER).bg(AMBER + \"33\"))",
+  ".when(false, b => b.border_color(AMBER).bg(AMBER + \"33\"))"
+ ],
+ [
+  "r3-5 lit past the icon's right edge",
+  "mods/ram/main.js",
+  "l.x >= 0 && l.y >= 0 && l.x < b.width && l.y < b.height);\n  }\n  // A move while a HEAP row",
+  "l.x >= 0 && l.y >= 0 && l.y < b.height);\n  }\n  // A move while a HEAP row"
+ ],
+ [
+  "r3-6 a release anywhere tracks",
+  "mods/ram/main.js",
+  "    if (!d || !over) return;\n    setShared(TRACK_DRAG, null);",
+  "    if (!d) return;\n    setShared(TRACK_DRAG, null);"
+ ],
+ [
+  "r3-7 no button held: the strip keeps the drag",
+  "mods/ram/main.js",
+  "      if (trackDragOf(shared(TRACK_DRAG))) setShared(TRACK_DRAG, null);\n      if (this.trackOver)",
+  "      if (this.trackOver)"
+ ],
+ [
+  "r3-8 the drag starts at once (no 4 px)",
+  "mods/ram/main.js",
+  "Math.hypot(p.x - f.x, p.y - f.y) <= COMET_DRAG_PX) return;",
+  "Math.hypot(p.x - f.x, p.y - f.y) < 0) return;"
+ ],
+ [
+  "r3-9 the release back on the row opens it",
+  "mods/ram/main.js",
+  "if (!this.heapDrag?.moved) this.open(a); })\n        .child(led(a, 7,",
+  "this.open(a); })\n        .child(led(a, 7,"
+ ],
+ [
+  "r3-10 the column doesn't follow the press",
+  "mods/ram/main.js",
+  "    return this.heapDrag ? el.on_window_mouse_move(",
+  "    return false ? el.on_window_mouse_move("
+ ],
+ [
+  "r3-11 the main stick's HEAP rows don't drag",
+  "mods/ram/all.js",
+  ".on_mouse_down(\"left\", (e, cx) => this.view.heapPress(a, e, cx))",
+  ".on_mouse_down(\"left\", stop)"
+ ],
+ [
+  "r3-12 tracking doesn't mark the space first",
+  "mods/ram/main.js",
+  "const to = action === \"mark\" || track ? id : action === \"toggle\"",
+  "const to = action === \"mark\" ? id : action === \"toggle\""
+ ],
+ [
+  "r3-13 the mark moved elsewhere keeps comet.track",
+  "mods/ram/main.js",
+  "          else if (was && got.mark !== undefined && got.mark?.space !== was.space) setShared(COMET_TRACK, null);\n",
+  ""
+ ],
+ [
+  "r3-14 a clear comet-core refuses clears comet.track",
+  "mods/ram/main.js",
+  "else if (was && got.mark !== undefined && got.mark?.space !== was.space)",
+  "else if (was && got.mark?.space !== was.space)"
+ ],
+ [
+  "r3-15 M again never stops tracking",
+  "mods/ram/main.js",
+  "(action === \"toggle-track\" && was?.terminal === track.terminal && was.space === id)",
+  "(action === \"toggle-track\" && false)"
+ ],
+ [
+  "r3-17 the HEAP menu always says Track",
+  "mods/ram-menu/main.js",
+  "const on = shared(COMET_TRACK)?.terminal === t.terminal;",
+  "const on = false;"
+ ],
+ [
+  "r3-18 the HEAP menu's pick without its terminal",
+  "mods/ram-menu/main.js",
+  "cometPick(it.track, tg.space, { terminal: tg.terminal, label: typeof tg.label === \"string\" ? tg.label : \"\" });",
+  "cometPick(it.track, tg.space);"
+ ],
+ [
+  "r3-19 no right-click menu on a BP HEAP row",
+  "mods/ram/main.js",
+  "        .on_mouse_down(\"right\", (_e, cx) => this.heapMenu(a, cx))\n        .on_click((_e, cx) => { cx.stop_propagation(); if (!this.heapDrag?.moved) this.open(a); })\n        .child(led(a, 7,",
+  "        .on_click((_e, cx) => { cx.stop_propagation(); if (!this.heapDrag?.moved) this.open(a); })\n        .child(led(a, 7,"
+ ],
+ [
+  "r3-20 no editor counts as one",
+  "mods/ram/ui.js",
+  "export const editorTrouble = got => got?.editor ? null",
+  "export const editorTrouble = got => got?.editor !== null ? null"
+ ],
+ [
+  "r3-21 a failed ask read as an answer",
+  "mods/ram/ui.js",
+  "    if (r?.code !== 0) return { editor: null, why:",
+  "    if (false) return { editor: null, why:"
+ ],
+ [
+  "r3-22 the first line taken (a login file's words)",
+  "mods/ram/ui.js",
+  "return { editor: String(r.stdout ?? \"\").split(\"\\n\").pop().trim(), why: null };",
+  "return { editor: String(r.stdout ?? \"\").trim(), why: null };"
+ ],
+ [
+  "r3-23 the ask without the login shell",
+  "mods/ram/ui.js",
+  "exec \"${SHELL:-/bin/sh}\" -l -c",
+  "exec \"${SHELL:-/bin/sh}\" -c"
+ ],
+ [
+  "r3-24 the clipboard opens without an editor",
+  "mods/ram/main.js",
+  "      if (trouble) { fail(trouble); setShared(\"ram.opening\", null); cx.notify(); return; }\n",
+  ""
+ ],
+ [
+  "r3-25 LANG opens without an editor",
+  "mods/ram/langs.js",
+  "      else newTab({ space, folder: top,",
+  "      newTab({ space, folder: top,"
+ ],
+ [
+  "r3-26 LANG closes before the ask",
+  "mods/ram/langs.js",
+  "act(cx => openFile(p.space, p.top, f.path, p.machine, cx, close),",
+  "act(cx => (openFile(p.space, p.top, f.path, p.machine, cx), close()),"
+ ],
+ [
+  "r3-27 search's ^e closes the window with no editor",
+  "mods/ram/search.js",
+  "if (trouble) { this.say(trouble, \"bad\"); cx.notify(); return; }",
+  "if (trouble) { this.say(trouble, \"bad\"); }"
+ ],
+ [
+  "r3-28 Files opens without an editor",
+  "mods/ram/files.js",
+  "    if (!trouble) for (const p of paths) this.editTab(p, machine);",
+  "    for (const p of paths) this.editTab(p, machine);"
+ ],
+ [
+  "r3-29 Files doesn't say why",
+  "mods/ram/files.js",
+  "join(\" \")}`, machine, trouble);\n    cx.notify();",
+  "join(\" \")}`, machine);\n    cx.notify();"
+ ],
+ [
+  "r3-30 EDITOR_SH reads $EDITOR only",
+  "mods/ram/ui.js",
+  "eval \"exec ${VISUAL:-$EDITOR} \\\\\"\\\\$1\\\\\"\"';\n// The machine's",
+  "eval \"exec $EDITOR \\\\\"\\\\$1\\\\\"\"';\n// The machine's"
+ ],
+ [
+  "r3-31 the search window's ^e reads $EDITOR only",
+  "mods/ram/search.js",
+  "[ -n \"${VISUAL:-$EDITOR}\" ] || { ' + NO_EDITOR + '; }; eval \"exec ${VISUAL:-$EDITOR} \\\\\"+",
+  "[ -n \"$EDITOR\" ] || { ' + NO_EDITOR + '; }; eval \"exec $EDITOR \\\\\"+"
+ ],
+ [
+  "r3-32 a failed always never remembered",
+  "mods/ram/main.js",
+  "this.cometAlwaysFailed = !got?.always;",
+  "this.cometAlwaysFailed = false;"
+ ],
+ [
+  "r3-33 the job ignores the retry",
+  "mods/ram/main.js",
+  "alwaysStamp() !== this.cometAlwaysSeen || this.cometAlwaysRetry)) this.askAlways(cx);",
+  "alwaysStamp() !== this.cometAlwaysSeen)) this.askAlways(cx);"
+ ],
+ [
+  "r3-34 the retry never cleared",
+  "mods/ram/main.js",
+  "    this.cometAlwaysBusy = true;\n    this.cometAlwaysRetry = false;\n",
+  "    this.cometAlwaysBusy = true;\n"
+ ],
+ [
+  "r3-35 back in front: the draw doesn't wake",
+  "mods/ram/main.js",
+  "if (alwaysStamp() === this.cometAlwaysSeen && !this.cometAlwaysRetry) return;",
+  "if (alwaysStamp() === this.cometAlwaysSeen) return;"
+ ],
+ [
+  "r3-36 Files' O menu opens without an editor",
+  "mods/ram/files.js",
+  "          const trouble = await this.editTabs([path], m, cx);",
+  "          this.editTab(path, m); const trouble = null;"
+ ]
+]

@@ -1,0 +1,20 @@
+[
+ [
+  "CAP2CIR-0 comment only (must survive)",
+  "mods/ram/comet.js",
+  "// a blank pane each time). It shows no space meanwhile: it costs nothing.",
+  "// a blank pane each time).  It shows no space meanwhile: it costs nothing."
+ ],
+ [
+  "CAP2CIR-1 (the lead's call 1) RAM's cap doesn't leave a pane that came back alone: RAM's Dock elsewhere closes it again (Herdr's red toast again while it keeps refusing)",
+  "mods/ram/main.js",
+  "p.pane !== keep && !going.has(p.pane) && !back.has(p.pane)).slice(",
+  "p.pane !== keep && !going.has(p.pane)).slice("
+ ],
+ [
+  "CAP2CIR-2 cameBack never reads the mark",
+  "mods/ram/comet.js",
+  "  return Boolean(r && typeof r === \"object\" && Number(r.back) > 0);",
+  "  return Boolean(r && typeof r === \"object\" && Number(r.back) > Infinity);"
+ ]
+]

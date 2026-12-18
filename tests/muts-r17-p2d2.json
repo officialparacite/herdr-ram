@@ -1,0 +1,398 @@
+[
+ [
+  "1a covers ignores the draw order (whole ms only)",
+  "mods/ram/git.js",
+  "const covers = (x, s) => x.at >= s.at && (!s.seq || (x.seq ?? 0) > s.seq);",
+  "const covers = (x, s) => x.at >= s.at;"
+ ],
+ [
+  "1b SEEN_MS back: a look begun 300 ms before the draw counts",
+  "mods/ram/git.js",
+  "    const since = { at: Date.now(), seq: order() };",
+  "    const since = { at: Date.now() - 300, seq: 0 };"
+ ],
+ [
+  "1c the draw doesn't see what Herdr changed (no saw() in render)",
+  "mods/ram/main.js",
+  "this.gitInfo.saw(spaces(), panes()); this.sawDraws = this.draws; }",
+  "this.sawDraws = this.draws; }"
+ ],
+ [
+  "1d a tick not drawn since doesn't read the spaces itself",
+  "mods/ram/main.js",
+  "      g.tick(seen ? null : spaces(), seen ? null : panes(), cx);",
+  "      g.tick(null, null, cx);"
+ ],
+ [
+  "1e saw() forgets the panes' busy state (a command's end never seen)",
+  "mods/ram/git.js",
+  "    this.busy = busy;\n",
+  ""
+ ],
+ [
+  "1f due() keeps Herdr's changes forever (never cleared)",
+  "mods/ram/git.js",
+  "    this.herdr.clear();\n",
+  ""
+ ],
+ [
+  "2a LANG due for any repo's failed read (the 250 ms loop)",
+  "mods/ram/langs.js",
+  "    const e = this.repos.get(this.key(machine, top));",
+  "    const e = [...this.repos.values()].find(x => x.failed && !x.busy) ?? this.repos.get(this.key(machine, top));"
+ ],
+ [
+  "2b langJob says no time after a failed read",
+  "mods/ram/main.js",
+  "    return this.langs.dueAt(this.langOn, this.langTop);\n  }",
+  "    return Infinity;\n  }"
+ ],
+ [
+  "2c dueAt: a failed read never due again",
+  "mods/ram/langs.js",
+  "    return e?.failed && !e.busy ? e.at + 60000 : Infinity;",
+  "    return Infinity;"
+ ],
+ [
+  "7a confirm(): one core didn't list isn't counted as unlisted (asked every 10 s)",
+  "mods/ram/model.js",
+  "asked: listed ? (t ? null : now) : a.asked ?? null",
+  "asked: null"
+ ],
+ [
+  "7b confirm(): one listed live is asked a minute on (the coded version)",
+  "mods/ram/model.js",
+  "asked: listed ? (t ? null : now) : a.asked ?? null",
+  "asked: listed ? now : a.asked ?? null"
+ ],
+ [
+  "7c exitsDue() without its 10 s floor (core unreachable: asked in a loop)",
+  "mods/ram/main.js",
+  "      at = Math.min(at, Math.max(this.lastCheck + EXITS_MS, a.asked ? a.asked + UNLISTED_MS : 0));",
+  "      at = Math.min(at, a.asked ? a.asked + UNLISTED_MS : this.lastCheck + EXITS_MS);"
+ ],
+ [
+  "7d a machine back doesn't have its agents asked at once",
+  "mods/ram/main.js",
+  "    if (back.length) this.lastCheck = 0;\n",
+  ""
+ ],
+ [
+  "7e exitsJob asks with the sticks hidden",
+  "mods/ram/main.js",
+  "    if (!window()?.active || !sticksShown()) return Infinity;\n    const ready",
+  "    if (!window()?.active) return Infinity;\n    const ready"
+ ],
+ [
+  "7f confirm(): unlisted settled for good (part 2c's)",
+  "mods/ram/main.js",
+  "      at = Math.min(at, Math.max(this.lastCheck + EXITS_MS, a.asked ? a.asked + UNLISTED_MS : 0));",
+  "      if (a.asked) continue;\n      at = Math.min(at, this.lastCheck + EXITS_MS);"
+ ],
+ [
+  "8a Ticker.wake keeps AT before its timer is made (a throw: stuck for good)",
+  "mods/ram/ui.js",
+  "    const task = WAKE.after(cx, Math.max(0, at - Date.now()), cx => this.run(cx, task), this.name);\n    const before = this.task;\n    this.at = at;",
+  "    this.at = at;\n    const task = WAKE.after(cx, Math.max(0, at - Date.now()), cx => this.run(cx, task), this.name);\n    const before = this.task;"
+ ],
+ [
+  "8b Ticker.run: a job that throws isn't run again",
+  "mods/ram/ui.js",
+  "    let next = Date.now() + TICK_RETRY;",
+  "    let next = Infinity;"
+ ],
+ [
+  "8c Ticker.run: a timer never kept (cut off) doesn't run",
+  "mods/ram/ui.js",
+  "    if (this.task !== task && this.task !== null) return;",
+  "    if (this.task !== task) return;"
+ ],
+ [
+  "8d wakeTick without TICK_GAP (a burst of draws: a run each)",
+  "mods/ram/main.js",
+  "    this.ticks?.wake(cx, Math.max(Date.now() + TICK_SOON + ms, this.ticks.last + TICK_GAP));",
+  "    this.ticks?.wake(cx, Date.now() + TICK_SOON + ms);"
+ ],
+ [
+  "8e a draw doesn't wake the copy's timer",
+  "mods/ram/main.js",
+  "      if (this.ticks) this.wakeTick(cx);\n",
+  ""
+ ],
+ [
+  "8f tick(): one job that throws stops the others",
+  "mods/ram/main.js",
+  "      } catch (e) { failed ??= e; }",
+  "      } catch (e) { throw e; }"
+ ],
+ [
+  "8g tick(): a job that says NaN isn't an error (Math.min: NaN, no timer ever)",
+  "mods/ram/main.js",
+  "        if (typeof at !== \"number\" || Number.isNaN(at)) throw",
+  "        if (typeof at !== \"number\") throw"
+ ],
+ [
+  "8h a batch doesn't wake the copy (git.js)",
+  "mods/ram/git.js",
+  "          if (this.marked.size || this.waits.size) this.wake?.(cx, this.marked.size ? 0 : WAIT_MS);\n",
+  ""
+ ],
+ [
+  "8i paths asked about: woken at once (git's answer not in yet)",
+  "mods/ram/git.js",
+  "this.wake?.(cx, this.marked.size ? 0 : WAIT_MS);",
+  "this.wake?.(cx, 0);"
+ ],
+ [
+  "8j git's next time ignores the fallback",
+  "mods/ram/git.js",
+  "    let at = this.nextDue;",
+  "    let at = Infinity;"
+ ],
+ [
+  "8k copies that don't poll never take the polled looks",
+  "mods/ram/git.js",
+  "    if (!this.polls) at = Math.min(at, this.takeAt(now));\n",
+  ""
+ ],
+ [
+  "8l the take poll while the window is inactive",
+  "mods/ram/git.js",
+  "    if (!this.unwatchable.size || !window()?.active) return Infinity;",
+  "    if (!this.unwatchable.size) return Infinity;"
+ ],
+ [
+  "8m machines settled by hc's word alone (a connected one loading: no poll)",
+  "mods/ram/main.js",
+  "    if (!window()?.active || this.machinesSettled()) return Infinity;",
+  "    if (!window()?.active || !(this.machines ?? []).some(m => m.state !== \"connected\")) return Infinity;"
+ ],
+ [
+  "8n Herdr's list of machines changing doesn't ask",
+  "mods/ram/main.js",
+  "    if (key !== this.machinesKey) { this.machinesKey = key; this.refreshMachines(cx); }",
+  "    if (key !== this.machinesKey) { this.machinesKey = key; }"
+ ],
+ [
+  "8o machines asked while the window is inactive",
+  "mods/ram/main.js",
+  "    if (!window()?.active || this.machinesSettled()) return Infinity;",
+  "    if (this.machinesSettled()) return Infinity;"
+ ],
+ [
+  "8p last lines read while the window is inactive",
+  "mods/ram/main.js",
+  "    const on = window()?.active === true && (this.role",
+  "    const on = (this.role"
+ ],
+ [
+  "8q the side column reads last lines in the SP view",
+  "mods/ram/main.js",
+  "this.role === \"side\" ? level() === \"space\" && sidebarHidden() !== true\n",
+  "this.role === \"side\" ? sidebarHidden() !== true\n"
+ ],
+ [
+  "8r last lines read once, not every 2 s",
+  "mods/ram/main.js",
+  "    return this.tailsAt + TAILS_MS;",
+  "    return Infinity;"
+ ],
+ [
+  "8s the clipboard read while the window is inactive",
+  "mods/ram/main.js",
+  "    if (window()?.active) {\n      const now = Date.now();\n      if (now - (this.clipAt",
+  "    if (true) {\n      const now = Date.now();\n      if (now - (this.clipAt"
+ ],
+ [
+  "8t clipJob drops the editors' let-go time",
+  "mods/ram/main.js",
+  "    let next = Math.min(this.clipBack(cx), this.clipFlush(cx));",
+  "    this.clipBack(cx); let next = this.clipFlush(cx);"
+ ],
+ [
+  "8u clipBack: no let-go time for one that never opened",
+  "mods/ram/main.js",
+  "{ at = Math.min(at, (e.at ?? 0) + CLIP_LET_GO); continue; }",
+  "continue;"
+ ],
+ [
+  "8v layoutJob: a wait looked at once, not every 250 ms",
+  "mods/ram/main.js",
+  "    return this.sideWant || this.hideWant || this.sideDrag ? this.layoutAt + LAYOUT_MS : Infinity;",
+  "    return Infinity;"
+ ],
+ [
+  "8w layoutJob looks while the window is inactive",
+  "mods/ram/main.js",
+  "    if (!this.sideWant && !this.hideWant && !this.sideDrag) return Infinity;\n    if (!window()?.active) return Infinity;\n",
+  "    if (!this.sideWant && !this.hideWant && !this.sideDrag) return Infinity;\n"
+ ],
+ [
+  "8x Files: a change seen right after a load never reloaded by the clock",
+  "mods/ram/files.js",
+  "      else if (!this.loading) next = this.loadedAt + 301;\n",
+  ""
+ ],
+ [
+  "8y Files: another machine's folder not read again by the clock",
+  "mods/ram/files.js",
+  "if (now - this.loadedAt > 3000) this.load(cx); else next = this.loadedAt + 3001;",
+  "if (now - this.loadedAt > 3000) this.load(cx);"
+ ],
+ [
+  "8z Files: a notice never gone by the clock",
+  "mods/ram/files.js",
+  " else next = Math.min(next, this.flash.until + 1); }",
+  " }"
+ ],
+ [
+  "8aa Files: its keys' bar never looked at again",
+  "mods/ram/files.js",
+  "else next = Math.min(next, now + 250); }",
+  "}"
+ ],
+ [
+  "8bb Files: a job's seconds not counted by the clock",
+  "mods/ram/files.js",
+  "    if (this.job) next = Math.min(next, this.job.started + (secs + 1) * 1000);\n",
+  ""
+ ],
+ [
+  "8cc Rift: a note never gone by the clock",
+  "mods/ram/rift.js",
+  " else next = this.note.until + 1; }",
+  " }"
+ ],
+ [
+  "8dd Rift: a click in another space never given up on",
+  "mods/ram/rift.js",
+  "    if (this.waiting?.move && due > now) next = Math.min(next, due);\n",
+  ""
+ ],
+ [
+  "8ee Rift: another machine's folders not read again by the clock",
+  "mods/ram/rift.js",
+  "      else next = Math.min(next, this.loadedAt + REMOTE_MS + 1);\n",
+  ""
+ ],
+ [
+  "8ff unknown roles run the strip's jobs (its clipboard poll)",
+  "mods/ram/main.js",
+  "    else if (!role) jobs.push([\"layout\"",
+  "    else jobs.push([\"layout\""
+ ],
+ [
+  "3a ligature pairs only for \"JetBrains Mono\"",
+  "mods/ram/widths.js",
+  "export const pairsOf = (font, mac) => !mac && JETBRAINS.has(font) ? JETBRAINS_PAIRS : null;",
+  "export const pairsOf = (font, mac) => !mac && font === \"JetBrains Mono\" ? JETBRAINS_PAIRS : null;"
+ ],
+ [
+  "3b ligature pairs on the Mac too",
+  "mods/ram/widths.js",
+  "export const pairsOf = (font, mac) => !mac && JETBRAINS.has(font) ? JETBRAINS_PAIRS : null;",
+  "export const pairsOf = (font, mac) => JETBRAINS.has(font) ? JETBRAINS_PAIRS : null;"
+ ],
+ [
+  "3c the NL fonts get the pairs",
+  "mods/ram/widths.js",
+  "const JETBRAINS = new Set([\"JetBrains Mono\",",
+  "const JETBRAINS = new Set([\"JetBrains Mono NL\", \"JetBrains Mono\","
+ ],
+ [
+  "4a measureScale: the quarter probe ignored (3 reads as 1.5)",
+  "mods/ram/rift.js",
+  "    const one = this.probes.quarter > 0 ? this.probes.quarter : this.probes.half;",
+  "    const one = this.probes.half;"
+ ],
+ [
+  "4b measureScale: the scale not kept as GPUI's f32",
+  "mods/ram/rift.js",
+  ": f32(n / 120);",
+  ": n / 120;"
+ ],
+ [
+  "5a spPulse: a new timer every drawing",
+  "mods/ram/main.js",
+  "      this.pulseEnds = this.pulseUntil;\n",
+  ""
+ ],
+ [
+  "5b spPulse: the timer before cancelled first",
+  "mods/ram/main.js",
+  "      const before = this.pulseTask;\n      this.pulseTask = cx.timer.after(",
+  "      const before = null; this.pulseTask?.cancel?.();\n      this.pulseTask = cx.timer.after("
+ ],
+ [
+  "6a the index counts as HEAD for Rift again",
+  "mods/ram/git.js",
+  "if (!/^((worktrees\\/[^/]+\\/)?index(\\.lock)?|FETCH_HEAD|refs\\/remotes(\\/.*)?)$/.test(inGit)) item.head = true;",
+  "if (!/^(FETCH_HEAD|refs\\/remotes(\\/.*)?)$/.test(inGit)) item.head = true;"
+ ],
+ [
+  "6b landed()'s guard gone (a scan begun before an act's answer settles it)",
+  "mods/ram/rift.js",
+  "      if (a.done === null || a.done >= at || !a.need) continue;",
+  "      if (a.done === null || !a.need) continue;"
+ ],
+ [
+  "9a READ's fsmonitor back to false (gits 2.16-2.35 run \"false\")",
+  "mods/ram/git.js",
+  "export const READ = [\"--no-optional-locks\", \"-c\", \"core.fsmonitor=\", \"-c\"",
+  "export const READ = [\"--no-optional-locks\", \"-c\", \"core.fsmonitor=false\", \"-c\""
+ ],
+ [
+  "9b the status's fsmonitor back to false",
+  "mods/ram/git.js",
+  "\"core.fsmonitor=\", \"-c\", \"safe.bareRepository=explicit\"",
+  "\"core.fsmonitor=false\", \"-c\", \"safe.bareRepository=explicit\""
+ ],
+ [
+  "9c no --path-format fallback (every repo on a git before 2.31 one key)",
+  "mods/ram/git.js",
+  "      const old = said === \"--path-format=absolute\",",
+  "      const old = false,"
+ ],
+ [
+  "9d RAM's least git 2.16",
+  "mods/ram/git.js",
+  "export const GIT_LEAST = [2, 17];",
+  "export const GIT_LEAST = [2, 16];"
+ ],
+ [
+  "9e a too-old git said at every change of what its reads say",
+  "mods/ram/git.js",
+  "      if (!g.old || g.told === (v ?? \"\")) return;",
+  "      if (!g.old) return;"
+ ],
+ [
+  "9f GIT's tip says \"Not a git repo\" for a git too old",
+  "mods/ram/git.js",
+  "old ? this.common.gitWords(s.machine) : \"Not a git repo\" };",
+  "\"Not a git repo\" };"
+ ],
+ [
+  "9g rift's old_git doesn't name the machine",
+  "mods/ram/rift.js",
+  ".replace(/\\bthis machine\\b/, machine)",
+  ".replace(/\\bthis machine\\b/, \"this machine\")"
+ ],
+ [
+  "9h rift's old_git cleared by a key",
+  "mods/ram/rift.js",
+  " && this.error.code !== \"no_rift\" && this.error.code !== \"old_git\") this.error = null;",
+  " && this.error.code !== \"no_rift\") this.error = null;"
+ ],
+ [
+  "9i rift's old_git stays when that machine answers",
+  "mods/ram/rift.js",
+  "    if (this.error?.code === \"old_git\" && (this.error.machine ?? null) === (machine ?? null)) this.error = null;\n",
+  ""
+ ],
+ [
+  "9j Esc on a waiting change clears old_git",
+  "mods/ram/rift.js",
+  "    if (this.error?.code !== \"old_git\") this.error = null;",
+  "    this.error = null;"
+ ]
+]

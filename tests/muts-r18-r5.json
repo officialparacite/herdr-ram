@@ -1,0 +1,122 @@
+[
+ [
+  "r5-0 a comment only (must survive)",
+  "mods/ram/main.js",
+  "    // (No key marks a space: a STACK row's right-click does, its Watch in comet.)\n",
+  "    // (No key marks a space: a STACK row's right-click does it, its Watch in comet.)\n"
+ ],
+ [
+  "r5-1 ^b M back in keys.json",
+  "keys.json",
+  "    \"w\": \"prefix.navigate\",\n",
+  "    \"w\": \"prefix.navigate\",\n    \"shift-m\": \"prefix.monitor\",\n"
+ ],
+ [
+  "r5-2 ⇧M renames a row (a key for M again)",
+  "mods/ram/main.js",
+  "    else if (k === \"r\") it?.rename?.(cx);\n",
+  "    else if (k === \"r\" || k === \"m\") it?.rename?.(cx);\n"
+ ],
+ [
+  "r5-3 ⇧M kept by the column",
+  "mods/ram/main.js",
+  "    else if (k === \"left\" || k === \"right\") it?.fold?.(k === \"right\", cx);\n    else return;\n",
+  "    else if (k === \"left\" || k === \"right\") it?.fold?.(k === \"right\", cx);\n    else if (k !== \"m\") return;\n"
+ ],
+ [
+  "r5-4 ⇧M opens the row",
+  "mods/ram/main.js",
+  "    else if (k === \"enter\") it?.open?.(cx);\n",
+  "    else if (k === \"enter\" || e.keystroke === \"shift-m\") it?.open?.(cx);\n"
+ ],
+ [
+  "r5-5 the key row shows M mark again",
+  "mods/ram/main.js",
+  "      .when(Boolean(it?.rename), el => el.child(part(\"r\", \"rename\")))\n",
+  "      .when(Boolean(it?.rename), el => el.child(part(\"r\", \"rename\")).child(part(\"shift-m\", \"mark\")))\n"
+ ],
+ [
+  "r5-6 a HEAP row's key row says M track",
+  "mods/ram/main.js",
+  "      kb: { id: `heap-${a.address}`, act: { open: () => this.open(a), hint: a.proc ? \"peek\" : \"show\",\n",
+  "      kb: { id: `heap-${a.address}`, act: { open: () => this.open(a), hint: (a.proc ? \"peek\" : \"show\") + \"  M track\",\n"
+ ],
+ [
+  "r5-7 the icon's old words: M on a STACK row",
+  "mods/ram/main.js",
+  "      + (st.mark ? \"\" : \" \\u00b7 A STACK row's right-click marks one\");\n",
+  "      + (st.mark ? \"\" : \" \\u00b7 M on a STACK row marks one\");\n"
+ ],
+ [
+  "r5-8 the icon's hint: how to mark one dropped",
+  "mods/ram/main.js",
+  "      + (st.mark ? \"\" : \" \\u00b7 A STACK row's right-click marks one\");\n",
+  "      + \"\";\n"
+ ],
+ [
+  "r5-9 how to mark one said with a mark too",
+  "mods/ram/main.js",
+  "      + (st.mark ? \"\" : \" \\u00b7 A STACK row's right-click marks one\");\n",
+  "      + (false ? \"\" : \" \\u00b7 A STACK row's right-click marks one\");\n"
+ ],
+ [
+  "r5-10 the marked hint loses clear the mark",
+  "mods/ram/main.js",
+  "    const right = ` \\u00b7 Right-click: show, dock${st.mark ? \", clear the mark\" : \"\"}",
+  "    const right = ` \\u00b7 Right-click: show, dock${st.mark ? \"\" : \"\"}"
+ ],
+ [
+  "r5-11 the icon's hint names ^b M again",
+  "mods/ram/main.js",
+  "      this.cometWords(st))\n",
+  "      this.cometWords(st), \"ctrl-b shift-m\")\n"
+ ],
+ [
+  "r5-12 the Monitor section names ^b M again",
+  "mods/ram/settings.js",
+  "\"Which spaces the space monitor keeps watching while it's closed (comet's icon in the strip opens it).\"",
+  "\"Which spaces the space monitor (^b M) keeps watching while it's closed.\""
+ ],
+ [
+  "r5-13 the Monitor section: no mouse way",
+  "mods/ram/settings.js",
+  "\"Which spaces the space monitor keeps watching while it's closed (comet's icon in the strip opens it).\"",
+  "\"Which spaces the space monitor keeps watching while it's closed.\""
+ ],
+ [
+  "r5-14 ^b Space keeps nothing in comet.back",
+  "mods/prefix/main.js",
+  "  if (name === \"layout.switch\") keepBack();\n",
+  ""
+ ],
+ [
+  "r5-15 ^b Space from comet keeps comet itself",
+  "mods/prefix/main.js",
+  "  if (typeof shown === \"string\" && shown && shown !== MONITOR) setShared(MONITOR_BACK, shown);",
+  "  if (typeof shown === \"string\" && shown) setShared(MONITOR_BACK, shown);"
+ ],
+ [
+  "r5-16 the bar closing over comet keeps its keyboard",
+  "mods/prefix/main.js",
+  "    if (monitor && (!left || !left.length || left[left.length - 1] === COMET_WINDOW)) setShared(MONITOR_KB, { at: Date.now() });",
+  "    if (false) setShared(MONITOR_KB, { at: Date.now() });"
+ ],
+ [
+  "r5-17 Watch in comet gets a key",
+  "mods/ram-menu/main.js",
+  "      : { label: \"Watch in comet\", icon: \"mods/ram/comet.svg\", comet: \"mark\", line: true },",
+  "      : { label: \"Watch in comet\", icon: \"mods/ram/comet.svg\", comet: \"mark\", line: true, key: \"tab.new\" },"
+ ],
+ [
+  "r5-18 Track in comet gets a key",
+  "mods/ram-menu/main.js",
+  "    : { label: \"Track in comet\", icon: \"mods/ram/comet.svg\", track: \"track\" }];",
+  "    : { label: \"Track in comet\", icon: \"mods/ram/comet.svg\", track: \"track\", key: \"tab.new\" }];"
+ ],
+ [
+  "r5-19 the strip no longer takes a toggle pick",
+  "mods/ram/main.js",
+  "      else if ([\"mark\", \"unmark\", \"toggle\"].includes(req.action)",
+  "      else if ([\"mark\", \"unmark\"].includes(req.action)"
+ ]
+]

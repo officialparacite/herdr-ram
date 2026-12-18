@@ -1,0 +1,74 @@
+[
+ [
+  "lr3-0 a comment only (must survive)",
+  "mods/ram/main.js",
+  "  // the time: its words say only what happens.\n",
+  "  // the time: its words say only what happens (a comment).\n"
+ ],
+ [
+  "lr3-1 comet-core counted as there whatever its always answer said",
+  "mods/ram/main.js",
+  "    const core = this.cometEngine !== false;\n",
+  "    const core = true;\n"
+ ],
+ [
+  "lr3-2 comet-core not heard from yet taken as missing",
+  "mods/ram/main.js",
+  "    const core = this.cometEngine !== false;\n",
+  "    const core = this.cometEngine === true;\n"
+ ],
+ [
+  "lr3-3 without comet-core still what it stops recording (re-aimed DOCK-2C3: the line changed, the same intent)",
+  "mods/ram/main.js",
+  "spaces: core ? this.cometRecorded().length : 0,",
+  "spaces: this.cometRecorded().length,"
+ ],
+ [
+  "lr3-4 without comet-core still the spaces it watches all the time",
+  "mods/ram/main.js",
+  "      always: core ? (st?.always?.length ?? 0) : 0,",
+  "      always: st?.always?.length ?? 0,"
+ ],
+ [
+  "lr3-5 a re-sort never brings the lit row into view",
+  "mods/ram/usage.js",
+  "      try { this.scroller.scroll_to_item(lit); } catch (_) { /* gone */ }\n",
+  ""
+ ],
+ [
+  "lr3-6 a row j, k or a click lit brought into view again (a click's row scrolled)",
+  "mods/ram/usage.js",
+  "    if (lit >= 0 && !this.held && this.lit === this.litSeen?.key && lit !== this.litSeen.at) {\n",
+  "    if (lit >= 0 && !this.held && lit !== this.litSeen?.at) {\n"
+ ],
+ [
+  "lr3-7 the lit row asked into view at every draw, moved or not",
+  "mods/ram/usage.js",
+  "    if (lit >= 0 && !this.held && this.lit === this.litSeen?.key && lit !== this.litSeen.at) {\n",
+  "    if (lit >= 0 && !this.held && this.lit === this.litSeen?.key) {\n"
+ ],
+ [
+  "lr3-8 a lit row not among the rows asked into view (place -1)",
+  "mods/ram/usage.js",
+  "    if (lit >= 0 && !this.held && this.lit === this.litSeen?.key && lit !== this.litSeen.at) {\n",
+  "    if (this.lit !== null && !this.held && this.lit === this.litSeen?.key && lit !== this.litSeen.at) {\n"
+ ],
+ [
+  "lr3-9 the lit row's last place never kept",
+  "mods/ram/usage.js",
+  "    if (!this.held || this.lit !== this.litSeen?.key) this.litSeen = { key: this.lit, at: lit };\n",
+  ""
+ ],
+ [
+  "lr3-10 its last place kept only when it's brought into view",
+  "mods/ram/usage.js",
+  "      try { this.scroller.scroll_to_item(lit); } catch (_) { /* gone */ }\n    }\n    if (!this.held || this.lit !== this.litSeen?.key) this.litSeen = { key: this.lit, at: lit };\n",
+  "      try { this.scroller.scroll_to_item(lit); } catch (_) { /* gone */ }\n      this.litSeen = { key: this.lit, at: lit };\n    }\n    if (!this.litSeen) this.litSeen = { key: this.lit, at: lit };\n"
+ ],
+ [
+  "lr3-11 only a new reading brings it into view (not the hold's end)",
+  "mods/ram/usage.js",
+  "    this.seen = GAUGE.seq;\n    const r = GAUGE.reading, rows = this.shown(), lit = this.litAt(rows), nameW = usageNameW(this.width);\n    // (A re-sort moved the lit row with its program, as rows move every 2 s\n    // while the pointer isn't on them, and as it leaves them: into view as j\n    // and k bring it. Herdr reveals a row only when it's out of view, taking\n    // the request at this draw's layout. Not for a row j, k or a click lit,\n    // nor while the pointer holds the rows, as the list would scroll under it\n    // (part L-RAM4). Held, the place last drawn unheld is kept for the hold's\n    // end: hold() takes the newest reading's order, which can be newer than\n    // the one drawn, so the held rows may have moved it already.)\n    if (lit >= 0 && !this.held && this.lit === this.litSeen?.key && lit !== this.litSeen.at) {\n",
+  "    const fresh = GAUGE.seq !== this.seen;\n    this.seen = GAUGE.seq;\n    const r = GAUGE.reading, rows = this.shown(), lit = this.litAt(rows), nameW = usageNameW(this.width);\n    // (A re-sort moved the lit row with its program, as rows move every 2 s\n    // while the pointer isn't on them, and as it leaves them: into view as j\n    // and k bring it. Herdr reveals a row only when it's out of view, taking\n    // the request at this draw's layout. Not for a row j, k or a click lit,\n    // nor while the pointer holds the rows, as the list would scroll under it\n    // (part L-RAM4). Held, the place last drawn unheld is kept for the hold's\n    // end: hold() takes the newest reading's order, which can be newer than\n    // the one drawn, so the held rows may have moved it already.)\n    if (fresh && lit >= 0 && !this.held && this.lit === this.litSeen?.key && lit !== this.litSeen.at) {\n"
+ ]
+]

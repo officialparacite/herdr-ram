@@ -1,0 +1,8 @@
+[
+ ["C3 e2e: some of a new file's lines said as a tracked file's (goes back to how it was before)", "mods/ram/rift.js",
+  "      if (x.lines && f.untracked)",
+  "      if (x.lines && f.untracked && false)"],
+ ["C3 e2e: all of a new file's lines said as some of them (the file stays)", "mods/ram/rift.js",
+  "      if (f.untracked && (!x.lines || this.allLines(x)))",
+  "      if (f.untracked && !x.lines)"]
+]

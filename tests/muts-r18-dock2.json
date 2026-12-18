@@ -1,0 +1,15 @@
+[
+ ["r18d2-0 a comment only in cometDockPlace()'s note (must survive)", "mods/ram/main.js", "  // (Comet's part DOCK-2C2) Where Dock goes now (F: focused()), as", "  // (Comet's part DOCK-2C2) Where Dock goes now  (F: focused()), as"],
+ ["r18d2-1 (finding 4) the Dock item's words ignore where it docks", "mods/ram/comet.js", "key: \"\", keys: [], ...dockWords(p?.dock) },", "key: \"\", keys: [], ...dockWords(null) },"],
+ ["r18d2-2 (finding 4) the menu isn't told where Dock goes (re-aimed by ALERT-2C)", "mods/ram/main.js", "    openCometMenu(st.mark, { ...m, at: m.at ?? at ?? null }, every, dock);", "    openCometMenu(st.mark, { ...m, at: m.at ?? at ?? null }, every);"],
+ ["r18d2-3 (finding 4) with no space at all Dock says a new tab", "mods/ram/comet.js", "  if (d?.kind === \"space\") return { label: \"Dock in a new space\",", "  if (d?.kind === \"space\") return { label: \"Dock in a new tab\","],
+ ["r18d2-4 (finding 4) the comet there: what it shows not said", "mods/ram/main.js", "    return { kind: P.kind, name: P.space ? P.space.name || P.space.id : null, shows: shows ? named(shows) : null };", "    return { kind: P.kind, name: P.space ? P.space.name || P.space.id : null, shows: null };"],
+ ["r18d2-5 (finding 5) a point Herdr no longer has counts as open", "mods/ram/main.js", "    return Object.values(kept).filter(e => known.has(paneShows(e))).length;", "    return Object.values(kept).filter(e => paneShows(e)).length;"],
+ ["r18d2-6 (finding 5) comet-core's own spaces (Init) not open (re-aimed DOCK-2C3: the line changed, the same intent)", "mods/ram/main.js", "known = new Set([...spaces().map(s => s.id), COMET_INIT]);", "known = new Set([...spaces().map(s => s.id)]);"],
+ ["r18d2-7 (finding 6) the idle icon says nothing open again (re-aimed DOCK-2C3: the line changed, the same intent)", "mods/ram/main.js", ": \"nothing recording\";", ": \"nothing open\";"],
+ ["r18d2-8 (finding 6) the blank panes not counted", "mods/ram/main.js", "    const blank = idle ? panes().filter(p => p.mod === MONITOR).length : 0;", "    const blank = 0;"],
+ ["r18d2-9 (finding 7) with no pane focused the space's comet pane is passed by: a new tab each press", "mods/ram/main.js", "    if (P.kind === \"there\") {\n      try { run(\"pane.focus\", { pane: P.there.pane }); }", "    if (P.kind === \"there\" && false) {\n      try { run(\"pane.focus\", { pane: P.there.pane }); }"],
+ ["r18d2-10 (finding 7) any space's comet pane taken for the shown space's (re-aimed DOCK-2C3: the line changed, the same intent)", "mods/ram/main.js", "?? docked.find(e => tabs.has(live.get(e.pane)?.tab));", "?? docked[0];"],
+ ["r18d2-11 (finding 8) cometDrop passes no cx: a drop with no pane focused docks nothing", "mods/ram/main.js", "    if (d.moved && d.at === \"below\") this.cometCompass(d.pos, d.strip, cx);", "    if (d.moved && d.at === \"below\") this.cometCompass(d.pos, d.strip);"],
+ ["r18d2-12 (finding 8) Dock takes focused() null alone for no pane (a layout block focused splits beside none)", "mods/ram/main.js", "    if (!beside) { this.cometDockNowhere(f, cx); return; }", "    if (!f) { this.cometDockNowhere(f, cx); return; }"]
+]

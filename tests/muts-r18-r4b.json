@@ -1,0 +1,230 @@
+[
+ [
+  "r4b-0 a comment only (must survive)",
+  "mods/ram/main.js",
+  "  // This copy's keyboard for a HEAP drag: the side column's, or the sticks' own.",
+  "  // This copy's keyboard for a HEAP drag; the side column's, or the sticks' own."
+ ],
+ [
+  "r4b-1 the drag takes no keyboard",
+  "mods/ram/main.js",
+  "    if (keys && !keys.is_focused?.()) { d.back = focused(); try { keys.focus(); d.keys = true; } catch (_) { d.keys = false; } }\n",
+  ""
+ ],
+ [
+  "r4b-2 Esc doesn't stop it",
+  "mods/ram/main.js",
+  "    if (this.heapKey(e, cx)) return;\n",
+  ""
+ ],
+ [
+  "r4b-3 Esc leaves the drag for the strip",
+  "mods/ram/main.js",
+  "    d.stopped = true;\n    if (trackDragOf(shared(TRACK_DRAG))?.terminal === d.a.address) setShared(TRACK_DRAG, null);\n",
+  "    d.stopped = true;\n"
+ ],
+ [
+  "r4b-4 Esc leaves the drag's words",
+  "mods/ram/main.js",
+  "    if (d.said && shared(MENU_HINT)?.text === d.said.text) setShared(MENU_HINT, null);\n    d.said = null;\n",
+  "    d.said = null;\n"
+ ],
+ [
+  "r4b-5 Esc keeps the keyboard",
+  "mods/ram/main.js",
+  "    if (d.keys) { d.keys = false; if (this.heapKeys()?.is_focused?.()) this.cometKeysBack(d.back); }\n",
+  ""
+ ],
+ [
+  "r4b-6 Esc ends the press (the release clicks)",
+  "mods/ram/main.js",
+  "    d.stopped = true;\n",
+  "    d.stopped = true; this.heapDrag = null;\n"
+ ],
+ [
+  "r4b-7 a modifier stops it",
+  "mods/ram/main.js",
+  "    if (!d?.moved || d.stopped || MODIFIER_KEYS.includes(e?.key)) return false;",
+  "    if (!d?.moved || d.stopped) return false;"
+ ],
+ [
+  "r4b-8 a column with the keyboard gives it away",
+  "mods/ram/main.js",
+  "    if (keys && !keys.is_focused?.()) {",
+  "    if (keys) {"
+ ],
+ [
+  "r4b-9 the release keeps the keyboard",
+  "mods/ram/main.js",
+  "    if (d.keys && this.heapKeys()?.is_focused?.()) this.cometKeysBack(d.back);\n    if (d.moved) cx.timer.after(60,",
+  "    if (d.moved) cx.timer.after(60,"
+ ],
+ [
+  "r4b-10 a stick's row doesn't drag",
+  "mods/ram/main.js",
+  "        .on_mouse_down(\"left\", (e, cx) => this.heapPress(a, e, cx))\n        .on_mouse_down(\"right\", (_e, cx) => this.heapMenu(a, cx))\n        .on_click((_e, cx) => { cx.stop_propagation(); if (!this.heapDrag?.moved) this.open(a); })\n        .child(led(a, 6, this.motion()))",
+  "        .on_mouse_down(\"left\", stop)\n        .on_mouse_down(\"right\", (_e, cx) => this.heapMenu(a, cx))\n        .on_click((_e, cx) => { cx.stop_propagation(); if (!this.heapDrag?.moved) this.open(a); })\n        .child(led(a, 6, this.motion()))"
+ ],
+ [
+  "r4b-11 a stick's release after a drag clicks",
+  "mods/ram/main.js",
+  "if (!this.heapDrag?.moved) this.open(a); })\n        .child(led(a, 6, this.motion()))",
+  "this.open(a); })\n        .child(led(a, 6, this.motion()))"
+ ],
+ [
+  "r4b-12 the sticks don't follow the press",
+  "mods/ram/main.js",
+  "    return this.heapWatch(root).child(scroller.child(regions));",
+  "    return root.child(scroller.child(regions));"
+ ],
+ [
+  "r4b-13 the sticks hear no keys",
+  "mods/ram/main.js",
+  ".when(Boolean(this.stickKeys), el => el.track_focus(this.stickKeys).on_key_down((e, cx) => this.stickKey(e, cx)));",
+  ".when(Boolean(this.stickKeys), el => el.track_focus(this.stickKeys));"
+ ],
+ [
+  "r4b-14 the sticks take the side's keyboard",
+  "mods/ram/main.js",
+  "  heapKeys() { return this.role === \"rams\" ? this.stickKeys ?? null : this.handle ?? null; }",
+  "  heapKeys() { return this.handle ?? null; }"
+ ],
+ [
+  "r4b-15 a stick's hint without the drag",
+  "mods/ram/main.js",
+  "hint(el, `alloc-${a.address}`, `${tipOf(a)}${tracked ? \" \\u00b7 Comet tracks it\" : \"\"} \\u00b7 Drag onto comet's icon: track it in comet \\u00b7 Right-click: its menu`))",
+  "hint(el, `alloc-${a.address}`, `${tipOf(a)}${tracked ? \" \\u00b7 Comet tracks it\" : \"\"} \\u00b7 Right-click: its menu`))"
+ ],
+ [
+  "r4b-16 the BP view's row without the icon",
+  "mods/ram/main.js",
+  "        .when(tracked, el => el.child(svg(COMET_ICON).id(`heap-comet-${a.address}`)",
+  "        .when(false, el => el.child(svg(COMET_ICON).id(`heap-comet-${a.address}`)"
+ ],
+ [
+  "r4b-17 the BP view's icon on every row",
+  "mods/ram/main.js",
+  "      const tracked = trackedId === a.address;",
+  "      const tracked = Boolean(trackedId);"
+ ],
+ [
+  "r4b-18 the BP view's hint doesn't say it",
+  "mods/ram/main.js",
+  "`${tipOf(a)}${tracked ? \" \\u00b7 Comet tracks it\" : \"\"} \\u00b7 Drag onto comet's icon: track it in comet \\u00b7 Right-click: its menu`))\n        .on_mouse_down(\"left\", (e, cx) => this.heapPress(a, e, cx))\n        .on_mouse_down(\"right\", (_e, cx) => this.heapMenu(a, cx))\n        .on_click((_e, cx) => { cx.stop_propagation(); if (!this.heapDrag?.moved) this.open(a); })\n        .child(led(a, 7,",
+  "`${tipOf(a)} \\u00b7 Drag onto comet's icon: track it in comet \\u00b7 Right-click: its menu`))\n        .on_mouse_down(\"left\", (e, cx) => this.heapPress(a, e, cx))\n        .on_mouse_down(\"right\", (_e, cx) => this.heapMenu(a, cx))\n        .on_click((_e, cx) => { cx.stop_propagation(); if (!this.heapDrag?.moved) this.open(a); })\n        .child(led(a, 7,"
+ ],
+ [
+  "r4b-19 the main stick's row without the icon",
+  "mods/ram/all.js",
+  "      .when(tracked, el => el.child(svg(COMET_ICON).id(`all-heap-comet-${a.address}`)",
+  "      .when(false, el => el.child(svg(COMET_ICON).id(`all-heap-comet-${a.address}`)"
+ ],
+ [
+  "r4b-20 the main stick's icon by space",
+  "mods/ram/all.js",
+  "trackOf(shared(COMET_TRACK))?.terminal ?? null) === a.address;",
+  "trackOf(shared(COMET_TRACK))?.space ?? null) === a.space;"
+ ],
+ [
+  "r4b-21 the main stick's hint doesn't say it",
+  "mods/ram/all.js",
+  "`${tipOf(a)}${tracked ? \" \\u00b7 Comet tracks it\" : \"\"} \\u00b7 Drag",
+  "`${tipOf(a)} \\u00b7 Drag"
+ ],
+ [
+  "r4b-22 a stick's row without the icon",
+  "mods/ram/main.js",
+  "        .when(trackFits, el => el.child(svg(COMET_ICON).id(`alloc-comet-${a.address}`)",
+  "        .when(false, el => el.child(svg(COMET_ICON).id(`alloc-comet-${a.address}`)"
+ ],
+ [
+  "r4b-23 a stick's hint doesn't say it",
+  "mods/ram/main.js",
+  "hint(el, `alloc-${a.address}`, `${tipOf(a)}${tracked ? \" \\u00b7 Comet tracks it\" : \"\"} \\u00b7 Drag onto comet's icon: track it in comet \\u00b7 Right-click: its menu`))",
+  "hint(el, `alloc-${a.address}`, `${tipOf(a)} \\u00b7 Drag onto comet's icon: track it in comet \\u00b7 Right-click: its menu`))"
+ ],
+ [
+  "r4b-24 the tracked terminal read as its space",
+  "mods/ram/main.js",
+  "once(\"comet.track\", () => trackOf(shared(COMET_TRACK))?.terminal ?? null);",
+  "once(\"comet.track\", () => trackOf(shared(COMET_TRACK))?.space ?? null);"
+ ],
+ [
+  "r4b-25 the start asks nothing",
+  "mods/ram/main.js",
+  "    if (!checking()) editorEarly();\n",
+  ""
+ ],
+ [
+  "r4b-26 the start asks while checking",
+  "mods/ram/main.js",
+  "    if (!checking()) editorEarly();\n",
+  "    editorEarly();\n"
+ ],
+ [
+  "r4b-27 the side column asks as it starts too",
+  "mods/ram/main.js",
+  "      this.handle = cx.focus_handle();\n      this.kb = null;",
+  "      this.handle = cx.focus_handle(); editorEarly();\n      this.kb = null;"
+ ],
+ [
+  "r4b-28 an ask under way not shared",
+  "mods/ram/ui.js",
+  "  const under = editorAsksOn.get(m);\n  if (under) return under;\n",
+  ""
+ ],
+ [
+  "r4b-29 every start asks again",
+  "mods/ram/ui.js",
+  "export function editorEarly() { if (!editorAnswered.has(\"\")) editorAsk(\"\"); }",
+  "export function editorEarly() { editorAsk(\"\"); }"
+ ],
+ [
+  "r4b-30 one kept from before never asked again",
+  "mods/ram/ui.js",
+  "  if (known) { if (!editorAnswered.has(m)) editorAsk(m); return { editor: known, why: null }; }",
+  "  if (known) return { editor: known, why: null };"
+ ],
+ [
+  "r4b-31 one kept asked again at every open",
+  "mods/ram/ui.js",
+  "  if (known) { if (!editorAnswered.has(m)) editorAsk(m);",
+  "  if (known) { editorAsk(m);"
+ ],
+ [
+  "r4b-32 none later leaves the kept one",
+  "mods/ram/ui.js",
+  "      else if (got.editor === \"\") editorsFound.delete(m);\n",
+  ""
+ ],
+ [
+  "r4b-33 a failed ask clears the kept one",
+  "mods/ram/ui.js",
+  "      else if (got.editor === \"\") editorsFound.delete(m);",
+  "      else editorsFound.delete(m);"
+ ],
+ [
+  "r4b-34 none kept as found",
+  "mods/ram/ui.js",
+  "      if (got.editor) editorsFound.set(m, got.editor);\n      else if (got.editor === \"\") editorsFound.delete(m);",
+  "      if (got.editor !== null) editorsFound.set(m, got.editor);"
+ ],
+ [
+  "r4b-35 found kept nowhere",
+  "mods/ram/ui.js",
+  "  set(m, editor) { setShared(EDITOR_FOUND, { ...foundNow(), [m]: editor }); },",
+  "  set(m, editor) { },"
+ ],
+ [
+  "r4b-36 a failed ask counts as answered",
+  "mods/ram/ui.js",
+  "      if (got.editor !== null) editorAnswered.add(m);",
+  "      editorAnswered.add(m);"
+ ],
+ [
+  "r4b-37 the kept ones by another machine's name",
+  "mods/ram/ui.js",
+  "  get(m) { const v = foundNow(); return ownKey(v, m) && typeof v[m] === \"string\" && v[m] ? v[m] : undefined; },",
+  "  get(m) { const v = foundNow(); const k = Object.keys(v)[0]; return k !== undefined && v[k] ? v[k] : undefined; },"
+ ]
+]

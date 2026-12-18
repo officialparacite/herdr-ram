@@ -150,6 +150,39 @@ export const STUB = `
       if (args && args[k] !== undefined && args[k] !== null && typeof args[k] !== "string")
         throw named("run", new Error(name + ": argument " + k + " must be a string (or null to omit it) (Herdr)"));
     host.calls.push({ name, args }); (host.events ??= []).push("run " + name); host.onRun?.(name, args);
+    // (Comet's part CAP-2Cg) Herdr runs a queued command later, in order
+    // (v0.1.21 src/mods.rs "run": validate_args, then Request::Run; window.rs
+    // run()): pane.close takes the pane out of its model at once (remove_pane)
+    // while panes() lists it until Herdr publishes its model again, so a
+    // second close of one pane fails as Herdr runs it, never in run() itself:
+    // Herdr's red toast (command_error), "pane.close failed", body no pane
+    // and the id in quotes. Each listed pane a close took out is kept (by its
+    // object: host.panes still lists it, as Herdr's panes() does), and each
+    // such toast in host.herdrToasts, which fails the next PASS line; so does
+    // a close of a pane host.panes doesn't list ((comet's part CAP-2Ch,
+    // REV-CAP-2Cg's Nit) one a close took out that Herdr no longer lists, or
+    // one it never listed: its tab_of finds no tab, the same toast). A pane
+    // alone in its space's only tab isn't taken out (Herdr asks "Close
+    // space?" first: tab.close, then space.close), and a test that sets
+    // host.panes anew has a new Herdr, where nothing was closed yet.
+    if (name === "pane.close" && typeof args?.pane === "string") {
+      const all = host.panes ?? [], p = all.find(x => x && x.pane === args.pane);
+      if (host.panesClosedIn !== host.panes) { host.panesClosed = new WeakSet(); host.panesClosedIn = host.panes; }
+      const sp = p ? (host.spaces ?? []).find(s => (s.tabs ?? []).some(t => t.id === p.tab)) : null;
+      // ((Comet's part CAP-2Cm, REV-CAP-2Ck's probe 49) Herdr's model lets a
+      // closed pane go at once, and its tab with it when it was the tab's only
+      // one (window.rs "pane.close" → "tab.close", remove_tab): a tab-mate a
+      // close took out doesn't count, nor a tab whose every listed pane one
+      // took out (a tab listing none counts). The close of a pane alone in
+      // its space's only tab so counted is Herdr's "Close space?" (space.close,
+      // which asks a person): host.closeSpace keeps each.)
+      const stays = x => x && x !== p && !host.panesClosed.has(x), listed = t => all.filter(x => x && x.tab === t.id);
+      const tabs = (sp?.tabs ?? []).filter(t => t.id === p?.tab || !listed(t).length || listed(t).some(stays)).length;
+      const lone = Boolean(p) && !all.some(x => stays(x) && x.tab === p.tab) && (sp ? tabs : 1) <= 1;
+      if (!p || host.panesClosed.has(p)) (host.herdrToasts ??= []).push({ title: "pane.close failed", body: "no pane " + JSON.stringify(args.pane), level: "error" });
+      else if (!lone) host.panesClosed.add(p);
+      else if (sp) (host.closeSpace ??= []).push({ pane: args.pane, space: sp.id, mod: p.mod ?? null });
+    }
     const n = LAYOUT_CMDS.includes(name) && host.layout && !host.layoutLag ? findNode(host.layout, args.id) : null;
     if (n && name === "layout.resize") n.size = args.px !== undefined ? { px: args.px } : { weight: args.weight };
     else if (n) n.hidden = name === "layout.hide" || (name === "layout.toggle" && n.hidden !== true); };

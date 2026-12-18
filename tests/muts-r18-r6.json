@@ -1,0 +1,266 @@
+[
+ [
+  "r6-0 a comment only (must survive)",
+  "mods/ram/main.js",
+  "  // every one once the setting says \"after this tab\". A wait with select\n",
+  "  // every one once the setting says \"after this tab\" (a comment). A wait with select\n"
+ ],
+ [
+  "r6-1 prefix: ^b c says no wait",
+  "mods/prefix/main.js",
+  "  if (name === \"tab.new\") newTabWait(spaces().find((x) => x.active), NEW_TAB_MS);\n",
+  ""
+ ],
+ [
+  "r6-2 prefix: ^b C says no wait",
+  "mods/prefix/main.js",
+  "  newTabWait(s, NEW_MENU_MS);\n",
+  ""
+ ],
+ [
+  "r6-3 prefix: waits with after this tab too",
+  "mods/prefix/main.js",
+  "  if (!s || shared(\"layout\") !== \"ram\" || shared(NEW_TABS) === \"after\") return false;",
+  "  if (!s || shared(\"layout\") !== \"ram\") return false;"
+ ],
+ [
+  "r6-4 prefix: waits outside CATALYST",
+  "mods/prefix/main.js",
+  "  if (!s || shared(\"layout\") !== \"ram\" || shared(NEW_TABS) === \"after\") return false;",
+  "  if (!s || shared(NEW_TABS) === \"after\") return false;"
+ ],
+ [
+  "r6-5 prefix: the New menu waits 10 s only",
+  "mods/prefix/main.js",
+  "  newTabWait(s, NEW_MENU_MS);\n",
+  "  newTabWait(s, NEW_TAB_MS);\n"
+ ],
+ [
+  "r6-6 prefix: no tabs kept",
+  "mods/prefix/main.js",
+  "    [s.id]: { tabs: s.tabs.map((t) => t.id), at: Date.now(), ms, ...(select ? { select: true } : {}) } });",
+  "    [s.id]: { tabs: [], at: Date.now(), ms, ...(select ? { select: true } : {}) } });"
+ ],
+ [
+  "r6-7 prefix: a wait drops the others",
+  "mods/prefix/main.js",
+  "  setShared(NEW_TAB_WAIT, { ...(now && typeof now === \"object\" ? now : {}),\n    [s.id]:",
+  "  setShared(NEW_TAB_WAIT, {\n    [s.id]:"
+ ],
+ [
+  "r6-8 ui: waits outside CATALYST",
+  "mods/ram/ui.js",
+  "  if (!space || shared(\"layout\") !== \"ram\" || !newTabsLast()) return false;",
+  "  if (!space || !newTabsLast()) return false;"
+ ],
+ [
+  "r6-9 ui: waits with after this tab too",
+  "mods/ram/ui.js",
+  "  if (!space || shared(\"layout\") !== \"ram\" || !newTabsLast()) return false;",
+  "  if (!space || shared(\"layout\") !== \"ram\") return false;"
+ ],
+ [
+  "r6-10 ui: only an explicit end is the end",
+  "mods/ram/ui.js",
+  "export const newTabsLast = () => shared(NEW_TABS) !== \"after\";",
+  "export const newTabsLast = () => shared(NEW_TABS) === \"end\";"
+ ],
+ [
+  "r6-11 ui: newTab says no wait",
+  "mods/ram/ui.js",
+  "  if (newTabWait(args?.space, NEW_TAB_MS, true)) hostRun(\"tab.new\", { ...args, focus: false });\n  else hostRun(\"tab.new\", args);",
+  "  hostRun(\"tab.new\", args);"
+ ],
+ [
+  "r6-12 ui: every wait 10 s (the New menu's too)",
+  "mods/ram/ui.js",
+  "[space]: { tabs: s.tabs.map(t => t.id), at: Date.now(), ms, ...(select ? { select: true } : {}) } });",
+  "[space]: { tabs: s.tabs.map(t => t.id), at: Date.now(), ms: NEW_TAB_MS, ...(select ? { select: true } : {}) } });"
+ ],
+ [
+  "r6-13 ui: a wait drops the others",
+  "mods/ram/ui.js",
+  "  setShared(NEW_TAB_WAIT, { ...(now && typeof now === \"object\" ? now : {}),\n    [space]:",
+  "  setShared(NEW_TAB_WAIT, {\n    [space]:"
+ ],
+ [
+  "r6-14 strip: moves a new tab not shown",
+  "mods/ram/main.js",
+  "      const tab = made.find(t => t.active);",
+  "      const tab = made[0];"
+ ],
+ [
+  "r6-15 strip: one place short of the end",
+  "mods/ram/main.js",
+  "moves.push({ id: tab.id, index: s.tabs.length });",
+  "moves.push({ id: tab.id, index: s.tabs.length - 1 });"
+ ],
+ [
+  "r6-16 strip: moves one made last already",
+  "mods/ram/main.js",
+  "      if (tab && s.tabs[s.tabs.length - 1].id !== tab.id) moves.push(",
+  "      if (tab) moves.push("
+ ],
+ [
+  "r6-17 strip: the wait kept after its tab",
+  "mods/ram/main.js",
+  "      if (!made.length) { keep[id] = w; continue; }",
+  "      keep[id] = w;\n      if (!made.length) continue;"
+ ],
+ [
+  "r6-18 strip: a wait never too old",
+  "mods/ram/main.js",
+  "      if (!s || !had || (!last && !w.select) || now - (Number(w.at) || 0) >= (Number(w.ms) || NEW_TAB_MS)) continue;",
+  "      if (!s || !had || (!last && !w.select)) continue;"
+ ],
+ [
+  "r6-19 strip: every wait 10 s",
+  "mods/ram/main.js",
+  "now - (Number(w.at) || 0) >= (Number(w.ms) || NEW_TAB_MS)) continue;",
+  "now - (Number(w.at) || 0) >= NEW_TAB_MS) continue;"
+ ],
+ [
+  "r6-20 strip: moves with after this tab too",
+  "mods/ram/main.js",
+  "      if (!s || !had || (!last && !w.select) || now - ",
+  "      if (!s || !had || now - "
+ ],
+ [
+  "r6-21 strip: never moves (not called)",
+  "mods/ram/main.js",
+  "    this.newTabsLast(cx);\n",
+  ""
+ ],
+ [
+  "r6-22 strip: the wait never written back",
+  "mods/ram/main.js",
+  "      setShared(NEW_TAB_WAIT, Object.keys(keep).length ? keep : null);\n",
+  ""
+ ],
+ [
+  "r6-23 lazygit: no wait",
+  "mods/ram/main.js",
+  "        const end = newTabWait(s.id, NEW_TAB_MS, true);\n        const r = await exec(\"herdr-app\", [\"do\", \"tab.new\", \"--space\", s.id, \"--name\", name,",
+  "        const end = false;\n        const r = await exec(\"herdr-app\", [\"do\", \"tab.new\", \"--space\", s.id, \"--name\", name,"
+ ],
+ [
+  "r6-24 clipboard: no wait",
+  "mods/ram/main.js",
+  "        const end = newTabWait(s.id, NEW_TAB_MS, true);\n        const r = await exec(\"herdr-app\", [\"do\", \"tab.new\", \"--space\", s.id, \"--name\", \"clipboard\",",
+  "        const end = false;\n        const r = await exec(\"herdr-app\", [\"do\", \"tab.new\", \"--space\", s.id, \"--name\", \"clipboard\","
+ ],
+ [
+  "r6-25 the strip's +: no wait",
+  "mods/ram/main.js",
+  "      newTabWait(s.id, NEW_MENU_MS);\n",
+  ""
+ ],
+ [
+  "r6-26 the strip's +: waits 10 s only",
+  "mods/ram/main.js",
+  "      newTabWait(s.id, NEW_MENU_MS);\n",
+  "      newTabWait(s.id);\n"
+ ],
+ [
+  "r6-27 Files t t: Herdr's tab.new",
+  "mods/ram/files.js",
+  "    if (s) newTab({ space: s.id, folder: dir });",
+  "    if (s) run(\"tab.new\", { space: s.id, folder: dir });"
+ ],
+ [
+  "r6-28 Files : Herdr's tab.new",
+  "mods/ram/files.js",
+  "      if (s) newTab({ space: s.id, folder: dir, name:",
+  "      if (s) run(\"tab.new\", { space: s.id, folder: dir, name:"
+ ],
+ [
+  "r6-29 Files' editor: Herdr's tab.new",
+  "mods/ram/files.js",
+  "    if (s) newTab({ space: s.id, ...at });",
+  "    if (s) run(\"tab.new\", { space: s.id, ...at });"
+ ],
+ [
+  "r6-30 LANG's editor: Herdr's tab.new",
+  "mods/ram/langs.js",
+  "      else newTab({ space, folder: top,",
+  "      else run(\"tab.new\", { space, folder: top,"
+ ],
+ [
+  "r6-31 search's editor: Herdr's tab.new",
+  "mods/ram/search.js",
+  "      newTab(at);\n      this.finish();",
+  "      run(\"tab.new\", at);\n      this.finish();"
+ ],
+ [
+  "r6-32 settings: after this tab to start with",
+  "mods/ram/settings.js",
+  "    const end = shared(NEW_TABS) !== \"after\";",
+  "    const end = shared(NEW_TABS) === \"end\";"
+ ],
+ [
+  "r6-33 settings: a part's click switches",
+  "mods/ram/settings.js",
+  "      pick: v => setShared(NEW_TABS, v === \"after\" ? \"after\" : \"end\"),",
+  "      pick: () => setShared(NEW_TABS, end ? \"after\" : \"end\"),"
+ ],
+ [
+  "r6-34 settings: a part's click goes on to the row",
+  "mods/ram/settings.js",
+  "            .on_click((_e, cx) => { cx.stop_propagation(); this.at = items.findIndex(x => x.id === r.id); r.pick(c.id); cx.notify(); })",
+  "            .on_click((_e, cx) => { this.at = items.findIndex(x => x.id === r.id); r.pick(c.id); cx.notify(); })"
+ ],
+ [
+  "r6-35 settings: the row's click changes nothing",
+  "mods/ram/settings.js",
+  "      toggle: () => setShared(NEW_TABS, end ? \"after\" : \"end\") };",
+  "      toggle: () => {} };"
+ ],
+ [
+  "r6-36 settings: a part's words as deep as the row's",
+  "mods/ram/settings.js",
+  "            `settings-${r.id}-${c.id}`, c.tip, \"\", 1)",
+  "            `settings-${r.id}-${c.id}`, c.tip, \"\", 0)"
+ ],
+ [
+  "r6-37 settings: the other part lit",
+  "mods/ram/settings.js",
+  "            .bg(on ? AMBER : \"#00000000\")",
+  "            .bg(!on ? AMBER : \"#00000000\")"
+ ],
+ [
+  "r6-38 settings: New tabs in the SP view's group",
+  "mods/ram/settings.js",
+  "          { level: \"both\", rows: [newTabs] },",
+  "          { level: \"meta\", rows: [newTabs] },"
+ ],
+ [
+  "r6-39 settings: the keyboard stays where it was on a part's click",
+  "mods/ram/settings.js",
+  "            .on_click((_e, cx) => { cx.stop_propagation(); this.at = items.findIndex(x => x.id === r.id); r.pick(c.id); cx.notify(); })",
+  "            .on_click((_e, cx) => { cx.stop_propagation(); r.pick(c.id); cx.notify(); })"
+ ],
+ [
+  "r6-40 comet menu: the key column back (re-aimed by ALERT-2C)",
+  "mods/ram/comet.js",
+  "          .child(div().flex_1().min_w(0).truncate().child(it.label)))));",
+  "          .child(div().flex_1().min_w(0).truncate().child(it.label))\n          .child(div().flex_none().text_size(11).text_color(t.dim).child(it.key)))));"
+ ],
+ [
+  "r6-41 comet menu: Q back on Clear",
+  "mods/ram/comet.js",
+  "    { id: \"unmark\", space: m?.id ?? null, label: \"Clear the mark\", key: \"\", keys: [], off: !m,",
+  "    { id: \"unmark\", space: m?.id ?? null, label: \"Clear the mark\", key: \"Q\", keys: [\"Q\", \"shift-q\"], off: !m,"
+ ],
+ [
+  "r6-42 comet menu: Enter picks nothing",
+  "mods/ram/comet.js",
+  "    else if (k === \"enter\") this.pick(list[this.at]);\n    else return;",
+  "    else return;"
+ ],
+ [
+  "r6-43 comet menu: any key picks the lit row",
+  "mods/ram/comet.js",
+  "    else if (k === \"enter\") this.pick(list[this.at]);\n    else return;",
+  "    else this.pick(list[this.at]);"
+ ]
+]

@@ -1,0 +1,362 @@
+[
+ [
+  "19 grep without --all (added lines only)",
+  "mods/ram/rift.js",
+  "const args = [\"grep\", \"--find\", text, \"--all\", ...src, ...list.flatMap(x => [\"--root\", x])];",
+  "const args = [\"grep\", \"--find\", text, ...src, ...list.flatMap(x => [\"--root\", x])];"
+ ],
+ [
+  "19 the program never asked",
+  "mods/ram/rift.js",
+  "    const text = this.find?.text;\n    if (!text || this.grepping) return;",
+  "    const text = this.find?.text;\n    if (true) return;"
+ ],
+ [
+  "19 one search at a time gone (one a key)",
+  "mods/ram/rift.js",
+  "    const text = this.find?.text;\n    if (!text || this.grepping) return;",
+  "    const text = this.find?.text;\n    if (!text) return;"
+ ],
+ [
+  "19 an answer used for whatever is typed by then",
+  "mods/ram/rift.js",
+  "      if (this.find?.text === text && viewKey(this.source()) === view) {\n        // (The files a walk read on the way and found none in stay known\n        // for this scan: findLanded().)\n        const was = this.grepped, none = was && was.text === text && was.view === view && was.roots === roots ? was.none : new Set();\n        this.grepped = { text, view, roots, byFile, cuts, more, failed, at: Date.now(), none };",
+  "      if (true) {\n        // (The files a walk read on the way and found none in stay known\n        // for this scan: findLanded().)\n        const was = this.grepped, none = was && was.text === text && was.view === view && was.roots === roots ? was.none : new Set();\n        this.grepped = { text: this.find?.text ?? text, view, roots, byFile, cuts, more, failed, at: Date.now(), none };"
+ ],
+ [
+  "19 a read diff counted by the program's answer",
+  "mods/ram/rift.js",
+  "    return this.readOf(e) ? this.entryHits(e, q) : this.grepHits(r, f.path, q, view);",
+  "    return this.grepHits(r, f.path, q, view) ?? (this.readOf(e) ? this.entryHits(e, q) : null);"
+ ],
+ [
+  "19 a diff's count kept whatever the find",
+  "mods/ram/rift.js",
+  "    if (had?.text === q) return had.n;",
+  "    if (had) return had.n;"
+ ],
+ [
+  "19 a diff's count never kept",
+  "mods/ram/rift.js",
+  "    this.hitsMemo.set(d, { text: q, n });",
+  ""
+ ],
+ [
+  "19 the total counted again every drawing",
+  "mods/ram/rift.js",
+  "    if (this.totals && sameList(this.totals.key, key)) return this.totals.value;",
+  ""
+ ],
+ [
+  "19 the total kept when a diff is read again",
+  "mods/ram/rift.js",
+  "...[...this.opened.values()].flatMap(e => [e, e.diff, e.failed])];",
+  "];"
+ ],
+ [
+  "19 the note line (\\ No newline) counted",
+  "mods/ram/rift.js",
+  "if (LINE_KINDS.has(l.kind) && m(l.text)) n++;",
+  "if (m(l.text)) n++;"
+ ],
+ [
+  "19 as you type, the row typing began on doesn't count",
+  "mods/ram/rift.js",
+  "const t = q ? this.findWalk(q, row.back, from, true) : null;",
+  "const t = q ? this.findWalk(q, row.back, from, false) : null;"
+ ],
+ [
+  "19 going down, a closed file's lines don't count from its own row",
+  "mods/ram/rift.js",
+  "      const below = back ? k > 0 : k < n;",
+  "      const below = back ? k > 0 : k > 0 && k < n;"
+ ],
+ [
+  "19 round to itself never",
+  "mods/ram/rift.js",
+  "      const own = k > 0 && k < n ? true : k === 0 ? here : !here;",
+  "      const own = k > 0 && k < n ? true : k === 0 ? here : false;"
+ ],
+ [
+  "19 n counts the line it's on",
+  "mods/ram/rift.js",
+  "    this.findGo = { at: this.atId, from: this.atId, fromAt: this.at, back, here: false, start: { id: this.atId, at: this.at } };",
+  "    this.findGo = { at: this.atId, from: this.atId, fromAt: this.at, back, here: true, start: { id: this.atId, at: this.at } };"
+ ],
+ [
+  "19 Enter doesn't go into it",
+  "mods/ram/rift.js",
+  "          this.askGrep(cx);\n          this.goFind(cx);\n        }",
+  "          this.askGrep(cx);\n        }"
+ ],
+ [
+  "19 Esc keeps the find",
+  "mods/ram/rift.js",
+  "      if (!commit && !quiet) { this.find = null; this.findGo = null; text = \"\"; this.backTo(row.origin, cx); }",
+  "      if (false) { this.find = null; this.findGo = null; text = \"\"; this.backTo(row.origin, cx); }"
+ ],
+ [
+  "19 Esc leaves the cursor where the find put it",
+  "mods/ram/rift.js",
+  "      if (!commit && !quiet) { this.find = null; this.findGo = null; text = \"\"; this.backTo(row.origin, cx); }",
+  "      if (!commit && !quiet) { this.find = null; this.findGo = null; text = \"\"; }"
+ ],
+ [
+  "19 typed away, the cursor stays where it went",
+  "mods/ram/rift.js",
+  "    if (!text) { this.backTo(row.origin, cx); return; }\n    this.askGrep(cx);",
+  "    if (!text) return;\n    this.askGrep(cx);"
+ ],
+ [
+  "19 / keeps the last find until typed",
+  "mods/ram/rift.js",
+  "    if (kind === \"find\") { this.find = null; this.findGo = null; }",
+  ""
+ ],
+ [
+  "19 into a file going up: its first line, not its last",
+  "mods/ram/rift.js",
+  "      if (rowHas(this.rows[k], m)) { to = k; if (!go.back) break; }",
+  "      if (rowHas(this.rows[k], m)) { to = k; break; }"
+ ],
+ [
+  "19 a file read with nothing found: stops there",
+  "mods/ram/rift.js",
+  "      this.findGo = { at: this.atId, from: e.key, fromAt: this.at, back: go.back, here: false, start: go.start };\n      this.goFind(cx);\n",
+  ""
+ ],
+ [
+  "19 a folded space isn't opened",
+  "mods/ram/rift.js",
+  "      if (t.how === \"space\") { this.toggleFold(r.p.s.id); this.settle(cx); this.findGo = go; continue; }",
+  "      if (t.how === \"space\") { this.findGo = null; return; }"
+ ],
+ [
+  "19 a folded space's files don't count",
+  "mods/ram/rift.js",
+  "      : r.kind === \"space\" && this.fold.has(r.p.s.id) ? this.spaceHits(r.p, q, view) : 0;",
+  "      : 0;"
+ ],
+ [
+  "19 the filter's hidden files counted",
+  "mods/ram/rift.js",
+  "      for (const f of r.files ?? []) {\n        if (fm && !fm(f.path)) continue;\n        const h = this.fileHits(fileId(p, r, f), r, f, q, view);\n        if (h === null) known = false;",
+  "      for (const f of r.files ?? []) {\n        const h = this.fileHits(fileId(p, r, f), r, f, q, view);\n        if (h === null) known = false;"
+ ],
+ [
+  "19 a file not known yet taken for none (no wait)",
+  "mods/ram/rift.js",
+  "      return h === null ? { wait: true } : h > 0 || h === -1 ? { i, how: r.kind } : null;",
+  "      return h === null ? null : h > 0 || h === -1 ? { i, how: r.kind } : null;"
+ ],
+ [
+  "19 n waiting for the program never goes",
+  "mods/ram/rift.js",
+  "        if (this.typing?.kind === \"find\" && !this.typing.done) this.preview(this.typing, cx);\n        else this.goFind(cx);",
+  "        if (this.typing?.kind === \"find\" && !this.typing.done) this.preview(this.typing, cx);"
+ ],
+ [
+  "19 a key after n doesn't drop its way",
+  "mods/ram/rift.js",
+  "    if (action !== \"findnext\" && action !== \"findprev\") this.findGo = null;",
+  ""
+ ],
+ [
+  "19 a cursor moved after n doesn't drop its way",
+  "mods/ram/rift.js",
+  "      if (go.at !== this.atId) { this.findGo = null; return; }",
+  ""
+ ],
+ [
+  "19 the read file's lines not looked at (findLanded never called)",
+  "mods/ram/rift.js",
+  "      if (e.kind === \"file\") this.findLanded(e, cx);",
+  ""
+ ],
+ [
+  "19 past where the program stopped: none",
+  "mods/ram/rift.js",
+  "    return c && (c.later.has(r.root) || (c.root === r.root && byPath(path, c.file) > 0)) ? -1 : 0;",
+  "    return 0;"
+ ],
+ [
+  "19 before where the program stopped: may have it too",
+  "mods/ram/rift.js",
+  "(c.root === r.root && byPath(path, c.file) > 0)) ? -1 : 0;",
+  "(c.root === r.root)) ? -1 : 0;"
+ ],
+ [
+  "19 the program's stop not kept",
+  "mods/ram/rift.js",
+  "        if (last) {\n          const i = list.indexOf(last.root);",
+  "        if (false) {\n          const i = list.indexOf(last.root);"
+ ],
+ [
+  "19 a pair found by its left half only",
+  "mods/ram/rift.js",
+  "  if (r.kind === \"pair\") return r.pair.some(l => Boolean(l) && LINE_KINDS.has(l.kind) && m(l.text));",
+  "  if (r.kind === \"pair\") return [r.pair[0]].some(l => Boolean(l) && LINE_KINDS.has(l.kind) && m(l.text));"
+ ],
+ [
+  "19 a pair found across its two halves (part 1's gap)",
+  "mods/ram/rift.js",
+  "  if (r.kind === \"pair\") return r.pair.some(l => Boolean(l) && LINE_KINDS.has(l.kind) && m(l.text));",
+  "  if (r.kind === \"pair\") return m(`${r.pair[0]?.text ?? \"\"} ${r.pair[1]?.text ?? \"\"}`);"
+ ],
+ [
+  "19 lit beyond the files' diffs (places, waiting code)",
+  "mods/ram/rift.js",
+  "    const wrap = this.wrap(), find = (r.kind === \"line\" || r.kind === \"pair\") && r.e?.kind === \"file\" && LINE_KINDS.has(line?.kind)\n      ? this.find?.text ?? null : null, ok = changed(line) && line.reviewed === true;",
+  "    const wrap = this.wrap(), find = this.find?.text ?? null, ok = changed(line) && line.reviewed === true;"
+ ],
+ [
+  "19 a file's path lit by /",
+  "mods/ram/rift.js",
+  "    const runs = r.lit ?? [];",
+  "    const runs = [...(r.lit ?? []), ...matchRuns(f.path, this.find?.text)];"
+ ],
+ [
+  "19 the count before it's known",
+  "mods/ram/rift.js",
+  "        .when(Boolean(f?.known && !f.failed), el => el.child(hint(div().id(\"rift-found-n\")",
+  "        .when(Boolean(f && !f.failed), el => el.child(hint(div().id(\"rift-found-n\")"
+ ],
+ [
+  "19 no count badge on a file",
+  "mods/ram/rift.js",
+  "      .when(hits > 0, el => el.child(div().id(`rift-hits-${r.id}`)",
+  "      .when(false, el => el.child(div().id(`rift-hits-${r.id}`)"
+ ],
+ [
+  "19 the badge not lit as finds are",
+  "mods/ram/rift.js",
+  ".bg(AMBER + \"30\")\n        .text_size(9.5 * U).text_color(AMBER).child(commas(hits))))",
+  ".bg(CYAN + \"30\")\n        .text_size(9.5 * U).text_color(CYAN).child(commas(hits))))"
+ ],
+ [
+  "19 a web without changes asked too",
+  "mods/ram/rift.js",
+  "      if (!r.repo || r.error || !(r.files ?? []).length) continue;\n      const k = r.machine ?? \"\";",
+  "      if (!r.repo || r.error) continue;\n      const k = r.machine ?? \"\";"
+ ],
+ [
+  "19 Esc's words while typing a find",
+  "mods/ram/riftkeys.js",
+  "[\"escape\", \"clear it\"]]",
+  "[\"escape\", \"stop typing (Esc again clears it)\"]]"
+ ],
+ [
+  "19 S back as a key",
+  "mods/ram/riftkeys.js",
+  "  [[\"f\"], \"filter\",",
+  "  [[\"S\"], \"search\", \"search\", \"Find\"],\n  [[\"f\"], \"filter\","
+ ],
+ [
+  "19 the magnifier's menu without Find a file",
+  "mods/ram/rift.js",
+  "    it(\"filter\", \"Find a file\\u2026\", \"file\", \"f\", [\"f\"],",
+  "    it(\"filter\", \"Filter the files\\u2026\", \"eye\", \"f\", [\"f\"],"
+ ],
+ [
+  "19 nothing found: nothing said",
+  "mods/ram/rift.js",
+  "        this.say(`Nothing in the changes has \\u201c${q}\\u201d`, cx);\n",
+  ""
+ ],
+ [
+  "19 the find button lit only for the filter",
+  "mods/ram/rift.js",
+  "    const on = Boolean(this.find?.text || this.filter);",
+  "    const on = Boolean(this.filter);"
+ ],
+ [
+  "19 smart case gone (lower case always)",
+  "mods/ram/rift.js",
+  "  const exact = /[A-Z]/.test(q), low = String(q).toLowerCase();",
+  "  const exact = false, low = String(q).toLowerCase();"
+ ],
+ [
+  "19 removed lines not found",
+  "mods/ram/rift.js",
+  "const LINE_KINDS = new Set([\"+\", \"-\", \" \"]);",
+  "const LINE_KINDS = new Set([\"+\", \" \"]);"
+ ],
+ [
+  "19 unchanged lines not found",
+  "mods/ram/rift.js",
+  "const LINE_KINDS = new Set([\"+\", \"-\", \" \"]);",
+  "const LINE_KINDS = new Set([\"+\", \"-\"]);"
+ ],
+ [
+  "20 the latest agent only (who replaced)",
+  "mods/ram/rift.js",
+  "        const who = this.who.get(key) ?? new Map();",
+  "        const who = new Map();"
+ ],
+ [
+  "20 a change nobody made forgets them",
+  "mods/ram/rift.js",
+  "        if (!made.length) continue;",
+  "        if (!made.length) { this.who.delete(key); continue; }"
+ ],
+ [
+  "20 the first space's agents only",
+  "mods/ram/rift.js",
+  "          : [...ids].flatMap(id => [...(this.working.get(id) ?? new Map())]",
+  "          : [[...ids][0]].flatMap(id => [...(this.working.get(id) ?? new Map())]"
+ ],
+ [
+  "20 you counted",
+  "mods/ram/rift.js",
+  "        const made = names.filter(n => n && n !== \"you\");",
+  "        const made = names.filter(n => n);"
+ ],
+ [
+  "20 names on the row",
+  "mods/ram/rift.js",
+  "        .child(svg(BOT).size(10 * U).flex_none())));",
+  "        .child(svg(BOT).size(10 * U).flex_none()).child(div().child(who.join(\", \")))));"
+ ],
+ [
+  "20 an icon on a file nobody's agent changed",
+  "mods/ram/rift.js",
+  "      .when(who.length > 0, el => el.child(h_flex().id(`rift-who-${r.id}`)",
+  "      .when(true, el => el.child(h_flex().id(`rift-who-${r.id}`)"
+ ],
+ [
+  "20 every agent's time moved on by any change",
+  "mods/ram/rift.js",
+  "        for (const n of made) who.set(n, now);",
+  "        for (const n of new Set([...who.keys(), ...made])) who.set(n, now);"
+ ],
+ [
+  "20 the oldest first",
+  "mods/ram/rift.js",
+  "sort((a, b) => b.at - a.at || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))",
+  "sort((a, b) => a.at - b.at || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))"
+ ],
+ [
+  "20 not forgotten when nothing is left to commit",
+  "mods/ram/rift.js",
+  "      this.last.delete(key);\n      if (this.who.delete(key)) changed = true;\n",
+  "      this.last.delete(key);\n"
+ ],
+ [
+  "20 the hint names only the newest",
+  "mods/ram/rift.js",
+  "      + `${who.length ? `, changed by ${andList(who)}` : \"\"}`",
+  "      + `${who.length ? `, changed by ${who[0]}` : \"\"}`"
+ ],
+ [
+  "20 a review counts as a change",
+  "mods/ram/rift.js",
+  "        if (!wrote && was !== undefined && (counts(was) === counts(mark) || (fresh(was) && added(mark)) || (added(was) && fresh(mark)))) continue;\n",
+  ""
+ ],
+ [
+  "20 Rift's own change from long ago claims it",
+  "mods/ram/rift.js",
+  "        const names = mine && now - mine.at < MINE_MS ? [mine.from]",
+  "        const names = mine ? [mine.from]"
+ ]
+]

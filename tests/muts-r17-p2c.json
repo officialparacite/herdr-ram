@@ -1,0 +1,626 @@
+[
+ [
+  "W: the advance as the probe's width over its characters again (no font fitted, n times it)",
+  "mods/ram/rift.js",
+  "this.textRun = fitRun(I, f32(f32(DIFF_SIZE) * f32(z)), mac, font);",
+  "this.textRun = guess(I / PROBE_N);"
+ ],
+ [
+  "W: Linux counted as the Mac (one f64 product, no f32 running sums)",
+  "mods/ram/rift.js",
+  "const z = this.ui.z, mac = window()?.platform === \"macos\", font = this.ui.font;",
+  "const z = this.ui.z, mac = true, font = this.ui.font;"
+ ],
+ [
+  "W: the Mac counted as Linux (f32 running sums)",
+  "mods/ram/rift.js",
+  "const z = this.ui.z, mac = window()?.platform === \"macos\", font = this.ui.font;",
+  "const z = this.ui.z, mac = false, font = this.ui.font;"
+ ],
+ [
+  "W: a piece summed as one word (cosmic-text's words not counted)",
+  "mods/ram/widths.js",
+  "for (const len of words(cps, from, n, this.pairs)) w = f32(w + this.sum(len));",
+  "w = this.sum(n);"
+ ],
+ [
+  "W: whole() never sums the words",
+  "mods/ram/widths.js",
+  "return Math.ceil(this.width(cps, from, n));",
+  "return Math.ceil(plain);"
+ ],
+ [
+  "W: whole()'s margin one f32 step (not N)",
+  "mods/ram/widths.js",
+  "const d = n * 2 ** (Math.floor(Math.log2(plain)) - 22);",
+  "const d = 2 ** (Math.floor(Math.log2(plain)) - 23);"
+ ],
+ [
+  "W: JetBrains Mono's ligature pairs never kept together",
+  "mods/ram/widths.js",
+  "pairs = !mac && font === \"JetBrains Mono\" ? JETBRAINS_PAIRS : null;",
+  "pairs = null;"
+ ],
+ [
+  "W: JetBrains Mono's pairs for any font",
+  "mods/ram/widths.js",
+  "pairs = !mac && font === \"JetBrains Mono\" ? JETBRAINS_PAIRS : null;",
+  "pairs = !mac ? JETBRAINS_PAIRS : null;"
+ ],
+ [
+  "W: a word's whitespace at its end not split off",
+  "mods/ram/widths.js",
+  "while (lb > start && WHITE.has(cps[from + lb - 1])) lb--;",
+  ""
+ ],
+ [
+  "W: a word's whitespace one word, not one a character",
+  "mods/ram/widths.js",
+  "for (let k = lb; k < end; k++) out.push(1);",
+  "if (lb < end) out.push(end - lb);"
+ ],
+ [
+  "W: a break everywhere (every character a word)",
+  "mods/ram/widths.js",
+  "out[i] = (v & 0x80) && (!zwj || (v & 0x40)) ? 1 : 0;",
+  "out[i] = 1;"
+ ],
+ [
+  "W: the line-break state not carried from one character to the next",
+  "mods/ram/widths.js",
+  "    state = v & 0x3f;\n    zwj = c === LB_ZWJ;",
+  "    zwj = c === LB_ZWJ;"
+ ],
+ [
+  "W: the probe fitted only to fonts of 2048 units",
+  "mods/ram/widths.js",
+  "const UPEM = [1000, 2048];",
+  "const UPEM = [2048];"
+ ],
+ [
+  "W: no font fits on Linux: the probe's width over its characters (not the widest advance that gives it)",
+  "mods/ram/widths.js",
+  "if (mac) return new Run(mac, I / PROBE_N, pairs);",
+  "return new Run(mac, I / PROBE_N, pairs);"
+ ],
+ [
+  "W: the widest advance found one float step too wide",
+  "mods/ram/widths.js",
+  "return new Run(false, of(lo), pairs);\n}",
+  "return new Run(false, of(lo + 1), pairs);\n}"
+ ],
+ [
+  "W: the render doesn't look for another font as wide",
+  "mods/ram/rift.js",
+  "if (this.runFont !== undefined && this.runFont !== this.ui.font) this.setAdvance();",
+  ""
+ ],
+ [
+  "W: the run's key without the font",
+  "mods/ram/rift.js",
+  "const key = `${I}\\u0000${z}\\u0000${mac}\\u0000${font}`;",
+  "const key = `${I}\\u0000${z}\\u0000${mac}`;"
+ ],
+ [
+  "W: the probe's reported width taken as its own (the screen's rounding left in)",
+  "mods/ram/rift.js",
+  "const I = ownWidth(this.probeW, this.scale);",
+  "const I = this.probeW;"
+ ],
+ [
+  "W: the font size as an f64 (not as Herdr scales it, in f32)",
+  "mods/ram/rift.js",
+  "this.textRun = fitRun(I, f32(f32(DIFF_SIZE) * f32(z)), mac, font);",
+  "this.textRun = fitRun(I, DIFF_SIZE * z, mac, font);"
+ ],
+ [
+  "W: a glyph's advance not rounded to f32 (Linux)",
+  "mods/ram/widths.js",
+  "const adv = mac ? u * F / upem : f32(F * f32(u / upem));",
+  "const adv = mac ? u * F / upem : F * u / upem;"
+ ],
+ [
+  "W: the Mac's advance in f32",
+  "mods/ram/widths.js",
+  "const adv = mac ? u * F / upem : f32(F * f32(u / upem));",
+  "const adv = mac ? f32(u * F / upem) : f32(F * f32(u / upem));"
+ ],
+ [
+  "W: the running sums not rounded to f32 at each step",
+  "mods/ram/widths.js",
+  "while (s.length <= n) s.push(f32(s[s.length - 1] + this.adv));",
+  "while (s.length <= n) s.push(s[s.length - 1] + this.adv);"
+ ],
+ [
+  "W: rowsOf counts a split part from the piece's first character",
+  "mods/ram/rift.js",
+  "if (w(cps, at, mid) <= roomLeft + 1e-6) lo = mid; else hi = mid - 1;",
+  "if (w(cps, 0, mid) <= roomLeft + 1e-6) lo = mid; else hi = mid - 1;"
+ ],
+ [
+  "G: Herdr's own write names in its home asked about (not skipped)",
+  "mods/ram/git.js",
+  "      if (home && HERDR_TEMP.test(base(rel)) && under(p, home)) continue;\n",
+  ""
+ ],
+ [
+  "G: Herdr's write names skipped anywhere, not only in its home",
+  "mods/ram/git.js",
+  "if (home && HERDR_TEMP.test(base(rel)) && under(p, home)) continue;",
+  "if (home && HERDR_TEMP.test(base(rel))) continue;"
+ ],
+ [
+  "G: only the <file>.tmp.<pid>.<n> name known (not a mod's writeTextFile's, WSL's)",
+  "mods/ram/git.js",
+  "const HERDR_TEMP = /^(?:.+\\.tmp\\.\\d+\\.\\d+|\\.herdr-app-write-\\d+|\\.herdr-app-(?:write|original)\\.[A-Za-z0-9]{6,})$/;",
+  "const HERDR_TEMP = /^(?:.+\\.tmp\\.\\d+\\.\\d+)$/;"
+ ],
+ [
+  "G: Herdr's home never known (appHome() not read)",
+  "mods/ram/git.js",
+  "    if (this.home === undefined) { try { this.home = appHome() || null; } catch { this.home = null; } }",
+  "    if (this.home === undefined) this.home = null;"
+ ],
+ [
+  "G: a path asked about by one copy asked again by the next",
+  "mods/ram/git.js",
+  "if (!t.ignored(rel) && !t.answers.has(rel) && !t.asking(rel)) t.queue.add(rel);",
+  "if (!t.ignored(rel) && !t.answers.has(rel)) t.queue.add(rel);"
+ ],
+ [
+  "G: every copy its own (main.js gives the copies no common one)",
+  "mods/ram/main.js",
+  "this.gitInfo = new Git({ polls: role === \"side\", common: COMMON });",
+  "this.gitInfo = new Git({ polls: role === \"side\" });"
+ ],
+ [
+  "G: a question while one is on its way (not waiting for it)",
+  "mods/ram/git.js",
+  "    if (t.queue.size && !t.flight) this.fly(top, t, cx, by);\n  }\n  // A question whose copy closed",
+  "    if (t.queue.size) this.fly(top, t, cx, by);\n  }\n  // A question whose copy closed"
+ ],
+ [
+  "G: what came while a question was on its way never asked",
+  "mods/ram/git.js",
+  "      t.flight = null;\n      if (t.queue.size && this.trees.get(top) === t) this.fly(top, t, cx, by);\n",
+  "      t.flight = null;\n"
+ ],
+ [
+  "G: a closed asker's paths never asked again",
+  "mods/ram/git.js",
+  "    if (!t.flight || this.live(t.flight, ASK_MAX)) return;",
+  "    return;"
+ ],
+ [
+  "G: an asker that closed still counts as asking",
+  "mods/ram/git.js",
+  "live(x, max) { return Boolean(x) && !x.by.closed && (x.at === null || Date.now() - x.at < max); }",
+  "live(x, max) { return Boolean(x) && (x.at === null || Date.now() - x.at < max); }"
+ ],
+ [
+  "G: what asks learn kept without end",
+  "mods/ram/git.js",
+  "    while (this.answers.size > LEARNED) this.answers.delete(this.answers.keys().next().value);\n",
+  ""
+ ],
+ [
+  "G: past the bound the newest dropped (not the oldest)",
+  "mods/ram/git.js",
+  "this.answers.delete(this.answers.keys().next().value);",
+  "this.answers.delete([...this.answers.keys()].at(-2));"
+ ],
+ [
+  "G: a learn per copy (each copy's request runs its own)",
+  "mods/ram/git.js",
+  "    if (this.live(l, LOOK_MAX)) { if (l.at !== null) l.again = true; return; }\n",
+  ""
+ ],
+ [
+  "G: a learn at once (not after the copies' requests are in)",
+  "mods/ram/git.js",
+  "    cx.timer.after(LEARN_WAIT, (cx) => this.study(top, t, ask, cx));",
+  "    this.study(top, t, ask, cx);"
+ ],
+ [
+  "G: an answer asked under the old rules learned",
+  "mods/ram/git.js",
+  "if (ignored && flight.gen === t.gen) for (const rel of rels) t.answer(rel, ignored.has(rel));",
+  "if (ignored) for (const rel of rels) t.answer(rel, ignored.has(rel));"
+ ],
+ [
+  "G: a batch's new paths count only once git says they matter (late when it's slow)",
+  "mods/ram/git.js",
+  "count = [...w.rels].filter((rel) => !t?.ignored(rel));",
+  "count = [...w.rels].filter((rel) => t?.known(rel));"
+ ],
+ [
+  "G: a batch's new paths count even when git said it ignores them",
+  "mods/ram/git.js",
+  "count = [...w.rels].filter((rel) => !t?.ignored(rel));",
+  "count = [...w.rels];"
+ ],
+ [
+  "G: a waiting batch marked as of the tick (not as this copy saw it)",
+  "mods/ram/git.js",
+  "      if (count.length) this.mark(repo, true, { paths: count }, w.at);",
+  "      if (count.length) this.mark(repo, true, { paths: count });"
+ ],
+ [
+  "G: a waiting batch's paths not asked about (they just wait)",
+  "mods/ram/git.js",
+  "      this.common.ask(entry.top, unknown, cx, this);\n",
+  ""
+ ],
+ [
+  "G: an ignored folder's paths asked about (its ancestors not looked up)",
+  "mods/ram/git.js",
+  "      if (this.dirs.has(`${part}/`) || this.answers.get(part) === true) return true;",
+  "      if (i < 0 && (this.dirs.has(`${part}/`) || this.answers.get(part) === true)) return true;"
+ ],
+ [
+  "I: every copy looks itself (another's look begun since not taken)",
+  "mods/ram/git.js",
+  "    if (look && look.at >= since) { if (look.by !== this && look.at > (this.checked[key] ?? -1)) this.adopt(key, look, cx); return; }",
+  "    if (look && look.by === this && look.at >= since) return;"
+ ],
+ [
+  "I: a look on its way not waited for",
+  "mods/ram/git.js",
+  "    if (fly && fly.by !== this && fly.at >= since && c.live(fly, LOOK_MAX)) {\n",
+  "    if (false) {\n"
+ ],
+ [
+  "I: a look waited for is taken only at the next tick (no look a moment later)",
+  "mods/ram/git.js",
+  "    if (this.following) return;\n    this.following = true;",
+  "    return;\n    this.following = true;"
+ ],
+ [
+  "I: a look taken keeps the looker's stamp",
+  "mods/ram/git.js",
+  "{ ...g, stamp: this.stamp[g.repo] ?? 0, logN: this.loggedAt(g.repo, look.at) }",
+  "{ ...g, logN: this.loggedAt(g.repo, look.at) }"
+ ],
+ [
+  "I: a look taken keeps the looker's log number",
+  "mods/ram/git.js",
+  "{ ...g, stamp: this.stamp[g.repo] ?? 0, logN: this.loggedAt(g.repo, look.at) }",
+  "{ ...g, stamp: this.stamp[g.repo] ?? 0 }"
+ ],
+ [
+  "I: the fallback needs a look begun now (any copy's within the minute doesn't do)",
+  "mods/ram/git.js",
+  "          if (now > when) want(k, now - every);",
+  "          if (now > when) want(k, now);"
+ ],
+ [
+  "I: the fallback one place at a time (no round)",
+  "mods/ram/git.js",
+  "          else if (every === FALLBACK && now > when - ROUND) want(k, now - ROUND);\n",
+  ""
+ ],
+ [
+  "I: a change of Herdr's needs a look begun after this copy saw it",
+  "mods/ram/git.js",
+  "    const saw = now - SEEN_MS;",
+  "    const saw = now;"
+ ],
+ [
+  "I: the clock never wakes a tick (nextDue not counted)",
+  "mods/ram/git.js",
+  "this.waits.size > 0 || this.deferred.size > 0 || now >= this.nextDue;",
+  "this.waits.size > 0 || this.deferred.size > 0;"
+ ],
+ [
+  "I: others' looks wake every tick (wants() counts them again)",
+  "mods/ram/git.js",
+  "this.waits.size > 0 || this.deferred.size > 0 || now >= this.nextDue;",
+  "this.waits.size > 0 || this.deferred.size > 0 || now >= this.nextDue || this.seen !== this.common.n;"
+ ],
+ [
+  "I: an idle copy still wants its ticks",
+  "mods/ram/git.js",
+  "    if (this.idling) return false;\n",
+  ""
+ ],
+ [
+  "I: an idle copy still follows another's look (and looks itself while hidden)",
+  "mods/ram/git.js",
+  "      // (Idle meanwhile: it looks again when it's shown.)\n      if (this.idling) return;\n",
+  ""
+ ],
+ [
+  "I: a place's top and git folder in two runs again",
+  "mods/ram/git.js",
+  "const where = await exec(\"git\", [\"rev-parse\", \"--show-toplevel\", \"--path-format=absolute\", \"--git-common-dir\"], { cwd, on });\n      const [top = \"\", repo = \"\"] = where.stdout.split(\"\\n\").map((x) => x.trim());",
+  "const t1 = await exec(\"git\", [\"rev-parse\", \"--show-toplevel\"], { cwd, on });\n      const t2 = await exec(\"git\", [\"rev-parse\", \"--path-format=absolute\", \"--git-common-dir\"], { cwd, on });\n      const [top = \"\", repo = \"\"] = [t1.stdout.trim(), t2.stdout.trim()];"
+ ],
+ [
+  "I: a copy that hasn't read a place draws nothing of it (another's look not used)",
+  "mods/ram/git.js",
+  "    return g !== undefined ? g : this.common.looks.get(k)?.info;",
+  "    return g;"
+ ],
+ [
+  "I: the git tick reads Herdr every time",
+  "mods/ram/main.js",
+  "      if (this.draws !== this.gitDraws || g.wants()) {",
+  "      if (true) {"
+ ],
+ [
+  "I: a draw doesn't make the git tick read",
+  "mods/ram/main.js",
+  "      if (this.draws !== this.gitDraws || g.wants()) {",
+  "      if (g.wants()) {"
+ ],
+ [
+  "I: others' looks not taken between reads",
+  "mods/ram/main.js",
+  "      } else if (!g.idling) g.take(cx);",
+  "      }"
+ ],
+ [
+  "I: the sticks' copy reads whether they show at every tick once hidden",
+  "mods/ram/main.js",
+  "        this.gitDraws = this.draws;\n        // (The sticks hidden: their copy stops watching the repos too.)\n        if (role === \"rams\" && !sticksShown()) { g.idle(); return; }",
+  "        // (The sticks hidden: their copy stops watching the repos too.)\n        if (role === \"rams\" && !sticksShown()) { g.idle(); return; }\n        this.gitDraws = this.draws;"
+ ],
+ [
+  "I: the layout timer reads with nothing on its way",
+  "mods/ram/main.js",
+  "      if (!this.sideWant && !this.hideWant && !this.sideDrag) return;\n",
+  ""
+ ],
+ [
+  "I: a drag of the side column not seen as the strip draws",
+  "mods/ram/main.js",
+  "    if (window()?.active) this.watchSide(lvl);\n",
+  ""
+ ],
+ [
+  "I: commands tracked every second again",
+  "mods/ram/main.js",
+  "    cx.timer.every(1000, cx => { if (window()?.active) this.watchClip(cx, true); this.clipBack(cx); });",
+  "    cx.timer.every(1000, cx => { this.trackProcs(); if (window()?.active) this.watchClip(cx, true); this.clipBack(cx); });"
+ ],
+ [
+  "I: the clipboard read while the window is inactive",
+  "mods/ram/main.js",
+  "    cx.timer.every(1000, cx => { if (window()?.active) this.watchClip(cx, true); this.clipBack(cx); });",
+  "    cx.timer.every(1000, cx => { this.watchClip(cx, true); this.clipBack(cx); });"
+ ],
+ [
+  "I: machines drawn again every 15 s",
+  "mods/ram/main.js",
+  "if (JSON.stringify(list) !== JSON.stringify(this.machines)) { this.machines = list; cx.notify(); }",
+  "this.machines = list; cx.notify();"
+ ],
+ [
+  "I: LANG read again every minute (the same HEAD)",
+  "mods/ram/langs.js",
+  "if (have && (have.busy || (have.head === head && !(have.failed && Date.now() - have.at >= 60000)))) return;",
+  "if (have && (have.busy || (have.head === head && Date.now() - have.at < 60000))) return;"
+ ],
+ [
+  "I: LANG not read again when HEAD moves",
+  "mods/ram/langs.js",
+  "if (have && (have.busy || (have.head === head && !(have.failed && Date.now() - have.at >= 60000)))) return;",
+  "if (have && (have.busy || !(have.failed && Date.now() - have.at >= 60000))) return;"
+ ],
+ [
+  "I: LANG reads Herdr every tick",
+  "mods/ram/main.js",
+  "    if (this.draws === this.langDraws && g0 === this.langGit && !this.langs.due()) return;\n",
+  ""
+ ],
+ [
+  "I: a LANG read that failed never tried again",
+  "mods/ram/langs.js",
+  "    for (const e of this.repos.values()) if (e.failed && !e.busy && now - e.at >= 60000) return true;\n",
+  ""
+ ],
+ [
+  "I: core asked about gone agents already settled",
+  "mods/ram/main.js",
+  "      !this.history.some(a => a.missing && !a.settled)) return;",
+  "      !this.history.some(a => a.missing)) return;"
+ ],
+ [
+  "I: a gone agent never settled",
+  "mods/ram/model.js",
+  "settled: listed && (dead || !t) };",
+  "settled: false };"
+ ],
+ [
+  "I: the sticks' look at gone agents draws again every time",
+  "mods/ram/main.js",
+  "      if (ghostsKey(this.history) !== was) cx.notify();\n    });",
+  "      cx.notify();\n    });"
+ ],
+ [
+  "I: the commands' lines looked for when none runs",
+  "mods/ram/main.js",
+  "    if (!on || !Object.values(state).some(e => !e.done)) { this.tail.tick([], new Set(Object.keys(state)), cx); return Infinity; }",
+  "    if (!on) { this.tail.tick([], new Set(Object.keys(state)), cx); return Infinity; }"
+ ],
+ [
+  "I: Rift's tick reads Herdr every time",
+  "mods/ram/rift.js",
+  "    let moved = !this.looksSeen || draws !== this.drawsSeen || logN !== this.logNSeen;",
+  "    let moved = true;"
+ ],
+ [
+  "I: Rift's tick blind to a new look at a place",
+  "mods/ram/rift.js",
+  "    if (!moved) for (const [k, g] of this.looksSeen) if (git?.git?.[k] !== g) { moved = true; break; }\n",
+  ""
+ ],
+ [
+  "I: Rift's tick blind to RAM's git log",
+  "mods/ram/rift.js",
+  "    let moved = !this.looksSeen || draws !== this.drawsSeen || logN !== this.logNSeen;",
+  "    let moved = !this.looksSeen || draws !== this.drawsSeen;"
+ ],
+ [
+  "I: who made it: an agent that worked between Rift's looks not known (no since)",
+  "mods/ram/rift.js",
+  "const at = busy ? now : since > 0 && (was ? was.busy || since !== was.since : a.status === \"done\") ? since : null;",
+  "const at = busy ? now : null;"
+ ],
+ [
+  "I: who made it: an agent idle the first time Rift sees it counted",
+  "mods/ram/rift.js",
+  "(was ? was.busy || since !== was.since : a.status === \"done\")",
+  "(was ? was.busy || since !== was.since : true)"
+ ],
+ [
+  "I: who made it: what Rift saw at its last look not kept",
+  "mods/ram/rift.js",
+  "(was ? was.busy || since !== was.since : a.status === \"done\")",
+  "(a.status === \"done\")"
+ ],
+ [
+  "I: check()'s old first line: a look of its own begun since doesn't do, nor one already taken (it looks again)",
+  "mods/ram/git.js",
+  "    if (look && look.at >= since) { if (look.by !== this && look.at > (this.checked[key] ?? -1)) this.adopt(key, look, cx); return; }",
+  "    if (look && look.by !== this && look.at >= since && look.at > (this.checked[key] ?? -1)) { this.adopt(key, look, cx); return; }"
+ ],
+ [
+  "I: a look asked for with no reason takes any earlier look (since 0 by default)",
+  "mods/ram/git.js",
+  "  async check(key, cx, since = Infinity) {",
+  "  async check(key, cx, since = 0) {"
+ ],
+ [
+  "I: a place early for the round needs a look begun now (another copy's look this round doesn't do)",
+  "mods/ram/git.js",
+  "want(k, now - ROUND);",
+  "want(k, now);"
+ ],
+ [
+  "I: the clipboard's editors looked at only while the window is active (one that quit as you switched away waits)",
+  "mods/ram/main.js",
+  "    cx.timer.every(1000, cx => { if (window()?.active) this.watchClip(cx, true); this.clipBack(cx); });",
+  "    cx.timer.every(1000, cx => { if (window()?.active) { this.watchClip(cx, true); this.clipBack(cx); } });"
+ ],
+ [
+  "G: what's known of a work tree no copy watches kept for good (no sweep)",
+  "mods/ram/git.js",
+  "    for (const top of [...this.trees.keys()]) if (!need.has(top)) this.trees.delete(top);\n",
+  ""
+ ],
+ [
+  "G: only the trees this copy let go swept (one no copy holds, made meanwhile, kept)",
+  "mods/ram/git.js",
+  "    for (const top of [...this.trees.keys()]) if (!need.has(top)) this.trees.delete(top);",
+  "    for (const top of was ?? []) if (!need.has(top)) this.trees.delete(top);"
+ ],
+ [
+  "G: what another copy still watches forgotten (only this copy's trees counted as needed)",
+  "mods/ram/git.js",
+  "    for (const tops of this.holders.values()) for (const top of tops) need.add(top);",
+  "    for (const top of held) need.add(top);"
+ ],
+ [
+  "G: a copy that closes still holds its work trees (close() without hold())",
+  "mods/ram/git.js",
+  "    for (const [k, f] of [...this.common.flying]) if (f.by === this) this.common.flying.delete(k);\n    this.common.hold(this, new Set());\n",
+  "    for (const [k, f] of [...this.common.flying]) if (f.by === this) this.common.flying.delete(k);\n"
+ ],
+ [
+  "G: an idle copy still holds its work trees (idle() without hold())",
+  "mods/ram/git.js",
+  "    for (const [dir, e] of this.watches) { this.watches.delete(dir); e.w?.cancel?.(); this.resume.add(e.repo); }\n    this.common.hold(this, new Set());\n",
+  "    for (const [dir, e] of this.watches) { this.watches.delete(dir); e.w?.cancel?.(); this.resume.add(e.repo); }\n"
+ ],
+ [
+  "G: a forgotten tree's next question asked anyway",
+  "mods/ram/git.js",
+  "if (t.queue.size && this.trees.get(top) === t) this.fly(top, t, cx, by);",
+  "if (t.queue.size) this.fly(top, t, cx, by);"
+ ],
+ [
+  "G: a forgotten tree learned anyway (its learn's wait over)",
+  "mods/ram/git.js",
+  "    if (this.trees.get(top) !== t || t.learning !== ask || ask.at !== null) return;",
+  "    if (t.learning !== ask || ask.at !== null) return;"
+ ],
+ [
+  "G: a forgotten tree made anew to be learned again (a save while it was learned)",
+  "mods/ram/git.js",
+  "      if (ask.again && this.trees.get(top) === t) this.learn(top, cx, ask.by);",
+  "      if (ask.again) this.learn(top, cx, ask.by);"
+ ],
+ [
+  "G: a batch that waited makes a forgotten work tree anew (settle)",
+  "mods/ram/git.js",
+  "const t = this.common.trees.get(w.top), count",
+  "const t = this.common.tree(w.top), count"
+ ],
+ [
+  "I: take() only for the places this copy has (a hidden side column misses a new repo's changes)",
+  "mods/ram/git.js",
+  "      if (look.n > seen && look.by !== this && look.at > (this.checked[k] ?? -1)) {",
+  "      if (this.keys.has(k) && look.n > seen && look.by !== this && look.at > (this.checked[k] ?? -1)) {"
+ ],
+ [
+  "2b (a): a refusal not put back in the view the change was asked in (kept, b went to another)",
+  "mods/ram/rift.js",
+  "      if (kept) this.restore(j.prev, j.prev.fks, kept);\n",
+  ""
+ ],
+ [
+  "2b (a): a refusal not put back in the view shown while it still reads (what it keeps to bring back)",
+  "mods/ram/rift.js",
+  "kept = v === shown ? (this.comeBack?.view === v ? this.comeBack : null) : v ? this.views.get(v) : null;",
+  "kept = v === shown ? null : v ? this.views.get(v) : null;"
+ ],
+ [
+  "2b (a): a kept view's list put back into the one shown (restore's INTO not passed on)",
+  "mods/ram/rift.js",
+  "    }, into ?? this);\n",
+  "    });\n"
+ ],
+ [
+  "2b (a): a kept view's spaces keep the refused change's roots",
+  "mods/ram/rift.js",
+  "    into.spaces = (into.spaces ?? []).map(",
+  "    if (into === this) into.spaces = (into.spaces ?? []).map("
+ ],
+ [
+  "2b (a): a kept view's open diffs not put back",
+  "mods/ram/rift.js",
+  "(into ? !open.has(e) : this.opened.get(e.key) !== e)",
+  "(into ? true : this.opened.get(e.key) !== e)"
+ ],
+ [
+  "2b (b): only the refused change's marks come back (not those of the changes dropped with it)",
+  "mods/ram/rift.js",
+  "const took = [[act, mine], ...drop.map(q => [q, q.fks])]",
+  "const took = [[act, mine]]"
+ ],
+ [
+  "2b (b): a dropped change's marks back only on the refused change's files",
+  "mods/ram/rift.js",
+  "...drop.map(q => [q, q.fks])]",
+  "...drop.map(q => [q, mine])]"
+ ],
+ [
+  "2b (b): marks back from a change that didn't take them (u, Enter)",
+  "mods/ram/rift.js",
+  ".filter(([a]) => a.cleared && a.view === shown);",
+  ".filter(([a]) => a.view === shown);"
+ ],
+ [
+  "2b (b): marks back in another view than the one they were taken in",
+  "mods/ram/rift.js",
+  ".filter(([a]) => a.cleared && a.view === shown);",
+  ".filter(([a]) => a.cleared);"
+ ],
+ [
+  "2b (b): marks back over ones made since",
+  "mods/ram/rift.js",
+  "if (!this.marks.size && marks.length) {",
+  "if (marks.length) {"
+ ]
+]

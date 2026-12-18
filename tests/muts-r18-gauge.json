@@ -1,0 +1,758 @@
+[
+ [
+  "0 comment only (must survive)",
+  "mods/ram/usage.js",
+  "// window of the busiest programs (role \"usage\": a click on the gauge or ^b u,",
+  "// window of the busiest programs (role \"usage\": a click on the gauge, or ^b u,"
+ ],
+ [
+  "color: amber from 59%",
+  "mods/ram/usage.js",
+  "export const AMBER_AT = 60, RED_AT = 85;",
+  "export const AMBER_AT = 59, RED_AT = 85;"
+ ],
+ [
+  "color: red at 85% (>=)",
+  "mods/ram/usage.js",
+  "  return n > RED_AT ? RED : n > AMBER_AT ? AMBER : null;",
+  "  return n >= RED_AT ? RED : n > AMBER_AT ? AMBER : null;"
+ ],
+ [
+  "color: by the raw share, not the number shown",
+  "mods/ram/usage.js",
+  "  const n = Math.round(p);",
+  "  const n = p;"
+ ],
+ [
+  "color: a Mac's memory by its share (no pressure)",
+  "mods/ram/usage.js",
+  "  if (r.system !== \"mac\") return levelColor(memPct(r.mem));",
+  "  return levelColor(memPct(r.mem));"
+ ],
+ [
+  "color: pressure warning and critical swapped",
+  "mods/ram/usage.js",
+  "  return r.mem.pressure === 4 ? RED : r.mem.pressure === 2 ? AMBER : null;",
+  "  return r.mem.pressure === 2 ? RED : r.mem.pressure === 4 ? AMBER : null;"
+ ],
+ [
+  "words: pressure warning and critical swapped",
+  "mods/ram/usage.js",
+  "export const PRESSURE = { 1: \"normal\", 2: \"warning\", 4: \"critical\" };",
+  "export const PRESSURE = { 1: \"normal\", 2: \"critical\", 4: \"warning\" };"
+ ],
+ [
+  "gauge: the memory bar colored as CPU's on a Mac too",
+  "mods/ram/usage.js",
+  "    .child(row(\"ram-usage-mem\", \"MEM\", mem, lostMem(r), mem === null ? null : memColor(r)));",
+  "    .child(row(\"ram-usage-mem\", \"MEM\", mem, lostMem(r), levelColor(mem)));"
+ ],
+ [
+  "words: no 'of a core' on the busiest's first",
+  "mods/ram/usage.js",
+  "${i === 0 ? \" of a core\" : \"\"}",
+  "${i === 0 ? \"\" : \"\"}"
+ ],
+ [
+  "words: an old reading's age not said",
+  "mods/ram/usage.js",
+  "  const age = now - r.at > 6000 ?",
+  "  const age = now - r.at > 60000 ?"
+ ],
+ [
+  "words: the busiest said however old",
+  "mods/ram/usage.js",
+  "  const fresh = r.programs && now - r.programs <= FRESH_MS ? rows : null;",
+  "  const fresh = r.programs ? rows : null;"
+ ],
+ [
+  "words: no pressure in words",
+  "mods/ram/usage.js",
+  "const pressureWords = r => r.system === \"mac\" && PRESSURE[r.mem?.pressure] ? ",
+  "const pressureWords = r => false && PRESSURE[r.mem?.pressure] ? "
+ ],
+ [
+  "words: what couldn't be read not said",
+  "mods/ram/usage.js",
+  "const missingWords = r => r.missing?.length ? ",
+  "const missingWords = r => false ? "
+ ],
+ [
+  "gauge: a CPU that couldn't be read shows … (not ?)",
+  "mods/ram/usage.js",
+  "const lostCpu = r => Boolean(r?.error) || (r?.missing ?? []).some(m => m.includes(\"CPU\"));",
+  "const lostCpu = r => Boolean(r?.error);"
+ ],
+ [
+  "words: GB in 10^9 (not as Activity Monitor)",
+  "mods/ram/usage.js",
+  "  const gb = n / 1073741824;",
+  "  const gb = n / 1e9;"
+ ],
+ [
+  "words: a share always with a tenth (8.0%)",
+  "mods/ram/usage.js",
+  "  return `${Number.isInteger(one) ? one : one.toFixed(1)}%`;",
+  "  return `${one.toFixed(1)}%`;"
+ ],
+ [
+  "words: Linux called this Mac",
+  "mods/ram/usage.js",
+  "=== \"mac\" ? \"this Mac\" : \"this computer\";",
+  "=== \"mac\" ? \"this Mac\" : \"this Mac\";"
+ ],
+ [
+  "parse: a Mac's B always a second on (review 1)",
+  "mods/ram/usage.js",
+  "      if (procs.length) r.b = { t: parts.has(\"a\") || parts.has(\"cpu\") ? 1 : 0, procs };",
+  "      if (procs.length) r.b = { t: 1, procs };"
+ ],
+ [
+  "parse: Linux memory MemTotal - MemFree",
+  "mods/ram/usage.js",
+  "m.MemTotal - (m.MemAvailable ?? (m.MemFree ?? 0) + (m.Buffers ?? 0) + (m.Cached ?? 0))",
+  "m.MemTotal - (m.MemFree ?? 0)"
+ ],
+ [
+  "parse: Linux CPU busy over idle",
+  "mods/ram/usage.js",
+  "  return [busy, busy + idle + iowait];",
+  "  return [busy, idle];"
+ ],
+ [
+  "parse: Linux CPU time utime only",
+  "mods/ram/usage.js",
+  "cpu: (Number(m[2]) + Number(m[3])) / hz",
+  "cpu: Number(m[2]) / hz"
+ ],
+ [
+  "parse: Linux name ends at the first ') '",
+  "mods/ram/usage.js",
+  "close = line.lastIndexOf(\") \");",
+  "close = line.indexOf(\") \");"
+ ],
+ [
+  "parse: a Mac's purgeable memory not taken off (USAGE_SH)",
+  "mods/ram/usage.js",
+  "(Math.max(0, anon - (vm[\"Pages purgeable\"] ?? 0)) + wired + comp) * pageSize",
+  "(anon + wired + comp) * pageSize"
+ ],
+ [
+  "sampler: purgeable memory not taken off",
+  "mods/ram/usage.js",
+  "(Math.max(0, anon - purge) + wired + comp) * page",
+  "(anon + wired + comp) * page"
+ ],
+ [
+  "sampler: iostat's first line (since boot) counted",
+  "mods/ram/usage.js",
+  "cpu: rows.length >= 2 ?",
+  "cpu: rows.length >= 1 ?"
+ ],
+ [
+  "sampler: CPU from its second line, not its newest",
+  "mods/ram/usage.js",
+  "100 - Number(rows.at(-1)[3])",
+  "100 - Number(rows[1][3])"
+ ],
+ [
+  "sampler: a line still being written counted",
+  "mods/ram/usage.js",
+  "const IOSTAT_ROW = /^ *(\\d+) +(\\d+) +(\\d+)(?: [^\\n]*)?\\n/gm",
+  "const IOSTAT_ROW = /^ *(\\d+) +(\\d+) +(\\d+)(?: [^\\n]*)?$/gm"
+ ],
+ [
+  "sampler: iostat's error never said",
+  "mods/ram/usage.js",
+  "const said = !rows.length && !IOSTAT_HEAD.test(cpuWhole) && cpuWhole.trim() ? cpuWhole.trim().split(\"\\n\")[0] : null;",
+  "const said = null;"
+ ],
+ [
+  "sampler: the oldest pressure line, not the newest",
+  "mods/ram/usage.js",
+  "  for (let i = lines.length - 1; i >= 0; i--) {\n    const m = PRESSURE_LINE.exec(lines[i]);",
+  "  for (let i = 0; i < lines.length; i++) {\n    const m = PRESSURE_LINE.exec(lines[i]);"
+ ],
+ [
+  "sampler: sysctl's odd answer taken as normal",
+  "mods/ram/usage.js",
+  "    if (/^\\d+$/.test(m[1].trim())) pressure = Number(m[1]); else out.pressureLost = true;",
+  "    pressure = Number(m[1]) || 1;"
+ ],
+ [
+  "script: its own pid not said",
+  "mods/ram/usage.js",
+  "  'echo \"@self $$\"',",
+  "  'echo \"@self 1\"',"
+ ],
+ [
+  "script: procps' ps -e on a Mac (B)",
+  "mods/ram/usage.js",
+  "'  if [ \"$1\" != bars ]; then echo @b; ps -A -o pid=,ppid=,rss=,time=,lstart=,comm=; fi',",
+  "'  if [ \"$1\" != bars ]; then echo @b; ps -e -o pid=,ppid=,rss=,time=,lstart=,comm=; fi',"
+ ],
+ [
+  "script: procps' cputimes on a Mac (A)",
+  "mods/ram/usage.js",
+  "ps -A -o pid=,time=,lstart=; fi',",
+  "ps -A -o pid=,cputimes=,lstart=; fi',"
+ ],
+ [
+  "script: iostat's other form",
+  "mods/ram/usage.js",
+  "\"  else echo @cpu; iostat -n 0 -C -c 2 -w 1; fi\",",
+  "\"  else echo @cpu; iostat -C -c 2 -w 1; fi\","
+ ],
+ [
+  "script: vm_stat with an interval",
+  "mods/ram/usage.js",
+  "{ echo @mem; vm_stat; echo @pressure;",
+  "{ echo @mem; vm_stat 1; echo @pressure;"
+ ],
+ [
+  "script: the fixed numbers asked every time",
+  "mods/ram/usage.js",
+  "'  [ \"$2\" = 1 ] || { echo @fixed; sysctl -n hw.memsize hw.logicalcpu; }',",
+  "'  { echo @fixed; sysctl -n hw.memsize hw.logicalcpu; }',"
+ ],
+ [
+  "script: a Mac's programs2 with the sampler: no second between its samples",
+  "mods/ram/usage.js",
+  "'  if [ \"$3\" = none ]; then [ \"$1\" = programs2 ] && sleep 1',",
+  "'  if [ \"$3\" = none ]; then :',"
+ ],
+ [
+  "script: Linux's programs2 without a first sample of the programs",
+  "mods/ram/usage.js",
+  "'  if [ \"$1\" = programs2 ]; then cat \"$P/uptime\" \"$P/stat\" \"$P\"/[0-9]*/stat 2>/dev/null; else cat \"$P/uptime\" \"$P/stat\" 2>/dev/null; fi',",
+  "'  cat \"$P/uptime\" \"$P/stat\" 2>/dev/null',"
+ ],
+ [
+  "script: Linux's bars read every program",
+  "mods/ram/usage.js",
+  "'  if [ \"$1\" = bars ]; then cat \"$P/uptime\" \"$P/stat\" \"$P/meminfo\" 2>/dev/null',",
+  "'  if [ \"$1\" = barz ]; then cat \"$P/uptime\" \"$P/stat\" \"$P/meminfo\" 2>/dev/null',"
+ ],
+ [
+  "busiest: a pid used again counts from the old program's time",
+  "mods/ram/usage.js",
+  "const w = was.get(p.pid), grew = w && w.start === p.start ? p.cpu - w.cpu : p.cpu;",
+  "const w = was.get(p.pid), grew = w ? p.cpu - w.cpu : p.cpu;"
+ ],
+ [
+  "busiest: a terminal's shell can be stopped",
+  "mods/ram/usage.js",
+  "term, stop: Boolean(term) && shell !== p.pid });",
+  "term, stop: Boolean(term) });"
+ ],
+ [
+  "busiest: a terminal's program keyed by its pid alone",
+  "mods/ram/usage.js",
+  "const key = term ? `p:${p.pid}:${p.start}` : `n:${p.name}`;",
+  "const key = term ? `p:${p.pid}` : `n:${p.name}`;"
+ ],
+ [
+  "busiest: what the script starts counted",
+  "mods/ram/usage.js",
+  "if (self !== null && (p.pid === self || p.ppid === self)) continue;",
+  "if (self !== null && p.pid === self) continue;"
+ ],
+ [
+  "busiest: parents not walked",
+  "mods/ram/usage.js",
+  "      q = parent.get(q) ?? 0;",
+  "      q = 0;"
+ ],
+ [
+  "busiest: by memory first",
+  "mods/ram/usage.js",
+  "const order = (x, y) => y.cpu - x.cpu || y.rss - x.rss ||",
+  "const order = (x, y) => y.rss - x.rss || y.cpu - x.cpu ||"
+ ],
+ [
+  "busiest: only the busy listed (no idle ones by memory)",
+  "mods/ram/usage.js",
+  "const rows = busy.length >= ROWS ? busy.slice(0, ROWS) : busy.concat(idle.sort(order).slice(0, ROWS - busy.length));",
+  "const rows = busy.slice(0, ROWS);"
+ ],
+ [
+  "stop: a Mac's start not compared",
+  "mods/ram/usage.js",
+  "'    [ \"$got\" = \"$start\" ] && [ \"$*\" = \"$name\" ] || { echo other; exit 0; }',",
+  "'    [ \"$*\" = \"$name\" ] || { echo other; exit 0; }',"
+ ],
+ [
+  "stop: a Mac's name not compared",
+  "mods/ram/usage.js",
+  "'    [ \"$got\" = \"$start\" ] && [ \"$*\" = \"$name\" ] || { echo other; exit 0; }',",
+  "'    [ \"$got\" = \"$start\" ] || { echo other; exit 0; }',"
+ ],
+ [
+  "stop: Linux's start not compared",
+  "mods/ram/usage.js",
+  "'    [ \"$comm\" = \"$name\" ] && [ \"${20}\" = \"$start\" ] || { echo other; exit 0; }',",
+  "'    [ \"$comm\" = \"$name\" ] || { echo other; exit 0; }',"
+ ],
+ [
+  "stop: Linux's start from the wrong field (19)",
+  "mods/ram/usage.js",
+  "[ \"${20}\" = \"$start\" ]",
+  "[ \"${19}\" = \"$start\" ]"
+ ],
+ [
+  "stop: one not under a shell of yours stopped too",
+  "mods/ram/usage.js",
+  "'[ -n \"$under\" ] || { echo loose; exit 0; }',",
+  "'[ -n \"$under\" ] || true',"
+ ],
+ [
+  "stop: not looked at again after the walk (review 7)",
+  "mods/ram/usage.js",
+  "  \"fi\",\n  \"same\",\n",
+  "  \"fi\",\n"
+ ],
+ [
+  "stop: SIGKILL",
+  "mods/ram/usage.js",
+  "'if err=$(kill -TERM \"$pid\" 2>&1); then echo sent;",
+  "'if err=$(kill -KILL \"$pid\" 2>&1); then echo sent;"
+ ],
+ [
+  "stop: names globbed (no set -f)",
+  "mods/ram/usage.js",
+  "  \"set -f\",\n",
+  ""
+ ],
+ [
+  "sampler: the sweep leaves a left sampler running (review 4)",
+  "mods/ram/usage.js",
+  "pgrep -g \"$p\" -x \"iostat|vm_stat\" > /dev/null && kill -s TERM -- \"-$p\" ;; esac',",
+  "pgrep -g \"$p\" -x \"iostat|vm_stat\" > /dev/null && true ;; esac',"
+ ],
+ [
+  "sampler: the sweep stops a folder's group whatever it runs",
+  "mods/ram/usage.js",
+  "[ ! -e \"$f/end\" ] && pgrep -g \"$p\" -x \"iostat|vm_stat\" > /dev/null && kill",
+  "[ ! -e \"$f/end\" ] && kill"
+ ],
+ [
+  "sampler: its group not written in its folder",
+  "mods/ram/usage.js",
+  "  'echo \"$$\" > \"$d/pid\"',",
+  "  ':',"
+ ],
+ [
+  "sampler: old folders not swept",
+  "mods/ram/usage.js",
+  "-mmin +2 |",
+  "-mmin +200 |"
+ ],
+ [
+  "sampler: its stop leaves its programs",
+  "mods/ram/usage.js",
+  "then kill -s TERM -- \"-$old\" 2>/dev/null; fi',",
+  "then :; fi',"
+ ],
+ [
+  "sampler: the pressure from a wrong sysctl name",
+  "mods/ram/usage.js",
+  "printf 'pressure '; sysctl -n kern.memorystatus_vm_pressure_level 2>&1;",
+  "printf 'pressure '; sysctl -n kern.memorystatus_vm_pressure 2>&1;"
+ ],
+ [
+  "sampler: left running while the window is behind",
+  "mods/ram/main.js",
+  "    if (!w?.active) { this.stopSampler(cx); return next; }",
+  "    if (!w?.active) { return next; }"
+ ],
+ [
+  "sampler: no iostat decided by the time (review 5)",
+  "mods/ram/main.js",
+  "      if (got.said) { this.noSampler = true; this.stopSampler(null, s);",
+  "      if (got.said || (!got.rows && Date.now() - s.grew > SAMPLER_STALE)) { this.noSampler = true; this.stopSampler(null, s);"
+ ],
+ [
+  "sampler: a quiet one never replaced",
+  "mods/ram/main.js",
+  "      if (s.rows < SAMPLES && Date.now() - s.grew <= SAMPLER_STALE) return",
+  "      if (s.rows < SAMPLES) return"
+ ],
+ [
+  "sampler: one with all its samples in not replaced",
+  "mods/ram/main.js",
+  "      if (s.rows < SAMPLES && Date.now() - s.grew <= SAMPLER_STALE) return",
+  "      if (Date.now() - s.grew <= SAMPLER_STALE) return"
+ ],
+ [
+  "sampler: close() doesn't wait for one starting (review 4)",
+  "mods/ram/main.js",
+  "    if (this.samplerStart) await this.samplerStart.catch(() => null);",
+  "    /* no wait */"
+ ],
+ [
+  "sampler: started after the copy closed",
+  "mods/ram/main.js",
+  "    this.sampler = null;\n    if (this.usageClosed) return;",
+  "    this.sampler = null;"
+ ],
+ [
+  "sampler: an exec reading after the copy closed",
+  "mods/ram/main.js",
+  "        if ((!samples?.ok || mode !== \"bars\") && !this.usageClosed) {",
+  "        if (!samples?.ok || mode !== \"bars\") {"
+ ],
+ [
+  "sampler: the strip's copy closing leaves it running",
+  "mods/ram/main.js",
+  "    if (!role) await this.closeSampler();",
+  "    if (!role) void 0;"
+ ],
+ [
+  "sampler: the first one doesn't sweep",
+  "mods/ram/main.js",
+  "this.samplerSwept ? \"\" : \"sweep\"",
+  "\"\""
+ ],
+ [
+  "sampler: Linux's strip starts one too",
+  "mods/ram/main.js",
+  "  usageSampled(platform = window()?.platform) { return platform === \"macos\" && !this.noSampler; }",
+  "  usageSampled(platform = window()?.platform) { return !this.noSampler; }"
+ ],
+ [
+  "pace: read while the window is behind",
+  "mods/ram/main.js",
+  "    if (!w?.active) { this.stopSampler(cx); return next; }",
+  "    if (false) { this.stopSampler(cx); return next; }"
+ ],
+ [
+  "pace: a reading every second",
+  "mods/ram/usage.js",
+  "export const USAGE_MS = 2000, BASE_MS = 3500, FRESH_MS = 6000, ROWS = 10;",
+  "export const USAGE_MS = 1000, BASE_MS = 3500, FRESH_MS = 6000, ROWS = 10;"
+ ],
+ [
+  "pace: a baseline of any age",
+  "mods/ram/main.js",
+  "    const mode = !this.usageLooking() ? \"bars\" : base && at - base.ms <= BASE_MS ? \"programs\" : \"programs2\";",
+  "    const mode = !this.usageLooking() ? \"bars\" : base ? \"programs\" : \"programs2\";"
+ ],
+ [
+  "look: the programs read with nobody looking",
+  "mods/ram/main.js",
+  "  usageLooking() { return this.usageHover === true || usageOpen() || Date.now() - (this.usageOpenAt ?? 0) < 1000; }",
+  "  usageLooking() { return true; }"
+ ],
+ [
+  "look: the window open isn't looking",
+  "mods/ram/main.js",
+  "  usageLooking() { return this.usageHover === true || usageOpen() || Date.now() - (this.usageOpenAt ?? 0) < 1000; }",
+  "  usageLooking() { return this.usageHover === true || Date.now() - (this.usageOpenAt ?? 0) < 1000; }"
+ ],
+ [
+  "look: the pointer coming doesn't read",
+  "mods/ram/main.js",
+  "    if (on) this.usageLook(cx);",
+  "    if (false) this.usageLook(cx);"
+ ],
+ [
+  "look: a look reads again though programs just landed",
+  "mods/ram/main.js",
+  "    if (this.usageMode && this.usageMode !== \"bars\" && (this.usageBusy || (r?.programs && Date.now() - r.programs < USAGE_MS))) return;",
+  "    if (this.usageMode && this.usageMode !== \"bars\" && this.usageBusy) return;"
+ ],
+ [
+  "draw: the strip drawn again for every reading",
+  "mods/ram/main.js",
+  "    if (this.usageShown && this.usageKey() !== this.usageDrawn) cx.notify();",
+  "    if (this.usageShown) cx.notify();"
+ ],
+ [
+  "draw: a change of pressure alone not drawn",
+  "mods/ram/main.js",
+  "r?.mem?.pressure ?? null, r?.error ?? null,",
+  "r?.error ?? null,"
+ ],
+ [
+  "draw: the hint under the pointer not drawn again",
+  "mods/ram/main.js",
+  "      this.usageHover ? gaugeWords(r, GAUGE.rows, window()?.platform, Date.now(), true) : \"\"]);",
+  "      \"\"]);"
+ ],
+ [
+  "dash: dropped on any failure (review 6)",
+  "mods/ram/main.js",
+  "    if (shell !== \"sh\" && String(error ?? \"\").startsWith(`cannot run ${shell}`)) this.noDash = true;",
+  "    if (shell !== \"sh\") this.noDash = true;"
+ ],
+ [
+  "dash: never dropped",
+  "mods/ram/main.js",
+  "    if (shell !== \"sh\" && String(error ?? \"\").startsWith(`cannot run ${shell}`)) this.noDash = true;",
+  "    if (false) this.noDash = true;"
+ ],
+ [
+  "dash: sh on a Mac",
+  "mods/ram/main.js",
+  "  usageShell(platform = window()?.platform) { return platform === \"macos\" && !this.noDash ? \"/bin/dash\" : \"sh\"; }",
+  "  usageShell(platform = window()?.platform) { return \"sh\"; }"
+ ],
+ [
+  "window: its names never give way (review 2)",
+  "mods/ram/usage.js",
+  "export const usageNameW = width => Math.max(0, Math.min(NAME_W, width - USAGE_FIXED_W));",
+  "export const usageNameW = width => NAME_W;"
+ ],
+ [
+  "window: 600 px wide in a narrow Herdr window",
+  "mods/ram/usage.js",
+  "  const share = stripW > 0 && stripW < USAGE_WIN_W / 0.94;",
+  "  const share = false;"
+ ],
+ [
+  "window: the ✕ doesn't close it (review 3)",
+  "mods/ram/usage.js",
+  "      .on_click((_e, cx) => { cx.stop_propagation(); this.leave(); })\n      .child(svg(\"mods/pane/close.svg\").size(14 * U));",
+  "      .on_click((_e, cx) => { cx.stop_propagation(); })\n      .child(svg(\"mods/pane/close.svg\").size(14 * U));"
+ ],
+ [
+  "window: q doesn't close it",
+  "mods/ram/usage.js",
+  "    else if (ks === \"q\") this.leave();",
+  "    else if (ks === \"Q\") this.leave();"
+ ],
+ [
+  "window: j moves up",
+  "mods/ram/usage.js",
+  "    if (k === \"down\" || ks === \"j\") this.move(1, rows);",
+  "    if (k === \"down\" || ks === \"j\") this.move(-1, rows);"
+ ],
+ [
+  "window: the order doesn't hold under the pointer",
+  "mods/ram/usage.js",
+  "    if (!this.held) return rows;",
+  "    return rows;"
+ ],
+ [
+  "window: a click acts on the row it lands on",
+  "mods/ram/usage.js",
+  "        if (was === g.key) { this.lit = g.key; cx.notify(); }",
+  "        { this.lit = g.key; cx.notify(); }"
+ ],
+ [
+  "window: Stop's click acts without its press",
+  "mods/ram/usage.js",
+  "        if (was !== `stop:${g.key}`) return;",
+  "        if (false) return;"
+ ],
+ [
+  "window: Stop on one that ended since asks anyway",
+  "mods/ram/usage.js",
+  "        this.ask(GAUGE.groups.get(g.key) ?? { ...g, gone: true }, cx);",
+  "        this.ask(g, cx);"
+ ],
+ [
+  "window: d on one that ended says light one first (review 8)",
+  "mods/ram/usage.js",
+  "        : g.gone ? `${g.name || \"That program\"} ended: nothing to stop`",
+  "        : g.gone ? \"Light a program started in one of your terminals first (j k)\""
+ ],
+ [
+  "window: d asks for a system's program",
+  "mods/ram/usage.js",
+  "    if (!g || g.gone || !g.stop) {",
+  "    if (!g || g.gone) {"
+ ],
+ [
+  "window: a newer window doesn't close it",
+  "mods/ram/usage.js",
+  "    if (this.at && shared(USAGE_TOP) !== this.at && !this.leaving) { this.leaving = true; cx.timer.after(0, () => this.leave()); }",
+  ""
+ ],
+ [
+  "window: its poll draws every time",
+  "mods/ram/usage.js",
+  "    if (GAUGE.seq !== this.seen) cx.notify();",
+  "    cx.notify();"
+ ],
+ [
+  "window: its poll goes on while behind",
+  "mods/ram/usage.js",
+  "    return window()?.active ? Date.now() + POLL_MS : Infinity;",
+  "    return Date.now() + POLL_MS;"
+ ],
+ [
+  "window: its draw in front doesn't start its poll",
+  "mods/ram/usage.js",
+  "    if (!this.leaving && w?.active) this.ticks.wake(cx, Date.now() + POLL_MS);",
+  ""
+ ],
+ [
+  "window: closed, still said open",
+  "mods/ram/usage.js",
+  "    if (GAUGE.window === this.at) GAUGE.window = null;",
+  ""
+ ],
+ [
+  "window: it doesn't take the keyboard back (keepKeys)",
+  "mods/ram/main.js",
+  "usage: \"usageView\", \"usage-ask\": \"usageAsk\" };",
+  "\"usage-ask\": \"usageAsk\" };"
+ ],
+ [
+  "question: Enter doesn't stop",
+  "mods/ram/usage.js",
+  "    if (k === \"enter\" || ch === \"y\") this.answer(true);",
+  "    if (ch === \"y\") this.answer(true);"
+ ],
+ [
+  "question: n stops",
+  "mods/ram/usage.js",
+  "    else if (k === \"escape\" || ch === \"n\") this.answer(false);",
+  "    else if (k === \"escape\" || ch === \"n\") this.answer(true);"
+ ],
+ [
+  "question: a y after Esc still stops",
+  "mods/ram/usage.js",
+  "  close() {\n    this.answered = true;\n",
+  "  close() {\n"
+ ],
+ [
+  "stop: an answer taken twice",
+  "mods/ram/main.js",
+  "    if (!req || req.at === this.stopReq || Date.now() - (Number(req.at) || 0) > 10000) return;",
+  "    if (!req || Date.now() - (Number(req.at) || 0) > 10000) return;"
+ ],
+ [
+  "stop: a stale answer taken",
+  "mods/ram/main.js",
+  "    if (!req || req.at === this.stopReq || Date.now() - (Number(req.at) || 0) > 10000) return;",
+  "    if (!req || req.at === this.stopReq) return;"
+ ],
+ [
+  "stop: no shells given",
+  "mods/ram/main.js",
+  "\"stop\", String(req.pid), String(req.start ?? \"\"), String(req.comm ?? \"\"), ...shells],",
+  "\"stop\", String(req.pid), String(req.start ?? \"\"), String(req.comm ?? \"\")],"
+ ],
+ [
+  "stop: finished terminals' shells counted",
+  "mods/ram/main.js",
+  "      if (!Number.isInteger(pid) || pid <= 1 || t.state === \"finished\" || String(t.address ?? \"\").includes(\"/\")) continue;",
+  "      if (!Number.isInteger(pid) || pid <= 1 || String(t.address ?? \"\").includes(\"/\")) continue;"
+ ],
+ [
+  "stop: looked at again 30 s on",
+  "mods/ram/usage.js",
+  "export const STOP_WAIT = 3000, NOTE_MS = 10000;",
+  "export const STOP_WAIT = 30000, NOTE_MS = 10000;"
+ ],
+ [
+  "stop: still running read as ended",
+  "mods/ram/main.js",
+  "      if (said === \"there\") this.usageNote(",
+  "      if (said === \"here\") this.usageNote("
+ ],
+ [
+  "note: it never leaves the hint bar",
+  "mods/ram/main.js",
+  "    this.noteUntil = 0;\n    setShared(USAGE_NOTE, null);",
+  "    this.noteUntil = 0;"
+ ],
+ [
+  "note: not on the hint bar",
+  "mods/ram/main.js",
+  "    const note = h ? null : freshNote(shared(USAGE_NOTE));",
+  "    const note = null;"
+ ],
+ [
+  "note: over the part under the pointer",
+  "mods/ram/main.js",
+  "    const note = h ? null : freshNote(shared(USAGE_NOTE));",
+  "    const note = freshNote(shared(USAGE_NOTE));"
+ ],
+ [
+  "note: one that didn't end said plain",
+  "mods/ram/usage.js",
+  "export const noteColor = (n, t) => n.level === \"error\" ? RED : n.level === \"warn\" ? AMBER : t.muted;",
+  "export const noteColor = (n, t) => n.level === \"error\" ? RED : t.muted;"
+ ],
+ [
+  "strip: the gauge right of the clipboard's button",
+  "mods/ram/main.js",
+  "      .when(Boolean(form), el => el.child(this.usageGauge(form)))\n      .when(Boolean(comet), el => el.child(this.cometButton(t, comet)))\n      .child(this.clipButton(t))",
+  "      .when(Boolean(comet), el => el.child(this.cometButton(t, comet)))\n      .child(this.clipButton(t))\n      .when(Boolean(form), el => el.child(this.usageGauge(form)))"
+ ],
+ [
+  "strip: the gauge drawn with no room",
+  "mods/ram/main.js",
+  "    return [\"full\", \"numbers\", \"tiny\"].find(f => left - GAUGE_W[f] - 6 * U >= (s ? TABS_LEAST : 0)) ?? null;",
+  "    return [\"full\", \"numbers\", \"tiny\"].find(f => left - GAUGE_W[f] - 6 * U >= (s ? TABS_LEAST : 0)) ?? \"tiny\";"
+ ],
+ [
+  "strip: Linux's window buttons not counted",
+  "mods/ram/main.js",
+  "    const buttons = window()?.buttons ? WINDOW_BUTTONS.reduce(",
+  "    const buttons = false ? WINDOW_BUTTONS.reduce("
+ ],
+ [
+  "strip: the tabs keep nothing",
+  "mods/ram/main.js",
+  "const TABS_LEAST = 48 * U;",
+  "const TABS_LEAST = 0;"
+ ],
+ [
+  "strip: the clipboard's key on the gauge's hint",
+  "mods/ram/main.js",
+  "Date.now(), this.usageHover === true), shortcut(\"ram.usage\"),",
+  "Date.now(), this.usageHover === true), shortcut(\"ram.clip\"),"
+ ],
+ [
+  "key: ram.usage not run",
+  "mods/ram/main.js",
+  "        else if (c === \"usage\") this.toggleUsage(cx);\n",
+  ""
+ ],
+ [
+  "key: ^b u again doesn't close it",
+  "mods/ram/main.js",
+  "    if (usageOpen()) { setShared(USAGE_TOP, null); return; }",
+  ""
+ ],
+ [
+  "key: ^b u unbound",
+  "keys.json",
+  "    \"u\": \"prefix.ram.usage\",\n",
+  ""
+ ],
+ [
+  "key: the bar says use",
+  "mods/prefix/main.js",
+  "\"ram.usage\": \"usage\",",
+  "\"ram.usage\": \"use\","
+ ],
+ [
+  "key: RAM's key list says less",
+  "mods/ram/keys.js",
+  "\"ram.usage\": \"CPU and memory: the busiest programs, Stop for your terminals' ones (again: close it)\",",
+  "\"ram.usage\": \"CPU and memory\","
+ ],
+ [
+  "drawing: no gauge in the strip",
+  "layouts/ram.svg",
+  "<text x=\"249.3\" y=\"12.1\">CPU</text><text x=\"249.3\" y=\"15.8\">MEM</text>",
+  ""
+ ],
+ [
+  "stop: Linux's looked at only before the walk (review 7, Linux)",
+  "mods/ram/usage.js",
+  "  \"fi\",\n  \"same\",\n",
+  "  \"  same\",\n  \"fi\",\n"
+ ],
+ [
+  "stop: a Mac's looked at only before the walk (review 7, a Mac)",
+  "mods/ram/usage.js",
+  "  '  [ \"$mode\" = check ] && { same; echo there; exit 0; }',\n  \"  under=$(ps -A -o pid=,ppid= | awk -v p=\\\"$pid\\\" -v s=\\\"$shells\\\" \" +\n    \"'{ up[$1] = $2 } END { q = up[p]; for (i = 0; i < 64 && q > 1; i++) { if (index(s, \\\" \\\" q \\\" \\\")) { print 1; exit } q = up[q] } }')\",\n  \"fi\",\n  \"same\",\n",
+  "  '  same; [ \"$mode\" = check ] && { echo there; exit 0; }',\n  \"  under=$(ps -A -o pid=,ppid= | awk -v p=\\\"$pid\\\" -v s=\\\"$shells\\\" \" +\n    \"'{ up[$1] = $2 } END { q = up[p]; for (i = 0; i < 64 && q > 1; i++) { if (index(s, \\\" \\\" q \\\" \\\")) { print 1; exit } q = up[q] } }')\",\n  \"fi\",\n  '[ -r \"$P/stat\" ] && same',\n"
+ ]
+]

@@ -1,0 +1,86 @@
+[
+ [
+  "e2e T3 rootAs: the index not compared (staged elsewhere unseen)",
+  "mods/ram/rift.js",
+  "const t = JSON.stringify(f), same =",
+  "const t = JSON.stringify({ ...f, index: undefined }), same ="
+ ],
+ [
+  "e2e T3 rootAs: a changed entry's diff not read again (stale)",
+  "mods/ram/rift.js",
+  "      if ((prev.get(f.path) ?? []).some(p => this.raw.has(p))) stale.add(fk);\n",
+  ""
+ ],
+ [
+  "e2e T3 rootAs: a root that says the same is a new object",
+  "mods/ram/rift.js",
+  "    if (was && this.raw.get(was) === text) return was;\n",
+  ""
+ ],
+ [
+  "e2e T3 gitPlan: nothing seen moved still reads the log as moved",
+  "mods/ram/rift.js",
+  "const seenAll = this.gitSeen !== undefined && this.gitMark() === this.gitSeen;",
+  "const seenAll = false;"
+ ],
+ [
+  "e2e T3 gitPlan: the log's paths not read",
+  "mods/ram/rift.js",
+  "else want(rk, { index: log.index || log.remote, paths: log.paths });",
+  "else want(rk, { index: log.index || log.remote, paths: new Set() });"
+ ],
+ [
+  "e2e T3 gitPlan: HEAD moved reads only what the paths say",
+  "mods/ram/rift.js",
+  "if (log.all || log.head) want(rk, { all: true });",
+  "if (log.all) want(rk, { all: true });"
+ ],
+ [
+  "e2e T3 reread: every open diff of the repository read for a path",
+  "mods/ram/rift.js",
+  "if (!x || !(x.all || covers(x.paths, e.path))) continue;",
+  "if (!x) continue;"
+ ],
+ [
+  "e2e T2 readBackAct: every open diff read back",
+  "mods/ram/rift.js",
+  "const entries = whole ? [...this.opened.values()] : this.entriesOf(act.fks, null);",
+  "const entries = [...this.opened.values()];"
+ ],
+ [
+  "e2e T2 m: the lines not shown reviewed at once",
+  "mods/ram/rift.js",
+  "    this.editLines(new Set([fk]), l => changed(l) && keys.has(lineKey(l)), l => ({ ...l, reviewed: on }), act);\n",
+  ""
+ ],
+ [
+  "e2e T2 u: a kept snapshot never used",
+  "mods/ram/rift.js",
+  "const fits = Boolean(s?.prev) && s.prev.view",
+  "const fits = false && Boolean(s?.prev) && s.prev.view"
+ ],
+ [
+  "e2e T2 d: lines not marked going",
+  "mods/ram/rift.js",
+  "keys.has(lineKey(l)), l => ({ ...l, going: true }), act) });",
+  "keys.has(lineKey(l)), l => ({ ...l }), act) });"
+ ],
+ [
+  "e2e git.js: since() drops the paths",
+  "mods/ram/git.js",
+  "      for (const p of x.paths) out.paths.add(p);\n",
+  ""
+ ],
+ [
+  "e2e git.js: since() skips a batch of the index alone",
+  "mods/ram/git.js",
+  "      if (x.n <= n) continue;\n",
+  "      if (x.n <= n || (!x.all && !x.head && !x.paths.length)) continue;\n"
+ ],
+ [
+  "e2e git.js: logged() always 0",
+  "mods/ram/git.js",
+  "logged(repo) { return this.log[repo]?.items.at(-1)?.n ?? 0; }",
+  "logged(repo) { return 0; }"
+ ]
+]

@@ -1,0 +1,17 @@
+[
+ ["N1 e2e: a file's state folded into one letter (a stage elsewhere reads the same)", "mods/ram/rift.js",
+  "${x.path}${x.state}${x.add}${x.del}",
+  "${x.path}${x.xy}${x.add}${x.del}"],
+ ["R2 e2e: a repository with no commit that far back not counted as past its first", "mods/ram/rift.js",
+  "    const known = this.rootsFor(src).filter(r => r.commit || r.error?.code === \"no_commit\");",
+  "    const known = this.rootsFor(src).filter(r => r.commit);"],
+ ["R6 e2e: show's memory brought back whatever the commits", "mods/ram/rift.js",
+  "    if (kept.commits !== this.commitsShown()) return;",
+  "    void kept.commits;"],
+ ["R7 e2e: an empty repository says no commit that far back", "mods/ram/rift.js",
+  "          const said = far ? (r.src?.back ? \"no commit that far back\" : \"no commit yet\") : r.error.message;",
+  "          const said = far ? \"no commit that far back\" : r.error.message;"],
+ ["F2 e2e: a file git add -N added said as a tracked file's", "mods/ram/rift.js",
+  "const isNew = f => Boolean(f) && (f.untracked === true || (f.status === \"A\" && f.staged !== true));",
+  "const isNew = f => Boolean(f) && f.untracked === true;"]
+]

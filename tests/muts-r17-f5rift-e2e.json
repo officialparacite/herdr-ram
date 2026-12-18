@@ -1,0 +1,20 @@
+[
+ [
+  "e2e 9 the walk leaves the files it opened and found nothing in",
+  "mods/ram/rift.js",
+  "this.entryFk(e)]) };\n    this.closeEntry(e.key, cx);\n",
+  "this.entryFk(e)]) };\n"
+ ],
+ [
+  "e2e untracked: an untracked file written is never its change",
+  "mods/ram/rift.js",
+  "const wrote = f.xy === \"?\" && Boolean(log?.paths?.has(f.path));",
+  "const wrote = false;"
+ ],
+ [
+  "e2e untracked: a new file's review (? to A) counts as a change",
+  "mods/ram/rift.js",
+  " || (fresh(was) && added(mark))",
+  ""
+ ]
+]

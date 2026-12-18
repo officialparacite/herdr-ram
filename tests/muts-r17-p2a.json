@@ -1,0 +1,356 @@
+[
+ [
+  "frame: endFrame keeps the render's answers for the next",
+  "mods/ram/ui.js",
+  "export function endFrame() { frame = null; }",
+  "export function endFrame() { }"
+ ],
+ [
+  "frame: setShared(key) leaves the key's answer kept",
+  "mods/ram/ui.js",
+  "  frame?.delete(`shared\\u0000${k}`);\n",
+  ""
+ ],
+ [
+  "frame: a render without beginFrame (every read asks Herdr)",
+  "mods/ram/main.js",
+  "    beginHints();\n    beginFrame();\n",
+  "    beginHints();\n"
+ ],
+ [
+  "frame: once() never keeps an answer",
+  "mods/ram/ui.js",
+  "  if (frame.has(key)) return frame.get(key);\n",
+  ""
+ ],
+ [
+  "frame: every shared key one answer",
+  "mods/ram/ui.js",
+  "export const shared = k => once(`shared\\u0000${k}`, () => hostShared(k));",
+  "export const shared = k => once(\"shared\", () => hostShared(k));"
+ ],
+ [
+  "frame: a file writes shared values past ui.js",
+  "mods/ram/pointers.js",
+  "import { run } from \"herdr\";\nimport { shared, setShared, spaces, panes } from \"./ui.js\";",
+  "import { run, setShared } from \"herdr\";\nimport { shared, spaces, panes } from \"./ui.js\";"
+ ],
+ [
+  "frame: shortcut() kept without its command",
+  "mods/ram/ui.js",
+  "export const shortcut = command => once(`shortcut\\u0000${command}`, () => keyOf(command));",
+  "export const shortcut = command => once(\"shortcut\", () => keyOf(command));"
+ ],
+ [
+  "frame: textW counts a surrogate pair twice",
+  "mods/ram/ui.js",
+  "  return (PAIRS.test(s) ? [...s].length : s.length) * size * 0.6;",
+  "  return s.length * size * 0.6;"
+ ],
+ [
+  "tools: the tool tabs kept across renders",
+  "mods/ram/main.js",
+  "const toolTabs = label => once(`tabs\\u0000${label}`, () => {\n  const tools = labelled(label);\n  return new Set(panes().filter(p => p.terminal && tools.has(p.terminal)).map(p => p.tab));\n});",
+  "const toolTabs = label => (toolTabs[label] ??= (() => {\n  const tools = labelled(label);\n  return new Set(panes().filter(p => p.terminal && tools.has(p.terminal)).map(p => p.tab));\n})());"
+ ],
+ [
+  "tools: every tab with a terminal is a tool's",
+  "mods/ram/main.js",
+  "  return new Set(panes().filter(p => p.terminal && tools.has(p.terminal)).map(p => p.tab));",
+  "  return new Set(panes().filter(p => p.terminal).map(p => p.tab));"
+ ],
+ [
+  "faults: every space's count for each",
+  "mods/ram/model.js",
+  "  return data.faultBy.get(spaceId) ?? 0;",
+  "  return data.blockers.length;"
+ ],
+ [
+  "heap: grouped from the agents only (no commands)",
+  "mods/ram/model.js",
+  "    for (const a of [...data.list, ...(data.procs ?? [])]) {\n      const list = data.heapBy.get(a.space);",
+  "    for (const a of data.list) {\n      const list = data.heapBy.get(a.space);"
+ ],
+ [
+  "strip: the first space's tower, not the one shown",
+  "mods/ram/main.js",
+  "      const tower = towers({ ...data, spaces: [s] }, [])[0];",
+  "      const tower = towers(data, [])[0];"
+ ],
+ [
+  "towers: each tab's panes from the second",
+  "mods/ram/model.js",
+  "      const windows = (byTab.get(t.id) ?? []).map(p => data.mapped.get(p.terminal) ?? {",
+  "      const windows = (byTab.get(t.id) ?? []).slice(1).map(p => data.mapped.get(p.terminal) ?? {"
+ ],
+ [
+  "towers: every space's panes counted for its height",
+  "mods/ram/model.js",
+  "    const paneCount = s.tabs.reduce((n, t) => n + (byTab.get(t.id)?.length ?? 0), 0);",
+  "    const paneCount = data.panes.length;"
+ ],
+ [
+  "git: panes by tab kept across renders",
+  "mods/ram/git.js",
+  "  return ps === framePanes() ? once(\"panesByTab\", group) : group();",
+  "  return (panesByTab.kept ??= group());"
+ ],
+ [
+  "git: a space's place is its tab's last terminal's folder",
+  "mods/ram/git.js",
+  "    const p = (byTab.get(t.id) ?? []).find((x) => x.cwd);",
+  "    const p = (byTab.get(t.id) ?? []).findLast((x) => x.cwd);"
+ ],
+ [
+  "N3: SP's mark pulses whenever the window is active (as before)",
+  "mods/ram/main.js",
+  "if (isSP && this.spPulsing) sp.loop(",
+  "if (isSP && this.motion()) sp.loop("
+ ],
+ [
+  "N3: the pulse never ends",
+  "mods/ram/main.js",
+  "    return active && Date.now() < this.pulseUntil;",
+  "    return active;"
+ ],
+ [
+  "N3: a move to another tab of the same space isn't a move",
+  "mods/ram/main.js",
+  "const sp = this.spAt, at = sp ? `${sp.space}\\u0000${sp.tab}` : \"\", active = this.motion();",
+  "const sp = this.spAt, at = sp ? sp.space : \"\", active = this.motion();"
+ ],
+ [
+  "N3: no pulse when the window becomes active",
+  "mods/ram/main.js",
+  "    if (at !== this.pulseAt || (active && this.pulseActive !== true)) {",
+  "    if (at !== this.pulseAt) {"
+ ],
+ [
+  "N3: the timer before isn't cancelled",
+  "mods/ram/main.js",
+  "      this.pulseTask?.cancel?.();\n",
+  ""
+ ],
+ [
+  "N3: no timer to end the pulse",
+  "mods/ram/main.js",
+  "      this.pulseTask = cx.timer.after(SP_PULSE_MS, cx => { this.pulseTask = null; cx.notify(); });",
+  "      this.pulseTask = null;"
+ ],
+ [
+  "N3: the timer doesn't draw the sticks again",
+  "mods/ram/main.js",
+  "cx => { this.pulseTask = null; cx.notify(); }",
+  "cx => { this.pulseTask = null; }"
+ ],
+ [
+  "N3: a 0.3 s pulse",
+  "mods/ram/main.js",
+  "const SP_PULSE_MS = 3000;",
+  "const SP_PULSE_MS = 300;"
+ ],
+ [
+  "N3: the strip's red alarm stops with SP's pulse",
+  "mods/ram/main.js",
+  "        if (this.motion()) pulse.loop(\"opacity\", { from: 0.2, to: 1, period: 900 });",
+  "        if (this.spPulsing) pulse.loop(\"opacity\", { from: 0.2, to: 1, period: 900 });"
+ ],
+ [
+  "N3: a stick's red flash stops with SP's pulse",
+  "mods/ram/main.js",
+  "      if (this.motion()) flash.loop(\"opacity\", { from: 0.15, to: 1, period: 900 });",
+  "      if (this.spPulsing) flash.loop(\"opacity\", { from: 0.15, to: 1, period: 900 });"
+ ],
+ [
+  "N3: a working tab's green dot stops with SP's pulse",
+  "mods/ram/main.js",
+  "      if (running && this.motion()) arrow.child(",
+  "      if (running && this.spPulsing) arrow.child("
+ ],
+ [
+  "N3: the heap's lights stop with SP's pulse",
+  "mods/ram/main.js",
+  "        .child(led(a, 6, this.motion()))",
+  "        .child(led(a, 6, this.spPulsing))"
+ ],
+ [
+  "rift build: the rows kept whatever changed",
+  "mods/ram/rift.js",
+  "    if (was && was.length === key.length && was.every((x, i) => x === key[i])) return this.rows;",
+  "    if (was) return this.rows;"
+ ],
+ [
+  "rift build: j and k build the rows again (the cursor in the key)",
+  "mods/ram/rift.js",
+  "    const key = [this.spaces, this.filter,",
+  "    const key = [this.at, this.spaces, this.filter,"
+ ],
+ [
+  "rift build: kept without the scan (its spaces and each one's folders)",
+  "mods/ram/rift.js",
+  "    const key = [this.spaces, this.filter, [...this.fold].join(\"\\u0000\"), this.split(), this.view.size.width,\n      c, c?.note, c?.notes, c?.files, c?.ticked, c?.off, s, s?.items,\n      p, p?.key, p?.lost, p?.mode, p?.at, p?.ranges, p?.lines, p?.lines?.length];\n    for (const x of this.spaces) {\n      key.push(x.roots, (all.find(y => y.id === x.s.id) ?? x.s).name);\n      for (const r of x.roots ?? []) key.push(r, r.files, r.error, r.repo, r.commit);\n    }\n",
+  "    const key = [this.filter, [...this.fold].join(\"\\u0000\"), this.split(), this.view.size.width,\n      c, c?.note, c?.notes, c?.files, c?.ticked, c?.off, s, s?.items,\n      p, p?.key, p?.lost, p?.mode, p?.at, p?.ranges, p?.lines, p?.lines?.length];\n"
+ ],
+ [
+  "rift build: kept without the filter",
+  "mods/ram/rift.js",
+  "    const key = [this.spaces, this.filter, [...this.fold]",
+  "    const key = [this.spaces, [...this.fold]"
+ ],
+ [
+  "rift build: kept without the folded spaces",
+  "mods/ram/rift.js",
+  "this.filter, [...this.fold].join(\"\\u0000\"), this.split()",
+  "this.filter, this.split()"
+ ],
+ [
+  "rift build: kept without side by side",
+  "mods/ram/rift.js",
+  "[...this.fold].join(\"\\u0000\"), this.split(), this.view.size.width,",
+  "[...this.fold].join(\"\\u0000\"), this.view.size.width,"
+ ],
+ [
+  "rift build: kept without the column's width",
+  "mods/ram/rift.js",
+  "this.split(), this.view.size.width,\n",
+  "this.split(),\n"
+ ],
+ [
+  "rift build: kept without the change's note",
+  "mods/ram/rift.js",
+  "      c, c?.note, c?.notes, c?.files, c?.ticked,",
+  "      c, c?.notes, c?.files, c?.ticked,"
+ ],
+ [
+  "rift build: kept without what's ticked",
+  "mods/ram/rift.js",
+  "c?.files, c?.ticked, c?.off, s, s?.items,",
+  "c?.files, c?.off, s, s?.items,"
+ ],
+ [
+  "rift build: kept without the places (the list and each place)",
+  "mods/ram/rift.js",
+  "    const key = [this.spaces, this.filter, [...this.fold].join(\"\\u0000\"), this.split(), this.view.size.width,\n      c, c?.note, c?.notes, c?.files, c?.ticked, c?.off, s, s?.items,\n      p, p?.key, p?.lost, p?.mode, p?.at, p?.ranges, p?.lines, p?.lines?.length];\n    for (const x of this.spaces) {\n      key.push(x.roots, (all.find(y => y.id === x.s.id) ?? x.s).name);\n      for (const r of x.roots ?? []) key.push(r, r.files, r.error, r.repo, r.commit);\n    }\n    for (const q of s?.items ?? []) key.push(q, q.state, q.at, q.note, q.path, q.root);\n",
+  "    const key = [this.spaces, this.filter, [...this.fold].join(\"\\u0000\"), this.split(), this.view.size.width,\n      c, c?.note, c?.notes, c?.files, c?.ticked, c?.off,\n      p, p?.key, p?.lost, p?.mode, p?.at, p?.ranges, p?.lines, p?.lines?.length];\n    for (const x of this.spaces) {\n      key.push(x.roots, (all.find(y => y.id === x.s.id) ?? x.s).name);\n      for (const r of x.roots ?? []) key.push(r, r.files, r.error, r.repo, r.commit);\n    }\n"
+ ],
+ [
+  "rift build: kept without where the waiting code goes",
+  "mods/ram/rift.js",
+  "      p, p?.key, p?.lost, p?.mode, p?.at, p?.ranges,",
+  "      p, p?.key, p?.lost, p?.mode, p?.ranges,"
+ ],
+ [
+  "rift build: kept without the open diffs",
+  "mods/ram/rift.js",
+  "    for (const [k, e] of this.opened) key.push(k, e, e.diff, e.failed);\n",
+  ""
+ ],
+ [
+  "rift build: kept without a diff read again",
+  "mods/ram/rift.js",
+  "key.push(k, e, e.diff, e.failed);",
+  "key.push(k, e, e.failed);"
+ ],
+ [
+  "rift build: kept without a read's failure",
+  "mods/ram/rift.js",
+  "key.push(k, e, e.diff, e.failed);",
+  "key.push(k, e, e.diff);"
+ ],
+ [
+  "rift index: kept from the first build",
+  "mods/ram/rift.js",
+  "    this.index = new Map(rows.map((r, i) => [r.id, i]));",
+  "    this.index ??= new Map(rows.map((r, i) => [r.id, i]));"
+ ],
+ [
+  "rift index: the marked rows in the order marked",
+  "mods/ram/rift.js",
+  "    return at.sort((a, b) => a - b).map(i => this.rows[i]);",
+  "    return at.map(i => this.rows[i]);"
+ ],
+ [
+  "rift files: every row counted as a file",
+  "mods/ram/rift.js",
+  "    this.fileRows = rows.reduce((n, r) => n + (r.kind === \"file\" ? 1 : 0), 0);",
+  "    this.fileRows = rows.length;"
+ ],
+ [
+  "rift find (3b2a): the total kept for another filter",
+  "mods/ram/rift.js",
+  "const key = [q, view, this.grepped, this.spaces, this.filter, ...",
+  "const key = [q, view, this.grepped, this.spaces, ..."
+ ],
+ [
+  "rift find (3b2a): the total kept for another text",
+  "mods/ram/rift.js",
+  "const key = [q, view, this.grepped, this.spaces, this.filter, ...",
+  "const key = [view, this.grepped, this.spaces, this.filter, ..."
+ ],
+ [
+  "rift laid: kept whatever changed",
+  "mods/ram/rift.js",
+  "    if (had?.key === key && had.line === line) return had.value;",
+  "    if (had) return had.value;"
+ ],
+ [
+  "rift laid: never kept (j and k split and wrap again)",
+  "mods/ram/rift.js",
+  "    if (had?.key === key && had.line === line) return had.value;",
+  "    if (false) return had.value;"
+ ],
+ [
+  "rift laid: kept without the find",
+  "mods/ram/rift.js",
+  ": `${find}\\u0000${room}\\u0000${fg}",
+  ": `${room}\\u0000${fg}"
+ ],
+ [
+  "rift laid: kept without the room",
+  "mods/ram/rift.js",
+  "const room = wrap ? `${this.width}\\u0000${this.scale}\\u0000${this.ui.z}\\u0000${this.runKey ?? this.adv}` : \"-\";",
+  "const room = wrap ? \"w\" : \"-\";"
+ ],
+ [
+  "rift laid: kept without the zoom",
+  "mods/ram/rift.js",
+  "${this.scale}\\u0000${this.ui.z}\\u0000${this.runKey ?? this.adv}`",
+  "${this.scale}\\u0000${this.runKey ?? this.adv}`"
+ ],
+ [
+  "rift laid: kept without the font's advance",
+  "mods/ram/rift.js",
+  "\\u0000${this.ui.z}\\u0000${this.runKey ?? this.adv}` : \"-\";",
+  "\\u0000${this.ui.z}` : \"-\";"
+ ],
+ [
+  "rift laid: kept without the screen's scale",
+  "mods/ram/rift.js",
+  "`${this.width}\\u0000${this.scale}\\u0000${this.ui.z}",
+  "`${this.width}\\u0000${this.ui.z}"
+ ],
+ [
+  "rift laid: wrapped and not kept alike",
+  "mods/ram/rift.js",
+  "${this.ui.z}\\u0000${this.runKey ?? this.adv}` : \"-\";",
+  "${this.ui.z}\\u0000${this.runKey ?? this.adv}` : `${this.width}\\u0000${this.scale}\\u0000${this.ui.z}\\u0000${this.runKey ?? this.adv}`;"
+ ],
+ [
+  "rift laid: kept without the colours",
+  "mods/ram/rift.js",
+  "\\u0000${fg}\\u0000${word}\\u0000${this.ui.kinds}`",
+  "`"
+ ],
+ [
+  "rift laid: kept without the line's own colour",
+  "mods/ram/rift.js",
+  "\\u0000${fg}\\u0000${word}\\u0000${this.ui.kinds}`",
+  "\\u0000${word}\\u0000${this.ui.kinds}`"
+ ],
+ [
+  "rift laid: kept without the theme's kinds of code",
+  "mods/ram/rift.js",
+  "\\u0000${word}\\u0000${this.ui.kinds}`",
+  "\\u0000${word}`"
+ ]
+]

@@ -1,0 +1,212 @@
+[
+ [
+  "C1 revert: the keyboard asked for at once, while the old tab shows (the old openInRift)",
+  "mods/ram/main.js",
+  "    this.claimAt = away ? { space: at.space, at: Date.now() } : null;\n    if (!away) this.kbClaim();",
+  "    this.claimAt = null;\n    this.kbClaim();"
+ ],
+ [
+  "C1: asked for before SP is on that space's tab",
+  "mods/ram/main.js",
+  "    if (sp?.space !== c.space || !sp.tab || sp.tab !== shown) return;",
+  "    if (!c.space) return;"
+ ],
+ [
+  "C1: SP's space enough, its tab not on screen yet",
+  "mods/ram/main.js",
+  "    if (sp?.space !== c.space || !sp.tab || sp.tab !== shown) return;",
+  "    if (sp?.space !== c.space || !sp.tab) return;"
+ ],
+ [
+  "C1: not through ram.rift.claim",
+  "mods/ram/main.js",
+  "      setShared(RIFT_CLAIM, when);",
+  "      void when;"
+ ],
+ [
+  "C1: the wait over at once (never asked)",
+  "mods/ram/main.js",
+  "Date.now() - c.at > CLAIM_MS",
+  "Date.now() - c.at > -1"
+ ],
+ [
+  "C2 revert: a piece never split (wider than a row: a row of its own, cut at the edge)",
+  "mods/ram/rift.js",
+  "    if (pw <= room + 1e-6) { rows.push([p]); used = pw; continue; }",
+  "    if (true) { if (used > 0) { rows.push([]); used = 0; } rows.at(-1).push(p); used += pw; continue; }"
+ ],
+ [
+  "C2: a character lost at each split",
+  "mods/ram/rift.js",
+  "      rows.at(-1).push({ ...p, text: chars.slice(at, at + n).join(\"\") });",
+  "      rows.at(-1).push({ ...p, text: chars.slice(at, at + n - (at + n < chars.length ? 1 : 0)).join(\"\") });"
+ ],
+ [
+  "C2: a split part loses its colour and wash",
+  "mods/ram/rift.js",
+  "      rows.at(-1).push({ ...p, text: chars.slice(at, at + n).join(\"\") });",
+  "      rows.at(-1).push({ text: chars.slice(at, at + n).join(\"\"), color: null, bg: null, found: false });"
+ ],
+ [
+  "C2: split a character past the row's end",
+  "mods/ram/rift.js",
+  "if (w(cps, at, mid) <= roomLeft + 1e-6) lo = mid",
+  "if (w(cps, at, mid) <= roomLeft + w(cps, at, 1)) lo = mid"
+ ],
+ [
+  "C2/C7: a piece counted without GPUI's rounding up to whole window px (part 1b's width)",
+  "mods/ram/rift.js",
+  "    return wrapLines(list, room, n => Math.ceil(f32(Math.ceil(f32(chars(n) * z)) * s)));",
+  "    return wrapLines(list, room, n => Math.ceil(f32(chars(n) * z) * s));"
+ ],
+ [
+  "C7: a pair counted by its left half only",
+  "mods/ram/rift.js",
+  "Math.max(rows(r.pair[0], \"left\"), rows(r.pair[1], \"right\"))",
+  "rows(r.pair[0], \"left\")"
+ ],
+ [
+  "C7: a wrapped row drawn taller than counted",
+  "mods/ram/rift.js",
+  ".children(rows.map(row => h_flex().h(R).flex_none().overflow_hidden().children(pieceEls(row))));",
+  ".children(rows.map(row => h_flex().h(R + 1).flex_none().overflow_hidden().children(pieceEls(row))));"
+ ],
+ [
+  "C3 revert: one file's lines in the old words, a new file's too (goes back to how it was before)",
+  "mods/ram/rift.js",
+  "      const x = items[0], f = x.row.f, name = baseName(f.path);\n      if (f.untracked && (!x.lines || this.allLines(x)))",
+  "      const x = items[0], f = x.row.f, name = baseName(f.path);\n      if (x.lines) { const w = this.lineWords(x); return { text: `Throw away ${w.one ? \"the change\" : \"the changes\"} ${w.name ? `at ${w.name} of` : \"in\"} ${name}?`, note: `${cap(w.back)}. ${UNDO}`, items: [] }; }\n      if (f.untracked && (!x.lines || this.allLines(x)))"
+ ],
+ [
+  "C3: all of a new file's lines said as some of them",
+  "mods/ram/rift.js",
+  "      if (f.untracked && (!x.lines || this.allLines(x)))",
+  "      if (f.untracked && !x.lines)"
+ ],
+ [
+  "C3: some of a new file's lines said as a tracked file's",
+  "mods/ram/rift.js",
+  "      if (x.lines && f.untracked)",
+  "      if (x.lines && f.untracked && false)"
+ ],
+ [
+  "C3: several files: a new file's lines as a tracked file's",
+  "mods/ram/rift.js",
+  "        : x.lines && x.row.f.untracked ?",
+  "        : x.lines && false ?"
+ ],
+ [
+  "C3: never all of them (counted one short)",
+  "mods/ram/rift.js",
+  "    if (typeof f.changed === \"number\") return picked >= f.changed;",
+  "    if (typeof f.changed === \"number\") return picked > f.changed;"
+ ],
+ [
+  "C4 revert: the LANG line's long words (3 with no extension)",
+  "mods/ram/main.js",
+  "noExt ? `${noExt.count} no ext` : \"\"",
+  "noExt ? `${noExt.count} with no extension` : \"\""
+ ],
+ [
+  "C4: no names on the hint bar",
+  "mods/ram/main.js",
+  "    const noExtSaid = noExt ?",
+  "    const noExtSaid = false ?"
+ ],
+ [
+  "C4: every name listed",
+  "mods/ram/main.js",
+  "noExt.files.slice(0, 3)",
+  "noExt.files.slice(0, 9)"
+ ],
+ [
+  "C5 revert: the old estimate (nothing rounded as drawn)",
+  "mods/ram/rift.js",
+  "    const x = len(fit.pad) + title + base + len(fit.gap);",
+  "    const x = (8 * U + textW(\"RIFT\", 10.5 * U) + 6 * U + (2 * 4 * U + 2 + textW(this.baseLabel(), 10 * U)) + 6 * U) * z;"
+ ],
+ [
+  "C5: the compare box's border left out",
+  "mods/ram/rift.js",
+  "+ 2 * (s ? strokePx(1, z, s) / s : z) +",
+  "+"
+ ],
+ [
+  "C5: the widths drawn ignored",
+  "mods/ram/rift.js",
+  "    const title = fit.title ? (this.topW?.title ?? text(\"RIFT\", 10.5 * U)) + len(fit.gap) : 0;",
+  "    const title = fit.title ? text(\"RIFT\", 10.5 * U) + len(fit.gap) : 0;"
+ ],
+ [
+  "C5: a text's width not rounded up to whole window px",
+  "mods/ram/rift.js",
+  ": Math.ceil(f32(textW(w, size) * z));",
+  ": textW(w, size) * z;"
+ ],
+ [
+  "C6 revert: Rift's menus as wide as asked (270, 280, 300)",
+  "mods/ram/rift.js",
+  "width: menuWidth(items, width), height: m.height",
+  "width, height: m.height"
+ ],
+ [
+  "C6: a menu's width leaves its key out",
+  "mods/ram/ui.js",
+  "+ 9 + w(it.key, 11)",
+  "+ 9"
+ ],
+ [
+  "C6: Files' menus 250 whatever they hold",
+  "mods/ram/files.js",
+  "width: menuWidth(items, 250)",
+  "width: 250"
+ ],
+ [
+  "C6: LANG's window 500 again (its files' hint line cut)",
+  "mods/ram/langs.js",
+  "export const LANG_W = 540;",
+  "export const LANG_W = 500;"
+ ],
+ [
+  "C6: RAM's right-click menu 250 again",
+  "mods/ram-menu/mod.json",
+  "\"width\": 270",
+  "\"width\": 250"
+ ],
+ [
+  "C8 revert: the column's root takes the keys from the typing line (the old handover)",
+  "mods/ram/main.js",
+  "          if (line) line.state.focus(); else this.handle.focus();",
+  "          this.handle.focus();"
+ ],
+ [
+  "C8: Rift's line ends on any blur",
+  "mods/ram/rift.js",
+  "        if (row.done || row.focused || window()?.active === false) return;",
+  "        if (row.done || window()?.active === false) return;"
+ ],
+ [
+  "C8: the line's focus not heard",
+  "mods/ram/rift.js",
+  "    state.on(\"focus\", () => { row.focused = true; });",
+  "    state.on(\"focus\", () => {});"
+ ],
+ [
+  "C8: the typing line looked for in the other panel",
+  "mods/ram/main.js",
+  "const row = panel === \"rift\" ? this.rift?.typing : panel === \"files\" ? this.files?.typing : null;",
+  "const row = panel === \"files\" ? this.rift?.typing : panel === \"rift\" ? this.files?.typing : null;"
+ ],
+ [
+  "C9 revert: Cmd on every platform",
+  "mods/ram/keytext.js",
+  "(mac ? \"Cmd\" : \"Super\")",
+  "\"Cmd\""
+ ],
+ [
+  "C9: Super on a Mac too",
+  "mods/ram/keytext.js",
+  "(mac ? \"Cmd\" : \"Super\")",
+  "\"Super\""
+ ]
+]

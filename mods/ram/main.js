@@ -58,10 +58,10 @@ import { Half, half, divider, DIVIDER_H, Screen, goldPins, pinsFit, PIN_W, PIN_G
 import { GAUGE, USAGE_SH, USAGE_MS, BASE_MS, STOP_SH, STOP_WAIT, NOTE_MS, USAGE_STOP, USAGE_NOTE, USAGE_TOP, GAUGE_W, UsageView, UsageAsk,
   openUsage, usageOpen, parseReading, busiest, gaugeWords, freshNote, noteColor, memPct, gauge, SAMPLE_SH, SAMPLES, SAMPLER_STALE,
   parseSamples } from "./usage.js";
-import { MONITOR, COMET_OPEN, COMET_MARK, COMET_BACK, COMET_PANES, COMET_DO, COMET_ICON, COMET_POLL_MS, COMET_DOT,
-  COMET_DOCK_STEP, COMET_DOCK_TRIES, openSpaces, openKey, markOf, moveMark,
-  dockedPanes, paneShows, dockToken, cometCore, cometTrouble, coreWords, alertsWord, openCometMenu, cometItems, cometMenuHeight, CometMenu,
-  CometCompass, COMPASS_D, compassSide,
+import { MONITOR, COMET_OPEN, COMET_MARK, COMET_BACK, COMET_PANES, COMET_INIT, COMET_INIT_NAME, COMET_DO, COMET_ICON, COMET_POLL_MS,
+  COMET_DOCK_STEP, COMET_DOCK_TRIES, COMET_DOCK_PANE_TRIES, COMET_PENDING, COMET_LETGO, COMET_CLOSING, COMET_CLOSING_MS, COMET_PANE_CAP, openSpaces, openKey, markOf, moveMark,
+  dockedPanes, paneShows, cameBack, unpointed, dockToken, cometCore, cometTrouble, coreWords, openCometMenu, cometItems, cometMenuHeight, CometMenu, cometFresh, calmPlaces, leftUntrack, leftCleared, initForget,
+  CometCompass, COMPASS_D, compassSide, moveTail,
   COMET_TRACK, TRACK_DRAG, trackOf, trackDragOf, trackLabel,
   EXECS_MS, EXECS_GAP, EXECS_AGAIN_MS, EXECS_HOLD_MS, EXECS_PIPE_MS, EXECS_START_MS, execsArgs } from "./comet.js";
 
@@ -388,6 +388,11 @@ function toolFolderOf(tabId, label) {
 }
 const activeSpace = () => spaces().find(s => s.active);
 const shownTab = () => activeSpace()?.tabs.find(t => t.active) ?? null;
+// ((Comet's part CAP-2Cd, REV-CAP-2Cb's Low 2) The tab ids Herdr lists now
+// (its spaces' tabs and every pane's): a new tab's comet dock claims its
+// pane only in a tab not among them (cometDockNowhere(), comet's nav.js
+// tabsNow()).
+const cometTabs = () => [...new Set([...spaces().flatMap(s => (s?.tabs ?? []).map(t => t?.id)), ...panes().map(p => p?.tab)].filter(t => typeof t === "string" && t))];
 // The place that shows: its space, tab and focused pane.
 function shownPlace() {
   const s = activeSpace(), t = s?.tabs.find(x => x.active);
@@ -473,6 +478,11 @@ const MODIFIER_KEYS = ["shift", "control", "alt", "platform", "function"];
 
 export default class Ram extends View {
   init(_props, cx) {
+    // ((Comet's part TRACK-2C) The first RAM copy of this window's VM (a new
+    // Herdr start) forgets comet's mark and track from before it (comet.js
+    // cometFresh()): STACK's and HEAP's comet icons never show what was
+    // watched before a quit.)
+    cometFresh();
     // When this copy started: a dialog's or a menu's, when it opened (keepKeys()).
     this.openedAt = Date.now();
     this.size = { width: 1200, height: 160 };
@@ -1039,10 +1049,11 @@ export default class Ram extends View {
   // watches all the time, once as the strip starts and then again only when
   // shared COMET_ALWAYS_AT changes (whoever changes them writes it; the
   // strip's draw sees it change: cometAlwaysMoved()), and, while a space is
-  // marked or one is watched all the time (cometShows(); else no alert can
-  // light the icon's red dot), which spaces are open every
-  // COMET_POLL_MS (their alerts not yet
-  // seen: the icon's red dot), each one ask at a time; nothing while the
+  // marked or one is watched all the time (cometShows()), which spaces are
+  // open every COMET_POLL_MS (comet.open: the names, what Close every comet
+  // and the idle icon count, whether comet-core is there; (comet's part
+  // ALERT-2C) no longer their alerts not yet seen: the icon has no red dot),
+  // each one ask at a time; nothing while the
   // window is behind (Herdr draws the strip again as the window comes to the
   // front, and that tick asks at once). An `always` ask that failed is asked
   // again each time the window comes back to the front (cometAlwaysRetry),
@@ -2069,8 +2080,7 @@ export default class Ram extends View {
   // ---------------------------------------------------------------- comet: the mark and the icon (comet.js)
 
   // Whether comet-core is asked which spaces are open (cometJob()): a space
-  // is marked, or one is watched all the time (the only ones whose alerts
-  // light the icon's red dot).
+  // is marked, or one is watched all the time.
   cometShows() { return Boolean(markOf(shared(COMET_MARK))) || (this.cometAlways?.size ?? 0) > 0; }
   // Whether comet is installed, as RAM decides it elsewhere: its layout
   // (Herdr lists a layout only while its mods are there: cometThere()) or
@@ -2083,21 +2093,39 @@ export default class Ram extends View {
     if (!(now - this.cometLookAt < COMET_LOOK_MS)) { this.cometLookAt = now; this.cometLayout = (layouts() ?? []).includes(MONITOR); }
     return this.cometLayout === true || this.cometEngine === true;
   }
-  // The comet panes Herdr has that show something (a record closed shows
-  // nothing: comet's Q or a Clear left it so), as Close every comet counts them.
+  // The comet panes Herdr has that show a space (comet's part DOCK-2C: a
+  // record with the point picked in its @ list; one without, or with no
+  // record, shows nothing and records nothing). (Comet's part DOCK-2C2, the
+  // review's finding 5) A point Herdr no longer has shows nothing either,
+  // but Init, comet-core's own space, which Herdr never lists. (DOCK-2C3,
+  // the review of DOCK-2C2's issue 2: not because comet.open still lists
+  // it: comet-core forgets a space Herdr closed by itself, and nothing
+  // writes comet.open again while nothing is marked.)
   cometOpenPanes() {
-    const { kept } = this.cometPanes(), shut = new Set(Object.values(kept).filter(e => e.closed === true).map(e => e.pane));
-    return panes().filter(p => p.mod === MONITOR && !shut.has(p.pane)).length;
+    const { kept } = this.cometPanes(), known = new Set([...spaces().map(s => s.id), COMET_INIT]);
+    return Object.values(kept).filter(e => known.has(paneShows(e))).length;
+  }
+  // The comet panes Close every comet closes (cometCloseAll()): every one
+  // Herdr has, showing a space or not, but one alone in its space's only tab
+  // (closing it would close the space: it stays, showing nothing).
+  // ((Comet's part CAP-2Cc) As cometCloseAll() goes: those it closes count
+  // as gone when it asks whether the next is alone.) ((Comet's part CAP-2Cg)
+  // Those either mod is closing already (cometClosingNow()) aren't counted,
+  // and count as gone too.)
+  cometShutPanes() {
+    const live = new Map(panes().map(p => [p.pane, p])), going = this.cometClosingNow(live), already = going.size;
+    for (const p of live.values()) if (p.mod === MONITOR && !going.has(p.pane) && !this.cometAlone(p, live, going)) going.add(p.pane);
+    return going.size - already;
   }
   // What the icon shows (null: nothing to show, comet not installed and no
   // space marked): { mark: the marked space {
-  // id, name (Herdr's while it has the space, else comet's, else its id),
-  // unseen, gone (Herdr no longer has it) } or null, always: the spaces
-  // watched all the time that Herdr has, alerts: those of them other than
-  // the mark with alerts not yet seen, dot: whether the mark or one watched
-  // all the time has alerts not yet seen (comet.open's counts: comet-core
-  // counts a space's alerts while it's open), idle: nothing of comet's is
+  // id, name (Herdr's while it has the space, else comet's, else its id;
+  // Init's own name for Init), gone (Herdr no longer has it) } or null, always: the spaces
+  // watched all the time that Herdr has, idle: nothing of comet's is
   // open (no mark, no comet pane, none watched all the time): drawn dim }.
+  // ((Comet's part ALERT-2C, the owner, Dec 14: "it's ok if there is no
+  // sign") Nothing of alerts not yet seen: no red dot, no "N new alerts", no
+  // menu rows for the spaces with them.)
   // (While comet is installed it always shows, so its click and its menu,
   // Close every comet with it, can always be reached: R4f's find, the
   // lead's call, Dec 10 2026. A HEAP row dragged, TRACK_DRAG, is let go on it.)
@@ -2105,30 +2133,60 @@ export default class Ram extends View {
     const mark = markOf(shared(COMET_MARK)), always = this.cometAlways ?? new Set();
     if (!mark && !this.cometInstalled()) return null;
     const byId = new Map(spaces().map(s => [s.id, s])), open = new Map(openSpaces(shared(COMET_OPEN)).map(s => [s.id, s]));
-    const named = id => ({ id, name: byId.get(id)?.name || open.get(id)?.name || id, unseen: open.get(id)?.unseen ?? 0, gone: !byId.has(id) });
+    // ((Comet's part DOCK-2C4, the review of DOCK-2C3's issue 1) A space Herdr closed: comet.open's name while it lists it,
+    // else "a closed space", never its raw id.)
+    // ((Comet's part FIX-2Ca, item 1) Init (comet's Whole Mac, never one of Herdr's spaces) by its own name, as comet's tab and
+    // the Dock item name it: it took comet.open's name, the engine's "Whole Mac", or unlisted "a closed space", both said "no
+    // longer in Herdr".)
+    const named = id => ({ id, name: this.cometNamed(id, byId, open), gone: id !== COMET_INIT && !byId.has(id) });
     const m = mark ? named(mark.space) : null;
-    const watched = [...always].filter(id => byId.has(id)).map(named);
-    const alerts = watched.filter(s => s.unseen > 0 && s.id !== m?.id);
+    // ((Comet's part FIX-2Ce, item 4) Init too when it's watched all the time (comet's own pin, "…" › Watched all the time on
+    // Init), named Init: the list kept Herdr's spaces alone, so the icon never named it.)
+    const watched = [...always].filter(id => byId.has(id) || id === COMET_INIT).map(named);
     const idle = !mark && !always.size && !this.cometOpenPanes();
-    return { mark: m, always: watched, alerts, dot: (m?.unseen ?? 0) > 0 || alerts.length > 0, idle };
+    // ((Comet's part DOCK-2C2, the review's finding 6) Idle, the docked panes
+    // there all show nothing: counted for the words, as Close every comet
+    // counts the ones it closes.) ((DOCK-2C3, the review of DOCK-2C2's
+    // issue 3) And the spaces comet-core still records, as Close every
+    // comet counts them (cometRecorded()), named.)
+    const blank = idle ? panes().filter(p => p.mod === MONITOR).length : 0;
+    const recorded = idle ? this.cometRecorded().map(id => id === COMET_INIT ? COMET_INIT_NAME : byId.get(id)?.name || id) : [];
+    return { mark: m, always: watched, idle, blank, recorded };
   }
-  // The icon's hint: the space marked and its new alerts, the spaces watched
-  // all the time with theirs, what went wrong asking comet-core, then what a
-  // click, a right-click and a drag do. With nothing open (ST.IDLE): that.
+  // ((Comet's part DOCK-2C4, the review of DOCK-2C3's issue 1; FIX-2Ca, item 1; FIX-2Ce, item 4) Space ID's name wherever RAM
+  // names a space comet shows (the icon, its menu, the notifications): Init's own; Herdr's while it has the space; else
+  // comet.open's while it lists it; else "a closed space", never its raw id (an id Herdr has with no name: the id). BY_ID
+  // and OPEN: Herdr's spaces and comet.open's by id, when the caller has them.)
+  cometNamed(id, byId = new Map(spaces().map(s => [s.id, s])), open = new Map(openSpaces(shared(COMET_OPEN)).map(s => [s.id, s]))) {
+    if (id === COMET_INIT) return COMET_INIT_NAME;
+    return byId.get(id)?.name || open.get(id)?.name || (byId.has(id) ? id : "a closed space");
+  }
+  // The icon's hint: the space marked, the spaces watched all the time, what
+  // went wrong asking comet-core, then what a click, a right-click and a drag
+  // do. With nothing open (ST.IDLE): that.
   cometWords(st) {
-    const drag = " \u00b7 Drag onto the terminals: pick a side of the terminal you're on to dock it there";
-    if (st.idle) return `comet: nothing open \u00b7 Click: comet's layout \u00b7 Right-click: its menu${drag}`;
-    const one = s => `${s.name}${s.unseen ? ` (${alertsWord(s.unseen)})` : ""}${s.gone ? " (no longer in Herdr)" : ""}`;
+    // ((Comet's part CAP-2Cc, REV-CAP-2C's issue 3) With a comet pane elsewhere the drag moves comet, as Dock does: worked
+    // out only while comet.panes records one (the strip draws these words every time, and 400 spaces may read a pane at
+    // most 25 times a draw).)
+    const tail = Object.keys(dockedPanes(shared(COMET_PANES))).length ? moveTail(this.cometDockWords()) : "";
+    const drag = tail ? ` \u00b7 Drag onto the terminals: pick a side of the terminal you're on to move comet there${tail}`
+      : " \u00b7 Drag onto the terminals: pick a side of the terminal you're on to dock it there";
+    // ((Comet's part DOCK-2C2) Nothing recording; the docked panes, if any, showing no space.) ((DOCK-2C3, the review of
+    // DOCK-2C2's issue 3) Nothing marked, but spaces comet-core still records (ST.RECORDED, as Close every comet counts them):
+    // those, named.)
+    const rec = st.recorded ?? [], kept = rec.length ? `nothing marked \u00b7 comet-core still records ${rec.length === 1 ? "1 space" : `${rec.length} spaces`} (${rec.join(", ")})` : "nothing recording";
+    if (st.idle) return `comet: ${kept}${st.blank ? ` \u00b7 ${st.blank === 1 ? "1 docked pane shows" : `${st.blank} docked panes show`} no space` : ""} \u00b7 Click: comet's layout \u00b7 Right-click: its menu${drag}`;
+    const one = s => `${s.name}${s.gone ? " (no longer in Herdr)" : ""}`;
     const head = st.mark ? `Comet shows ${one(st.mark)}, the space marked` : "Comet: no space marked (it shows the plain grid)";
     const all = st.always.length ? ` \u00b7 Watched all the time: ${st.always.map(one).join(", ")}` : "";
     // (No key marks a space: a STACK row's right-click does, its Watch in comet.)
-    const right = ` \u00b7 Right-click: show, dock${st.mark ? ", clear the mark" : ""}${st.alerts.length ? ", or mark a space with alerts" : ""}`
+    const right = ` \u00b7 Right-click: show, dock${st.mark ? ", clear the mark" : ""}`
       + (st.mark ? "" : " \u00b7 A STACK row's right-click marks one");
     return `${head}${all}${this.cometError ? ` \u00b7 ${this.cometError}` : ""} \u00b7 Click: comet's layout${right}${drag}`;
   }
   // The icon (ST: cometState()), left of the clipboard's button: comet's
-  // circle and its trail, a red dot while the space marked or one watched all
-  // the time has alerts not yet seen, dim while comet-core couldn't say which
+  // circle and its trail ((comet's part ALERT-2C) no red dot for alerts not
+  // yet seen), dim while comet-core couldn't say which
   // are open (the hint says why) or while nothing of comet's is open
   // (ST.IDLE), dimmed while it's dragged. A click: comet's
   // layout; a right-click: its menu; a drag let go outside the strip docks it
@@ -2142,7 +2200,7 @@ export default class Ram extends View {
     const dragging = Boolean(this.cometDrag?.moved), heap = trackDragOf(shared(TRACK_DRAG));
     if (!heap) { this.trackOver = false; if (this.trackSaid) this.trackSay("end"); }
     const lit = Boolean(heap) && this.trackOver === true;
-    const el = hint(div().id("ram-comet").relative().size(COMET_W).flex_none().flex().items_center().justify_center().rounded(2)
+    const el = hint(div().id("ram-comet").size(COMET_W).flex_none().flex().items_center().justify_center().rounded(2)
       .border(1).border_color(t.input).cursor_pointer().hover(h => h.bg(t.hover)).when(dragging, b => b.opacity(0.5))
       .when(lit, b => b.border_color(AMBER).bg(AMBER + "33")), "ram-comet",
       this.cometWords(st))
@@ -2158,7 +2216,7 @@ export default class Ram extends View {
         this.cometShow();
       })
       .child(svg(COMET_ICON).size(14 * U).flex_none().text_color(lit ? AMBER : this.cometError || st.idle ? t.dim : t.muted));
-    return st.dot ? el.child(div().id("ram-comet-dot").absolute().top(2 * U).right(2 * U).size(COMET_DOT).rounded(COMET_DOT).bg(RED)) : el;
+    return el;
   }
   // A press on the icon: a click, or a drag once the pointer has left the
   // icon with the button held (cometMove()). Where the icon is in the
@@ -2230,7 +2288,7 @@ export default class Ram extends View {
     const d = this.cometDrag;
     if (!d) return;
     this.cometEnd(cx);
-    if (d.moved && d.at === "below") this.cometCompass(d.pos, d.strip);
+    if (d.moved && d.at === "below") this.cometCompass(d.pos, d.strip, cx);
   }
   // The docking compass (comet.js CometCompass; R7, the owner's example 12),
   // a round popup centred on POS (window px, where the drag was let go; none:
@@ -2240,28 +2298,33 @@ export default class Ram extends View {
   // mods no pane's place: with several, only the arrow lights). With one,
   // let go over the terminals block (terminalsBox(), STRIP the strip's box as
   // the release saw it), the popup covers the block (see-through: its props'
-  // area, the round at mid), so the arrow's half of it can light.
-  cometCompass(pos, strip = null) {
+  // area, the round at mid), so the arrow's half of it can light. (Comet's
+  // part DOCK-2C) With no pane focused (no space at all, or a layout's own
+  // terminal block has the keyboard) there's no side to pick: it docks at
+  // once where cometDock() puts it then.
+  cometCompass(pos, strip = null, cx = null) {
     if (!this.cometThere()) return;
     const f = focused();
     if (!f?.pane) {
-      notify({ title: "Nowhere to dock comet", body: "No pane is focused in the tab shown.", level: "info", timeout: 4000 });
+      if (cx) this.cometDock(cx);
       return;
     }
     const tab = panes().find(p => p.pane === f.pane)?.tab ?? f.tab ?? null;
     const one = Boolean(tab) && panes().filter(p => p.tab === tab).length === 1;
     const z = settings()?.zoom || 1, r = COMPASS_D / 2 * z, there = pos && Number.isFinite(pos.x) && Number.isFinite(pos.y);
+    // ((Comet's part CAP-2Cc, REV-CAP-2C's issue 3) A comet pane elsewhere: its words say the move (comet.js compassWords()).)
+    const d = this.cometDockWords(), dock = moveTail(d) ? { dock: d } : {};
     const box = one && there ? terminalsBox(strip) : null;
     if (box && pos.x >= box.x && pos.y >= box.y && pos.x < box.x + box.width && pos.y < box.y + box.height
       && box.width >= 2 * r && box.height >= 2 * r) {
       const area = { width: box.width / z, height: box.height / z };
       openOverlay({ mod: "ram", kind: "popup", frame: "none", ...area, at: { x: box.x, y: box.y },
-        props: { role: "comet-compass", one, area, mid: { x: (pos.x - box.x) / z, y: (pos.y - box.y) / z } } });
+        props: { role: "comet-compass", one, area, mid: { x: (pos.x - box.x) / z, y: (pos.y - box.y) / z }, ...dock } });
       return;
     }
     const at = there ? { x: Math.max(0, pos.x - r), y: Math.max(0, pos.y - r) } : null;
     openOverlay({ mod: "ram", kind: "popup", frame: "none", width: COMPASS_D, height: COMPASS_D, ...(at ? { at } : {}),
-      props: { role: "comet-compass", one } });
+      props: { role: "comet-compass", one, ...dock } });
   }
   // A key while the icon holds the keyboard (its drag): Esc, or any key,
   // stops the drag; nothing happens where it's let go, the icon itself too
@@ -2329,13 +2392,13 @@ export default class Ram extends View {
   // last saw it: hintBox; not known yet: as tall as it is, inside the
   // window as Herdr keeps a popup).
   cometOpen(st, at) {
-    const every = this.cometEvery(st), items = cometItems({ mark: st.mark, alerts: st.alerts, every });
+    const every = this.cometEvery(st), dock = this.cometDockWords(), items = cometItems({ mark: st.mark, every, dock });
     const m = menuAt(cometMenuHeight(items), at, hintBox?.y);
-    openCometMenu(st.mark, st.alerts, { ...m, at: m.at ?? at ?? null }, every);
+    openCometMenu(st.mark, { ...m, at: m.at ?? at ?? null }, every, dock);
   }
   // What Close every comet would close now (ST: cometState()), as the menu's
-  // last item counts it (comet.js cometItems()): { panes: the comet panes
-  // Herdr has that show something (a record closed shows nothing), spaces:
+  // last item counts it (comet.js cometItems()): { panes: the comet panes it
+  // closes (cometShutPanes()), spaces:
   // those comet-core records (cometAllSpaces()) that it would stop recording,
   // always: the spaces watched all the time, which stay, mark, track }. With
   // no comet-core (its answer: no such program, which moveMark() and
@@ -2343,8 +2406,9 @@ export default class Ram extends View {
   // the time: its words say only what happens.
   cometEvery(st) {
     const core = this.cometEngine !== false;
-    return { panes: this.cometOpenPanes(), spaces: core ? this.cometAllSpaces().length : 0,
-      always: core ? (st?.always?.length ?? 0) : 0, mark: Boolean(st?.mark), track: Boolean(trackOf(shared(COMET_TRACK))) };
+    // ((Comet's part TRACK-2Cf) INIT: comet's Init watched all the time (its terminals stay recorded: the tips say so).)
+    return { panes: this.cometShutPanes(), spaces: core ? this.cometRecorded().length : 0,
+      always: core ? (st?.always?.length ?? 0) : 0, mark: Boolean(st?.mark), track: Boolean(trackOf(shared(COMET_TRACK))), ...(core && this.initAlways() ? { init: true } : {}) };
   }
   // The spaces Close every comet has comet-core stop recording: those it
   // records (comet.open, as it last said, and the one marked), but those
@@ -2352,6 +2416,16 @@ export default class Ram extends View {
   cometAllSpaces() {
     const always = this.cometAlways ?? new Set(), mark = markOf(shared(COMET_MARK))?.space;
     return [...new Set([...openSpaces(shared(COMET_OPEN)).map(s => s.id), ...(mark ? [mark] : [])])].filter(id => !always.has(id));
+  }
+  // (Comet's part DOCK-2C3, the review of DOCK-2C2's issue 3) Of those, the
+  // ones comet-core still records: Herdr's spaces and Init (comet-core
+  // forgets a space Herdr closed by itself, which comet.open, written only
+  // from its answers, can still list). What Close every comet's words and
+  // the idle icon's count; its closes go to them all (a no_space answer
+  // takes one out of comet.open).
+  cometRecorded() {
+    const herdr = new Set(spaces().map(s => s.id));
+    return this.cometAllSpaces().filter(id => id === COMET_INIT || herdr.has(id));
   }
   // What a menu picked (the icon's, a space row's, a HEAP row's: shared COMET_DO, taken once, fresh
   // ones only: under 10 s old and made since this copy started, as one left
@@ -2398,14 +2472,15 @@ export default class Ram extends View {
     return { kept, live, dropped: Object.keys(kept).length !== Object.keys(shared(COMET_PANES) ?? {}).length };
   }
   // Comet docked beside the terminal you're in (the shown tab's focused pane,
-  // BESIDE): a pane of comet's, its props { dock: TOKEN, space }, a new token
-  // each time; it shows the space it sits in (comet's part PS), the one its
-  // props and its record name. One comet pane a tab: where the tab has one
+  // BESIDE): a pane of comet's, its props { dock: TOKEN }, a new token each
+  // time. It shows no space until one is picked in its own @ list (comet's
+  // part DOCK-2C: nothing picks it by itself; the owner, Dec 13 2026: "I don't
+  // want it to show any space"). One comet pane a tab: where the tab has one
   // already, that one gets the keyboard instead. Herdr's run() only queues the
   // split, and its split gives the new pane the keyboard: a pane.focus on
   // BESIDE queued right after it gives the keyboard back at once (Herdr runs
   // queued commands in order, so no key reaches the new pane), as the
-  // monitor's own | does. Then the new pane (the comet pane in that tab
+  // monitor's own dock does. Then the new pane (the comet pane in that tab
   // panes() didn't list before; Herdr gives a mod pane no id of its own) is
   // looked for as Herdr makes it (cometDocked()). One dock at a time. A split
   // Herdr refuses is said at once, nothing else done. Herdr's pane dots then
@@ -2419,27 +2494,31 @@ export default class Ram extends View {
   // and a pane made in the same queue has no place yet: window.rs
   // neighbor().) A swap moves panes, not the keyboard: the pane.focus after
   // gives it back to BESIDE in its new place.
+  //   No pane focused (Herdr v0.1.21 reports none while it has no space at
+  // all, or while a layout's own terminal block has the keyboard): a new tab
+  // of comet in the space shown (tab.new with its mod, as comet's Dock
+  // where?'s New tab), else, with no space at all, a new space (space.new, as
+  // Herdr starts one for a new tab asked with no space open) and comet beside
+  // its terminal once that's there (cometDocked()).
   cometDock(cx, side = "right") {
     if (!this.cometThere() || this.cometDocking) return;
     const f = focused(), beside = f?.pane;
-    if (!beside) {
-      notify({ title: "Nowhere to dock comet", body: "No pane is focused in the tab shown.", level: "info", timeout: 4000 });
-      return;
-    }
+    if (!beside) { this.cometDockNowhere(f, cx); return; }
     const { kept, live } = this.cometPanes(), tab = live.get(beside)?.tab ?? f.tab ?? null;
     const there = Object.values(kept).find(e => live.get(e.pane)?.tab === tab);
     if (there) { run("pane.focus", { pane: there.pane }); return; }
-    // (The space the new pane sits in: the tab's, else the one focused; comet's
-    // part PS: a docked pane shows its own space. Its props name it, so it shows
-    // it before its record comes, as comet's own dock does: nav.js dock().)
-    const before = new Set(live.keys()), token = dockToken();
-    const space = (tab ? (spaces() ?? []).find(s => (s.tabs ?? []).some(t => t.id === tab))?.id : null) ?? f.space ?? null;
-    const along = side === "up" || side === "down" ? "down" : "right";
-    try { run("pane.split", { direction: along, pane: beside, mod: MONITOR, props: { dock: token, ...(space ? { space } : {}) } }); }
+    this.cometSplit(beside, tab, side, new Set(live.keys()), cx);
+  }
+  // The split beside BESIDE (in TAB; BEFORE the panes Herdr had) on SIDE, the
+  // keyboard back to BESIDE, then the look for the new pane (cometDock()).
+  cometSplit(beside, tab, side, before, cx) {
+    const token = dockToken(), along = side === "up" || side === "down" ? "down" : "right";
+    try { run("pane.split", { direction: along, pane: beside, mod: MONITOR, props: { dock: token } }); }
     catch (e) {
       notify({ title: "Couldn't dock comet", body: errorWords(e), level: "error", timeout: 6000 });
       return;
     }
+    this.cometPend(token, { tab, beside, before });
     if (side === "left" || side === "up") {
       try { run("pane.swap", { target: beside }); }
       catch (e) { notify({ title: `Couldn't dock comet ${side === "left" ? "on the left" : "above"}`, body: errorWords(e), level: "error", timeout: 6000 }); }
@@ -2449,34 +2528,257 @@ export default class Ram extends View {
     // split is queued, its pane comes, and it's said.)
     try { run("pane.focus", { pane: beside }); }
     catch (e) { notify({ title: "Couldn't give the keyboard back to your terminal", body: errorWords(e), level: "error", timeout: 6000 }); }
-    this.cometDocking = { token, space, beside, tab, before, tries: 0 };
+    this.cometDocking = { token, beside, tab, before, tries: 0 };
     cx.timer.after(COMET_DOCK_STEP, cx => this.cometDocked(cx));
   }
+  // Docking with no pane focused (F: focused(), null or a layout block's):
+  // a new tab of comet in the space shown (F's, else the active one, else
+  // the first), else a new space first (cometDock()).
+  cometDockNowhere(f, cx) {
+    const before = new Set(panes().map(p => p.pane)), P = this.cometDockPlace(f), sp = P.space ?? null;
+    // ((Comet's part DOCK-2C2, the review of DOCK-2C's finding 7) The space
+    // shown has a comet pane already: it gets the keyboard, as a tab's does
+    // (cometDock()); no second comet tab at each press.)
+    if (P.kind === "there") {
+      try { run("pane.focus", { pane: P.there.pane }); }
+      catch (e) { notify({ title: "Couldn't give the keyboard to the docked comet", body: errorWords(e), level: "error", timeout: 6000 }); }
+      return;
+    }
+    try {
+      if (sp) {
+        // ((Comet's part CAP-2Cd, REV-CAP-2Cb's Low 2) With the tab ids
+        // Herdr lists now (cometTabs()): the new tab's pane is in a tab not
+        // among them. With another dock in flight, any comet pane not listed
+        // before was taken for this one's.)
+        const token = dockToken(), tabs = cometTabs();
+        run("tab.new", { space: sp.id, mod: MONITOR, props: { dock: token } });
+        this.cometPend(token, { before, tabs });
+        this.cometDocking = { token, beside: null, tab: null, tabs: new Set(tabs), before, tries: 0 };
+      } else {
+        run("space.new", {});
+        this.cometDocking = { fresh: true, before, tries: 0 };
+      }
+    } catch (e) {
+      notify({ title: "Couldn't dock comet", body: errorWords(e), level: "error", timeout: 6000 });
+      return;
+    }
+    cx.timer.after(COMET_DOCK_STEP, cx => this.cometDocked(cx));
+  }
+  // (Comet's part DOCK-2C2) Where Dock goes now (F: focused()), as
+  // cometDock() and cometDockNowhere() choose it: { kind: "beside" } beside
+  // the focused pane; { kind: "there", there } the comet pane already in its
+  // tab or, with no pane focused, in the space shown (SPACE), which gets the
+  // keyboard; { kind: "tab", space } a new tab in that space; { kind:
+  // "space" } a new space.
+  //   (DOCK-2C3, the review of DOCK-2C2's issue 7) With no pane focused,
+  // the comet in the tab on screen first (F's tab, else the space's
+  // selected one), then any other of the space's: pane.focus shows the
+  // pane's tab.
+  cometDockPlace(f = focused()) {
+    const { kept, live } = this.cometPanes(), docked = Object.values(kept);
+    if (f?.pane) {
+      const tab = live.get(f.pane)?.tab ?? f.tab ?? null, there = docked.find(e => live.get(e.pane)?.tab === tab);
+      return there ? { kind: "there", there } : { kind: "beside" };
+    }
+    const list = spaces() ?? [], sp = list.find(s => s.id === f?.space) ?? list.find(s => s.active) ?? list[0] ?? null;
+    if (!sp) return { kind: "space" };
+    const tabs = new Set((sp.tabs ?? []).map(t => t.id)), onScreen = f?.tab && tabs.has(f.tab) ? f.tab : (sp.tabs ?? []).find(t => t.active)?.id ?? null;
+    const there = docked.find(e => onScreen && live.get(e.pane)?.tab === onScreen) ?? docked.find(e => tabs.has(live.get(e.pane)?.tab));
+    return there ? { kind: "there", there, space: sp } : { kind: "tab", space: sp };
+  }
+  // The Dock item's words (comet.js dockWords()): where it docks now, the
+  // space's name and what the comet there shows ((DOCK-2C3, the review of
+  // DOCK-2C2's issue 8) Init by its name; a space Herdr closed by comet-core's
+  // last name for it, said closed, else "a closed space": never its raw id).
+  cometDockWords() {
+    const P = this.cometDockPlace(), named = id => {
+      if (id === COMET_INIT) return COMET_INIT_NAME;
+      const h = spaces().find(s => s.id === id), gone = h ? null : openSpaces(shared(COMET_OPEN)).find(s => s.id === id && s.name !== s.id)?.name;
+      return h ? h.name || h.id : gone ? `${gone} (closed)` : "a closed space";
+    };
+    const shows = P.there ? paneShows(P.there) : null;
+    // ((Comet's part CAP-2C) A dock that isn't to the comet there moves it:
+    // where the comet panes it would close are.) ((CAP-2Cb) As cometCap()
+    // leaves them: one alone in its space's only tab stays, showing nothing
+    // (EMPTIES); one of those that shows nothing already isn't named.)
+    // ((CAP-2Cc, REV-CAP-2C's issues 5 and 6) As cometCap() will do it
+    // (cometCapPlan()): of two alone together in a space's only tab one
+    // closes and one is emptied; with a cap over 1, the panes it keeps
+    // aren't named.)
+    const { shut, empty: empties } = P.kind === "there" ? { shut: [], empty: [] } : this.cometCapPlan(null);
+    return { kind: P.kind, name: P.space ? P.space.name || P.space.id : null, shows: shows ? named(shows) : null,
+      ...(shut.length ? { moves: shut.map(p => this.cometPlace(p)).join(", ") } : {}),
+      ...(empties.length ? { empties: empties.map(p => this.cometPlace(p)).join(", ") } : {}) };
+  }
+  // (Comet's part CAP-2C) Where pane P (one of panes()) is, by Herdr's
+  // names: "space › tab".
+  cometPlace(p) {
+    const s = spaces().find(x => (x.tabs ?? []).some(t => t.id === p?.tab)), t = s?.tabs?.find(x => x.id === p?.tab);
+    return s && t ? `${s.name || s.id} \u203a ${t.name ?? t.index ?? t.id}` : "another tab";
+  }
+  // (Comet's part CAP-2C) Pane KEEP just recorded (cometDocked()): the
+  // comet panes Herdr has over COMET_PANE_CAP close (KEEP kept), each by its
+  // id (pane.close { pane }: a comet pane, never anything else), its record
+  // dropped; one alone in its space's only tab can't close (Herdr would
+  // close the space with it): it stays, showing nothing (its point
+  // dropped; (CAP-2Cb) one of those that shows nothing already is left as
+  // it is). One note on the hint bar says what changed. ((CAP-2Cb, the
+  // lead's call 2) comet-core is never asked here: the closed or emptied
+  // pane's own copy lets its space go, comet's one place for it, as after
+  // comet's own dock.)
+  // ((Comet's part CAP-2Cc, REV-CAP-2C's issues 5 and 6) What cometCap()
+  // does to the comet panes Herdr has (LIVE: panes() by id, ALL: the
+  // records), worked out without doing it, for cometCap() and Dock's words
+  // alike: KEEP kept (none: a dock not made yet), the first COMET_PANE_CAP
+  // - 1 others kept; each of the rest SHUT closes, or, alone in its
+  // space's only tab once the ones before it are gone, is EMPTYed when it
+  // shows a space (one showing nothing is left as it is).) ((Comet's part
+  // CAP-2Cg) A pane either mod is closing already (cometClosingNow()) is
+  // gone: never closed again, never named, and not counted beside a pane
+  // when it asks whether that one is alone, as comet's capPlan has it.)
+  // ((Comet's part CAP-2Ci, the lead's call 1) A pane that came back (its
+  // record's `back`, comet.js cameBack()) is left alone, as comet's capPlan
+  // leaves it: never closed, emptied or named, until he acts on it.)
+  cometCapPlan(keep = null, live = new Map(panes().map(p => [p.pane, p])), all = dockedPanes(shared(COMET_PANES))) {
+    const shows = pane => Object.values(all).some(e => e.pane === pane && paneShows(e)), going = this.cometClosingNow(live), shut = [], empty = [];
+    const back = new Set(Object.values(all).filter(cameBack).map(e => e.pane));
+    for (const p of [...live.values()].filter(p => p.mod === MONITOR && p.pane !== keep && !going.has(p.pane) && !back.has(p.pane)).slice(Math.max(0, COMET_PANE_CAP - 1))) {
+      if (!this.cometAlone(p, live, going)) { going.add(p.pane); shut.push(p); }
+      else if (shows(p.pane)) empty.push(p);
+    }
+    return { shut, empty };
+  }
+  cometCap(keep, cx) {
+    const live = new Map(panes().map(p => [p.pane, p])), all = dockedPanes(shared(COMET_PANES)), next = { ...all }, plan = this.cometCapPlan(keep, live, all);
+    if (!plan.shut.length && !plan.empty.length) return;
+    // (Every record naming the pane: an older one may name it too.)
+    const tokensOf = pane => Object.keys(next).filter(t => next[t]?.pane === pane), gone = [], stayed = [];
+    for (const p of plan.empty) { for (const t of tokensOf(p.pane)) { const { point: _, ...rest } = next[t]; next[t] = rest; } stayed.push(p); }
+    for (const p of plan.shut) {
+      try { run("pane.close", { pane: p.pane }); gone.push(p); for (const t of tokensOf(p.pane)) delete next[t]; }
+      catch (e) { notify({ title: "Couldn't close the other comet pane", body: errorWords(e), level: "error", timeout: 6000 }); }
+    }
+    // ((Comet's part CAP-2Cf) The closed ones in comet.closing, for comet's
+    // watch (comet.js COMET_CLOSING).)
+    this.cometClosing(gone.map(p => p.pane));
+    // ((Comet's part CAP-2Cc, REV-CAP-2C's issue 4) The spaces the closed
+    // and emptied ones showed, in comet.letgo (comet.js COMET_LETGO).)
+    const left = [...gone, ...stayed].map(p => [p.pane, Object.values(all).filter(e => e.pane === p.pane).map(e => paneShows(e)).find(Boolean)]).filter(([, space]) => space);
+    if (left.length) {
+      const v = shared(COMET_LETGO), was = v && typeof v === "object" && !Array.isArray(v) ? v : {};
+      setShared(COMET_LETGO, { ...was, ...Object.fromEntries(left.map(([pane, space]) => [pane, { space, at: Date.now() }])) });
+    }
+    if (!gone.length && !stayed.length) return;
+    setShared(COMET_PANES, next);
+    const one = "comet keeps one pane for now", at = list => list.map(p => this.cometPlace(p)).join(", ");
+    this.usageNote(gone.length && !stayed.length ? `The comet pane in ${at(gone)} closed: ${one}`
+      : !gone.length ? `The comet pane in ${at(stayed)} stays, showing nothing: it's alone in its space, and closing it would close the space (${one})`
+      : `The comet pane in ${at(gone)} closed; the one in ${at(stayed)} stays, showing nothing (alone in its space): ${one}`, "info", cx);
+  }
+  // ((Comet's part CAP-2Cf) Panes IDS, whose close RAM just asked, in shared
+  // comet.closing { PANE: at } (comet.js COMET_CLOSING), so comet's watch
+  // counts them as closing while Herdr still lists them; the entries past
+  // COMET_CLOSING_MS or whose pane Herdr no longer lists dropped.)
+  cometClosing(ids) {
+    if (!ids.length) return;
+    const now = Date.now(), v = shared(COMET_CLOSING), was = v && typeof v === "object" && !Array.isArray(v) ? v : {}, listed = new Set(panes().map(p => p.pane));
+    const kept = Object.entries(was).filter(([pane, at]) => listed.has(pane) && Math.abs(now - Number(at)) < COMET_CLOSING_MS);
+    setShared(COMET_CLOSING, { ...Object.fromEntries(kept), ...Object.fromEntries(ids.map(id => [id, now])) });
+  }
+  // ((Comet's part CAP-2Cg; REV-CAP-2Ce, the lead's call: RAM reads
+  // comet.closing too) The comet panes either mod asked Herdr to close
+  // (comet.closing's entries under COMET_CLOSING_MS old, either way) that
+  // Herdr still lists (LIVE: panes() by id): gone already for RAM's cap
+  // (cometCapPlan()), Dock's words and Close every comet. Herdr lists a
+  // closing pane until it publishes its model again, and a second
+  // pane.close of a pane it has removed shows its red toast "pane.close
+  // failed: no pane …" (v0.1.21 window.rs run() → command_error, its
+  // "pane.close"), so RAM never asks one twice. Read only (the writers drop
+  // the stale entries: cometClosing(), comet's).
+  cometClosingNow(live) {
+    const v = shared(COMET_CLOSING), now = Date.now();
+    if (!v || typeof v !== "object" || Array.isArray(v)) return new Set();
+    return new Set(Object.entries(v).filter(([pane, at]) => live.has(pane) && Math.abs(now - Number(at)) < COMET_CLOSING_MS).map(([pane]) => pane));
+  }
   // A look for the pane a dock asked Herdr for (cometDock()), every
-  // COMET_DOCK_STEP ms up to COMET_DOCK_TRIES times: once it's there, it's
-  // kept in comet.panes { TOKEN: { pane, space, beside } }, SPACE the one it
-  // sits in (the entries whose pane Herdr no longer has dropped); not there in
-  // 2 s, nothing is kept, and a note says so. (The keyboard went back with the
-  // split.)
+  // COMET_DOCK_STEP ms up to ((comet's part CAP-2Cc) COMET_DOCK_PANE_TRIES
+  // times, 10 s: a late one is the dock's): once it's there, it's
+  // kept in comet.panes { TOKEN: { pane, beside } } (the entries whose pane
+  // Herdr no longer has dropped): no space and no point, so it shows
+  // nothing until a space is picked in it; not there in 10 s, nothing is
+  // kept or closed, and a note says the dock didn't happen. (The keyboard
+  // went back with the split.) A new space (cometDockNowhere()): its
+  // terminal looked for COMET_DOCK_TRIES times (2 s), then comet split
+  // right of it.
   cometDocked(cx) {
     const d = this.cometDocking;
     if (!d || this.cometClosed) return;
-    const made = panes().find(p => p.mod === MONITOR && !d.before.has(p.pane) && (!d.tab || p.tab === d.tab));
-    if (!made && ++d.tries < COMET_DOCK_TRIES) { cx.timer.after(COMET_DOCK_STEP, cx => this.cometDocked(cx)); return; }
+    if (d.fresh) {
+      const term = panes().find(p => p.terminal && !d.before.has(p.pane));
+      if (!term && ++d.tries < COMET_DOCK_TRIES) { cx.timer.after(COMET_DOCK_STEP, cx => this.cometDocked(cx)); return; }
+      this.cometDocking = null;
+      if (!term) {
+        notify({ title: "Couldn't dock comet", body: "The new space didn't come in 2 s (Herdr says why when it can't make one).", level: "error", timeout: 6000 });
+        return;
+      }
+      this.cometSplit(term.pane, term.tab, "right", new Set(panes().map(p => p.pane)), cx);
+      return;
+    }
+    // ((Comet's part CAP-2Cc, REV-CAP-2C's issue 2) Recorded by a comet
+    // copy meanwhile (its adoptPending, the cap and the note with it):
+    // nothing more here.)
+    if (dockedPanes(shared(COMET_PANES))[d.token]) { this.cometDocking = null; return; }
+    // ((Comet's part CAP-2Cd, REV-CAP-2Cb's Low 2) A new tab's pane: in a
+    // tab Herdr didn't list at the ask (D.tabs), as comet's claim of it.)
+    const made = panes().find(p => p.mod === MONITOR && !d.before.has(p.pane) && (d.tab ? p.tab === d.tab : !d.tabs?.has(p.tab)));
+    if (!made && ++d.tries < COMET_DOCK_PANE_TRIES) { cx.timer.after(COMET_DOCK_STEP, cx => this.cometDocked(cx)); return; }
     this.cometDocking = null;
     if (!made) {
-      notify({ title: "Couldn't dock comet", body: "Its pane didn't come in 2 s (Herdr says why when it can't split a pane).",
+      this.cometUnpend(d.token);
+      notify({ title: "Couldn't dock comet", body: `The dock didn't happen: its pane didn't come in ${COMET_DOCK_PANE_TRIES * COMET_DOCK_STEP / 1000} s (Herdr says why when it can't make a pane).`,
         level: "error", timeout: 6000 });
       return;
     }
-    setShared(COMET_PANES, { ...this.cometPanes().kept, [d.token]: { pane: made.pane, space: d.space, beside: d.beside } });
+    setShared(COMET_PANES, { ...this.cometPanes().kept, [d.token]: { pane: made.pane, beside: d.beside, at: Date.now() } });
+    this.cometUnpend(d.token);
+    // ((Comet's part CAP-2C) Recorded, and only then the comet panes over
+    // COMET_PANE_CAP close.) ((CAP-2Cb, rule 4) Stamped with the dock's time
+    // (`at`): comet's watch keeps the newest comet pane, closing older ones
+    // that came another way.)
+    this.cometCap(made.pane, cx);
+  }
+  // ((Comet's part CAP-2Cc, REV-CAP-2C's issue 2) The pending dock TOKEN
+  // (comet.js COMET_PENDING) written as its split or tab.new is asked
+  // (E: tab, beside, BEFORE the pane ids Herdr listed; (CAP-2Cd) a new
+  // tab's TABS, the tab ids Herdr listed), the others older than 10 s
+  // dropped; and dropped.)
+  cometPend(token, e) {
+    const now = Date.now(), v = shared(COMET_PENDING), all = v && typeof v === "object" && !Array.isArray(v) ? v : {};
+    const live = Object.fromEntries(Object.entries(all).filter(([, x]) => x && now - (Number(x.at) || 0) < COMET_DOCK_PANE_TRIES * COMET_DOCK_STEP));
+    setShared(COMET_PENDING, { ...live, [token]: { tab: e.tab ?? null, beside: e.beside ?? null, before: [...(e.before ?? [])], at: now, ...(Array.isArray(e.tabs) ? { tabs: [...e.tabs] } : {}) } });
+  }
+  cometUnpend(token) {
+    const v = shared(COMET_PENDING);
+    if (!v || typeof v !== "object" || Array.isArray(v) || !Object.prototype.hasOwnProperty.call(v, token)) return;
+    const next = { ...v };
+    delete next[token];
+    setShared(COMET_PENDING, next);
   }
   // Whether pane P (one of panes(), LIVE: them all by id) is alone in its
-  // space's only tab: closing it would close the space.
-  cometAlone(p, live) {
-    if (!p?.tab || [...live.values()].some(x => x !== p && x.tab === p.tab)) return false;
-    const s = spaces().find(x => (x.tabs ?? []).some(t => t.id === p.tab));
-    return Boolean(s) && (s.tabs ?? []).length === 1;
+  // space's only tab: closing it would close the space. ((Comet's part
+  // CAP-2Cb, the review's finding 4) GOING: panes cometCap just asked Herdr
+  // to close, which panes() still lists: gone already.) ((Comet's part
+  // CAP-2Cm, REV-CAP-2Ck's probe 49) A tab whose every pane Herdr lists is
+  // going is gone too: Herdr closes a tab with its only pane (v0.1.21
+  // window.rs pane.close → tab.close), so of two comet panes each alone in a
+  // tab of a two-tab space Close every comet closed both, and once Herdr took
+  // the first, the second's close was Herdr's "Close space?", as comet's
+  // nav.js lone() has it. A tab Herdr lists no pane in counts as there.)
+  cometAlone(p, live, going = null) {
+    const stays = x => x !== p && !going?.has(x.pane);
+    if (!p?.tab || [...live.values()].some(x => x.tab === p.tab && stays(x))) return false;
+    const s = spaces().find(x => (x.tabs ?? []).some(t => t.id === p.tab)), listed = t => [...live.values()].filter(x => x.tab === t.id);
+    return Boolean(s) && (s.tabs ?? []).filter(t => t.id === p.tab || !listed(t).length || listed(t).some(stays)).length === 1;
   }
   // The mark moved (ACTION mark: onto space ID; unmark: cleared, while ID
   // is the one marked; toggle: cleared when ID is marked, else onto it), one
@@ -2485,8 +2787,9 @@ export default class Ram extends View {
   // it (comet.js moveMark(): the old space closed unless the mark moves on
   // and it's watched all the time or a docked pane still shows it,
   // cometKeep(); the new one opened), comet.open written from its answers,
-  // then comet.mark. A clear closes the panes showing the space too
-  // (cometClosePanes()), as comet's Q does. What went wrong is said (a clear
+  // then comet.mark. A clear leaves the panes showing the space showing
+  // nothing (cometEmptyPanes()) and forgets what narrowed its views
+  // (comet.js calmPlaces(): comet's part TRACK-2Cb), as comet's Q does. What went wrong is said (a clear
   // comet-core refuses changes nothing; a move is made all the same).
   //   With TRACK ({ terminal, label }: a HEAP row's terminal in space ID):
   // track (the row let go on the icon) marks ID first unless it's marked,
@@ -2505,17 +2808,23 @@ export default class Ram extends View {
           if (action === "closeall") { await this.cometCloseAll(); cx.notify(); continue; }
           const was = trackOf(shared(COMET_TRACK));
           if (track && (action === "untrack" || (action === "toggle-track" && was?.terminal === track.terminal && was.space === id))) {
-            if (was?.terminal === track.terminal) setShared(COMET_TRACK, null);
+            // ((Comet's part FIX-2Cx2) And the track comet's layout kept for that space, as comet's chip's ✕ ends it: comet.js
+            // leftUntrack.) ((Comet's part FIX-2Cx3, item 1) Whatever terminal that kept track names.)
+            if (was?.terminal === track.terminal) { setShared(COMET_TRACK, null); leftUntrack(was.space); }
             cx.notify();
             continue;
           }
           const to = action === "mark" || track ? id : action === "toggle" && from !== id ? id : null;
           if ((action === "unmark" || action === "toggle") && to === null && from !== id) continue;
           let got = null;
-          try { got = await moveMark(from, to, this.cometKeep()); }
+          const keep = this.cometKeep();
+          try { got = await moveMark(from, to, keep); }
           catch (e) { got = { mark: undefined, spaces: null, gone: null, closeError: errorWords(e), openError: null }; }
           if (this.cometClosed) return;
-          const name = sid => spaces().find(s => s.id === sid)?.name ?? sid;
+          // ((Comet's part FIX-2Ca, item 1) Init by its name, as everywhere RAM shows it (its raw id "mac" before).)
+          // ((Comet's part FIX-2Ce, item 4) And a space Herdr no longer has as the icon names it (cometNamed: comet.open's
+          // name, else "a closed space"), never its raw id.)
+          const name = sid => this.cometNamed(sid);
           if (got.spaces) {
             if (openKey(got.spaces) !== openKey(openSpaces(shared(COMET_OPEN)))) setShared(COMET_OPEN, { at: Date.now(), spaces: got.spaces });
           } else if (got.gone) {
@@ -2523,9 +2832,30 @@ export default class Ram extends View {
             if (list.some(s => s.id === got.gone)) setShared(COMET_OPEN, { at: Date.now(), spaces: list.filter(s => s.id !== got.gone) });
           }
           if (got.mark !== undefined) setShared(COMET_MARK, got.mark);
-          if (track) setShared(COMET_TRACK, { space: id, terminal: track.terminal, label: track.label || track.terminal, at: Date.now() });
+          // ((Comet's part FIX-2Cx, item 3; REV-FIX-2Cr's issue 2; the lead's call) The tracked terminal's row let go again on its
+          // space: comet.track kept, stamp and all (`at`), with `again` the drop's time, as comet keeps its own re-drop on a pane
+          // (comet's heapUp, part FIX-2Cr's item 4). A new `at` no longer matched the track comet's layout kept through ← RAM, so
+          // a pane's end forgot it and the layout back had no tracking chip.)
+          if (track) setShared(COMET_TRACK, was?.terminal === track.terminal && was.space === id ? { ...was, label: track.label || track.terminal, again: Date.now() } : { space: id, terminal: track.terminal, label: track.label || track.terminal, at: Date.now() });
           else if (was && got.mark !== undefined && got.mark?.space !== was.space) setShared(COMET_TRACK, null);
-          if (got.mark === null && from) this.cometClosePanes(from);
+          // ((Comet's part FIX-2Cx5, item 2) The cleared space's place made, stamped, when comet wrote none (comet.js calmPlaces'
+          // MAKE): comet's living layout tells the Clear by the stamp when it never drew it.)
+          if (got.mark === null && from) { this.cometEmptyPanes(from); calmPlaces([from], true); }
+          // ((Comet's part FIX-2Cx3, item 4) And every track comet's layout kept for the spaces it followed the mark away from
+          // (comet.js leftCleared), as comet's own close of its layout drops them: a Clear comet's living layout never drew went
+          // unseen, and the kept track came back with RAM's next mark.)
+          if (got.mark === null && from) leftCleared();
+          // ((Comet's part TRACK-2Cc) The mark off Init and Init closed in
+          // comet-core (cleared, or moved on while no docked pane shows Init
+          // and it isn't watched all the time): the terminals Init records
+          // stop too (comet.js initForget), so it opens again recording none.)
+          // ((Comet's part TRACK-2Cf; the lead's call on TRACK-2Cc's choice 1)
+          // Never for an Init watched all the time, the Clear too: his setting
+          // wins, comet-core goes on recording it (initAlways()).)
+          if (from === COMET_INIT && got.mark !== undefined && got.mark?.space !== COMET_INIT && !got.closeError && (!to || !keep.has(COMET_INIT)) && !this.initAlways()) {
+            await initForget();
+            if (this.cometClosed) return;
+          }
           if (got.closeError) notify({ title: to ? `Comet couldn't close ${name(from)}` : `Couldn't clear comet's mark on ${name(from)}`,
             body: got.closeError, level: "error" });
           if (got.openError) notify({ title: `Comet couldn't open ${name(to)} (marked: comet shows why)`, body: got.openError, level: "error" });
@@ -2536,61 +2866,87 @@ export default class Ram extends View {
   }
   // The spaces a move of the mark leaves open (moveMark()'s ALWAYS): those
   // watched all the time, and those a docked pane comet.panes records still
-  // shows (comet.js paneShows(): since comet's part PS each pane shows its
-  // own space; closed under it, its pane would open it again 1.5 s later,
-  // its record forgotten), as comet's own @ keeps them (nav.js markSpace()).
+  // shows (comet.js paneShows(): the space picked in it; closed under it, its
+  // pane would open it again 1.5 s later), as comet's own @ keeps them
+  // (nav.js markSpace()).
+  // ((Comet's part TRACK-2Cf) Whether comet's Init is watched all the time
+  // (comet's pin, "…" › Watched all the time on Init; Settings › Monitor has
+  // no Init row: as comet-core last said, cometAlways): RAM's closes
+  // then leave the terminals it records recording, as comet's own do (nav.js
+  // macAlways), and their tips say so (comet.js cometItems()).)
+  initAlways() { return Boolean(this.cometAlways?.has?.(COMET_INIT)); }
   cometKeep() {
-    const { kept, live } = this.cometPanes(), list = spaces() ?? [], keep = new Set(this.cometAlways ?? []);
-    for (const e of Object.values(kept)) { const s = paneShows(e, live, list); if (s) keep.add(s); }
+    const { kept } = this.cometPanes(), keep = new Set(this.cometAlways ?? []);
+    for (const e of Object.values(kept)) { const s = paneShows(e); if (s) keep.add(s); }
     return keep;
   }
-  // The panes showing space ID closed (the mark cleared from it): each comet
-  // pane comet.panes records that Herdr still has and that shows ID
-  // (paneShows(): comet's @ point, else the space it sits in), by its id
-  // (never a bare pane.close: that one closes the focused pane), its entry
-  // dropped; the panes showing other spaces stay, their entries as they are
-  // (comet's part PS: its layout's Q closes only the marked space's panes).
-  // One alone in its space's only tab stays (closing it would close the
-  // space, and Herdr would ask: comet's contract, ~20:00), its entry kept,
-  // closed, so it shows nothing more and can still find itself, as comet's
-  // Q leaves it (nav.js closePanes()).
-  cometClosePanes(id) {
-    const { kept, live, dropped } = this.cometPanes(), list = spaces() ?? [], left = {};
+  // The panes showing space ID left showing nothing (the mark cleared from
+  // it): each comet pane comet.panes records that Herdr still has and that
+  // shows ID (paneShows(): the space picked in it) keeps its entry, its point
+  // dropped; none is closed (comet's part DOCK-2C: a docked pane closes only
+  // by its own x; the owner: "Closing tabs should not just remove the docked
+  // comet from a herdr tab"), as comet's layout's Q leaves them (nav.js
+  // emptyPanes()); the panes showing other spaces as they are.
+  cometEmptyPanes(id) {
+    const { kept, dropped } = this.cometPanes(), left = {};
     let changed = dropped;
     for (const [token, e] of Object.entries(kept)) {
-      if (paneShows(e, live, list) !== id) left[token] = e;
-      else if (this.cometAlone(live.get(e.pane), live)) { left[token] = { ...e, closed: true }; changed = true; }
-      // (One Herdr refuses doesn't keep the others open.)
-      else { changed = true; try { run("pane.close", { pane: e.pane }); } catch (_) { /* it stays, its entry gone: it shows the mark (none) */ } }
+      if (paneShows(e) === id) { left[token] = unpointed(e); changed = true; }
+      else left[token] = e;
     }
     if (changed) setShared(COMET_PANES, left);
   }
   // Close every comet (the icon menu's last item; the owner: "Will come in
   // handy when CPU or mem goes too high"), one of the mark's moves
-  // (cometMark()): every comet pane Herdr has closed by its id, as comet's
-  // own Q closes one (one alone in its space's only tab stays, its record
-  // kept closed, so it shows nothing: cometClosePanes()'s rule; a pane no
-  // record names can't be told so and stays only then), the mark and
-  // comet.track cleared, then comet-core close for each space it records
+  // (cometMark()): every comet pane Herdr has closed by its id, showing a
+  // space or not, as comet's own x closes one (one alone in its space's only
+  // tab stays, its record kept with its point dropped, so it shows nothing; a
+  // pane no record names shows nothing already and stays only then), the mark and
+  // comet.track cleared, ((comet's part TRACK-2Cb) what narrows every space's
+  // comet view forgotten (calmPlaces()),) then comet-core close for each space it records
+  // ((comet's part TRACK-2Cc) and Init's terminals stopped after: initForget())
   // but those watched all the time (cometAllSpaces()), as RAM's Clear closes
   // one (moveMark(): no_space, no_engine, bad_args and no comet-core at all are closes),
   // comet.open written from the answers. What went wrong is said as the
   // Clear says it (a note, comet-core's words), once for them all.
+  // ((Comet's part CAP-2Cc, as cometCap() since CAP-2Cb) The panes it just
+  // closed count as gone when it asks whether one is alone (GOING): of two
+  // comet panes alone together in a space's only tab, one closes and the
+  // other stays, showing nothing; closing both closed the space, Herdr
+  // asking "Close space?".) ((Comet's part CAP-2Cg) A pane either mod is
+  // closing already (cometClosingNow(): an earlier Close every comet, RAM's
+  // cap, comet's own close or move) isn't closed again (a second close of a
+  // pane Herdr removed shows its red toast); its record goes, and it counts
+  // as gone when it asks whether one is alone.) ((Comet's part CAP-2Ch,
+  // REV-CAP-2Cg's Low 1) Nor one this loop just closed: two records can name
+  // one pane (comet's dock and RAM's Dock landing in one tab at once), and
+  // a close for each record was a second close of it, Herdr's red toast.)
   async cometCloseAll() {
-    const { kept, live } = this.cometPanes(), ids = this.cometAllSpaces(), left = {}, named = new Set();
+    const { kept, live } = this.cometPanes(), ids = this.cometAllSpaces(), left = {}, named = new Set(), going = this.cometClosingNow(live), already = new Set(going);
     for (const [token, e] of Object.entries(kept)) {
       named.add(e.pane);
-      if (this.cometAlone(live.get(e.pane), live)) left[token] = { ...e, closed: true };
+      if (going.has(e.pane)) continue;
+      if (this.cometAlone(live.get(e.pane), live, going)) left[token] = unpointed(e);
       // (One Herdr refuses doesn't keep the others open.)
-      else try { run("pane.close", { pane: e.pane }); } catch (_) { /* it stays, its entry gone */ }
+      else try { run("pane.close", { pane: e.pane }); going.add(e.pane); } catch (_) { /* it stays, its entry gone */ }
     }
-    for (const p of live.values()) if (p.mod === MONITOR && !named.has(p.pane) && !this.cometAlone(p, live)) {
-      try { run("pane.close", { pane: p.pane }); } catch (_) { /* it stays */ }
+    for (const p of live.values()) if (p.mod === MONITOR && !named.has(p.pane) && !going.has(p.pane) && !this.cometAlone(p, live, going)) {
+      try { run("pane.close", { pane: p.pane }); going.add(p.pane); } catch (_) { /* it stays */ }
     }
+    // ((Comet's part CAP-2Cf) Each closed one in comet.closing, for comet's
+    // watch.)
+    this.cometClosing([...going].filter(p => !already.has(p)));
     if (JSON.stringify(left) !== JSON.stringify(shared(COMET_PANES) ?? {})) setShared(COMET_PANES, left);
     if (shared(COMET_MARK) != null) setShared(COMET_MARK, null);
     if (shared(COMET_TRACK) != null) setShared(COMET_TRACK, null);
+    // ((Comet's part TRACK-2Cb) And what narrows each space's comet view
+    // (comet.js calmPlaces(): the pick, the search, the kind chips), every
+    // space Herdr lists, comet's Init and those comet-core records.)
+    calmPlaces([...(spaces() ?? []).map(s => s?.id), COMET_INIT, ...ids]);
+    // ((Comet's part FIX-2Cx3, item 4) And every track comet's layout kept (comet.js leftCleared), as the Clear drops them.)
+    leftCleared();
     const failed = [];
+    let missing = false;
     for (const id of ids) {
       let got = null;
       try { got = await cometCore(["close", "--space", id]); } catch (e) { got = { error: errorWords(e) }; }
@@ -2599,11 +2955,19 @@ export default class Ram extends View {
       else if (got?.code === "no_space") {
         const list = openSpaces(shared(COMET_OPEN));
         if (list.some(s => s.id === id)) setShared(COMET_OPEN, { at: Date.now(), spaces: list.filter(s => s.id !== id) });
-      } else if (got?.missing) break;
+      } else if (got?.missing) { missing = true; break; }
       else if (got?.code !== "no_engine" && got?.code !== "bad_args") failed.push([id, coreWords(got) ?? "comet-core said no more"]);
     }
+    // ((Comet's part TRACK-2Cc) And the terminals comet's Init records
+    // (comet.js initForget): every comet view closed, Init's too, so Init
+    // opens again recording none. Not asked with no comet-core at all.)
+    // ((Comet's part TRACK-2Cf) Nor when Init is watched all the time: it
+    // stays, as the spaces watched all the time do (initAlways()).)
+    if (!missing && !this.initAlways()) { await initForget(); if (this.cometClosed) return; }
     if (!failed.length) return;
-    const name = sid => spaces().find(s => s.id === sid)?.name ?? sid;
+    // ((Comet's part FIX-2Ca, item 1) Init by its name.) ((Comet's part FIX-2Ce, item 4) A space Herdr no longer has as the
+    // icon names it (cometNamed), never its raw id.)
+    const name = sid => this.cometNamed(sid);
     notify({ title: `Comet couldn't stop recording ${failed.map(([id]) => name(id)).join(", ")}`,
       body: [...new Set(failed.map(([, why]) => why))].join(" \u00b7 "), level: "error" });
   }

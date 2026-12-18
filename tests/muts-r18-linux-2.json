@@ -1,0 +1,50 @@
+[
+ [
+  "lr2-0 a comment only (must survive)",
+  "mods/prefix/main.js",
+  "// 12 2026: the usage window's j and RAM's settings' l did nothing). close()\n",
+  "// 12 2026: the usage window's j and RAM's settings' l did nothing). close() (a comment)\n"
+ ],
+ [
+  "lr2-1 the bar's close tells RAM's dialogs nothing",
+  "mods/prefix/main.js",
+  "    if (!left || !left.length || left[left.length - 1] === \"ram\") setShared(RAM_KB, { at: Date.now(), n: `bar${++barCloses}` });\n",
+  ""
+ ],
+ [
+  "lr2-2 the bar tells them only over comet's monitor",
+  "mods/prefix/main.js",
+  "    if (!left || !left.length || left[left.length - 1] === \"ram\") setShared(RAM_KB, { at: Date.now(), n: `bar${++barCloses}` });\n",
+  "    if (monitor && (!left || !left.length || left[left.length - 1] === \"ram\")) setShared(RAM_KB, { at: Date.now(), n: `bar${++barCloses}` });\n"
+ ],
+ [
+  "lr2-3 the bar's count never moves (two closes one stamp)",
+  "mods/prefix/main.js",
+  "    if (!left || !left.length || left[left.length - 1] === \"ram\") setShared(RAM_KB, { at: Date.now(), n: `bar${++barCloses}` });\n",
+  "    if (!left || !left.length || left[left.length - 1] === \"ram\") setShared(RAM_KB, { at: Date.now(), n: `bar${barCloses}` });\n"
+ ],
+ [
+  "lr2-4 every dialog open takes the keys back (no newest rule)",
+  "mods/ram/main.js",
+  "    if ([...openDialogs].some(o => o !== this && o.openedAt > this.openedAt)) return;\n",
+  ""
+ ],
+ [
+  "lr2-5 the oldest dialog takes them",
+  "mods/ram/main.js",
+  "    if ([...openDialogs].some(o => o !== this && o.openedAt > this.openedAt)) return;\n",
+  "    if ([...openDialogs].some(o => o !== this && o.openedAt < this.openedAt)) return;\n"
+ ],
+ [
+  "lr2-6 a closed dialog stays counted",
+  "mods/ram/main.js",
+  "    openDialogs.delete(this);\n",
+  ""
+ ],
+ [
+  "lr2-7 no dialog counted (never added)",
+  "mods/ram/main.js",
+  "    openDialogs.add(this);\n",
+  ""
+ ]
+]

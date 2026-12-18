@@ -1,0 +1,200 @@
+[
+ [
+  "0 comment only (must survive) (re-aimed by ALERT-2C)",
+  "mods/ram/comet.js",
+  "// The same list as one string: whether what comet-core said changed it.",
+  "// The same list as one string: whether comet-core's answer changed it."
+ ],
+ [
+  "1 moveMark: an old space watched all the time closed on a move",
+  "mods/ram/comet.js",
+  "  if (from && (!to || !always?.has(from))) {",
+  "  if (from) {"
+ ],
+ [
+  "2 moveMark: clearing keeps one watched all the time open",
+  "mods/ram/comet.js",
+  "  if (from && (!to || !always?.has(from))) {",
+  "  if (from && !always?.has(from)) {"
+ ],
+ [
+  "3 moveMark: no_space isn't a close",
+  "mods/ram/comet.js",
+  "    else if (got?.code === \"no_space\") gone = from;",
+  "    else if (false) gone = from;"
+ ],
+ [
+  "4 moveMark: an open refused leaves no mark",
+  "mods/ram/comet.js",
+  "  return { mark: { space: to, at: Date.now() }, spaces, gone, closeError, openError: coreWords(got) };",
+  "  return { mark: null, spaces, gone, closeError, openError: coreWords(got) };"
+ ],
+ [
+  "5 moveMark: the same space asked again",
+  "mods/ram/comet.js",
+  "  if (from === to) return none;",
+  ""
+ ],
+ [
+  "6 markOf: an empty space is a mark",
+  "mods/ram/comet.js",
+  "  return v && typeof v === \"object\" && typeof v.space === \"string\" && v.space ? { space: v.space, at: Number(v.at) || 0 } : null;",
+  "  return v && typeof v === \"object\" && typeof v.space === \"string\" ? { space: v.space, at: Number(v.at) || 0 } : null;"
+ ],
+ [
+  "10 the menu: Clear can be picked without a mark",
+  "mods/ram/comet.js",
+  "label: \"Clear the mark\", key: \"\", keys: [], off: !m,",
+  "label: \"Clear the mark\", key: \"\", keys: [], off: false,"
+ ],
+ [
+  "11 cometShows: always ignored",
+  "mods/ram/main.js",
+  "  cometShows() { return Boolean(markOf(shared(COMET_MARK))) || (this.cometAlways?.size ?? 0) > 0; }",
+  "  cometShows() { return Boolean(markOf(shared(COMET_MARK))); }"
+ ],
+ [
+  "12 cometState: always ignored",
+  "mods/ram/main.js",
+  "    const idle = !mark && !always.size && !this.cometOpenPanes();",
+  "    const idle = !mark && !this.cometOpenPanes();"
+ ],
+ [
+  "15 the job: always only while the icon shows",
+  "mods/ram/main.js",
+  "    if (!this.cometAlwaysBusy && (this.cometAlwaysAt === undefined || alwaysStamp() !== this.cometAlwaysSeen || this.cometAlwaysRetry)) this.askAlways(cx);",
+  "    if (!this.cometAlwaysBusy && this.cometShows() && (this.cometAlwaysAt === undefined || alwaysStamp() !== this.cometAlwaysSeen || this.cometAlwaysRetry)) this.askAlways(cx);"
+ ],
+ [
+  "16 the job: open while the icon is hidden",
+  "mods/ram/main.js",
+  "    if (this.cometShows() && !this.cometBusy) {",
+  "    if (!this.cometBusy) {"
+ ],
+ [
+  "17 the job: asks with the window behind",
+  "mods/ram/main.js",
+  "  cometJob(cx) {\n    if (!window()?.active) {",
+  "  cometJob(cx) {\n    if (false) {"
+ ],
+ [
+  "18 always asked at every tick (comet.always.at not looked at)",
+  "mods/ram/main.js",
+  "    if (!this.cometAlwaysBusy && (this.cometAlwaysAt === undefined || alwaysStamp() !== this.cometAlwaysSeen || this.cometAlwaysRetry)) this.askAlways(cx);",
+  "    if (!this.cometAlwaysBusy) this.askAlways(cx);"
+ ],
+ [
+  "19 a click writes comet.show",
+  "mods/ram/main.js",
+  "    setShared(COMET_BACK, \"ram\");\n    run(\"layout.switch\", { name: MONITOR });",
+  "    setShared(COMET_BACK, \"ram\"); setShared(\"comet.\" + \"show\", { at: Date.now(), space: markOf(shared(COMET_MARK))?.space });\n    run(\"layout.switch\", { name: MONITOR });"
+ ],
+ [
+  "20 a clear leaves the panes (re-aimed TRACK-2C: its line changed) (re-aimed FIX-2Cx5: its line changed)",
+  "mods/ram/main.js",
+  "          if (got.mark === null && from) { this.cometEmptyPanes(from); calmPlaces([from], true); }",
+  "          if (got.mark === null && from) { calmPlaces([from], true); }"
+ ],
+ [
+  "21 a bare pane.close",
+  "mods/ram/main.js",
+  "      else try { run(\"pane.close\", { pane: e.pane }); going.add(e.pane); } catch (_) { /* it stays, its entry gone */ }",
+  "      else try { run(\"pane.close\", {}); going.add(e.pane); } catch (_) { /* it stays, its entry gone */ }"
+ ],
+ [
+  "22 dock: props name the mark (R4f: the space it sits in)",
+  "mods/ram/main.js",
+  "    try { run(\"pane.split\", { direction: along, pane: beside, mod: MONITOR, props: { dock: token } }); }",
+  "    try { run(\"pane.split\", { direction: along, pane: beside, mod: MONITOR, props: { dock: token, space: markOf(shared(COMET_MARK))?.space } }); }"
+ ],
+ [
+  "24 toggle never clears",
+  "mods/ram/main.js",
+  "          const to = action === \"mark\" || track ? id : action === \"toggle\" && from !== id ? id : null;",
+  "          const to = action === \"mark\" || track || action === \"toggle\" ? id : null;"
+ ],
+ [
+  "25 unmark clears another space's mark",
+  "mods/ram/main.js",
+  "          if ((action === \"unmark\" || action === \"toggle\") && to === null && from !== id) continue;",
+  ""
+ ],
+ [
+  "26 two moves at once",
+  "mods/ram/main.js",
+  "    this.cometMoves.push({ action, id, track });\n    if (this.cometMoving) return;",
+  "    this.cometMoves.push({ action, id, track });"
+ ],
+ [
+  "27 a refusal not said",
+  "mods/ram/main.js",
+  "          if (got.openError) notify(",
+  "          if (false) notify("
+ ],
+ [
+  "28 moveMark: a refused close stops a move",
+  "mods/ram/comet.js",
+  "    else closeError = coreWords(got);",
+  "    else return { ...none, closeError: coreWords(got) };"
+ ],
+ [
+  "29 moveMark: a refused close clears all the same",
+  "mods/ram/comet.js",
+  "    else if (!to) return { ...none, closeError: coreWords(got) };",
+  ""
+ ],
+ [
+  "30 moveMark: no engine stops a clear",
+  "mods/ram/comet.js",
+  "    else if (got?.code === \"no_engine\" || got?.code === \"bad_args\" || got?.missing) gone = null;",
+  "    else if (got?.missing) gone = null;"
+ ],
+ [
+  "31 a refused close not said",
+  "mods/ram/main.js",
+  "          if (got.closeError) notify(",
+  "          if (false) notify("
+ ],
+ [
+  "32 ram-menu: never Stop watching",
+  "mods/ram-menu/main.js",
+  "  const marked = shared(COMET_MARK)?.space === id;",
+  "  const marked = false;"
+ ],
+ [
+  "33 ram-menu: the pick goes nowhere",
+  "mods/ram-menu/main.js",
+  "    if (it.comet) cometPick(it.comet, space);",
+  ""
+ ],
+ [
+  "34 STACK: no icon on the marked row",
+  "mods/ram/main.js",
+  ".when(marked, el => el.child(svg(COMET_ICON).id(`stack-comet-${sp.id}`)",
+  ".when(false, el => el.child(svg(COMET_ICON).id(`stack-comet-${sp.id}`)"
+ ],
+ [
+  "35 the main stick: no icon",
+  "mods/ram/all.js",
+  ".when(marked, el => el.child(svg(COMET_ICON).id(`all-comet-${s.id}`)",
+  ".when(false, el => el.child(svg(COMET_ICON).id(`all-comet-${s.id}`)"
+ ],
+ [
+  "36 the sticks: no icon",
+  "mods/ram/main.js",
+  ".when(markFits, el => el.child(svg(COMET_ICON).id(`head-comet-${s.id}`)",
+  ".when(false, el => el.child(svg(COMET_ICON).id(`head-comet-${s.id}`)"
+ ],
+ [
+  "37 STACK's right-click: Herdr's menu again",
+  "mods/ram/main.js",
+  "        .on_mouse_down(\"right\", (_e, cx) => this.spaceMenu(sp.id, cx))",
+  "        .on_mouse_down(\"right\", (_e, cx) => this.menu({ height: 260, props: { tab: \"space\", target: { id: sp.id } } }, cx))"
+ ],
+ [
+  "41 the hint: no always",
+  "mods/ram/main.js",
+  "    const all = st.always.length ? ` \\u00b7 Watched all the time: ${st.always.map(one).join(\", \")}` : \"\";",
+  "    const all = \"\";"
+ ]
+]

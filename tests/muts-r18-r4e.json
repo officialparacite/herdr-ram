@@ -1,0 +1,80 @@
+[
+ [
+  "r4e-0 a comment only (must survive)",
+  "mods/ram/comet.js",
+  "// nav.js paneShows()): the one picked in its @ list (R.point), else none:",
+  "// nav.js paneShows()): the one picked in its @ list (R.point), else no space:"
+ ],
+ [
+  "r4e-1 a move: the spaces panes show not kept",
+  "mods/ram/main.js",
+  "    for (const e of Object.values(kept)) { const s = paneShows(e); if (s) keep.add(s); }",
+  "    for (const e of Object.values(kept)) { const s = paneShows(e); if (s && false) keep.add(s); }"
+ ],
+ [
+  "r4e-2 a move: only the spaces watched all the time kept (as before) (re-aimed comet's TRACK-2Cc: its line changed)",
+  "mods/ram/main.js",
+  "          const keep = this.cometKeep();\n",
+  "          const keep = this.cometAlways ?? new Set();\n"
+ ],
+ [
+  "r4e-3 a clear closes every pane again",
+  "mods/ram/main.js",
+  "      if (paneShows(e) === id) { left[token] = unpointed(e); changed = true; }",
+  "      if (true) { left[token] = unpointed(e); changed = true; }"
+ ],
+ [
+  "r4e-4 a clear by the record's space, not what the pane shows",
+  "mods/ram/main.js",
+  "      if (paneShows(e) === id) { left[token] = unpointed(e); changed = true; }",
+  "      if (e.space === id) { left[token] = unpointed(e); changed = true; }"
+ ],
+ [
+  "r4e-5 a clear without its space",
+  "mods/ram/main.js",
+  "this.cometEmptyPanes(from);",
+  "this.cometEmptyPanes();"
+ ],
+ [
+  "r4e-6 what a pane shows: no point (re-aimed DOCK-2C2: the line changed, the same intent)",
+  "mods/ram/comet.js",
+  "  return r && typeof r === \"object\" && r.closed !== true && typeof r.point === \"string\" && r.point ? r.point : null;",
+  "  return r && typeof r === \"object\" && r.closed !== true && typeof r.point === \"string\" && r.point && false ? r.point : null;"
+ ],
+ [
+  "r4e-9 the record's fields dropped again (pane, space, beside only)",
+  "mods/ram/comet.js",
+  "    out[token] = { ...e, beside:",
+  "    out[token] = { pane: e.pane, beside:"
+ ],
+ [
+  "r4e-11 a clear: the lone pane's closed entry not written",
+  "mods/ram/main.js",
+  "      if (paneShows(e) === id) { left[token] = unpointed(e); changed = true; }",
+  "      if (paneShows(e) === id) { left[token] = unpointed(e); }"
+ ],
+ [
+  "r4e-12 the space's number whatever the room",
+  "mods/ram/main.js",
+  "        - textW(ADDR(i), 10.5 * U) - 6 * U >= TABS_LEAST;",
+  "        - textW(ADDR(i), 10.5 * U) - 6 * U >= -Infinity;"
+ ],
+ [
+  "r4e-13 CATALYST semibold again",
+  "mods/ram/main.js",
+  ".text_size(12.5 * U).font_bold().text_color(AMBER).child(CATALYST))",
+  ".text_size(12.5 * U).font_semibold().text_color(AMBER).child(CATALYST))"
+ ],
+ [
+  "r4e-14 the credits' Made by line back",
+  "mods/ram/credits.js",
+  "      .child(div().flex_none().text_size(SMALL).text_color(t.dim).child(COPYRIGHT))",
+  "      .child(div().flex_none().text_size(TEXT).text_color(t.dim).child(\"Made by\")).child(div().flex_none().text_size(SMALL).text_color(t.dim).child(COPYRIGHT))"
+ ],
+ [
+  "r4e-7 (restored, DOCK-2C2 finding 3) what a pane shows: closed ignored",
+  "mods/ram/comet.js",
+  "  return r && typeof r === \"object\" && r.closed !== true && typeof r.point === \"string\" && r.point ? r.point : null;",
+  "  return r && typeof r === \"object\" && typeof r.point === \"string\" && r.point ? r.point : null;"
+ ]
+]

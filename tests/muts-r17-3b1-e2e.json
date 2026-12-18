@@ -1,0 +1,68 @@
+[
+ [
+  "e2e 17 staged read as diff (no --source)",
+  "mods/ram/rift.js",
+  "return src.kind === \"todo\" || src.kind === \"staged\" ? [\"--source\", src.kind]",
+  "return src.kind === \"todo\" ? [\"--source\", src.kind]"
+ ],
+ [
+  "e2e 17 m in staged on a file partly staged reviews it (no unstage)",
+  "mods/ram/rift.js",
+  "const unstage = src === \"staged\" || (lines.every",
+  "const unstage = (lines.every"
+ ],
+ [
+  "e2e 17 lines in staged numbered as diff's (no --source)",
+  "mods/ram/rift.js",
+  "const srcArgs = src === \"todo\" || src === \"staged\" ? [\"--source\", src] : [];",
+  "const srcArgs = src === \"todo\" ? [\"--source\", src] : [];"
+ ],
+ [
+  "e2e 17 d in staged not refused",
+  "mods/ram/rift.js",
+  "    if (src === \"staged\") { this.say(\"That's reviewed: Rift never throws a review away (m takes the review back first)\", cx); return; }\n",
+  ""
+ ],
+ [
+  "e2e 17 staged after show in b's round",
+  "mods/ram/rift.js",
+  "export const SOURCES = [\"diff\", \"todo\", \"staged\", \"show\"];",
+  "export const SOURCES = [\"diff\", \"todo\", \"show\", \"staged\"];"
+ ],
+ [
+  "e2e 16 no ✓ on a reviewed line",
+  "mods/ram/rift.js",
+  "      .when(ok && changed(line), el2 => el2.child(this.okMark(r)));",
+  "      .when(false, el2 => el2.child(this.okMark(r)));"
+ ],
+ [
+  "e2e 18 U undoes (as u)",
+  "mods/ram/rift.js",
+  "  redo(cx) { this.undo(cx, true); }",
+  "  redo(cx) { this.undo(cx, false); }"
+ ],
+ [
+  "e2e 18 a change's redo applied backwards",
+  "mods/ram/rift.js",
+  "\"--patch\", part.undo, ...(redo ? [] : [\"--reverse\"])];",
+  "\"--patch\", part.undo, \"--reverse\"];"
+ ],
+ [
+  "e2e 18 the redo record keeps the undo's own file, not its answer",
+  "mods/ram/rift.js",
+  "act.next.push({ root: part.root, machine: part.machine ?? null, undo: last.kind === \"review\" ? out.redo ?? null : out.undo ?? null });",
+  "act.next.push({ root: part.root, machine: part.machine ?? null, undo: part.undo });"
+ ],
+ [
+  "e2e 18 a new change keeps what could be redone",
+  "mods/ram/rift.js",
+  "if (act.kind !== \"undo\") { act.redosWere = this.redos; this.redos = []; }",
+  "if (act.kind !== \"undo\") { act.redosWere = this.redos; }"
+ ],
+ [
+  "e2e 18 riftkeys: ⇧⌘Z not redo",
+  "mods/ram/riftkeys.js",
+  "  [[\"U\", \"shift-cmd-z\"], \"redo\",",
+  "  [[\"U\"], \"redo\","
+ ]
+]

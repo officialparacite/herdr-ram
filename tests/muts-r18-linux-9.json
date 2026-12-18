@@ -1,0 +1,122 @@
+[
+ [
+  "lr9-0 a comment only in the notice's close() note (must survive)",
+  "mods/ram-notice/main.js",
+  "// dialog needs one (a write redraws every copy); not known in time, nothing.\n",
+  "// dialog needs one (a write redraws every copy); not known in time, nothing. (a comment)\n"
+ ],
+ [
+  "lr9-1 the notice's close() tells RAM's dialogs nothing (the review's issue 1)",
+  "mods/ram-notice/main.js",
+  "    if (left[left.length - 1] === \"ram\") setShared(\"ram.kb.took\", { at: Date.now(), n: `notice${++closes}` });\n",
+  ""
+ ],
+ [
+  "lr9-2 any top one left counts as RAM's (Herdr's settings over CATALYST's: they take the keyboard from Herdr's)",
+  "mods/ram-notice/main.js",
+  "    if (left[left.length - 1] === \"ram\") setShared(",
+  "    if (left[left.length - 1] !== undefined) setShared("
+ ],
+ [
+  "lr9-3 the cards and Herdr's windows not left out (a card over CATALYST's settings: no stamp)",
+  "mods/ram-notice/main.js",
+  "    const left = list.filter((m) => !TOASTS.has(m));\n",
+  "    const left = list;\n"
+ ],
+ [
+  "lr9-4 no answer: the stamp all the same (a blind stamp under Herdr's own)",
+  "mods/ram-notice/main.js",
+  "} catch (_e) { return; }\n",
+  "} catch (_e) { list = [\"ram\"]; }\n"
+ ],
+ [
+  "lr9-5 an answer without overlays not caught (close() throws)",
+  "mods/ram-notice/main.js",
+  "    if (!Array.isArray(list)) return;\n",
+  ""
+ ],
+ [
+  "lr9-6 Herdr's status asked without its 150 ms limit (Herdr keeps a closing copy 250 ms)",
+  "mods/ram-notice/main.js",
+  "[\"status\"], { timeout: STATUS_WAIT_MS })",
+  "[\"status\"], {})"
+ ],
+ [
+  "lr9-7 the stamp's n not new each close (two closes in one moment: the second not taken)",
+  "mods/ram-notice/main.js",
+  "n: `notice${++closes}` }",
+  "n: `notice${closes}` }"
+ ],
+ [
+  "lr9-8 the notice's TOASTS not the bar's (Herdr's Feedback window counted as on top)",
+  "mods/ram-notice/main.js",
+  "const TOASTS = new Set([\"toast\", \"ram-toast\", \"frame-whatsnew\", \"frame-welcome\", \"frame-feedback\"]);\n",
+  "const TOASTS = new Set([\"toast\", \"ram-toast\", \"frame-whatsnew\", \"frame-welcome\"]);\n"
+ ],
+ [
+  "lr9-9 a stamp with nothing left too (no dialog to tell: every copy redrawn for nothing)",
+  "mods/ram-notice/main.js",
+  "    if (left[left.length - 1] === \"ram\") setShared(",
+  "    if (!left.length || left[left.length - 1] === \"ram\") setShared("
+ ],
+ [
+  "lr9-10 ^b x with a terminal block of the layout focused waits for nothing again (the review's issue 4)",
+  "mods/prefix/main.js",
+  "  if (c === \"pane.close\" && !focused()?.pane) return false;\n",
+  ""
+ ],
+ [
+  "lr9-11 ^b X with a terminal block focused doesn't wait (Herdr's question comes all the same: tab.close needs no pane)",
+  "mods/prefix/main.js",
+  "  if (c === \"pane.close\" && !focused()?.pane) return false;\n",
+  "  if (!focused()?.pane) return false;\n"
+ ],
+ [
+  "lr9-12 the guard backwards (^b x on a pane: no wait for Herdr's question)",
+  "mods/prefix/main.js",
+  "  if (c === \"pane.close\" && !focused()?.pane) return false;\n",
+  "  if (c === \"pane.close\" && focused()?.pane) return false;\n"
+ ],
+ [
+  "lr9-13 a menu row's click passes no cx (Close pane by a click: the menu goes at once, Herdr's question keeps Enter unanswered)",
+  "mods/ram-menu/main.js",
+  "          .on_click((_e, cx) => this.choose(i, cx))\n",
+  "          .on_click((_e, cx) => this.choose(i))\n"
+ ],
+ [
+  "lr9-14 a menu row's click picks the lit row, not the clicked one",
+  "mods/ram-menu/main.js",
+  "          .on_click((_e, cx) => this.choose(i, cx))\n",
+  "          .on_click((_e, cx) => this.choose(this.at, cx))\n"
+ ],
+ [
+  "lr9-15 comet's settings window on top: no comet.kb again (item 4: the window deaf after ^b then Esc)",
+  "mods/prefix/main.js",
+  "    if (monitor && (!left || !left.length || left[left.length - 1] === COMET_WINDOW)) setShared(MONITOR_KB, { at: Date.now() });\n",
+  "    if (monitor && (!left || !left.length)) setShared(MONITOR_KB, { at: Date.now() });\n"
+ ],
+ [
+  "lr9-16 comet.kb under comet's settings window in every layout, not only comet's",
+  "mods/prefix/main.js",
+  "    if (monitor && (!left || !left.length || left[left.length - 1] === COMET_WINDOW)) setShared(MONITOR_KB, { at: Date.now() });\n",
+  "    if ((monitor && (!left || !left.length)) || left?.[left.length - 1] === COMET_WINDOW) setShared(MONITOR_KB, { at: Date.now() });\n"
+ ],
+ [
+  "lr9-17 comet.kb under any top one but RAM's (Herdr's settings over comet's window: the window takes the keyboard from Herdr's)",
+  "mods/prefix/main.js",
+  "    if (monitor && (!left || !left.length || left[left.length - 1] === COMET_WINDOW)) setShared(MONITOR_KB, { at: Date.now() });\n",
+  "    if (monitor && (!left || !left.length || left[left.length - 1] !== \"ram\")) setShared(MONITOR_KB, { at: Date.now() });\n"
+ ],
+ [
+  "lr9-18 ram.kb.took under comet's settings window too (CATALYST's settings under it take the keyboard from it)",
+  "mods/prefix/main.js",
+  "    if (!left || !left.length || left[left.length - 1] === \"ram\") setShared(RAM_KB, { at: Date.now(), n: `bar${++barCloses}` });\n",
+  "    if (!left || !left.length || [\"ram\", COMET_WINDOW].includes(left[left.length - 1])) setShared(RAM_KB, { at: Date.now(), n: `bar${++barCloses}` });\n"
+ ],
+ [
+  "lr9-19 comet's settings window under another name than Herdr's status gives it",
+  "mods/prefix/main.js",
+  "const COMET_WINDOW = \"comet\";\n",
+  "const COMET_WINDOW = \"comet-settings\";\n"
+ ]
+]

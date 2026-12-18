@@ -1,0 +1,440 @@
+[
+ [
+  "control: a comment changed (must SURVIVE)",
+  "mods/ram/halves.js",
+  "// The gold pins of a stick WIDTH px wide, H tall, with the key notch.",
+  "// The gold pins of a stick."
+ ],
+ [
+  "1 revert: the pins counted floor((w - 16) / 6) (they ran past the border)",
+  "mods/ram/halves.js",
+  "const n = pinsFit(width, zoom, scale), notch = Math.floor(n * 0.4);",
+  "const n = Math.max(0, Math.floor((width - 16) / 6)), notch = Math.floor(n * 0.4);"
+ ],
+ [
+  "1: pins counted without the row's padding",
+  "mods/ram/halves.js",
+  "const room = px(width) - 2 * off - 2 * px(PIN_PAD);",
+  "const room = px(width) - 2 * off;"
+ ],
+ [
+  "1: one gap too many counted (one pin short)",
+  "mods/ram/halves.js",
+  "return Math.max(0, Math.floor((room + px(PIN_GAP)) / (px(PIN_W) + px(PIN_GAP))));",
+  "return Math.max(0, Math.floor(room / (px(PIN_W) + px(PIN_GAP))));"
+ ],
+ [
+  "1: the screen's pixels never used (design px)",
+  "mods/ram/halves.js",
+  "  if (s > 0) {\n",
+  "  if (false) {\n"
+ ],
+ [
+  "1: the scale not measured: no margin for the screen's rounding",
+  "mods/ram/halves.js",
+  "  const e = 0.5 / z;",
+  "  const e = 0;"
+ ],
+ [
+  "1: the main stick's pins on no measured screen",
+  "mods/ram/all.js",
+  "const pins = goldPins(width, PINS_H, settings()?.zoom, this.view.screen?.scale);",
+  "const pins = goldPins(width, PINS_H, settings()?.zoom, null);"
+ ],
+ [
+  "1: the sticks' pins at zoom 1",
+  "mods/ram/main.js",
+  "const pins = goldPins(width, PINS_H, settings()?.zoom, this.screen?.scale);",
+  "const pins = goldPins(width, PINS_H, 1, this.screen?.scale);"
+ ],
+ [
+  "1: .rodata's pins without the box's padding",
+  "mods/ram/main.js",
+  "const pinCount = pinsFit(this.size.width, settings()?.zoom, this.screen?.scale, [{ border: 1 }, 10 * U]);",
+  "const pinCount = pinsFit(this.size.width, settings()?.zoom, this.screen?.scale, [{ border: 1 }]);"
+ ],
+ [
+  "1 revert: .rodata's pins counted (w - 36 * U) / (6 * U), at least 4",
+  "mods/ram/main.js",
+  "const pinCount = pinsFit(this.size.width, settings()?.zoom, this.screen?.scale, [{ border: 1 }, 10 * U]);",
+  "const pinCount = Math.max(4, Math.floor((this.size.width - 36 * U) / (6 * U)));"
+ ],
+ [
+  "1: the notch one pin wide",
+  "mods/ram/halves.js",
+  "k === notch || k === notch + 1 ? ",
+  "k === notch ? "
+ ],
+ [
+  "2 revert: the scene looks through every space for each agent's machine",
+  "mods/ram/model.js",
+  "machine: spaceById.get(a.space)?.machine ?? null,",
+  "machine: spaceList.find(s => s.id === a.space)?.machine ?? null,"
+ ],
+ [
+  "2 revert: a command's pane looked for through every pane (HEAP's rows)",
+  "mods/ram/procs.js",
+  "const p = paneOf.get(address), where = p && tabAt.get(p.tab);",
+  "const p = paneList.find(x => x.terminal === address), where = p && tabAt.get(p.tab);"
+ ],
+ [
+  "2 revert: a command's space looked for through every space (HEAP's rows)",
+  "mods/ram/procs.js",
+  "const p = paneOf.get(address), where = p && tabAt.get(p.tab);",
+  "const p = paneOf.get(address), s0 = p && spaceList.find(x => x.tabs?.some(t => t.id === p.tab)), where = s0 && { s: s0, i: s0.tabs.findIndex(t => t.id === p.tab) };"
+ ],
+ [
+  "2 revert: git's places: every pane looked through for each space",
+  "mods/ram/git.js",
+  "    for (const s of sp) for (const k of keysOf(s, dirsOf.get(s), dirOf[s.id], at[s.id])) keys.add(k);",
+  "    for (const s of sp) { const tabs = new Set((s.tabs ?? []).map((c) => c.id)); const dirs = new Set(ps.filter((p) => tabs.has(p.tab) && p.cwd).map((p) => p.cwd));\n      for (const k of keysOf(s, dirs, dirOf[s.id], at[s.id])) keys.add(k); }"
+ ],
+ [
+  "2 revert: the BP view's commands' last lines: a pane looked for through every pane",
+  "mods/ram/main.js",
+  "      const p = paneOf.get(address);\n      return p ? spaceOfTab.get(p.tab) ?? null : null;",
+  "      const p = ps.find(x => x.terminal === address);\n      return p ? spaceOfTab.get(p.tab) ?? null : null;"
+ ],
+ [
+  "2 revert: the BP view's commands' last lines: a space looked for through every space",
+  "mods/ram/main.js",
+  "      const p = paneOf.get(address);\n      return p ? spaceOfTab.get(p.tab) ?? null : null;",
+  "      const p = paneOf.get(address);\n      return p ? all.find(x => x.tabs?.some(t => t.id === p.tab))?.id ?? null : null;"
+ ],
+ [
+  "2 revert: the strip's tab chips look through every agent",
+  "mods/ram/main.js",
+  "    const list = mine.get(f.id) ?? [];",
+  "    const list = data.list.filter(a => a.space === s.id && a.tab === f.id);"
+ ],
+ [
+  "2 revert: the main stick's HEAP reads the space you're in once a row",
+  "mods/ram/all.js",
+  "const mine = heap.filter(a => a.space === here && a.tab === tab);",
+  "const mine = heap.filter(a => a.space === active?.id && a.tab === tab);"
+ ],
+ [
+  "2 revert: the main stick's space rows count their done through every row",
+  "mods/ram/all.js",
+  "    const done = doneIn(data, s.id), marked = this.marked === s.id;\n    return v.reach(",
+  "    const done = [...data.list, ...(data.procs ?? [])].filter(a => a.space === s.id && a.status === \"done\" && !a.child).length, marked = this.marked === s.id;\n    return v.reach("
+ ],
+ [
+  "2: every row of sticks drawn whole (STICKS_WHOLE huge)",
+  "mods/ram/main.js",
+  "const STICKS_WHOLE = 32;",
+  "const STICKS_WHOLE = 100000;"
+ ],
+ [
+  "2: 32 sticks drawn in part (STICKS_WHOLE 0)",
+  "mods/ram/main.js",
+  "const STICKS_WHOLE = 32;",
+  "const STICKS_WHOLE = 0;"
+ ],
+ [
+  "2: the sticks within a width to the right not drawn",
+  "mods/ram/main.js",
+  "hi = Math.min(n, Math.ceil((x + 2 * width - first) / step));",
+  "hi = Math.min(n, Math.ceil((x + width - first) / step));"
+ ],
+ [
+  "2: the sticks within a width to the left not drawn",
+  "mods/ram/main.js",
+  "const lo = Math.max(0, Math.floor((x - width - first) / step)),",
+  "const lo = Math.max(0, Math.floor((x - first) / step)),"
+ ],
+ [
+  "2: the row's scroll position not read (always its start)",
+  "mods/ram/main.js",
+  "const x = Math.max(0, Math.min(contentW - width, scrollX(h))), step = each + REGION_GAP, first = 16 * U;",
+  "const x = 0, step = each + REGION_GAP, first = 16 * U;"
+ ],
+ [
+  "2: an undrawn stick a box of no height",
+  "mods/ram/main.js",
+  "        return div().w(x.w).h(regionH).flex_none();",
+  "        return div().w(x.w).flex_none();"
+ ],
+ [
+  "2: an undrawn stick's halves let go (its scroll positions lost)",
+  "mods/ram/main.js",
+  "        this.drawingHalves.add(x.s.id);\n",
+  ""
+ ],
+ [
+  "2: the wheel's step not counted (RAM's handler first: undrawn sticks on screen)",
+  "mods/ram/main.js",
+  "const step = e ? Math.max(Math.abs(Number(e?.delta?.x) || 0), Math.abs(Number(e?.delta?.y) || 0)) / (Number(settings()?.zoom) || 1) : 0;",
+  "const step = 0;"
+ ],
+ [
+  "2: scrolled left past what's drawn: not drawn again",
+  "mods/ram/main.js",
+  "if ((d.lo > 0 && x - step < d.left) || (d.hi < d.n && x + d.width + step > d.right)) cx.notify();",
+  "if (d.hi < d.n && x + d.width + step > d.right) cx.notify();"
+ ],
+ [
+  "2: the scrollbar dragged: not drawn again",
+  "mods/ram/main.js",
+  "\n        .on_window_mouse_move((_e, cx) => this.sticksMoved(null, cx))\n",
+  "\n"
+ ],
+ [
+  "2 (the sticks' handle): attached only while drawn in part (the row jumped crossing 32 sticks)",
+  "mods/ram/main.js",
+  ".when(Boolean(this.sticksScroll), el => el.track_scroll(this.sticksScroll))",
+  ".when(shown.windowed, el => el.track_scroll(this.sticksScroll))"
+ ],
+ [
+  "2: the main stick's tree drawn whole however long (TREE_WHOLE huge)",
+  "mods/ram/all.js",
+  "const TREE_WHOLE = 200;",
+  "const TREE_WHOLE = 100000;"
+ ],
+ [
+  "2: the main stick's tree of 200 rows drawn in part (TREE_WHOLE 100)",
+  "mods/ram/all.js",
+  "const TREE_WHOLE = 200;",
+  "const TREE_WHOLE = 100;"
+ ],
+ [
+  "2: a long tree's groups at one height each (not their rows')",
+  "mods/ram/all.js",
+  "...(windowing ? { hs: own.map(r => ROW_H[r.kind]), kbs: () => this.groupKbs(own) } : {}), draw: () => {",
+  "...(windowing ? { kbs: () => this.groupKbs(own) } : {}), draw: () => {"
+ ],
+ [
+  "2: an undrawn group's rows' keyboard entries left out",
+  "mods/ram/halves.js",
+  "      if (it.kbs && view?.kbList) for (const k of it.kbs()) view.kbList.push({ id: k.id, ...k.act });\n",
+  ""
+ ],
+ [
+  "2: an undrawn group's files' keyboard entries left out",
+  "mods/ram/all.js",
+  "      else if (r.kind === \"file\") out.push({ id: `all-file-${r.s.id}:${r.f.path}`, act: this.fileAct(r) });\n",
+  ""
+ ],
+ [
+  "2: an undrawn group a box its own design height (not where its rows are laid out)",
+  "mods/ram/halves.js",
+  "      kids.push(div().h(it.hs ? hs[i] : it.h).flex_none());",
+  "      kids.push(div().h(it.h).flex_none());"
+ ],
+ [
+  "2: a group's rows laid out as one length",
+  "mods/ram/halves.js",
+  "    if (rows) for (const r of rows) d += pixelsAt(r);\n    else d = pixelsAt(items[i].h);",
+  "    d = pixelsAt(items[i].h);"
+ ],
+ [
+  "2: an undrawn space's row can't fold",
+  "mods/ram/all.js",
+  "      fold: count > 0 ? want => fold(want) : null, scroll: () => this.treeHalf.want(`g:${s.id}`), hint: \"show\" };",
+  "      fold: null, scroll: () => this.treeHalf.want(`g:${s.id}`), hint: \"show\" };"
+ ],
+ [
+  "3: Files' ^c doesn't copy on Linux",
+  "mods/ram/filekeys.js",
+  "linux: { yank: [\"ctrl-c\"], paste: [\"ctrl-v\"] }, mac: { quit: [\"ctrl-c\"] } };",
+  "linux: { paste: [\"ctrl-v\"] }, mac: { quit: [\"ctrl-c\"] } };"
+ ],
+ [
+  "3: Files' ^v doesn't paste on Linux",
+  "mods/ram/filekeys.js",
+  "linux: { yank: [\"ctrl-c\"], paste: [\"ctrl-v\"] }, mac: { quit: [\"ctrl-c\"] } };",
+  "linux: { yank: [\"ctrl-c\"] }, mac: { quit: [\"ctrl-c\"] } };"
+ ],
+ [
+  "3: Files' ^c isn't back to the terminal on a Mac",
+  "mods/ram/filekeys.js",
+  "linux: { yank: [\"ctrl-c\"], paste: [\"ctrl-v\"] }, mac: { quit: [\"ctrl-c\"] } };",
+  "linux: { yank: [\"ctrl-c\"], paste: [\"ctrl-v\"] }, mac: {} };"
+ ],
+ [
+  "3: each system given the other's keys",
+  "mods/ram/filekeys.js",
+  "const more = on[mac ? \"mac\" : \"linux\"]?.[x[1]];",
+  "const more = on[mac ? \"linux\" : \"mac\"]?.[x[1]];"
+ ],
+ [
+  "3: a system's own keys written last in the key list",
+  "mods/ram/filekeys.js",
+  "return more ? [x[0][0], ...more, ...x[0].slice(1)] : x[0];",
+  "return more ? [...x[0], ...more] : x[0];"
+ ],
+ [
+  "3: Files' keys as the table has them, not this system's",
+  "mods/ram/filekeys.js",
+  "FILE_KEYS.find(x => rowKeys(x, mac).includes(key)) ?? null;",
+  "FILE_KEYS.find(x => x[0].includes(key)) ?? null;"
+ ],
+ [
+  "3: ^c back to the terminal on Linux too (Files: one key, two meanings)",
+  "mods/ram/filekeys.js",
+  "  [[\"q\"], \"quit\", \"back to the terminal\", \"Other\"],",
+  "  [[\"q\", \"ctrl-c\"], \"quit\", \"back to the terminal\", \"Other\"],"
+ ],
+ [
+  "3: Rift's ^c doesn't copy on Linux",
+  "mods/ram/riftkeys.js",
+  "export const RIFT_ON = { linux: { yank: [\"ctrl-c\"], paste: [\"ctrl-v\"] }, mac: { quit: [\"ctrl-c\"] } };",
+  "export const RIFT_ON = { linux: { paste: [\"ctrl-v\"] }, mac: { quit: [\"ctrl-c\"] } };"
+ ],
+ [
+  "3: Rift's ^c isn't back on a Mac",
+  "mods/ram/riftkeys.js",
+  "export const RIFT_ON = { linux: { yank: [\"ctrl-c\"], paste: [\"ctrl-v\"] }, mac: { quit: [\"ctrl-c\"] } };",
+  "export const RIFT_ON = { linux: { yank: [\"ctrl-c\"], paste: [\"ctrl-v\"] }, mac: {} };"
+ ],
+ [
+  "3: Rift's keys as the table has them",
+  "mods/ram/riftkeys.js",
+  "RIFT_KEYS.find(x => riftRowKeys(x, mac).includes(key)) ?? null;",
+  "RIFT_KEYS.find(x => x[0].includes(key)) ?? null;"
+ ],
+ [
+  "3: ^c back to the terminal on Linux too (Rift)",
+  "mods/ram/riftkeys.js",
+  "  [[\"q\"], \"quit\", \"back to the terminal\", \"Other\"],",
+  "  [[\"q\", \"ctrl-c\"], \"quit\", \"back to the terminal\", \"Other\"],"
+ ],
+ [
+  "3: the key list's Files rows: the table's keys",
+  "mods/ram/keys.js",
+  "keys: [rowKeys(x, mac).filter(here).map(k => writeKey(k, mac)).join(\"  \")], what: x[2],",
+  "keys: [x[0].filter(here).map(k => writeKey(k, mac)).join(\"  \")], what: x[2],"
+ ],
+ [
+  "3: the key list's Rift rows: the table's keys",
+  "mods/ram/keys.js",
+  "keys: [riftRowKeys(x, mac).filter(here).map(k => writeKey(k, mac)).join(\"  \")], what: x[2],",
+  "keys: [x[0].filter(here).map(k => writeKey(k, mac)).join(\"  \")], what: x[2],"
+ ],
+ [
+  "3: Files' menu: no Linux keys",
+  "mods/ram/files.js",
+  "const linux = window()?.platform !== \"macos\", also",
+  "const linux = false, also"
+ ],
+ [
+  "3: Rift's error: ^c doesn't copy on Linux",
+  "mods/ram/rift.js",
+  "|| (ks === \"ctrl-c\" && !isMac())) this.copy(cx);",
+  ") this.copy(cx);"
+ ],
+ [
+  "3: Rift's menus: no Linux keys",
+  "mods/ram/rift.js",
+  "const linux = !isMac(), copyKeys",
+  "const linux = false, copyKeys"
+ ],
+ [
+  "4: not written again by the clipboard's tick",
+  "mods/ram/main.js",
+  "let next = Math.min(this.clipBack(cx), this.clipFlush(cx));",
+  "let next = this.clipBack(cx);"
+ ],
+ [
+  "4: not read back after the write",
+  "mods/ram/main.js",
+  "    cx.write_to_clipboard(p.text);\n    if (read() === p.text) return this.clipSaved(p.text, cx);\n",
+  "    cx.write_to_clipboard(p.text);\n    return this.clipSaved(p.text, cx);\n"
+ ],
+ [
+  "4: written again while the window is in the back",
+  "mods/ram/main.js",
+  "      if (!active) { p.away = true; return Infinity; }\n      if (p.away)",
+  "      if (p.away)"
+ ],
+ [
+  "4: something copied elsewhere meanwhile overwritten",
+  "mods/ram/main.js",
+  "      if (was && p.seen !== null && was !== p.seen) { this.clipPending = null; return Infinity; }\n",
+  ""
+ ],
+ [
+  "4: its tries not counted afresh when the window is active again",
+  "mods/ram/main.js",
+  "      if (p.away) p.tries = 0;\n",
+  "      if (p.away) {}\n"
+ ],
+ [
+  "4: read back at once (not 250 ms on)",
+  "mods/ram/main.js",
+  "const CLIP_CHECK = 250, CLIP_TRIES = 8;",
+  "const CLIP_CHECK = 0, CLIP_TRIES = 8;"
+ ],
+ [
+  "4: written twice at most",
+  "mods/ram/main.js",
+  "const CLIP_CHECK = 250, CLIP_TRIES = 8;",
+  "const CLIP_CHECK = 250, CLIP_TRIES = 2;"
+ ],
+ [
+  "4: waiting with no write in the back (never written at once)",
+  "mods/ram/main.js",
+  "    if (p.wayland && !active) {\n",
+  "    if (!active) {\n"
+ ],
+ [
+  "5 revert: Rift reads it all for a look numbered before a batch that said all of it",
+  "mods/ram/rift.js",
+  " && !git.wholeAfter?.(g.repo, g.logN ?? 0)) want(rk, { all: true });",
+  ") want(rk, { all: true });"
+ ],
+ [
+  "5: a batch logged with the look itself counted as after it",
+  "mods/ram/git.js",
+  "x.n > n && (x.all || x.head)",
+  "x.n >= n && (x.all || x.head)"
+ ],
+ [
+  "5: a batch that said HEAD moved not counted",
+  "mods/ram/git.js",
+  "x.n > n && (x.all || x.head)",
+  "x.n > n && x.all"
+ ],
+ [
+  "6 revert: Settings' icon the gear character",
+  "layouts/ram.svg",
+  "<text x=\"12.6\" y=\"184\" fill=\"#6f9a7e\">^b s|o</text>",
+  "<text x=\"7.4\" y=\"184\" fill=\"#6f9a7e\">⚙ ^b s|o</text>"
+ ],
+ [
+  "6: Settings' keys over its icon",
+  "layouts/ram.svg",
+  "<text x=\"12.6\" y=\"184\" fill=\"#6f9a7e\">^b s|o</text>",
+  "<text x=\"9\" y=\"184\" fill=\"#6f9a7e\">^b s|o</text>"
+ ],
+ [
+  "6: Keys' keys run into Commands",
+  "layouts/ram.svg",
+  "<text x=\"33\" y=\"184\" fill=\"#6f9a7e\">^b ?|r</text>",
+  "<text x=\"36\" y=\"184\" fill=\"#6f9a7e\">^b ?|r</text>"
+ ],
+ [
+  "6: Settings' gear not drawn",
+  "layouts/ram.svg",
+  "<path d=\"M9.671 4.136a2.34 2.34 0 0 1 4.659 0",
+  "<path d=\"M0 0"
+ ],
+ [
+  "6: Keys' keyboard not drawn",
+  "layouts/ram.svg",
+  "<rect x=\"2\" y=\"5\" width=\"20\" height=\"14\" rx=\"2\"/>",
+  ""
+ ],
+ [
+  "7 revert: looked at once",
+  "mods/ram/git.js",
+  "          const look = sig !== null && this.found(key) === null\n            && (asked?.sig !== sig || asked.n < 2 || now - last >= FALLBACK);",
+  "          const look = sig !== null && this.found(key) === null\n            && asked?.sig !== sig;"
+ ],
+ [
+  "7: looked at again only while git hasn't answered",
+  "mods/ram/git.js",
+  "const look = sig !== null && this.found(key) === null",
+  "const look = sig !== null && this.found(key) === undefined"
+ ]
+]

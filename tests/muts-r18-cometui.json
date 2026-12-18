@@ -1,0 +1,428 @@
+[
+ [
+  "0 comment only (must survive) (re-aimed by ALERT-2C)",
+  "mods/ram/comet.js",
+  "// The same list as one string: whether what comet-core said changed it.",
+  "// The same list as one string: whether what comet-core said changed it at all."
+ ],
+ [
+  "1 entries without an id kept",
+  "mods/ram/comet.js",
+  "    if (!s || typeof s.id !== \"string\" || !s.id) continue;",
+  "    if (!s) continue;"
+ ],
+ [
+  "5 one token for every dock",
+  "mods/ram/comet.js",
+  "(++docks).toString(36)",
+  "(docks).toString(36)"
+ ],
+ [
+  "6 missing comet-core not told apart",
+  "mods/ram/comet.js",
+  "    if (/\\(os error 2\\)|No such file/i.test(why)) return { missing: true };",
+  "    if (false) return { missing: true };"
+ ],
+ [
+  "7 comet-core's path left in Herdr's words",
+  "mods/ram/comet.js",
+  ".replaceAll(bin, \"comet-core\")), code: null, ran: false };",
+  "), code: null, ran: false };"
+ ],
+ [
+  "8 the home not written ~ in comet-core's words",
+  "mods/ram/comet.js",
+  "return { error: plain(`${out.message || out.code || \"it said no more\"}",
+  "return { error: (`${out.message || out.code || \"it said no more\"}"
+ ],
+ [
+  "9 an answer of another comet read as a list",
+  "mods/ram/comet.js",
+  "if (out?.comet === 1 && out.kind === \"open\" && Array.isArray(out.spaces))",
+  "if (out?.kind === \"open\" && Array.isArray(out.spaces))"
+ ],
+ [
+  "10 no time limit",
+  "mods/ram/comet.js",
+  "try { r = await exec(bin, args, { timeout: opts.timeout ?? COMET_MS }); }",
+  "try { r = await exec(bin, args, {}); }"
+ ],
+ [
+  "19 the menu's height a row short",
+  "mods/ram/comet.js",
+  "export const cometMenuHeight = items => 10 + items.length * COMET_ROW +",
+  "export const cometMenuHeight = items => 10 + (items.length - 1) * COMET_ROW +"
+ ],
+ [
+  "21 j and k stop on rows that can't be picked",
+  "mods/ram/comet.js",
+  "        if (!list[i].off) { this.at = i; return; }",
+  "        { this.at = i; return; }"
+ ],
+ [
+  "22 a row that can't be picked is picked",
+  "mods/ram/comet.js",
+  "    if (!it || it.off) return;\n    setShared(COMET_DO,",
+  "    if (!it) return;\n    setShared(COMET_DO,"
+ ],
+ [
+  "24 the pointer lights a name that can't be picked",
+  "mods/ram/comet.js",
+  ".on_hover((on, cx) => { if (on && !it.off && this.at !== i) { this.at = i; cx.notify(); } })",
+  ".on_hover((on, cx) => { if (on && this.at !== i) { this.at = i; cx.notify(); } })"
+ ],
+ [
+  "25 the lit row's words not on the hint bar",
+  "mods/ram/comet.js",
+  "    shareMenuHint(list[this.at] && !list[this.at].off ? list[this.at] : null);",
+  "    shareMenuHint(null);"
+ ],
+ [
+  "26 Esc doesn't close",
+  "mods/ram/comet.js",
+  "    if (k === \"escape\") { shareMenuHint(null); closeOverlay(props()?.overlay); }",
+  "    if (k === \"escape\") { shareMenuHint(null); }"
+ ],
+ [
+  "27 the menu doesn't scroll when told to",
+  "mods/ram/comet.js",
+  ".when(Boolean(p.scroll), el => el.h(p.menuH).overflow_y_scroll().track_scroll(this.scroll))",
+  ".when(false, el => el.h(p.menuH).overflow_y_scroll().track_scroll(this.scroll))"
+ ],
+ [
+  "31 never asked again",
+  "mods/ram/main.js",
+  "      finally { this.cometBusy = false; }\n      // (A copy that closed meanwhile",
+  "      finally { }\n      // (A copy that closed meanwhile"
+ ],
+ [
+  "32 a closed copy writes what it learnt",
+  "mods/ram/main.js",
+  "      if (this.cometClosed) return;\n      try { this.cometLearned(got, asked, cx); }",
+  "      try { this.cometLearned(got, asked, cx); }"
+ ],
+ [
+  "33 its landing doesn't wake the timer",
+  "mods/ram/main.js",
+  "      finally { this.ticks?.wake(cx, this.cometAt + COMET_POLL_MS); }",
+  "      finally { }"
+ ],
+ [
+  "34 written over a newer comet.open",
+  "mods/ram/main.js",
+  "    if ((Number(now?.at) || 0) > asked) return;\n",
+  ""
+ ],
+ [
+  "35 written though nothing changed",
+  "mods/ram/main.js",
+  "    if (openKey(got.spaces) !== openKey(openSpaces(now))) setShared(COMET_OPEN,",
+  "    if (true) setShared(COMET_OPEN,"
+ ],
+ [
+  "37 what went wrong never said",
+  "mods/ram/main.js",
+  "    if (trouble !== this.cometError) { this.cometError = trouble; cx.notify(); }",
+  "    if (trouble !== this.cometError) { cx.notify(); }"
+ ],
+ [
+  "44 the icon not dim when comet-core can't say",
+  "mods/ram/main.js",
+  ".text_color(lit ? AMBER : this.cometError || st.idle ? t.dim : t.muted));",
+  ".text_color(lit ? AMBER : st.idle ? t.dim : t.muted));"
+ ],
+ [
+  "45 a key-stopped drag let go on the icon clicks",
+  "mods/ram/main.js",
+  "        if (this.cometDrag?.moved || this.cometNoClick) { this.cometNoClick = false; return; }",
+  "        if (this.cometDrag?.moved) { this.cometNoClick = false; return; }"
+ ],
+ [
+  "46 a drag let go on the icon clicks",
+  "mods/ram/main.js",
+  "        if (this.cometDrag?.moved || this.cometNoClick) { this.cometNoClick = false; return; }",
+  "        if (this.cometNoClick) { this.cometNoClick = false; return; }"
+ ],
+ [
+  "47 the press starts a window drag",
+  "mods/ram/main.js",
+  "  cometPress(e, cx) {\n    cx.stop_propagation();",
+  "  cometPress(e, cx) {"
+ ],
+ [
+  "48 the list opens over the icon",
+  "mods/ram/main.js",
+  "    this.cometAnchor = box ? { x: box.x, y: box.y + box.height } : null;",
+  "    this.cometAnchor = box ? { x: box.x, y: box.y } : null;"
+ ],
+ [
+  "49 a move on the icon starts the drag",
+  "mods/ram/main.js",
+  "    return !b || p.x < b.x || p.y < b.y || p.x >= b.x + b.width || p.y >= b.y + b.height;",
+  "    return true;"
+ ],
+ [
+  "50 a wobble off the icon's edge starts the drag",
+  "mods/ram/main.js",
+  "    if (!(a && p && Number.isFinite(p.x) && Number.isFinite(p.y)) || Math.hypot(p.x - a.x, p.y - a.y) <= COMET_DRAG_PX) return false;",
+  "    if (!(a && p && Number.isFinite(p.x) && Number.isFinite(p.y))) return false;"
+ ],
+ [
+  "51 a move without the button keeps the drag",
+  "mods/ram/main.js",
+  "    if (e?.pressed_button !== \"left\") { this.cometEnd(cx); return; }",
+  "    if (e?.pressed_button === \"none\") { this.cometEnd(cx); return; }"
+ ],
+ [
+  "54 the icon doesn't take the keyboard",
+  "mods/ram/main.js",
+  "    try { this.cometKeys.focus(); d.keys = true; } catch (_) { d.keys = false; }",
+  "    d.keys = false;"
+ ],
+ [
+  "55 the drag's words stay on the hint bar",
+  "mods/ram/main.js",
+  "    if (d.said && shared(MENU_HINT)?.text === d.said.text) setShared(MENU_HINT, null);\n    if (d.keys && this.cometKeys",
+  "    if (d.keys && this.cometKeys"
+ ],
+ [
+  "56 the keyboard taken back from wherever it went",
+  "mods/ram/main.js",
+  "    if (d.keys && this.cometKeys?.is_focused?.()) this.cometKeysBack(d.back);",
+  "    if (d.keys) this.cometKeysBack(d.back);"
+ ],
+ [
+  "57 the keyboard never given back",
+  "mods/ram/main.js",
+  "    if (d.keys && this.cometKeys?.is_focused?.()) this.cometKeysBack(d.back);",
+  ""
+ ],
+ [
+  "60 past the right side counts as below",
+  "mods/ram/main.js",
+  "  if (l.x < 0 || l.y < 0 || l.x >= b.width) return \"off\";",
+  "  if (l.x < 0 || l.y < 0) return \"off\";"
+ ],
+ [
+  "61 below the hint bar counts as below",
+  "mods/ram/main.js",
+  "  return hintBox && b.y + l.y >= hintBox.y + hintBox.height ? \"off\" : \"below\";",
+  "  return \"below\";"
+ ],
+ [
+  "62 no box counts as below",
+  "mods/ram/main.js",
+  "  if (!l || !b || ![l.x, l.y, b.y, b.width, b.height].every(Number.isFinite)) return \"off\";",
+  "  if (!l || !b || ![l.x, l.y, b.y, b.width, b.height].every(Number.isFinite)) return \"below\";"
+ ],
+ [
+  "63 a modifier alone stops the drag",
+  "mods/ram/main.js",
+  "    if (MODIFIER_KEYS.includes(e?.key)) return;\n    cx.stop_propagation();\n    if (!this.cometDrag)",
+  "    cx.stop_propagation();\n    if (!this.cometDrag)"
+ ],
+ [
+  "64 a key-stopped drag remembered nowhere",
+  "mods/ram/main.js",
+  "    this.cometEnd(cx);\n    this.cometNoClick = true;",
+  "    this.cometEnd(cx);"
+ ],
+ [
+  "65 a key mid-drag reaches the terminal",
+  "mods/ram/main.js",
+  "    if (MODIFIER_KEYS.includes(e?.key)) return;\n    cx.stop_propagation();",
+  "    if (MODIFIER_KEYS.includes(e?.key)) return;"
+ ],
+ [
+  "68 the menus over the hint bar",
+  "mods/ram/main.js",
+  "    const m = menuAt(cometMenuHeight(items), at, hintBox?.y);",
+  "    const m = menuAt(cometMenuHeight(items), at, undefined);"
+ ],
+ [
+  "69 a pick never cleared (by identity)",
+  "mods/ram/main.js",
+  "      if (now && `${now.at}:${now.n}` === id) setShared(COMET_DO, null);",
+  "      if (now === req) setShared(COMET_DO, null);"
+ ],
+ [
+  "70 a pick from before the copy taken",
+  "mods/ram/main.js",
+  " || Date.now() - (Number(req.at) || 0) > 10000 || Number(req.at) < this.openedAt) return;",
+  " || Date.now() - (Number(req.at) || 0) > 10000) return;"
+ ],
+ [
+  "71 a pick taken however old",
+  "mods/ram/main.js",
+  " || Date.now() - (Number(req.at) || 0) > 10000 || Number(req.at) < this.openedAt) return;",
+  " || Number(req.at) < this.openedAt) return;"
+ ],
+ [
+  "72 a pick taken again",
+  "mods/ram/main.js",
+  "    if (!req || id === this.cometReq ||",
+  "    if (!req ||"
+ ],
+ [
+  "73 comet's layout not asked after",
+  "mods/ram/main.js",
+  "    if ((layouts() ?? []).includes(MONITOR)) return true;",
+  "    return true;"
+ ],
+ [
+  "74 comet.back not RAM",
+  "mods/ram/main.js",
+  "    setShared(COMET_BACK, \"ram\");\n",
+  ""
+ ],
+ [
+  "76 any recorded pane counts as comet's",
+  "mods/ram/main.js",
+  "if (live.get(e.pane)?.mod === MONITOR) kept[token] = e;",
+  "if (live.has(e.pane)) kept[token] = e;"
+ ],
+ [
+  "77 docked again in the same tab",
+  "mods/ram/main.js",
+  "    if (there) { run(\"pane.focus\", { pane: there.pane }); return; }",
+  "    if (false) { run(\"pane.focus\", { pane: there.pane }); return; }"
+ ],
+ [
+  "81 the new pane any comet pane",
+  "mods/ram/main.js",
+  "const made = panes().find(p => p.mod === MONITOR && !d.before.has(p.pane) && (!d.tab || p.tab === d.tab));",
+  "const made = panes().find(p => p.mod === MONITOR && (!d.tab || p.tab === d.tab));"
+ ],
+ [
+  "82 the keyboard stays in the new pane",
+  "mods/ram/main.js",
+  "    try { run(\"pane.focus\", { pane: beside }); }\n    catch (e) { notify({ title: \"Couldn't give the keyboard back to your terminal\", body: errorWords(e), level: \"error\", timeout: 6000 }); }\n",
+  ""
+ ],
+ [
+  "83 gone entries kept",
+  "mods/ram/main.js",
+  "    setShared(COMET_PANES, { ...this.cometPanes().kept, [d.token]:",
+  "    setShared(COMET_PANES, { ...dockedPanes(shared(COMET_PANES)), [d.token]:"
+ ],
+ [
+  "90 the release decided before the click",
+  "mods/ram/main.js",
+  "        cx.timer.after(0, cx => this.cometDrop(cx));",
+  "        this.cometDrop(cx);"
+ ],
+ [
+  "91 the strip follows every move always",
+  "mods/ram/main.js",
+  "      .when(Boolean(this.cometDrag), el => el.on_window_mouse_move((e, cx) => this.cometMove(e, cx)))",
+  "      .when(true, el => el.on_window_mouse_move((e, cx) => this.cometMove(e, cx)))"
+ ],
+ [
+  "92 let go far with no move seen: no drag",
+  "mods/ram/main.js",
+  "        if (!d.moved && this.cometFar(d, e?.position)) d.moved = true;\n",
+  ""
+ ],
+ [
+  "93 the hint bar doesn't note its box",
+  "mods/ram/main.js",
+  "{ if (bar) noteHintBox(e); up?.(e, cx); }",
+  "{ up?.(e, cx); }"
+ ],
+ [
+  "94 the icon right of the clipboard's button",
+  "mods/ram/main.js",
+  "      .when(Boolean(comet), el => el.child(this.cometButton(t, comet)))\n      .child(this.clipButton(t))",
+  "      .child(this.clipButton(t))\n      .when(Boolean(comet), el => el.child(this.cometButton(t, comet)))"
+ ],
+ [
+  "95 the gauge doesn't give way for the icon",
+  "mods/ram/main.js",
+  "    const left = this.stripLeft(s, width, pl) - more;",
+  "    const left = this.stripLeft(s, width, pl);"
+ ],
+ [
+  "96 the icon's gap not counted",
+  "mods/ram/main.js",
+  "  cometFits(s, width, pl) { return this.stripLeft(s, width, pl) - COMET_W - COMET_GAP >= (s ? TABS_LEAST : 0); }",
+  "  cometFits(s, width, pl) { return this.stripLeft(s, width, pl) - COMET_W >= (s ? TABS_LEAST : 0); }"
+ ],
+ [
+  "98 the copy closing leaves the drag",
+  "mods/ram/main.js",
+  "    if (!role) { this.cometClosed = true; this.cometEnd(null); }",
+  "    if (!role) { this.cometClosed = true; }"
+ ],
+ [
+  "99 the strip never takes a pick",
+  "mods/ram/main.js",
+  "    this.takeComet(cx);\n",
+  ""
+ ],
+ [
+  "100 the hint bar's copy has no role",
+  "mods/ram/main.js",
+  "      this.role = \"hint\";\n",
+  ""
+ ],
+ [
+  "101 the polling job not on the timer",
+  "mods/ram/main.js",
+  ", [\"comet\", () => this.cometJob(cx)], [\"execs\", () => this.execsJob(cx)]);",
+  ", [\"execs\", () => this.execsJob(cx)]);"
+ ],
+ [
+  "107 the dock gives up at its first look",
+  "mods/ram/main.js",
+  "    if (!made && ++d.tries < COMET_DOCK_PANE_TRIES) {",
+  "    if (false) {"
+ ],
+ [
+  "109 4 looks, not 40",
+  "mods/ram/comet.js",
+  "export const COMET_DOCK_STEP = 50, COMET_DOCK_TRIES = 40;",
+  "export const COMET_DOCK_STEP = 50, COMET_DOCK_TRIES = 4;"
+ ],
+ [
+  "110 looked for every 500 ms",
+  "mods/ram/comet.js",
+  "export const COMET_DOCK_STEP = 50, COMET_DOCK_TRIES = 40;",
+  "export const COMET_DOCK_STEP = 500, COMET_DOCK_TRIES = 40;"
+ ],
+ [
+  "111 another tab's comet pane taken",
+  "mods/ram/main.js",
+  "const made = panes().find(p => p.mod === MONITOR && !d.before.has(p.pane) && (!d.tab || p.tab === d.tab));",
+  "const made = panes().find(p => p.mod === MONITOR && !d.before.has(p.pane));"
+ ],
+ [
+  "117 a lone pane in a space of two tabs stays",
+  "mods/ram/main.js",
+  "    return Boolean(s) && (s.tabs ?? []).filter(t => t.id === p.tab || !listed(t).length || listed(t).some(stays)).length === 1;",
+  "    return true;"
+ ],
+ [
+  "118 a pane beside a terminal counts as alone",
+  "mods/ram/main.js",
+  "    if (!p?.tab || [...live.values()].some(x => x !== p && x.tab === p.tab)) return false;",
+  "    if (!p?.tab) return false;"
+ ],
+ [
+  "125 the keyboard given back again once the pane is there",
+  "mods/ram/main.js",
+  "    setShared(COMET_PANES, { ...this.cometPanes().kept, [d.token]: { pane: made.pane, beside: d.beside } });\n  }",
+  "    setShared(COMET_PANES, { ...this.cometPanes().kept, [d.token]: { pane: made.pane, beside: d.beside } });\n    run(\"pane.focus\", { pane: d.beside });\n  }"
+ ],
+ [
+  "126 a refused focus stops the look",
+  "mods/ram/main.js",
+  "    try { run(\"pane.focus\", { pane: beside }); }\n    catch (e) { notify({ title: \"Couldn't give the keyboard back to your terminal\", body: errorWords(e), level: \"error\", timeout: 6000 }); }\n",
+  "    run(\"pane.focus\", { pane: beside });\n"
+ ],
+ [
+  "127 a refused focus not said",
+  "mods/ram/main.js",
+  "    catch (e) { notify({ title: \"Couldn't give the keyboard back to your terminal\", body: errorWords(e), level: \"error\", timeout: 6000 }); }\n",
+  "    catch (_) { /* */ }\n"
+ ]
+]

@@ -1,0 +1,50 @@
+[
+ [
+  "3 (extra) a space that's gone is said only after the wait",
+  "mods/ram/rift.js",
+  "const gone = !spaces().some(s => s.id === a.space);",
+  "const gone = false;"
+ ],
+ [
+  "3 (extra) no tick looks at the file waiting for SP",
+  "mods/ram/rift.js",
+  "    if (this.waiting?.move) this.applyWaiting(cx);\n",
+  ""
+ ],
+ [
+  "8 (extra, 3b2a) a space's name lit by / again",
+  "mods/ram/rift.js",
+  ".text_color(s.active ? AMBER : t.foreground).child(s.name))",
+  ".text_color(s.active ? AMBER : t.foreground).child(lit(div(), s.name, 0, matchRuns(s.name, this.find?.text), `rift-sname-${r.id}`)))"
+ ],
+ [
+  "8 (extra, 3b2a) a waiting change's file lit by / again",
+  "mods/ram/rift.js",
+  ".text_color(on ? t.foreground : t.dim).child(f.path))",
+  ".text_color(on ? t.foreground : t.dim).child(lit(div(), f.path, 0, matchRuns(f.path, this.find?.text), `rift-pname-${r.id}`)))"
+ ],
+ [
+  "8 (extra, 3b2a) a note row's words lit by / again",
+  "mods/ram/rift.js",
+  "      .child(div().min_w(0).truncate().child(r.text));",
+  "      .child(lit(div().min_w(0).truncate(), r.text, 0, matchRuns(r.text, this.find?.text), `rift-said-${r.id}`));"
+ ],
+ [
+  "8 (extra, 3b2a) a place's path lit by / again",
+  "mods/ram/rift.js",
+  "        .child(div().min_w(0).truncate().text_color(t.dim).child(dir))\n        .child(div().flex_none().text_color(r.open ? AMBER : t.foreground).child(name)))",
+  "        .child(lit(div().min_w(0).truncate().text_color(t.dim), dir, 0, matchRuns(q.path, this.find?.text), `rift-sdir-${r.id}`))\n        .child(lit(div().flex_none().text_color(r.open ? AMBER : t.foreground), name, dir.length, matchRuns(q.path, this.find?.text), `rift-sfile-${r.id}`)))"
+ ],
+ [
+  "8 (extra, 3b2a) a file's path lit by / again",
+  "mods/ram/rift.js",
+  "    const runs = r.lit ?? [];",
+  "    const runs = [...(r.lit ?? []), ...matchRuns(f.path, this.find?.text)].sort((a, b) => a[0] - b[0]);"
+ ],
+ [
+  "8 (extra) side by side not lit",
+  "mods/ram/rift.js",
+  "const half = halfOf(width, r.depth), wrap = this.wrap(), find = this.find?.text;",
+  "const half = halfOf(width, r.depth), wrap = this.wrap(), find = null;"
+ ]
+]

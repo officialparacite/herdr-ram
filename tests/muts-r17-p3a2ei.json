@@ -1,0 +1,674 @@
+[
+ [
+  "E ^b r unbound",
+  "keys.json",
+  "    \"r\": \"prefix.find\",\n",
+  ""
+ ],
+ [
+  "E the bar's label for r",
+  "mods/prefix/main.js",
+  "\"find\": \"find a key\",",
+  "\"find\": \"find\","
+ ],
+ [
+  "E r listed before ? (its place among the app's keys)",
+  "mods/prefix/main.js",
+  "\"app.palette\": \"palette\", \"app.help\": \"all keys\", \"find\": \"find a key\",",
+  "\"app.palette\": \"palette\", \"find\": \"find a key\", \"app.help\": \"all keys\","
+ ],
+ [
+  "E ^b r runs as a command (no finder)",
+  "mods/prefix/main.js",
+  "    else if (c === \"find\") this.startFind();\n",
+  ""
+ ],
+ [
+  "E opening works out the rows at once",
+  "mods/prefix/main.js",
+  "this.finding = { q: \"\", at: 0, pick: 0, top: 0, wheel: 0, rows: null, memo: null };",
+  "this.finding = { q: \"\", at: 0, pick: 0, top: 0, wheel: 0, rows: findRows(isMac()), memo: null };"
+ ],
+ [
+  "E a delivered key runs its command while finding",
+  "mods/prefix/main.js",
+  "    if (this.finding) this.findKey(typedEvent(keysFor(c)), cx);\n    else if (this.nav)",
+  "    if (this.nav)"
+ ],
+ [
+  "E the line claims no bound key (they go to nextCommand)",
+  "mods/prefix/main.js",
+  "    if (this.finding) {\n      const typed =",
+  "    if (false) {\n      const typed ="
+ ],
+ [
+  "E a bound key typed twice (on_key_down too)",
+  "mods/prefix/main.js",
+  "          if (!action) { this.findKey(e, cx); if (!this.done) cx.notify(); }",
+  "          { this.findKey(e, cx); if (!this.done) cx.notify(); }"
+ ],
+ [
+  "E unbound keys ignored while finding",
+  "mods/prefix/main.js",
+  "          if (!action) { this.findKey(e, cx); if (!this.done) cx.notify(); }",
+  "          if (!action) { if (!this.done) cx.notify(); }"
+ ],
+ [
+  "E a shifted letter types its small one",
+  "mods/prefix/main.js",
+  "key_char: cap.slice(6).toUpperCase(), modifiers: { shift: true } };",
+  "key_char: cap.slice(6), modifiers: { shift: true } };"
+ ],
+ [
+  "E space types nothing",
+  "mods/prefix/main.js",
+  "  if (spellings.includes(\"space\")) return { key: \"space\", keystroke: \"space\", key_char: \" \", modifiers: {} };\n",
+  ""
+ ],
+ [
+  "E < typed from shift-, (no one-character spelling first)",
+  "mods/prefix/main.js",
+  "  const one = spellings.find((k) => [...k].length === 1);",
+  "  const one = null;"
+ ],
+ [
+  "E the area isn't one of a key's words",
+  "mods/prefix/main.js",
+  "const text = `${row.words} ${row.area}`, keyLit",
+  "const text = row.words, keyLit"
+ ],
+ [
+  "E the words of a query must come in order (one term)",
+  "mods/prefix/main.js",
+  "const q = query.trim(), terms = q.split(/\\s+/).filter(Boolean);",
+  "const q = query.trim(), terms = q ? [q.replace(/\\s+/g, \"\")] : [];"
+ ],
+ [
+  "E the key by its spelling doesn't count (space)",
+  "mods/prefix/main.js",
+  "keyLit = row.key === q || row.spellings.includes(q);",
+  "keyLit = row.key === q;"
+ ],
+ [
+  "E the key itself isn't first",
+  "mods/prefix/main.js",
+  "const tier = keyLit && (row.key === q || all) ? 0 : all ? 1 : 2;",
+  "const tier = all ? 1 : 2;"
+ ],
+ [
+  "E no smart case (a capital isn't exact)",
+  "mods/prefix/main.js",
+  "const exact = /\\p{Lu}/u.test(term), s =",
+  "const exact = false, s ="
+ ],
+ [
+  "E a key match without its words drops",
+  "mods/prefix/main.js",
+  "if (all || keyLit) out.push(",
+  "if (all) out.push("
+ ],
+ [
+  "E ties the other way round (not the bar's order)",
+  "mods/prefix/main.js",
+  "return out.sort((a, b) => a.tier - b.tier || b.score - a.score || a.row.rank - b.row.rank || a.row.order - b.row.order);",
+  "return out.sort((a, b) => a.tier - b.tier || b.score - a.score || b.row.rank - a.row.rank || b.row.order - a.row.order);"
+ ],
+ [
+  "E the shortest stretch not looked for (the first letters lit)",
+  "mods/prefix/main.js",
+  "  for (let j = end; j >= 0 && k >= 0; j--) if (s.startsWith(w[k], j)) { start = j; k--; }\n",
+  "  start = s.indexOf(w[0]);\n"
+ ],
+ [
+  "E a word's start counts no more",
+  "mods/prefix/main.js",
+  "    if (j === 0 || /[\\s._:/-]/.test(s[j - 1])) score += 3;\n",
+  ""
+ ],
+ [
+  "E matched letters not lit",
+  "mods/prefix/main.js",
+  ".when(p.on, (el) => el.text_color(t.accent).bg(wash).rounded(2)).child(p.s)));",
+  ".child(p.s)));"
+ ],
+ [
+  "E lit in the plain text colour",
+  "mods/prefix/main.js",
+  ".when(p.on, (el) => el.text_color(t.accent).bg(wash).rounded(2))",
+  ".when(p.on, (el) => el.bg(wash).rounded(2))"
+ ],
+ [
+  "E the area's lit letters off by one",
+  "mods/prefix/main.js",
+  "const r = m.row, on = i === f.pick, cut = [...r.words].length + 1;",
+  "const r = m.row, on = i === f.pick, cut = [...r.words].length;"
+ ],
+ [
+  "E the key not lit for a key match",
+  "mods/prefix/main.js",
+  ".child(div().flex_none().when(m.keyLit, (el) => el.bg(wash).rounded(2)).child(r.key)))",
+  ".child(div().flex_none().child(r.key)))"
+ ],
+ [
+  "E ^b r lists itself",
+  "mods/prefix/main.js",
+  "    if (action === \"find\") continue;\n",
+  ""
+ ],
+ [
+  "E go to keys first",
+  "mods/prefix/main.js",
+  "+ rank(id) + (id === \"tab.select\" ? ORDER.length : 0) });",
+  "+ rank(id) });"
+ ],
+ [
+  "E rows by label alone (areas mixed)",
+  "mods/prefix/main.js",
+  "rank: AREAS.findIndex(([a]) => a === area) * 1000 + rank(id)",
+  "rank: rank(id)"
+ ],
+ [
+  "E a merged key's argument left out (focus, not focus left)",
+  "mods/prefix/main.js",
+  "const words = MERGED.has(id) ? `${LABELS[id]} ${ARG_WORDS[arg] ?? arg}` :",
+  "const words = MERGED.has(id) ? LABELS[id] :"
+ ],
+ [
+  "E a row's key raw (shift-t)",
+  "mods/prefix/main.js",
+  "key: keyOn(shown(spellings), mac), words, area,",
+  "key: shown(spellings), words, area,"
+ ],
+ [
+  "E Enter does nothing",
+  "mods/prefix/main.js",
+  "    if (ks === \"enter\") { this.choose(this.found()[f.pick], cx); return; }\n",
+  ""
+ ],
+ [
+  "E Enter runs the first row, not the chosen one",
+  "mods/prefix/main.js",
+  "this.choose(this.found()[f.pick], cx); return; }",
+  "this.choose(this.found()[0], cx); return; }"
+ ],
+ [
+  "E ^j doesn't choose",
+  "mods/prefix/main.js",
+  "    if (ks === \"down\" || ks === \"ctrl-j\") { this.findMove(1); return; }",
+  "    if (ks === \"down\") { this.findMove(1); return; }"
+ ],
+ [
+  "E ^k doesn't choose",
+  "mods/prefix/main.js",
+  "    if (ks === \"up\" || ks === \"ctrl-k\") { this.findMove(-1); return; }",
+  "    if (ks === \"up\") { this.findMove(-1); return; }"
+ ],
+ [
+  "E PgDn doesn't choose",
+  "mods/prefix/main.js",
+  "    if (ks === \"pagedown\") { this.findMove(FIND_ROWS); return; }\n",
+  ""
+ ],
+ [
+  "E PgUp doesn't choose",
+  "mods/prefix/main.js",
+  "    if (ks === \"pageup\") { this.findMove(-FIND_ROWS); return; }\n",
+  ""
+ ],
+ [
+  "E the chosen row past the last",
+  "mods/prefix/main.js",
+  "    f.pick = Math.max(0, Math.min(n - 1, f.pick + by));",
+  "    f.pick = Math.max(0, f.pick + by);"
+ ],
+ [
+  "E the rows don't follow the chosen one down",
+  "mods/prefix/main.js",
+  "    if (f.pick >= f.top + FIND_ROWS) f.top = f.pick - FIND_ROWS + 1;\n  }",
+  "  }"
+ ],
+ [
+  "E the rows don't follow it up",
+  "mods/prefix/main.js",
+  "    if (f.pick < f.top) f.top = f.pick;\n",
+  ""
+ ],
+ [
+  "E a new line keeps the chosen row",
+  "mods/prefix/main.js",
+  "if (got.value !== f.q) { f.q = got.value; f.pick = 0; f.top = 0; }",
+  "if (got.value !== f.q) { f.q = got.value; }"
+ ],
+ [
+  "E the wheel the wrong way",
+  "mods/prefix/main.js",
+  "        f.wheel -= dy;\n",
+  "        f.wheel += dy;\n"
+ ],
+ [
+  "E the wheel blind to the zoom",
+  "mods/prefix/main.js",
+  "(e?.delta?.y ?? 0) / (FIND_ROW * z);",
+  "(e?.delta?.y ?? 0) / FIND_ROW;"
+ ],
+ [
+  "E a click on a row does nothing",
+  "mods/prefix/main.js",
+  ".on_click((_e, cx) => { cx.stop_propagation(); this.choose(m, cx); if (!this.done) cx.notify(); })",
+  ".on_click((_e, cx) => { cx.stop_propagation(); })"
+ ],
+ [
+  "E the line stays open as its key runs (^b w types)",
+  "mods/prefix/main.js",
+  "    this.finding = null;\n    this.dispatch(m.row.action, cx);",
+  "    this.dispatch(m.row.action, cx);"
+ ],
+ [
+  "E Enter runs the command without the bar's own (finish: no navigate)",
+  "mods/prefix/main.js",
+  "    this.finding = null;\n    this.dispatch(m.row.action, cx);",
+  "    this.finding = null;\n    this.finish(m.row.action, cx);"
+ ],
+ [
+  "E Esc leaves the line open",
+  "mods/prefix/main.js",
+  "    this.refocus?.cancel?.();\n    this.finding = null;\n    if (this.nav) this.back();",
+  "    this.refocus?.cancel?.();\n    if (this.nav) this.back();"
+ ],
+ [
+  "E Esc at the layer types nothing, closes nothing",
+  "mods/prefix/main.js",
+  "    if (ks === \"escape\") { this.cancel(); return; }\n",
+  ""
+ ],
+ [
+  "E the list's height follows its rows (the line moves)",
+  "mods/prefix/main.js",
+  "v_flex().id(\"prefix-find-list\").h(FIND_ROWS * FIND_ROW).flex_none()",
+  "v_flex().id(\"prefix-find-list\").flex_none()"
+ ],
+ [
+  "E no match says nothing",
+  "mods/prefix/main.js",
+  ".text_color(t.dim).child(\"No key matches that\")]);",
+  ".text_color(t.dim).child(\"\")]);"
+ ],
+ [
+  "E the count says the rows shown",
+  "mods/prefix/main.js",
+  ".child(`${n} of ${f.rows.length}`))",
+  ".child(`${Math.min(n, FIND_ROWS)} of ${f.rows.length}`))"
+ ],
+ [
+  "E the chosen row not lit",
+  "mods/prefix/main.js",
+  ".when(on, (el) => el.bg(t.selected)).when(!on, (el) => el.hover((st) => st.bg(t.hover)))",
+  ".when(!on, (el) => el.hover((st) => st.bg(t.hover)))"
+ ],
+ [
+  "E the line takes the keys as on a Mac everywhere",
+  "mods/prefix/main.js",
+  "const got = editLine(f.q, f.at, e, isMac(),",
+  "const got = editLine(f.q, f.at, e, true,"
+ ],
+ [
+  "E the line takes the keys as on Linux everywhere",
+  "mods/prefix/main.js",
+  "const got = editLine(f.q, f.at, e, isMac(),",
+  "const got = editLine(f.q, f.at, e, false,"
+ ],
+ [
+  "E no paste",
+  "mods/prefix/main.js",
+  "() => cx?.read_from_clipboard?.() ?? \"\");",
+  "() => \"\");"
+ ],
+ [
+  "E the fallback types r once the line is open",
+  "mods/prefix/main.js",
+  "cx.timer.after(150, (tcx) => { if (!this.nav && !this.finding) this.dispatch(action, tcx); });",
+  "cx.timer.after(150, (tcx) => { if (!this.nav) this.dispatch(action, tcx); });"
+ ],
+ [
+  "E the bar writes keys raw (space)",
+  "mods/prefix/main.js",
+  ".child(it.keys.map((k) => keyOn(k, mac)).join(\" \")))",
+  ".child(it.keys.join(\" \")))"
+ ],
+ [
+  "E the bar writes ^b raw (ctrl-b)",
+  "mods/prefix/main.js",
+  "const prefix = keyOn(keys().find((k) => k.section === \"global\" && k.action === `mod.open:${NAME}`)?.keys ?? \"ctrl-b\", mac);",
+  "const prefix = keys().find((k) => k.section === \"global\" && k.action === `mod.open:${NAME}`)?.keys ?? \"ctrl-b\";"
+ ],
+ [
+  "E one spelling: the last (shift-, for <)",
+  "mods/prefix/main.js",
+  "  if (plain.length) return [...plain].sort((a, b) => a.length - b.length)[0];\n  return spellings[0];",
+  "  return spellings[spellings.length - 1];"
+ ],
+ [
+  "E navigate's row: Enter raw",
+  "mods/prefix/main.js",
+  "{ keys: [\"enter\"], label: \"stay\" }",
+  "{ keys: [\"Enter\"], label: \"stay\" }"
+ ],
+ [
+  "I the hint bar without ^b r (SP view)",
+  "mods/ram/main.js",
+  "[k(\"rg\"), \"search\"], [k(\"navigate\"), \"navigate\"], [settingsKey(), \"settings\"], [k(\"find\"), \"find a key\"], [k(\"app.help\"), \"all keys\"]]",
+  "[k(\"rg\"), \"search\"], [k(\"navigate\"), \"navigate\"], [settingsKey(), \"settings\"], [k(\"app.help\"), \"all keys\"]]"
+ ],
+ [
+  "I the hint bar without ^b r (BP view)",
+  "mods/ram/main.js",
+  "side, [k(\"lazygit\"), \"lazygit\"], [settingsKey(), \"settings\"], [k(\"find\"), \"find a key\"], [k(\"app.help\"), \"all keys\"]];",
+  "side, [k(\"lazygit\"), \"lazygit\"], [settingsKey(), \"settings\"], [k(\"app.help\"), \"all keys\"]];"
+ ],
+ [
+  "I the key list says nothing of ^b r",
+  "mods/ram/keys.js",
+  "  find: \"find a key: type what it does, Enter runs it (the bar's keys, fuzzy)\",\n",
+  ""
+ ],
+ [
+  "I the drawing's hint bar without ^b r",
+  "layouts/ram.svg",
+  "<tspan dx=\"3.6\" fill=\"#ffb547\" font-weight=\"bold\">^b r</tspan><tspan dx=\"1.5\" fill=\"#6f9a7e\">find a key</tspan>",
+  ""
+ ],
+ [
+  "I Linux's alt written ⌥",
+  "mods/ram/keytext.js",
+  "linux: { ctrl: \"^\", alt: \"Alt-\",",
+  "linux: { ctrl: \"^\", alt: \"\\u2325\","
+ ],
+ [
+  "I a Mac's cmd written Cmd-",
+  "mods/ram/keytext.js",
+  "mac: { ctrl: \"^\", alt: \"\\u2325\", shift: \"\\u21e7\", cmd: \"\\u2318\",",
+  "mac: { ctrl: \"^\", alt: \"\\u2325\", shift: \"\\u21e7\", cmd: \"Cmd-\","
+ ],
+ [
+  "I Linux's shift written Shift-",
+  "mods/ram/keytext.js",
+  "shift: \"\\u21e7\", cmd: \"Super-\", fn: \"Fn-\" },",
+  "shift: \"Shift-\", cmd: \"Super-\", fn: \"Fn-\" },"
+ ],
+ [
+  "I Linux's ctrl written Ctrl-",
+  "mods/ram/keytext.js",
+  "linux: { ctrl: \"^\", alt: \"Alt-\",",
+  "linux: { ctrl: \"Ctrl-\", alt: \"Alt-\","
+ ],
+ [
+  "I fn written fn-",
+  "mods/ram/keytext.js",
+  "cmd: \"\\u2318\", fn: \"Fn-\" },",
+  "cmd: \"\\u2318\", fn: \"fn-\" },"
+ ],
+ [
+  "I modifiers in the order given",
+  "mods/ram/keytext.js",
+  "  return { mods: MODS.filter(x => held.has(x)), key: m[2] };",
+  "  return { mods: [...held], key: m[2] };"
+ ],
+ [
+  "I shift before alt",
+  "mods/ram/keytext.js",
+  "const MODS = [\"ctrl\", \"alt\", \"shift\", \"cmd\", \"fn\"];",
+  "const MODS = [\"ctrl\", \"shift\", \"alt\", \"cmd\", \"fn\"];"
+ ],
+ [
+  "I a letter after ^ alone a capital",
+  "mods/ram/keytext.js",
+  "    else if (mods.some(x => x !== \"ctrl\")) key = key.toUpperCase();",
+  "    else if (mods.length) key = key.toUpperCase();"
+ ],
+ [
+  "I a letter after ⌥ stays small",
+  "mods/ram/keytext.js",
+  "    else if (mods.some(x => x !== \"ctrl\")) key = key.toUpperCase();",
+  "    else if (mods.some(x => x !== \"ctrl\" && x !== \"alt\")) key = key.toUpperCase();"
+ ],
+ [
+  "I a shifted letter alone keeps ⇧",
+  "mods/ram/keytext.js",
+  "    if (mods.length === 1 && mods[0] === \"shift\") { key = key.toUpperCase(); mods = []; }",
+  "    if (mods.length === 1 && mods[0] === \"shift\") key = key.toUpperCase();"
+ ],
+ [
+  "I Enter written Enter",
+  "mods/ram/keytext.js",
+  "enter: \"\\u23ce\", escape: \"Esc\",",
+  "enter: \"Enter\", escape: \"Esc\","
+ ],
+ [
+  "I Backspace written Backspace",
+  "mods/ram/keytext.js",
+  "const NAMES = { backspace: \"\\u232b\",",
+  "const NAMES = { backspace: \"Backspace\","
+ ],
+ [
+  "I F keys small",
+  "mods/ram/keytext.js",
+  "} else key = NAMES[key] ?? (/^f\\d{1,2}$/.test(key) ? key.toUpperCase() : key);",
+  "} else key = NAMES[key] ?? key;"
+ ],
+ [
+  "I arrows apart",
+  "mods/ram/keytext.js",
+  "    if (out.length && ARROW.test(w) && /^[\\u2190-\\u2193]+$/.test(out[out.length - 1])) out[out.length - 1] += w;\n    else out.push(w);",
+  "    out.push(w);"
+ ],
+ [
+  "I GPUI's other modifier names not taken",
+  "mods/ram/keytext.js",
+  "const ALIAS = { control: \"ctrl\", option: \"alt\", super: \"cmd\", win: \"cmd\", platform: \"cmd\", function: \"fn\" };",
+  "const ALIAS = {};"
+ ],
+ [
+  "I text written already written again",
+  "mods/ram/keytext.js",
+  "const STROKE = /^((?:(?:ctrl|control|alt|option|shift|cmd|super|win|platform|fn|function)-)*)(.+)$/;",
+  "const STROKE = /^((?:(?:ctrl|control|alt|option|shift|cmd|super|win|platform|fn|function)-)*)(.+)$/i;"
+ ],
+ [
+  "I words: Linux's cmd Cmd",
+  "mods/ram/keytext.js",
+  "(mac ? \"Cmd\" : \"Super\")",
+  "\"Cmd\""
+ ],
+ [
+  "I words: a character small",
+  "mods/ram/keytext.js",
+  "[...p.key].length === 1 ? p.key.toUpperCase() : p.key);",
+  "p.key);"
+ ],
+ [
+  "I words: Esc written Escape",
+  "mods/ram/keytext.js",
+  "escape: \"Esc\", tab: \"Tab\", space: \"Space\",\n  insert: \"Insert\"",
+  "escape: \"Escape\", tab: \"Tab\", space: \"Space\",\n  insert: \"Insert\""
+ ],
+ [
+  "I ram-menu's copy drifts (Linux's alt)",
+  "mods/ram-menu/keytext.js",
+  "linux: { ctrl: \"^\", alt: \"Alt-\",",
+  "linux: { ctrl: \"^\", alt: \"\\u2325\","
+ ],
+ [
+  "I the bar's copy drifts (arrows)",
+  "mods/prefix/keytext.js",
+  "    if (out.length && ARROW.test(w) && /^[\\u2190-\\u2193]+$/.test(out[out.length - 1])) out[out.length - 1] += w;\n    else out.push(w);",
+  "    out.push(w);"
+ ],
+ [
+  "I the bar's copy drifts (the line: Linux's word key)",
+  "mods/prefix/keytext.js",
+  "if (ks === \"alt-backspace\" || ks === \"ctrl-w\" || (!mac && ks === \"ctrl-backspace\"))",
+  "if (ks === \"alt-backspace\" || ks === \"ctrl-w\")"
+ ],
+ [
+  "I keyText remembers one platform's writing for both",
+  "mods/ram/ui.js",
+  "  const id = `${how}${mac ? \"m\" : \"l\"}${k}`;",
+  "  const id = `${how}${k}`;"
+ ],
+ [
+  "I keyText as on a Mac everywhere",
+  "mods/ram/ui.js",
+  "export const keyText = k => k ? remembered(\"s\", String(k), isMac()) : \"\";",
+  "export const keyText = k => k ? remembered(\"s\", String(k), true) : \"\";"
+ ],
+ [
+  "I keyWords in symbols",
+  "mods/ram/ui.js",
+  "    w = how === \"w\" ? writeKeyWords(k, mac) : writeKey(k, mac);",
+  "    w = writeKey(k, mac);"
+ ],
+ [
+  "I hint() keeps its key raw",
+  "mods/ram/ui.js",
+  "  key = keyText(key);\n  drawing?.set(id, { text, key });",
+  "  drawing?.set(id, { text, key });"
+ ],
+ [
+  "I keyPart writes raw (the dialogs' lines)",
+  "mods/ram/ui.js",
+  ".font_semibold().text_color(AMBER).child(keyText(k)))",
+  ".font_semibold().text_color(AMBER).child(k))"
+ ],
+ [
+  "I shortcut picks the shifted spelling",
+  "mods/ram/ui.js",
+  "  const plain = second.filter(k => !k.startsWith(\"shift-\")).sort((a, b) => a.length - b.length)[0];\n  return `${prefix.keys} ${plain ?? second[0]}`;",
+  "  return `${prefix.keys} ${second[second.length - 1]}`;"
+ ],
+ [
+  "I terminalKey raw",
+  "mods/ram/ui.js",
+  "  return k ? keyText(k) : \"\";\n}",
+  "  return k ?? \"\";\n}"
+ ],
+ [
+  "I main.js' key() raw (the search button)",
+  "mods/ram/main.js",
+  "  key(command) { return keyText(shortcut(command).split(\" \").slice(1).join(\" \")); }",
+  "  key(command) { return shortcut(command).split(\" \").slice(1).join(\" \"); }"
+ ],
+ [
+  "I the keyboard row's keys raw (esc)",
+  "mods/ram/main.js",
+  ".child(div().text_size(10.5 * U).font_semibold().text_color(AMBER).child(keyText(k)))",
+  ".child(div().text_size(10.5 * U).font_semibold().text_color(AMBER).child(k))"
+ ],
+ [
+  "I the bottom row's labels raw",
+  "mods/ram/main.js",
+  "const keysKey = () => bothKeys(keyText(shortcut(\"app.help\")), keyText(shortcut(\"find\")));",
+  "const keysKey = () => bothKeys(shortcut(\"app.help\"), shortcut(\"find\"));"
+ ],
+ [
+  "I the settings' keycaps raw",
+  "mods/ram/settings.js",
+  "    const key = keyText(r.key ?? \"\"), can",
+  "    const key = r.key ?? \"\", can"
+ ],
+ [
+  "I Files' menu keys raw",
+  "mods/ram/files.js",
+  "icon: name.includes(\"/\") ? name : icon(name), key: keyText(key), keys, ...more });",
+  "icon: name.includes(\"/\") ? name : icon(name), key, keys, ...more });"
+ ],
+ [
+  "I Rift's menu keys raw",
+  "mods/ram/rift.js",
+  "`mods/ram/icons/${name}.svg`, key: keyText(key), keys, ...more });",
+  "`mods/ram/icons/${name}.svg`, key, keys, ...more });"
+ ],
+ [
+  "I Files' bar keys raw",
+  "mods/ram/filekeys.js",
+  "export const written = pairs => pairs.map(([k, what]) => [keyText(k), what]);",
+  "export const written = pairs => pairs;"
+ ],
+ [
+  "I Rift's does-nothing raw (c shift-cmd-v)",
+  "mods/ram/rift.js",
+  "this.say(`${keyText(first)} ${keyText(k)} does nothing`, cx);",
+  "this.say(`${first} ${k} does nothing`, cx);"
+ ],
+ [
+  "I Files' which-key raw",
+  "mods/ram/files.js",
+  ".font_semibold().text_color(CYAN).child(keyText(key)))",
+  ".font_semibold().text_color(CYAN).child(key))"
+ ],
+ [
+  "I the key list as on a Mac everywhere",
+  "mods/ram/keys.js",
+  "    let action = k.action, text = writeKey(k.keys, mac), where",
+  "    let action = k.action, text = writeKey(k.keys, true), where"
+ ],
+ [
+  "I the key list lists Super+Backspace on Linux",
+  "mods/ram/keys.js",
+  "  const here = k => mac ? !LINUX_ONLY.has(k) : !MAC_ONLY.has(k);",
+  "  const here = k => !mac || !LINUX_ONLY.has(k);"
+ ],
+ [
+  "I no key Omarchy keeps",
+  "mods/ram/filekeys.js",
+  "export const MAC_ONLY = new Set([\"cmd-backspace\"]);",
+  "export const MAC_ONLY = new Set([]);"
+ ],
+ [
+  "I the search window's words as on a Mac",
+  "mods/ram/search.js",
+  "got = editLine(v, rep ? this.rat : this.at, e, isMac(),",
+  "got = editLine(v, rep ? this.rat : this.at, e, true,"
+ ],
+ [
+  "I ram-menu's keys as on a Mac",
+  "mods/ram-menu/main.js",
+  "export const pretty = k => writeKey(k, window()?.platform === \"macos\");",
+  "export const pretty = k => writeKey(k, true);"
+ ],
+ [
+  "I ram-menu's second key raw (shift-x)",
+  "mods/ram-menu/main.js",
+  "    if (open) return pretty(`${open.keys} ${k.keys}`);",
+  "    if (open) return `${pretty(open.keys)} ${k.keys}`;"
+ ],
+ [
+  "I a dialog's Enter written by hand",
+  "mods/ram/settings.js",
+  "[\"enter\", \"tick\"], [\"escape\", \"close\"]",
+  "[\"Enter\", \"tick\"], [\"escape\", \"close\"]"
+ ],
+ [
+  "I the credits' close written by hand",
+  "mods/ram/credits.js",
+  ".child(keyText(\"escape\")))",
+  ".child(\"esc\"))"
+ ],
+ [
+  "I the scan's allowed list too wide",
+  "mods/ram/files.js",
+  "it(\"open\", \"Open\", \"external\", \"enter\", [\"enter\"]),",
+  "it(\"open\", \"Open\", \"external\", \"\\u23ce\", [\"enter\"]),"
+ ],
+ [
+  "I the Name header 2.5 design px right of the names (as before)",
+  "mods/ram/files.js",
+  ".flex_none().pl(NAME_X).pr(8 * U).gap(6 * U).items_center()",
+  ".flex_none().pl(8 * U + MARK_W + ICON_W + 6 * U).pr(8 * U).gap(6 * U).items_center()"
+ ],
+ [
+  "I the Name header a little left of the names",
+  "mods/ram/files.js",
+  ".flex_none().pl(NAME_X).pr(8 * U).gap(6 * U).items_center()",
+  ".flex_none().pl(NAME_X - 1).pr(8 * U).gap(6 * U).items_center()"
+ ]
+]

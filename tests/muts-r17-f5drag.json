@@ -1,0 +1,200 @@
+[
+ [
+  "f5drag 8: this computer's text on a command line (in pieces, as another machine's)",
+  "mods/ram/rift.js",
+  "  if (machine) {\n    const pieces = piecesOf(text, PIECE);",
+  "  if (true) {\n    const pieces = piecesOf(text, PIECE);"
+ ],
+ [
+  "f5drag 8: pieces of a megabyte (Linux refuses an argument over 128 KiB)",
+  "mods/ram/rift.js",
+  "PIECE = 100000,",
+  "PIECE = 1000000,"
+ ],
+ [
+  "f5drag 8: a part over Herdr's 1 MiB",
+  "mods/ram/rift.js",
+  "const WRITE_MAX = 1024 * 1024,",
+  "const WRITE_MAX = 2 * 1024 * 1024,"
+ ],
+ [
+  "f5drag 8: pieces counted in characters, not bytes",
+  "mods/ram/rift.js",
+  "const n = c < 0x80 ? 1 : c < 0x800 ? 2 : pair ? 4 : 3;",
+  "const n = pair ? 2 : 1;"
+ ],
+ [
+  "f5drag 8: every piece makes the temp new",
+  "mods/ram/rift.js",
+  "[t, i ? \"more\" : \"new\", \"\", \"\", pieces[i]]",
+  "[t, \"new\", \"\", \"\", pieces[i]]"
+ ],
+ [
+  "f5drag 8: the last piece makes the temp new",
+  "mods/ram/rift.js",
+  "pieces.length > 1 ? \"more\" : \"new\"",
+  "\"new\""
+ ],
+ [
+  "f5drag 8: the parts of a text over 1 MiB not joined",
+  "mods/ram/rift.js",
+  "parts.length > 1 ? \"parts\" : \"\"",
+  "\"\""
+ ],
+ [
+  "f5drag 8: a refused part's temps left",
+  "mods/ram/rift.js",
+  "    await shRun('rm -f -- \"$@\"', files, null);\n",
+  ""
+ ],
+ [
+  "f5drag 8: a stopped piece's temp left there",
+  "mods/ram/rift.js",
+  "if (r?.code !== 0) { await shRun('rm -f -- \"$1\"', [t], machine); return r; }",
+  "if (r?.code !== 0) return r;"
+ ],
+ [
+  "f5drag 8: Rift's folder gone: written anyway (Herdr makes it, open to others)",
+  "mods/ram/rift.js",
+  "  if (!there) return { code: 1, stdout: \"\", stderr: `${dir} isn't there any more` };\n",
+  ""
+ ],
+ [
+  "f5drag 8: Rift's folder not looked at again after a failed write",
+  "mods/ram/rift.js",
+  "      delete this.tmp[machine ?? \"\"];\n",
+  ""
+ ],
+ [
+  "f5drag 8: a drag's file reused for the same text (writeNew as writeOut)",
+  "mods/ram/rift.js",
+  "const r = await put(NEW_SH, dir, dir, name, text, machine);",
+  "const r = await put(PUT_SH, dir, dir, name, text, machine);"
+ ],
+ [
+  "f5drag 7: no word while a write is on its way",
+  "mods/ram/rift.js",
+  "      : d.flight === \"code\" ? [\"Writing just the code\\u2026\", \"Writing just the code\\u2026\"]\n      : d.flight ? [\"Writing the JSON\\u2026\", \"Writing the JSON\\u2026\"]\n",
+  ""
+ ],
+ [
+  "f5drag 7: the words follow ⇧, not the file",
+  "mods/ram/rift.js",
+  "      : d.has === \"code\" ? [",
+  "      : d.shift ? ["
+ ],
+ [
+  "f5drag 7: the release's write in a task (after the drop)",
+  "mods/ram/rift.js",
+  "      if (shift !== d.shift) { d.shift = shift; d.failed = null; }\n      this.pushDrag(d, cx);",
+  "      if (shift !== d.shift) { d.shift = shift; d.failed = null; }\n      cx.spawn(async cx => { await null; this.pushDrag(d, cx); });"
+ ],
+ [
+  "f5drag 7: the release's ⇧ not taken",
+  "mods/ram/rift.js",
+  "      if (shift !== d.shift) { d.shift = shift; d.failed = null; }",
+  "      if (shift !== d.shift) { d.failed = null; }"
+ ],
+ [
+  "f5drag 7: this computer's drag file through a temp and a command (a process at the drop)",
+  "mods/ram/rift.js",
+  "const going = !d.machine && !overBytes(text, WRITE_MAX)",
+  "const going = false && !overBytes(text, WRITE_MAX)"
+ ],
+ [
+  "f5drag 7: writes not one at a time",
+  "mods/ram/rift.js",
+  "if (d.flight || want === d.has || want === d.failed) return;",
+  "if (want === d.has || want === d.failed) return;"
+ ],
+ [
+  "f5drag 7: a failed write asked again at every move",
+  "mods/ram/rift.js",
+  "if (d.flight || want === d.has || want === d.failed) return;",
+  "if (d.flight || want === d.has) return;"
+ ],
+ [
+  "f5drag 7: where ⇧ ended up not written once a write lands",
+  "mods/ram/rift.js",
+  "      this.pushDrag(d, cx);\n      cx.notify();\n    });",
+  "      cx.notify();\n    });"
+ ],
+ [
+  "f5drag 7: ⇧ changing after a failed write doesn't ask again",
+  "mods/ram/rift.js",
+  "    d.shift = shift;\n    d.failed = null;\n    this.pushDrag(d, cx);",
+  "    d.shift = shift;\n    this.pushDrag(d, cx);"
+ ],
+ [
+  "f5drag words: the longer ones always",
+  "mods/ram/rift.js",
+  "    return Math.ceil(textW(long, 10.5 * U)) <= this.width - 16 * U ? long : short;",
+  "    return long;"
+ ],
+ [
+  "f5drag words: the room without the footer's padding",
+  "mods/ram/rift.js",
+  "<= this.width - 16 * U ? long : short;",
+  "<= this.width ? long : short;"
+ ],
+ [
+  "f5drag typing: nothing over the line typed",
+  "mods/ram/rift.js",
+  ".when(Boolean(this.clip?.over || this.dragging), el => this.dragOver(el, t));",
+  ".when(false, el => this.dragOver(el, t));"
+ ],
+ [
+  "f5drag typing: a drag out not said over the line typed",
+  "mods/ram/rift.js",
+  ".when(Boolean(this.clip?.over || this.dragging), el => this.dragOver(el, t));",
+  ".when(Boolean(this.clip?.over), el => this.dragOver(el, t));"
+ ],
+ [
+  "f5drag retry: never (outId kept after a failed write)",
+  "mods/ram/rift.js",
+  "        if (!all) this.outId = null;\n",
+  ""
+ ],
+ [
+  "f5drag retry: at every draw",
+  "mods/ram/rift.js",
+  "    if (this.outFail?.id === id && Date.now() < this.outFail.at + this.outFail.wait) return;\n",
+  ""
+ ],
+ [
+  "f5drag retry: no longer each time it fails",
+  "mods/ram/rift.js",
+  "wait: was ? Math.min(60000, was * 2) : OUT_AGAIN_MS",
+  "wait: OUT_AGAIN_MS"
+ ],
+ [
+  "f5drag retry: c m doesn't try again at once",
+  "mods/ram/rift.js",
+  "      if ((what === \"msgpath\" || what === \"codepath\") && this.outFail) this.outFail = { ...this.outFail, at: -Infinity };\n",
+  ""
+ ],
+ [
+  "f5drag retry: a press doesn't try again at once",
+  "mods/ram/rift.js",
+  "    if (!path && this.outFail && this.carries(r)) this.outFail = { ...this.outFail, at: -Infinity };\n",
+  ""
+ ],
+ [
+  "f5drag retry: some files written counts as all",
+  "mods/ram/rift.js",
+  "const all = Boolean(path) && (!codeText || Boolean(codePath)) && (!lines || Boolean(drag));",
+  "const all = Boolean(path);"
+ ],
+ [
+  "f5drag retry: the code's file kept as it was (none)",
+  "mods/ram/rift.js",
+  "had?.codePath ?? (codeText ?",
+  "had ? had.codePath : (codeText ?"
+ ],
+ [
+  "f5drag retry: what was written taken for all of it",
+  "mods/ram/rift.js",
+  "if (had && (!codeText || had.codePath) && (!lines",
+  "if (had && (!lines"
+ ]
+]

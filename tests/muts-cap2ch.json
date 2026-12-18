@@ -1,0 +1,14 @@
+[
+ [
+  "CAP2CHR-0 comment only (must survive)",
+  "mods/ram/main.js",
+  "  // as gone when it asks whether one is alone.) ((Comet's part CAP-2Ch,",
+  "  // as gone when it asks whether one is alone.)  ((Comet's part CAP-2Ch,"
+ ],
+ [
+  "CAP2CHR-1 Close every comet closes a pane once for each record naming it (REV-CAP-2Cg's Low 1)",
+  "mods/ram/main.js",
+  "      if (going.has(e.pane)) continue;\n",
+  "      if (already.has(e.pane)) continue;\n"
+ ]
+]

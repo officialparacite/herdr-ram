@@ -1,0 +1,242 @@
+[
+ [
+  "N1 revert: a file's state folded into its one letter (a stage elsewhere reads the same)",
+  "mods/ram/rift.js",
+  "${x.path}${x.state}${x.add}${x.del}",
+  "${x.path}${x.xy}${x.add}${x.del}"
+ ],
+ [
+  "N1: the state keeps only the work tree's column",
+  "mods/ram/git.js",
+  "  return { xy: letter, state: xy, status, path: f.slice(8).join(\" \") };",
+  "  return { xy: letter, state: xy[1], status, path: f.slice(8).join(\" \") };"
+ ],
+ [
+  "N1 revert: the index changing doesn't move the stamp",
+  "mods/ram/git.js",
+  "        if (/^(worktrees\\/[^/]+\\/)?index$/.test(inGit)) files = true;",
+  "        if (/^(worktrees\\/[^/]+\\/)?index$/.test(inGit)) look = true;"
+ ],
+ [
+  "N1: any path under .git moves the stamp (HEAD, refs, the lock)",
+  "mods/ram/git.js",
+  "        if (/^(worktrees\\/[^/]+\\/)?index$/.test(inGit)) files = true;",
+  "        files = true;"
+ ],
+ [
+  "N2 revert: a character counted at 0.6 em, the probe ignored",
+  "mods/ram/rift.js",
+  "    const adv = this.adv ?? DIFF_SIZE * ADV_GUESS * z;",
+  "    const adv = DIFF_SIZE * 0.6 * z;"
+ ],
+ [
+  "N2: the probe's width taken as the advance itself",
+  "mods/ram/rift.js",
+  "const I = ownWidth(this.probeW, this.scale);",
+  "const I = ownWidth(this.probeW, this.scale) / 2;"
+ ],
+ [
+  "N2: until measured, 0.6 em (not a safe guess)",
+  "mods/ram/rift.js",
+  "const ADV_GUESS = 0.62,",
+  "const ADV_GUESS = 0.6,"
+ ],
+ [
+  "R1 revert: a path the list doesn't cover counts without asking git",
+  "mods/ram/git.js",
+  "      unknown.push(rel);",
+  "      look = files = true;"
+ ],
+ [
+  "R1: git's answers not learned",
+  "mods/ram/git.js",
+  "      if (ignored && flight.gen === t.gen) for (const rel of rels) t.answer(rel, ignored.has(rel));",
+  "      void rels;"
+ ],
+ [
+  "R1: marked when git ignores every path",
+  "mods/ram/git.js",
+  "      if (!ignored || rels.some((rel) => !ignored.has(rel))) this.mark(entry.repo, true);",
+  "      this.mark(entry.repo, true);"
+ ],
+ [
+  "R1: git couldn't say: nothing counts",
+  "mods/ram/git.js",
+  "      if (!ignored || rels.some((rel) => !ignored.has(rel))) this.mark(entry.repo, true);",
+  "      if (ignored && rels.some((rel) => !ignored.has(rel))) this.mark(entry.repo, true);"
+ ],
+ [
+  "R2 revert: a repository with no commit that far back not counted (H goes on for ever)",
+  "mods/ram/rift.js",
+  "    const known = this.rootsFor(src).filter(r => r.commit || r.error?.code === \"no_commit\");",
+  "    const known = this.rootsFor(src).filter(r => r.commit);"
+ ],
+ [
+  "R2 revert: H while the scan hasn't landed steps on",
+  "mods/ram/rift.js",
+  "        if (action === \"older\" && this.loading && !this.rootsFor(now).length) {",
+  "        if (false) {"
+ ],
+ [
+  "R2: H held whenever anything is loading (a git change's reload too)",
+  "mods/ram/rift.js",
+  "        if (action === \"older\" && this.loading && !this.rootsFor(now).length) {",
+  "        if (action === \"older\" && this.loading) {"
+ ],
+ [
+  "R3 revert: the cursor's row not scrolled into view when a view comes back",
+  "mods/ram/rift.js",
+  "      if (back) { this.keepTop(); this.showRow(this.at); }",
+  "      void back;"
+ ],
+ [
+  "R3: the first row shown not kept with the view",
+  "mods/ram/rift.js",
+  "    if (typeof kept.top === \"number\") this.top = kept.top;",
+  "    void kept;"
+ ],
+ [
+  "R4 revert: the theme read once a row (lineRows)",
+  "mods/ram/rift.js",
+  "    const t = this.ui.t, find = this.find?.text ?? null;",
+  "    const t = theme(), find = this.find?.text ?? null;"
+ ],
+ [
+  "R4 revert: the zoom read once a row (rowsOf)",
+  "mods/ram/rift.js",
+  "    const d = r.depth ?? 0, s = this.scale, z = this.ui.z;",
+  "    const d = r.depth ?? 0, s = this.scale, z = Number(settings()?.zoom) || 1;"
+ ],
+ [
+  "R4: the zoom read once a row (drawn)",
+  "mods/ram/rift.js",
+  "    const s = this.scale, z = this.ui.z;\n    return s ? devicePx(h, z, s) / (s * z) : h;",
+  "    const s = this.scale, z = Number(settings()?.zoom) || 1;\n    return s ? devicePx(h, z, s) / (s * z) : h;"
+ ],
+ [
+  "R5 revert: a file's line in d's question cut short",
+  "mods/ram/rift.js",
+  ".flex_none().w_full().min_w(0).whitespace_normal().text_size(11 * U)",
+  ".flex_none().min_w(0).truncate().text_size(11 * U)"
+ ],
+ [
+  "R5: a file's line on one line, cut at the window's edge",
+  "mods/ram/rift.js",
+  ".flex_none().w_full().min_w(0).whitespace_normal().text_size(11 * U)",
+  ".flex_none().w_full().min_w(0).whitespace_nowrap().text_size(11 * U)"
+ ],
+ [
+  "R6 revert: show's memory brought back whatever the commits",
+  "mods/ram/rift.js",
+  "    if (kept.commits !== this.commitsShown()) return;",
+  "    void kept.commits;"
+ ],
+ [
+  "R6: the commits of a show view not kept (never the same: nothing comes back)",
+  "mods/ram/rift.js",
+  "at: this.atId, top: this.top, commits: this.commitsShown() });",
+  "at: this.atId, top: this.top, commits: Math.random() });"
+ ],
+ [
+  "R7 revert: an empty repository says no commit that far back",
+  "mods/ram/rift.js",
+  "          const said = far ? (r.src?.back ? \"no commit that far back\" : \"no commit yet\") : r.error.message;",
+  "          const said = far ? \"no commit that far back\" : r.error.message;"
+ ],
+ [
+  "R7: an empty repository's H says the first commit",
+  "mods/ram/rift.js",
+  "            : now.back ? \"No commit that far back: L goes back to a newer one\" : \"No commit yet: there is nothing to step through\", cx);",
+  "            : \"That's the first commit: there is none older\", cx);"
+ ],
+ [
+  "R8 revert: a refused work tree's git folder not watched",
+  "mods/ram/git.js",
+  "    const dirs = [info.top, ...(under(common, info.top) && !refused ? [] : [common])];",
+  "    const dirs = [info.top, ...(under(common, info.top) ? [] : [common])];"
+ ],
+ [
+  "R8 revert: every copy polls a refused tree",
+  "mods/ram/git.js",
+  "        const every = this.polls && this.git[k] && this.unwatchable.has(this.git[k].top) ? POLL : FALLBACK;",
+  "        const every = this.git[k] && this.unwatchable.has(this.git[k].top) ? POLL : FALLBACK;"
+ ],
+ [
+  "R8 revert: a refused watch never tried again",
+  "mods/ram/git.js",
+  "      if (refused && dir === info.top && Date.now() - refused < RETRY) continue;",
+  "      if (refused && dir === info.top) continue;"
+ ],
+ [
+  "R8: tried again at once, every tick",
+  "mods/ram/git.js",
+  "      if (refused && dir === info.top && Date.now() - refused < RETRY) continue;",
+  "      if (false) continue;"
+ ],
+ [
+  "R8: a watch tried again never confirmed by its grace (polled on until something changes)",
+  "mods/ram/git.js",
+  "            if (refused && dir === info.top) cx.timer.after(WATCH_OK, () => { if (this.watches.get(dir) === entry) this.worked(info); });",
+  "            void refused;"
+ ],
+ [
+  "R8: the side column's copy doesn't poll either",
+  "mods/ram/main.js",
+  "    this.gitInfo = new Git({ polls: role === \"side\", common: COMMON });",
+  "    this.gitInfo = new Git({ polls: false, common: COMMON });"
+ ],
+ [
+  "F2 revert: a file git add -N added said as a tracked file's (goes back to how it was)",
+  "mods/ram/rift.js",
+  "const isNew = f => Boolean(f) && (f.untracked === true || (f.status === \"A\" && f.staged !== true));",
+  "const isNew = f => Boolean(f) && f.untracked === true;"
+ ],
+ [
+  "F2: a file added for real (staged) said as new (deleted)",
+  "mods/ram/rift.js",
+  "const isNew = f => Boolean(f) && (f.untracked === true || (f.status === \"A\" && f.staged !== true));",
+  "const isNew = f => Boolean(f) && (f.untracked === true || f.status === \"A\");"
+ ],
+ [
+  "F3 revert: tabs drawn as they are (a column each)",
+  "mods/ram/rift.js",
+  "  if (whole.includes(\"\\t\")) {",
+  "  if (false) {"
+ ],
+ [
+  "F3: a tab's stop counted from its piece's start",
+  "mods/ram/rift.js",
+  "    for (const p of out) { p.text = expandTabs(p.text, col); col += [...p.text].length; }",
+  "    for (const p of out) { p.text = expandTabs(p.text, 0); col += [...p.text].length; }"
+ ],
+ [
+  "F3: tabs always 4 spaces, whatever the column",
+  "mods/ram/rift.js",
+  "    if (ch === \"\\t\") { const n = TAB - (col % TAB); out += \" \".repeat(n); col += n; }",
+  "    if (ch === \"\\t\") { const n = TAB; out += \" \".repeat(n); col += n; }"
+ ],
+ [
+  "R8: paths on a watch tried again don't confirm it",
+  "mods/ram/git.js",
+  "          if (dir === info.top) this.worked(info);",
+  "          void info;"
+ ],
+ [
+  "R3: a row off screen below not scrolled to (showRow)",
+  "mods/ram/rift.js",
+  "    if (used > this.room) this.scrollTo(i);",
+  "    void used;"
+ ],
+ [
+  "R3: a row off screen above not scrolled to (showRow)",
+  "mods/ram/rift.js",
+  "    if (i < this.top) { this.top = i; return; }\n    let used = 0;\n    for (let k = this.top; k <= i; k++)",
+  "    let used = 0;\n    for (let k = this.top; k <= i; k++)"
+ ],
+ [
+  "R1: a folder git said it ignores not learned whole (its files asked about one by one)",
+  "mods/ram/git.js",
+  "      if (this.dirs.has(`${part}/`) || this.answers.get(part) === true) return true;",
+  "      if (this.dirs.has(`${part}/`) || (i < 0 && this.answers.get(part) === true)) return true;"
+ ]
+]

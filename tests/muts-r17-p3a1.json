@@ -1,0 +1,326 @@
+[
+ [
+  "12: amber whenever the clipboard has text again (the old look)",
+  "mods/ram/main.js",
+  "    const color = fresh ? RED : editing ? AMBER : null;",
+  "    const color = has ? AMBER : null;"
+ ],
+ [
+  "12: lit over red (an open editor hides that something new came)",
+  "mods/ram/main.js",
+  "    const color = fresh ? RED : editing ? AMBER : null;",
+  "    const color = editing ? AMBER : fresh ? RED : null;"
+ ],
+ [
+  "12: never lit (the editor's terminal not counted)",
+  "mods/ram/main.js",
+  "labelled(CLIP_LABEL).size > 0);",
+  "labelled(CLIP_LABEL).size > 1);"
+ ],
+ [
+  "12: lit without its own background",
+  "mods/ram/main.js",
+  ".when(!fresh && editing, b => b.bg(AMBER + \"1f\"))",
+  ""
+ ],
+ [
+  "12: red drawn on the lit background",
+  "mods/ram/main.js",
+  ".when(fresh, b => b.bg(\"#3a1118\"))",
+  ".when(fresh, b => b.bg(AMBER + \"1f\"))"
+ ],
+ [
+  "12: the pointer on it is no look (red stays under the pointer)",
+  "mods/ram/main.js",
+  "    this.clipNewHover = this.clipFresh();\n    this.seeClip(cx);\n  }",
+  "    this.clipNewHover = this.clipFresh();\n  }"
+ ],
+ [
+  "12: a press (a drag's start) is no look",
+  "mods/ram/main.js",
+  "{ cx.stop_propagation(); this.seeClip(cx); if (has && !big) setShared(CLIP_DRAG",
+  "{ cx.stop_propagation(); if (has && !big) setShared(CLIP_DRAG"
+ ],
+ [
+  "12: a click or ^b y is no look",
+  "mods/ram/main.js",
+  "    this.seeClip(cx);\n    if (!text.length) { notify(",
+  "    if (!text.length) { notify("
+ ],
+ [
+  "12: a look doesn't draw the button again (red until something else draws)",
+  "mods/ram/main.js",
+  "    this.clipSeen = this.clipText;\n    cx.notify();\n  }",
+  "    this.clipSeen = this.clipText;\n  }"
+ ],
+ [
+  "12: what its editor put back counts as new",
+  "mods/ram/main.js",
+  "    this.clipIs(text);\n    this.clipSeen = this.clipText;\n    cx.notify();",
+  "    this.clipIs(text);\n    cx.notify();"
+ ],
+ [
+  "12: the strip's first look not taken as seen (nothing turns red until the pointer has been on it)",
+  "mods/ram/main.js",
+  "if (this.clipSeen === undefined || this.clipHover || this.clipPending?.text === text) this.clipSeen = text;",
+  "if (this.clipHover || this.clipPending?.text === text) this.clipSeen = text;"
+ ],
+ [
+  "12: a copy made with the pointer on the button turns red under it",
+  "mods/ram/main.js",
+  "if (this.clipSeen === undefined || this.clipHover || this.clipPending?.text === text) this.clipSeen = text;",
+  "if (this.clipSeen === undefined || this.clipPending?.text === text) this.clipSeen = text;"
+ ],
+ [
+  "12: the hint forgets it was new when the strip draws again under the pointer",
+  "mods/ram/main.js",
+  "(fresh || this.clipNewHover)",
+  "fresh"
+ ],
+ [
+  "12: the pointer gone and back, the hint says new again",
+  "mods/ram/main.js",
+  "      if (this.clipNewHover) { this.clipNewHover = false; cx.notify(); }",
+  "      if (this.clipNewHover) cx.notify();"
+ ],
+ [
+  "12: the hint never says its editor is open",
+  "mods/ram/main.js",
+  "editing && \"its editor is open\"",
+  "false && \"its editor is open\""
+ ],
+ [
+  "12: the clipboard read while the window is inactive",
+  "mods/ram/main.js",
+  "cx.timer.every(1000, cx => { if (window()?.active) this.watchClip(cx, true); this.clipBack(cx); });",
+  "cx.timer.every(1000, cx => { this.watchClip(cx, true); this.clipBack(cx); });"
+ ],
+ [
+  "C: a ⇧-click opens Herdr's settings too",
+  "mods/ram/main.js",
+  "act: e => { if (e?.modifiers?.shift) openSettings(); else run(\"app.settings\"); } },",
+  "act: () => run(\"app.settings\") },"
+ ],
+ [
+  "C: the click and the ⇧-click swapped",
+  "mods/ram/main.js",
+  "act: e => { if (e?.modifiers?.shift) openSettings(); else run(\"app.settings\"); } },",
+  "act: e => { if (e?.modifiers?.shift) run(\"app.settings\"); else openSettings(); } },"
+ ],
+ [
+  "C: ⌘-click (Super on Linux) opens RAM's too",
+  "mods/ram/main.js",
+  "act: e => { if (e?.modifiers?.shift) openSettings(); else run(\"app.settings\"); } },",
+  "act: e => { if (e?.modifiers?.shift || e?.modifiers?.platform) openSettings(); else run(\"app.settings\"); } },"
+ ],
+ [
+  "C: the click's modifiers never reach the button's action",
+  "mods/ram/main.js",
+  ".on_click((e, cx) => { cx.stop_propagation(); x.act(e); })",
+  ".on_click((e, cx) => { cx.stop_propagation(); x.act(); })"
+ ],
+ [
+  "C: the button's key says Herdr's only",
+  "mods/ram/main.js",
+  "key: settingsKey(), act:",
+  "key: terse(shortcut(\"app.settings\")), act:"
+ ],
+ [
+  "C: the Settings hint says nothing of the ⇧-click",
+  "mods/ram/main.js",
+  "Click: Herdr's settings \\u00b7 \\u21e7-click: CATALYST's settings (each view's",
+  "Click: Herdr's settings (each view's"
+ ],
+ [
+  "C: two keys never share the prefix",
+  "mods/ram/main.js",
+  "? `${a}|${b.slice(j + 1)}` : `${a}|${b}`;",
+  "? `${a}|${b}` : `${a}|${b}`;"
+ ],
+ [
+  "C: one key missing, both written anyway",
+  "mods/ram/main.js",
+  "  if (!a || !b) return a || b;",
+  "  if (!a && !b) return \"\";"
+ ],
+ [
+  "C: the SP view's hint bar says RAM's settings key only",
+  "mods/ram/main.js",
+  "[k(\"navigate\"), \"navigate\"], [settingsKey(), \"settings\"]",
+  "[k(\"navigate\"), \"navigate\"], [k(\"ram.settings\"), \"settings\"]"
+ ],
+ [
+  "C: the BP view's hint bar says RAM's settings key only",
+  "mods/ram/main.js",
+  "[k(\"lazygit\"), \"lazygit\"], [settingsKey(), \"settings\"]",
+  "[k(\"lazygit\"), \"lazygit\"], [k(\"ram.settings\"), \"settings\"]"
+ ],
+ [
+  "C: the strip's sliders button back",
+  "mods/ram/main.js",
+  "shortcut(\"ram.space\")));\n  }\n\n  // ---------------------------------------------------------------- the clipboard",
+  "shortcut(\"ram.space\")))\n      .child(div().id(\"ram-settings-open\").size(26 * U).flex_none().cursor_pointer().on_click((_e, cx) => { cx.stop_propagation(); openSettings(); }).child(svg(\"mods/ram/sliders.svg\").size(14 * U)));\n  }\n\n  // ---------------------------------------------------------------- the clipboard"
+ ],
+ [
+  "C: the drawing keeps the strip's sliders button",
+  "layouts/ram.svg",
+  "<path d=\"M8.5 11h7M8.5 14.5h7M8.5 18h4\"/>\n  </g>\n  <line x1=\"0\" y1=\"20.5\"",
+  "<path d=\"M8.5 11h7M8.5 14.5h7M8.5 18h4\"/>\n  </g>\n  <rect x=\"306\" y=\"9\" width=\"8\" height=\"8\" rx=\"0.8\" fill=\"#0b130f\" stroke=\"#2c4a38\" stroke-width=\"0.6\"/>\n  <g transform=\"translate(307.8 10.8) scale(0.183)\" fill=\"none\" stroke=\"#9fc7aa\" stroke-width=\"1.5\" stroke-linecap=\"round\">\n    <path d=\"M4 7h9M17 7h3M4 12h3M11 12h9M4 17h11M19 17h1\"/>\n    <circle cx=\"15\" cy=\"7\" r=\"2\"/><circle cx=\"9\" cy=\"12\" r=\"2\"/><circle cx=\"17\" cy=\"17\" r=\"2\"/>\n  </g>\n  <line x1=\"0\" y1=\"20.5\""
+ ],
+ [
+  "13: the SP view's tools open where you work (the frame), not in SP's space",
+  "mods/ram/main.js",
+  "    if (level() !== \"meta\") return frameSpace();\n    const sp = spPlace();",
+  "    return frameSpace();\n    const sp = spPlace();"
+ ],
+ [
+  "13: the BP view's tools open in SP's space",
+  "mods/ram/main.js",
+  "    if (level() !== \"meta\") return frameSpace();\n    const sp = spPlace();",
+  "    const sp = spPlace();"
+ ],
+ [
+  "13: ^b g opens lazygit where you work (the frame)",
+  "mods/ram/main.js",
+  "else if (c === \"git\") { const s = this.toolSpace(); if (s)",
+  "else if (c === \"git\") { const s = frameSpace(); if (s)"
+ ],
+ [
+  "13: the clipboard's editor opens where you work (the frame)",
+  "mods/ram/main.js",
+  "    const s = this.toolSpace();\n    if (!s) return;\n    const open = s.tabs.find(t => toolFolderOf(t.id, CLIP_LABEL) === path);",
+  "    const s = frameSpace();\n    if (!s) return;\n    const open = s.tabs.find(t => toolFolderOf(t.id, CLIP_LABEL) === path);"
+ ],
+ [
+  "13: a tool's open tab, shown from the SP view, takes you to the BP view",
+  "mods/ram/main.js",
+  "    if (tabId) run(\"tab.select\", { id: tabId });",
+  "    if (tabId && level() === \"meta\") { goTo({ tab: tabId }); setShared(\"ram.zoom\", \"space\"); } else if (tabId) run(\"tab.select\", { id: tabId });"
+ ],
+ [
+  "13: a new tool from the SP view takes you to the BP view",
+  "mods/ram/main.js",
+  "    setShared(\"ram.opening\", { space: s.id, at: Date.now() });\n    cx.spawn(async cx => {\n      const fail = body => notify({ title: `Couldn't open ${tool.name}`, body, level: \"error\" });",
+  "    setShared(\"ram.opening\", { space: s.id, at: Date.now() });\n    if (level() === \"meta\") setShared(\"ram.zoom\", \"space\");\n    cx.spawn(async cx => {\n      const fail = body => notify({ title: `Couldn't open ${tool.name}`, body, level: \"error\" });"
+ ],
+ [
+  "13: an e left on from before still sends new tools to the BP view",
+  "mods/ram/main.js",
+  "    setShared(\"ram.opening\", { space: s.id, at: Date.now() });\n    cx.spawn(async cx => {\n      const fail = body => notify({ title: `Couldn't open ${tool.name}`, body, level: \"error\" });",
+  "    setShared(\"ram.opening\", { space: s.id, at: Date.now() });\n    if (level() === \"meta\" && shared(\"ram.enter\") === true) setShared(\"ram.zoom\", \"space\");\n    cx.spawn(async cx => {\n      const fail = body => notify({ title: `Couldn't open ${tool.name}`, body, level: \"error\" });"
+ ],
+ [
+  "13: the clipboard's editor from the SP view takes you to the BP view",
+  "mods/ram/main.js",
+  "    setShared(\"ram.opening\", { space: s.id, at: Date.now() });\n    cx.spawn(async cx => {\n      const fail = body => notify({ title: \"Couldn't open the clipboard\", body, level: \"error\" });",
+  "    setShared(\"ram.opening\", { space: s.id, at: Date.now() });\n    if (level() === \"meta\") setShared(\"ram.zoom\", \"space\");\n    cx.spawn(async cx => {\n      const fail = body => notify({ title: \"Couldn't open the clipboard\", body, level: \"error\" });"
+ ],
+ [
+  "13: an e left on from before still sends ^b I to the BP view",
+  "mods/ram/main.js",
+  "    if (level() === \"space\") show(sp);\n  }",
+  "    if (level() === \"space\") show(sp);\n    else if (shared(\"ram.enter\") === true) { goTo(sp); setShared(\"ram.zoom\", \"space\"); }\n  }"
+ ],
+ [
+  "13: ram.enter toggles e again",
+  "mods/ram/main.js",
+  "        else if (c === \"bp\") this.bpHere();",
+  "        else if (c === \"enter\") setShared(\"ram.enter\", shared(\"ram.enter\") !== true);\n        else if (c === \"bp\") this.bpHere();"
+ ],
+ [
+  "H: ^b P in the BP view toggles the peek strip's flag again",
+  "mods/ram/main.js",
+  "else if (c === \"peek\") { if (lvl === \"meta\") setShared(STICKS, shared(STICKS) === false); }",
+  "else if (c === \"peek\") { if (lvl === \"meta\") setShared(STICKS, shared(STICKS) === false); else setShared(\"ram.peek\", shared(\"ram.peek\") === false); }"
+ ],
+ [
+  "H: ^b P in the BP view hides the SP view's sticks",
+  "mods/ram/main.js",
+  "else if (c === \"peek\") { if (lvl === \"meta\") setShared(STICKS, shared(STICKS) === false); }",
+  "else if (c === \"peek\") { setShared(STICKS, shared(STICKS) === false); }"
+ ],
+ [
+  "H: the BP view's key bar lists P",
+  "mods/prefix/main.js",
+  "    if (action === \"ram.peek\" && shared(\"ram.zoom\") !== \"meta\") continue;\n",
+  ""
+ ],
+ [
+  "H: the bar calls P peek again",
+  "mods/prefix/main.js",
+  "\"ram.peek\": \"sticks\",",
+  "\"ram.peek\": \"peek\","
+ ],
+ [
+  "H: P in the BP view's settings window ticks the SP view's sticks",
+  "mods/ram/settings.js",
+  "e.keystroke === \"shift-p\" && here === \"meta\" ?",
+  "e.keystroke === \"shift-p\" ?"
+ ],
+ [
+  "H: the sticks' row says ^b P in the BP view too",
+  "mods/ram/settings.js",
+  "now: here === \"meta\", shows: true, them: true, what: \"Sticks in the SP view\"",
+  "now: true, shows: true, them: true, what: \"Sticks in the SP view\""
+ ],
+ [
+  "H: the key list says the peek strip again",
+  "mods/ram/keys.js",
+  "\"ram.peek\": \"show or hide the sticks (SP view)\"",
+  "\"ram.peek\": \"the sticks (SP view) or the peek strip (BP view)\""
+ ],
+ [
+  "H: the layout keeps the peek strip's block",
+  "layouts/ram.json",
+  "                  \"role\": \"rams\"\n                }\n              }\n            }\n",
+  "                  \"role\": \"rams\"\n                }\n              }\n            },\n            {\n              \"id\": \"ram-peek\",\n              \"type\": \"block\",\n              \"size\": {\n                \"px\": 180\n              },\n              \"hidden\": true,\n              \"content\": {\n                \"mod\": \"ram\",\n                \"props\": {\n                  \"role\": \"peek\"\n                }\n              }\n            }\n"
+ ],
+ [
+  "B: ^b r bound to ram.hunk again (in place of the finder)",
+  "keys.json",
+  "    \"r\": \"prefix.find\",",
+  "    \"r\": \"prefix.ram.hunk\","
+ ],
+ [
+  "B: ^b e bound to ram.enter again",
+  "keys.json",
+  "    \"f\": \"prefix.ram.follow\",\n    \"shift-i\": \"prefix.ram.bp\",",
+  "    \"f\": \"prefix.ram.follow\",\n    \"e\": \"prefix.ram.enter\",\n    \"shift-i\": \"prefix.ram.bp\","
+ ],
+ [
+  "B: ram.hunk opens hunk's menu again",
+  "mods/ram/main.js",
+  "        else if (c === \"rg\") this.search(cx);",
+  "        else if (c === \"hunk\") openOverlay({ mod: \"ram\", kind: \"dialog\", width: 360, height: 220, props: { role: \"hunk-menu\" } });\n        else if (c === \"rg\") this.search(cx);"
+ ],
+ [
+  "B: hunk's agents kept out of every heap again",
+  "mods/ram/main.js",
+  "  const data = scene(spaces(), panes(), agents(), terminals());",
+  "  const data = scene(spaces(), panes(), agents().filter(a => a.app !== \"hunk\"), terminals());"
+ ],
+ [
+  "B: a tab once opened for hunk still a tool's tab",
+  "mods/ram/main.js",
+  "const isToolTab = tabId => isLazygitTab(tabId) || isClipTab(tabId);",
+  "const isToolTab = tabId => isLazygitTab(tabId) || toolTabs(\"ram.hunk\").has(tabId) || isClipTab(tabId);"
+ ],
+ [
+  "B: a terminal once labelled for hunk still a tool's (its commands hidden)",
+  "mods/ram/procs.js",
+  "const TOOL_LABELS = [\"ram.lazygit\"];",
+  "const TOOL_LABELS = [\"ram.lazygit\", \"ram.hunk\"];"
+ ],
+ [
+  "B: x closes in the side column again",
+  "mods/ram/main.js",
+  "    else if (k === \"r\") it?.rename?.(cx);",
+  "    else if (k === \"r\") it?.rename?.(cx);\n    else if (k === \"x\") it?.close?.(cx);"
+ ],
+ [
+  "B: the strip's poll each second for hunk's sessions back",
+  "mods/ram/main.js",
+  "    cx.timer.every(2000, cx => { if (window()?.active) this.readTails(cx); });",
+  "    cx.timer.every(1000, () => {});\n    cx.timer.every(2000, cx => { if (window()?.active) this.readTails(cx); });"
+ ]
+]

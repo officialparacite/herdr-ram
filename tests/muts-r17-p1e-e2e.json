@@ -1,0 +1,26 @@
+[
+ [
+  "B1 revert: d takes only the marked lines (no partner)",
+  "mods/ram/rift.js",
+  "lines: this.withPartners(g.e, g.lines.filter(l => l.reviewed !== true)) }))",
+  "lines: g.lines.filter(l => l.reviewed !== true) }))"
+ ],
+ [
+  "B1: a reviewed partner is thrown away too",
+  "mods/ram/rift.js",
+  "if (mine.has(a) && !mine.has(b) && (all || b.reviewed !== true)) mine.add(b);",
+  "if (mine.has(a) && !mine.has(b)) mine.add(b);"
+ ],
+ [
+  "B1 words: a reviewed partner is never said",
+  "mods/ram/rift.js",
+  "const alone = l => { const p = partner.get(l); return Boolean(p) && !going.has(p) && p.reviewed === true; };",
+  "const alone = l => false;"
+ ],
+ [
+  "B1 e2e: only an added line brings its partner",
+  "mods/ram/rift.js",
+  "        if (mine.has(a) && !mine.has(b) && (all || b.reviewed !== true)) mine.add(b);\n",
+  ""
+ ]
+]

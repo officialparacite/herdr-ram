@@ -1,0 +1,302 @@
+[
+ [
+  "0 comment only (must survive)",
+  "mods/ram/settings.js",
+  "// A folder as the window writes it: under the home with ~ (empty: the home).",
+  "// A folder, written as the window writes it."
+ ],
+ [
+  "1 no read as the section shows",
+  "mods/ram/settings.js",
+  "    if (list[this.section].id === \"monitor\") this.readMonitor(cx);",
+  "    if (false) this.readMonitor(cx);"
+ ],
+ [
+  "2 read again on a click on the shown section",
+  "mods/ram/settings.js",
+  "    if (this.section === was) return;\n",
+  ""
+ ],
+ [
+  "3 read on every draw",
+  "mods/ram/settings.js",
+  "const s = list[this.section], items = this.items(s);",
+  "const s = list[this.section], items = this.items(s); if (s.id === \"monitor\" && !this.mon.busy) this.readMonitor(cx);"
+ ],
+ [
+  "4 no read after a change",
+  "mods/ram/settings.js",
+  "            m.again = true;\n            if (m.want.get(job.id)",
+  "            if (m.want.get(job.id)"
+ ],
+ [
+  "5 reads stop: the lane never ends",
+  "mods/ram/settings.js",
+  "} finally { m.busy = false; }",
+  "} finally { }"
+ ],
+ [
+  "6 no redraw when an answer is in",
+  "mods/ram/settings.js",
+  "          cx.notify();\n        }\n      } finally",
+  "        }\n      } finally"
+ ],
+ [
+  "7 no reads at all from the lane",
+  "mods/ram/settings.js",
+  "while (m.queue.length || m.again) {",
+  "while (m.queue.length) {"
+ ],
+ [
+  "8 a tick waits for comet-core to show",
+  "mods/ram/settings.js",
+  "return w ? w.on : Boolean(this.mon.list?.has(id));",
+  "return Boolean(this.mon.list?.has(id));"
+ ],
+ [
+  "9 two calls at once",
+  "mods/ram/settings.js",
+  "    if (m.busy) return;\n    m.busy = true;",
+  "    m.busy = true;"
+ ],
+ [
+  "10 a change's answer lets go of a newer tick",
+  "mods/ram/settings.js",
+  "if (m.want.get(job.id)?.seq === job.seq) m.want.delete(job.id);",
+  "m.want.delete(job.id);"
+ ],
+ [
+  "10b a read from before a tick undoes it",
+  "mods/ram/settings.js",
+  "if (got.list) { m.list = got.list; m.why = got.why; m.missing = false; if (m.error?.from",
+  "if (got.list) { m.list = got.list; m.why = got.why; m.want.clear(); m.missing = false; if (m.error?.from"
+ ],
+ [
+  "11 ticks never let go",
+  "mods/ram/settings.js",
+  "            if (m.want.get(job.id)?.seq === job.seq) m.want.delete(job.id);\n",
+  ""
+ ],
+ [
+  "11b a change's answer not shown",
+  "mods/ram/settings.js",
+  "            if (got.list) { m.list = got.list; m.why = got.why; m.missing = false; setShared(COMET_ALWAYS_AT, Date.now()); }",
+  "            if (got.list) { m.why = got.why; m.missing = false; setShared(COMET_ALWAYS_AT, Date.now()); }"
+ ],
+ [
+  "12 the read's error over the tick's",
+  "mods/ram/settings.js",
+  "const fail = (from, text) => { m.error ??= { from, text }; };",
+  "const fail = (from, text) => { m.error = { from, text }; };"
+ ],
+ [
+  "13 an error stays after a tick that works",
+  "mods/ram/settings.js",
+  "    m.error = null;\n    const seq = ++m.seq;",
+  "    const seq = ++m.seq;"
+ ],
+ [
+  "14 a read's error stays after showing again",
+  "mods/ram/settings.js",
+  "    if (this.mon.error?.from === \"read\") this.mon.error = null;\n    this.mon.again = true;",
+  "    this.mon.again = true;"
+ ],
+ [
+  "14b a change's error goes when shown again",
+  "mods/ram/settings.js",
+  "    if (this.mon.error?.from === \"read\") this.mon.error = null;\n    this.mon.again = true;",
+  "    this.mon.error = null;\n    this.mon.again = true;"
+ ],
+ [
+  "14c a read that works keeps a read's error",
+  "mods/ram/settings.js",
+  "; m.missing = false; if (m.error?.from === \"read\") m.error = null; }",
+  "; m.missing = false; }"
+ ],
+ [
+  "15 missing taken for an error",
+  "mods/ram/settings.js",
+  "if (/\\(os error 2\\)|No such file/i.test(why)) return { missing: true };",
+  "if (false) return { missing: true };"
+ ],
+ [
+  "16 rows stay when comet-core is gone",
+  "mods/ram/settings.js",
+  "else if (got.missing) { m.missing = true; m.list = null; m.want.clear(); }",
+  "else if (got.missing) { m.missing = true; m.want.clear(); }"
+ ],
+ [
+  "17 not installed stays once it's back",
+  "mods/ram/settings.js",
+  "m.list = got.list; m.why = got.why; m.missing = false; if (m.error?.from",
+  "m.list = got.list; m.why = got.why; if (m.error?.from"
+ ],
+ [
+  "18 comet-core by its name (PATH)",
+  "mods/ram/settings.js",
+  "const bin = `${home()}${COMET_CORE}`,",
+  "const bin = \"comet-core\","
+ ],
+ [
+  "18b the home not written ~",
+  "mods/ram/settings.js",
+  "const plain = text => String(text).split(h).join(\"~/\");",
+  "const plain = text => String(text);"
+ ],
+ [
+  "19 no time limit",
+  "mods/ram/settings.js",
+  "{ timeout: COMET_MS }",
+  "{}"
+ ],
+ [
+  "20 Herdr's words with the path",
+  "mods/ram/settings.js",
+  "why.replace(`cannot run ${bin}: `, \"comet-core couldn't run: \").replaceAll(bin, \"comet-core\")",
+  "why"
+ ],
+ [
+  "21 a newer comet's answer read as ours",
+  "mods/ram/settings.js",
+  "out?.comet === 1 && out.kind === \"always\"",
+  "out?.kind === \"always\""
+ ],
+ [
+  "22 a panic's note line kept",
+  "mods/ram/settings.js",
+  ".filter(l => l && !/^note: /.test(l))",
+  ".filter(l => l)"
+ ],
+ [
+  "23 another machine's space tickable",
+  "mods/ram/settings.js",
+  "      if (s.machine) {\n        away.push",
+  "      if (false) {\n        away.push"
+ ],
+ [
+  "24 rows before the first answer",
+  "mods/ram/settings.js",
+  "for (const s of m.list ? spaces() ?? [] : [])",
+  "for (const s of spaces() ?? [])"
+ ],
+ [
+  "25 a folder beside the home read as in it",
+  "mods/ram/settings.js",
+  "folder.startsWith(`${h}/`)",
+  "folder.startsWith(h)"
+ ],
+ [
+  "26 Enter on another machine's row",
+  "mods/ram/settings.js",
+  "    item?.toggle?.(cx);\n",
+  "    item.toggle(cx);\n"
+ ],
+ [
+  "26b a click on another machine's row isn't drawn",
+  "mods/ram/settings.js",
+  "    item?.toggle?.(cx);\n    cx?.notify?.();",
+  "    if (!item?.toggle) return;\n    item.toggle(cx);\n    cx?.notify?.();"
+ ],
+ [
+  "27 the keyboard skips another machine's row",
+  "mods/ram/settings.js",
+  "items(s) { return s.groups.flatMap(g => g.rows); }",
+  "items(s) { return s.groups.flatMap(g => g.rows).filter(r => r.box !== false); }"
+ ],
+ [
+  "28 the section's line not drawn",
+  "mods/ram/settings.js",
+  "      ...(said ? [said] : []),\n",
+  ""
+ ],
+ [
+  "29 a name cut short",
+  "mods/ram/settings.js",
+  ".text_color(can ? t.foreground : t.muted).child(r.title))",
+  ".text_color(can ? t.foreground : t.muted).truncate().child(r.title))"
+ ],
+ [
+  "29b the section's line cut short",
+  "mods/ram/settings.js",
+  "div().id(\"settings-said\").pt(8 * U).text_size(11 * U).text_color(s.said.color)",
+  "div().id(\"settings-said\").pt(8 * U).text_size(11 * U).truncate().text_color(s.said.color)"
+ ],
+ [
+  "30 another machine's row drawn clickable",
+  "mods/ram/settings.js",
+  ".when(can, e => e.cursor_pointer().hover(st => st.bg(t.hover)))",
+  ".cursor_pointer().hover(st => st.bg(t.hover))"
+ ],
+ [
+  "31 another machine's row gets a box",
+  "mods/ram/settings.js",
+  ".when(can && !choice, e => e.child(div().id(`settings-${r.id}`)",
+  ".when(!choice, e => e.child(div().id(`settings-${r.id}`)"
+ ],
+ [
+  "32 no words over the boxes",
+  "mods/ram/settings.js",
+  ".when(Boolean(g.right), el => el.child(div().flex_1())",
+  ".when(false, el => el.child(div().flex_1())"
+ ],
+ [
+  "33 a row's hint as a setting's",
+  "mods/ram/settings.js",
+  "r.tip ?? `${r.what}: ${state}",
+  "`${r.what}: ${state}"
+ ],
+ [
+  "34 the reading line once answered",
+  "mods/ram/settings.js",
+  "    if (!m.list) return { text:",
+  "    if (true) return { text:"
+ ],
+ [
+  "45 j doesn't bring its row into view",
+  "mods/ram/settings.js",
+  "this.at = Math.max(0, Math.min(items.length - 1, this.at + 1)); this.reveal(s, this.at); }",
+  "this.at = Math.max(0, Math.min(items.length - 1, this.at + 1)); }"
+ ],
+ [
+  "46 k doesn't bring its row into view",
+  "mods/ram/settings.js",
+  "this.at = Math.max(0, this.at - 1); this.reveal(s, this.at); }",
+  "this.at = Math.max(0, this.at - 1); }"
+ ],
+ [
+  "47 the section's line not counted",
+  "mods/ram/settings.js",
+  "let i = 2 + (s.warn ? 1 : 0) + (s.said ? 1 : 0);",
+  "let i = 2 + (s.warn ? 1 : 0);"
+ ],
+ [
+  "48 a new section keeps the page scrolled",
+  "mods/ram/settings.js",
+  "    this.scroll.scroll_to_item(0);\n",
+  ""
+ ],
+ [
+  "49 the page not the scroll area the handle moves",
+  "mods/ram/settings.js",
+  ".overflow_y_scrollbar().track_scroll(this.scroll)",
+  ".overflow_y_scrollbar()"
+ ],
+ [
+  "50 the page's parts as wide as the window",
+  "mods/ram/settings.js",
+  "div().flex_none().w_full().max_w(PAGE_W).px(24 * U).child(x)",
+  "div().flex_none().w_full().px(24 * U).child(x)"
+ ],
+ [
+  "38b ^b Space keeps nothing",
+  "mods/prefix/main.js",
+  "  if (name === \"layout.switch\") keepBack();\n",
+  ""
+ ],
+ [
+  "38c the monitor kept as where to go back",
+  "mods/prefix/main.js",
+  "if (typeof shown === \"string\" && shown && shown !== MONITOR) setShared",
+  "if (typeof shown === \"string\" && shown) setShared"
+ ]
+]

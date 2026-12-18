@@ -1,0 +1,8 @@
+[
+  ["f6lead-1: a diff read again with other lines leaves the cursor's place as it was", "mods/ram/rift.js", "      if (!same) this.resync = true;\n", ""],
+  ["f6lead-2: the render doesn't find the cursor's row again", "mods/ram/rift.js", "      if (i >= 0) this.at = i;\n    }\n    this.outFiles(cx);", "    }\n    this.outFiles(cx);"],
+  ["f6lead-3: dedent() with a spread call", "mods/ram/rift.js", "  let least = Infinity;\n  for (const l of used) least = Math.min(least, l.match(/^[ \\t]*/)[0].length);", "  const least = Math.min(...used.map(l => l.match(/^[ \\t]*/)[0].length));"],
+  ["f6lead-4: placeRuns() spreads the removed lines into the run (next added line)", "mods/ram/rift.js", "{ append(run.lines, removed); run.lines.push(l); run.last = l.new; }", "{ run.lines.push(...removed, l); run.last = l.new; }"],
+  ["f6lead-5: placeRuns() spreads the removed lines into the run (a kept line after)", "mods/ram/rift.js", "if (l.kind !== \"-\") { if (run) append(run.lines, removed); removed = []; run = null; }", "if (l.kind !== \"-\") { if (run) run.lines.push(...removed); removed = []; run = null; }"],
+  ["f6lead-6: placeRuns() spreads the removed lines into the run (at the end)", "mods/ram/rift.js", "    if (run) append(run.lines, removed);\n    const kinds = {", "    if (run) run.lines.push(...removed);\n    const kinds = {"]
+]
