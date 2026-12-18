@@ -188,6 +188,9 @@ const TABS_LEAST = 48 * U;
 const WIDE = /[\p{Extended_Pictographic}\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\u3000-\u303f\uff01-\uff60]/u;
 export const shownW = (text, size) => { let w = 0; for (const ch of String(text ?? "")) w += (WIDE.test(ch) ? 1.25 : 0.6) * size; return w; };
 // The window's own buttons, where Herdr asks a layout to draw them (Linux).
+// Follow's light on SP\u25b8: a blue no other part of RAM uses (amber is the
+// current thing, cyan finished and the keyboard, red needs you, purple .rodata).
+export const FOLLOW_BLUE = "#5b9dff";
 const WINDOW_BUTTONS = [["min", "_", "window.minimize"], ["max", "[]", "window.maximize"], ["close", "x", "window.close"]];
 // The most sticks a row draws whole (rams(), shownSticks()).
 const STICKS_WHOLE = 32;
@@ -1771,11 +1774,14 @@ export default class Ram extends View {
   // stick) and BP▸ (the BP view: the space you work in, at its BP), the one
   // you're in lit. While SP is on an agent that needs you, SP▸ turns red and
   // pulses. Their hints say where a click goes. (RAM's settings are the side
-  // column's Settings button's ⇧-click.)
+  // column's Settings button's ⇧-click.) While follow is on (^b f), SP▸ has a
+  // small blue light in its top right corner (FOLLOW_BLUE: the one color no
+  // other part of RAM uses; the owner, Dec 15 2026: "just some identifier"),
+  // in either view, and its hint says so.
   levelButtons(data, form = null, comet = null) {
-    const t = theme(), lvl = level(), s = frameSpace();
+    const t = theme(), lvl = level(), s = frameSpace(), follow = shared("ram.follow") === true;
     const sp = spPlace(), asking = sp ? askingIn(data, sp.tab).length : 0;
-    const button = (id, mark, here, markColor, action, tip, key, alarm = false) => {
+    const button = (id, mark, here, markColor, action, tip, key, alarm = false, light = false) => {
       const el = hint(h_flex().id(id).relative().w(LEVEL_W).h(26 * U).flex_none()
         .items_center().justify_center().rounded(2).border(1)
         .border_color(alarm ? RED : here ? AMBER : t.input).when(alarm, b => b.bg("#3a1118")).when(here && !alarm, b => b.bg(AMBER + "1f"))
@@ -1788,6 +1794,8 @@ export default class Ram extends View {
         if (this.motion()) pulse.loop("opacity", { from: 0.2, to: 1, period: 900 });
         el.child(pulse);
       }
+      if (light) el.child(div().id("ram-follow-light").absolute().top(2 * U).right(2 * U).size(8 * U).rounded_full().bg(FOLLOW_BLUE + "33")
+        .flex().items_center().justify_center().child(div().size(4 * U).rounded_full().bg(FOLLOW_BLUE)));
       return el;
     };
     const spSays = asking ? `SP is on ${asking === 1 ? "an agent that needs" : `${asking} agents that need`} you`
@@ -1799,7 +1807,8 @@ export default class Ram extends View {
       .when(Boolean(comet), el => el.child(this.cometButton(t, comet)))
       .child(this.clipButton(t))
       .child(button("ram-level-meta", "SP\u25b8", lvl === "meta", AMBER, () => this.goMeta(),
-        `SP view${inIt(lvl === "meta")}: ${spSays} \u00b7 Click: ${lvl === "meta" ? "the BP view" : "go there"}`, shortcut("ram.meta"), asking > 0))
+        `SP view${inIt(lvl === "meta")}: ${spSays} \u00b7 Click: ${lvl === "meta" ? "the BP view" : "go there"}${follow ? " \u00b7 Follow is on" : ""}`,
+        shortcut("ram.meta"), asking > 0, follow))
       .child(button("ram-level-space", "BP\u25b8", lvl === "space", BP_ON, () => this.enter(),
         `BP view${inIt(lvl === "space")}: ${bpSays}${lvl === "space" ? "" : " \u00b7 Click: go there"}`, shortcut("ram.space")));
   }

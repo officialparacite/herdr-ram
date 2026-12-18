@@ -6250,6 +6250,22 @@ raw.forEach((r, i) => { if (i < 10) r.status_ms = now - i * 1000; });
   show("s0", "tab0-0"); host.calls = [];
   await FS();
   assert.deepEqual(host.shared.get("ram.sp"), { space: "s3", tab: "tab3-1", pane: null }, "t6 needs you: in the BP view SP stays");
+  {
+    // Follow's light: a small blue dot in SP\u25b8's top right corner while follow is
+    // on, in either view (here the BP view), in a blue nothing else in RAM uses;
+    // SP\u25b8's hint says it. Off: no light, no words.
+    const { FOLLOW_BLUE } = await import(await load("mods/ram/main.js"));
+    const light = () => withId(metaButton(), "ram-follow-light");
+    assert.equal(FOLLOW_BLUE, "#5b9dff");
+    assert.deepEqual([op(light(), "bg"), op(light().kids[0], "bg"), op(light(), "absolute") !== undefined, op(light(), "top"), op(light(), "right"),
+      op(light().kids[0], "rounded_full") !== undefined], [["#5b9dff33"], ["#5b9dff"], true, [2 * 1.25], [2 * 1.25], true],
+      "follow on: the blue light, a dot in a faint halo, at SP\u25b8's top right");
+    assert(tip(metaButton()).includes(" \u00b7 Follow is on  ^b m"), `SP\u25b8's hint says follow is on: ${tip(metaButton())}`);
+    assert(![host.colors.selected, "#ffb547", "#6fe3d3", "#ff5f6d", "#7dff9b", "#b68cff", "#c9a24a"].includes(FOLLOW_BLUE), "a color of its own");
+    host.shared.set("ram.follow", false);
+    assert.deepEqual([light(), tip(metaButton()).includes("Follow is on")], [undefined, false], "follow off: no light, the hint doesn't say it");
+    host.shared.set("ram.follow", true);
+  }
   assert.deepEqual(moves(), [], "nothing moves");
   assert.notDeepEqual(op(metaButton(), "border_color"), ["#ff5f6d"], "nobody asks on SP's tab: SP\u25b8 is calm");
   // Into the SP view: it shows SP (docs &2) first, then follow goes to t6.
@@ -6261,7 +6277,7 @@ raw.forEach((r, i) => { if (i < 10) r.status_ms = now - i * 1000; });
   assert.deepEqual(moves(), [{ name: "agent.focus", args: { terminal: "t6" } }], "then follow: straight to t6, waiting longest");
   show("s1", "tab1-0"); await FS();
   assert.deepEqual(op(metaButton(), "border_color"), ["#ff5f6d"], "SP\u25b8 is red: SP's agent needs you");
-  assert.equal(tip(metaButton()), "SP view (you're in it): SP is on an agent that needs you \u00b7 Click: the BP view  ^b m");
+  assert.equal(tip(metaButton()), "SP view (you're in it): SP is on an agent that needs you \u00b7 Click: the BP view \u00b7 Follow is on  ^b m");
   assert(flatten(metaButton()).some(n => n.ops.some(([k, prop]) => k === "loop" && prop === "opacity")), "and pulses");
   // You answer it: back to docs &2, where SP was.
   t6.status = "working"; host.calls = [];
