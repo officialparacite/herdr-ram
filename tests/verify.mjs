@@ -8126,10 +8126,11 @@ console.log("PASS: Find: the bottom row's fourth button opens Herdr's find bar i
     const svgText = await read("layouts/ram.svg");
     assert(!svgText.includes("M4 7h9M17 7h3"), "the drawing has no sliders icon");
     const rects = [...svgText.matchAll(/<rect x="([\d.]+)" y="9" width="([\d.]+)" height="8"/g)].map(m => [Number(m[1]), Number(m[2])]);
-    assert.deepEqual(rects.slice(-3), [[276, 8], [287, 12], [302, 12]], "the strip ends clipboard, SP\u25b8, BP\u25b8");
+    assert.deepEqual([rects.slice(-2), svgText.includes('<g transform="translate(277.8 10.8) scale(0.183)"')], [[[287, 12], [302, 12]], true],
+      "the strip ends clipboard (a plain icon, no box), SP\u25b8, BP\u25b8");
     assert.equal(rects.at(-1)[0] + rects.at(-1)[1], 314, "BP\u25b8 at the right edge, where the sliders were");
-    assert(svgText.includes(">^b s|o</text>") && svgText.includes('font-weight="bold">^b s|o</tspan><tspan dx="1.5" fill="#6f9a7e">settings</tspan>'),
-      "Settings' keys in the drawing: the bottom row and the hint bar");
+    assert(!svgText.includes(">^b s|o</text>") && svgText.includes('font-weight="bold">^b s|o</tspan><tspan dx="1.5" fill="#6f9a7e">settings</tspan>'),
+      "Settings' keys in the drawing: on the hint bar, not beside its icon in the bottom row");
     assert(/>Stack<\/text><text [^>]*>Rift<\/text>/.test(svgText), "the side column's Stack | Rift switch is drawn");
   } finally {
     host.platform = "macos"; host.keys = keysWas; side.size = sizeWas;
@@ -9391,23 +9392,23 @@ console.log("PASS: ^b r turns the ^b bar into a line you type in (every layout):
     // into Keys' \u2328). The bottom row in order, each part ending before the next starts, its
     // keys even at 0.66 em a character (a monospace font's is 0.6), the last inside the column.
     const svgText = await read("layouts/ram.svg");
-    assert(svgText.includes(">^b ?|r</text>") && svgText.includes(">^b s|o</text>"), "the drawing's Keys button: ^b ?|r (beside Settings' ^b s|o)");
+    assert(!svgText.includes(">^b ?|r</text>") && !svgText.includes(">^b s|o</text>") && !/<text x="[\d.]+" y="184"/.test(svgText),
+      "the drawing's bottom row writes no key beside an icon (icons only)");
     const drawnWords = [...svgText.matchAll(/<(text|tspan)\b[^>]*>([^<]*)</g)].map(m => m[2]).join("");
-    assert(!/[\u2699\u2328]/.test(drawnWords), "the drawing writes no \u2699 or \u2328 (a font may not have them): Settings' and Keys' icons are paths");
+    assert(!/[\u2699\u2328\u2315]/.test(drawnWords), "the drawing writes no \u2699, \u2328 or \u2315 (a font may not have them): the bottom row's icons are paths");
     const icon = x => {
       const at = svgText.indexOf(`<g transform="translate(${x} 180.4) scale(0.17)"`);
       return at < 0 ? "" : svgText.slice(at, svgText.indexOf("</g>", at));
     };
-    assert(icon(7.2).includes('<path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0') && icon(7.2).includes('<circle cx="12" cy="12" r="3"/>'),
+    assert(icon(13.96).includes('<path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0') && icon(13.96).includes('<circle cx="12" cy="12" r="3"/>'),
       "Settings' icon in the drawing: Herdr's gear (mods/workspace-chrome/settings.svg), as the app draws it");
-    assert(icon(27.6).includes('<rect x="2" y="5" width="20" height="14" rx="2"/>') && icon(27.6).includes("M7 16h10"),
+    assert(icon(33.96).includes('<rect x="2" y="5" width="20" height="14" rx="2"/>') && icon(33.96).includes("M7 16h10"),
       "Keys' icon in the drawing: Herdr's keyboard (frame/settings/keyboard.svg), as the app draws it");
-    const row = [...[7.2, 27.6, 66.2].map(x => ({ what: `the icon at ${x}`, from: x, to: x + 24 * 0.17 })),
-      ...[...svgText.matchAll(/<text x="([\d.]+)" y="184" fill="#6f9a7e">([^<]*)<\/text>/g)]
-        .map(m => ({ what: m[2], from: Number(m[1]), to: Number(m[1]) + [...m[2]].length * 0.66 * 3.6 }))].sort((a, b) => a.from - b.from);
-    assert.deepEqual(row.map(r => r.what), ["the icon at 7.2", "^b s|o", "the icon at 27.6", "^b ?|r", "\u2315 ^b :", "the icon at 66.2", "^\u21e7F"],
-      "(the drawing's bottom row: Settings, Keys, Commands, Find)");
-    row.slice(1).forEach((r, k) => assert(row[k].to <= r.from, `the drawing's bottom row: ${row[k].what} ends (${row[k].to.toFixed(2)}) before ${r.what} starts (${r.from})`));
+    assert(icon(53.96).includes('<circle cx="11" cy="11" r="7"/>') && icon(73.96).includes("M4 6h16M4 11h5M4 16h3"),
+      "Commands' magnifier and Find's lines with a magnifier, as paths");
+    // Each icon in the middle of its quarter of the column (6 to 86), in order.
+    const row = [13.96, 33.96, 53.96, 73.96].map(x => ({ from: x, to: x + 24 * 0.17 }));
+    row.forEach((r, k) => assert(Math.abs((r.from + r.to) / 2 - (6 + 20 * k + 10)) < 0.05, `the drawing's bottom row: icon ${k + 1} in the middle of its quarter`));
     assert(row.at(-1).to <= 86, "(the last inside the side column, which ends at 86)");
   } finally {
     host.platform = "macos"; side.size = sizeWas; host.props = propsWas;
@@ -29267,23 +29268,18 @@ fi`);
     // ---- The drawing (layouts/ram.svg, Settings' preview of the SP view): the gauge in its strip, left of the clipboard's button
     {
       const svgText = await read("layouts/ram.svg");
-      const boxes = [...svgText.matchAll(/<rect x="([\d.]+)" y="9" width="([\d.]+)" height="8" rx="0.8" fill="#0b130f" stroke="#2c4a38"\/>/g)].map(m => [Number(m[1]), Number(m[2])]);
-      const clipAt = boxes.findIndex(([x]) => x === 276), [gx, gw] = boxes[clipAt - 1] ?? [NaN, NaN], [px, pw] = boxes[clipAt - 2] ?? [NaN, NaN];
-      assert(clipAt >= 2 && gx > px + pw && gx + gw < 276, `the drawing's strip: the gauge's box between the tabs' + and the clipboard's button (${JSON.stringify(boxes)})`);
-      const inBox = x => x > gx && x <= gx + gw;
-      const words = [...svgText.matchAll(/<text x="([\d.]+)" y="([\d.]+)">(CPU|MEM)<\/text>/g)].map(m => [m[3], Number(m[1]), Number(m[2])]);
-      const nums = [...svgText.matchAll(/<text x="([\d.]+)" y="([\d.]+)">(\d+)%<\/text>/g)].map(m => [Number(m[3]), Number(m[1]), Number(m[2])]);
-      assert(words.length === 2 && words[0][0] === "CPU" && words[1][0] === "MEM" && words[0][2] < words[1][2] && words.every(w => inBox(w[1])),
-        `in it CPU over MEM (${JSON.stringify(words)})`);
-      assert(nums.length === 2 && nums.every(n => inBox(n[1])) && nums.every((n, k) => Math.abs(n[2] - words[k][2]) < 0.5), `each with its number (${JSON.stringify(nums)})`);
-      const rects = fill => [...(svgText.match(new RegExp(`<g fill="${fill}">([\\s\\S]*?)</g>`))?.[1] ?? "")
-        .matchAll(/<rect x="([\d.]+)" y="([\d.]+)" width="([\d.]+)"/g)].map(m => m.slice(1).map(Number));
-      const tracks = rects("#18291f"), fills = rects(host.colors.muted);
-      assert(tracks.length === 2 && fills.length === 2 && tracks.every((t2, k) => inBox(t2[0]) && t2[0] === fills[k][0] && t2[1] === fills[k][1]
-        && Math.abs(fills[k][2] / t2[2] - nums[k][0] / 100) < 0.01 && t2[1] > words[k][2] - 3 && t2[1] < words[k][2]),
-        `each a thin bar beside its word, filled as far as its number says (${JSON.stringify({ tracks, fills })})`);
-      assert(new RegExp(`<g font-family="monospace" font-size="[\\d.]+" fill="${host.colors.muted}" text-anchor="end">\\s*<text x="[\\d.]+" y="[\\d.]+">${nums[0][0]}%`).test(svgText)
-        && nums[0][0] <= 60, "plain (CPU under 60%, the memory's pressure normal), as the strip draws them so");
+      // The meter: two slim bars with round ends between the tabs' + and the clipboard's icon, no box, no words, no numbers.
+      const plus = [...svgText.matchAll(/<rect x="([\d.]+)" y="9" width="([\d.]+)" height="8" rx="0.8" fill="#0b130f" stroke="#2c4a38"\/>/g)].map(m => [Number(m[1]), Number(m[2])]);
+      assert.deepEqual(plus, [[144.5, 8], [302, 12]], "the drawing's strip: the plain boxes left are the tabs' + and BP\u25b8 (the meter and the clipboard have none)");
+      const bars = id => [...(svgText.match(new RegExp(`<g id="${id}"[^>]*>([\\s\\S]*?)</g>`))?.[1] ?? "")
+        .matchAll(/<rect x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="([\d.]+)" rx="([\d.]+)"/g)].map(m => m.slice(1).map(Number));
+      const tracks = bars("meter-tracks"), fills = bars("meter-fills");
+      assert(tracks.length === 2 && fills.length === 2 && tracks.every((t2, k) => t2[0] === fills[k][0] && t2[1] === fills[k][1] && t2[3] === fills[k][3]
+        && fills[k][2] < t2[2] && t2[4] * 2 === t2[3] && t2[0] > 144.5 + 8 && t2[0] + t2[2] < 277.8), `two bars with round ends, each filled part way, left of the clipboard (${JSON.stringify({ tracks, fills })})`);
+      assert(tracks[0][1] < tracks[1][1] && tracks[0][2] === tracks[1][2], "CPU's over memory's, the same length");
+      assert(!/<text[^>]*>(CPU|MEM)<\/text>/.test(svgText) && !/<text x="[\d.]+" y="1[0-9.]+">\d+%<\/text>/.test(svgText), "no words and no numbers on it");
+      assert(new RegExp(`<g id="meter-fills" fill="${host.colors.muted}">`).test(svgText) && fills[0][2] / tracks[0][2] <= 0.6,
+        "plain (CPU under 60%, the memory's pressure normal), as the strip draws them so");
     }
   } finally {
     Date.now = realNow;
