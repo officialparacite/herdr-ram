@@ -533,8 +533,8 @@ export function hintLine(keysShown = [], extra = []) {
   const t = theme(), h = hintNow(props()?.overlay ?? null);
   const row = h_flex().id("ram-dialog-hint").h((extra.length ? 24 : 19) * U).flex_none().gap(10 * U).items_center().overflow_hidden()
     .border_t(1).border_color(t.border).pt(2 * U);
-  const said = h ? [div().flex_1().min_w(0).truncate().text_size(HINT_TEXT).text_color(t.muted).child(h.text),
-    ...(h.key ? [div().flex_none().text_size(HINT_TEXT).font_semibold().text_color(AMBER).child(h.key)] : [])]
+  const said = h ? [...(h.key ? [div().flex_none().text_size(HINT_TEXT).font_semibold().text_color(AMBER).child(h.key)] : []),
+    div().flex_1().min_w(0).truncate().text_size(HINT_TEXT).text_color(t.muted).child(h.text)]
     : [...keysShown.map(([k, what]) => keyPart(k, what)), div().flex_1()];
   return row.children(said).children(extra);
 }

@@ -4733,7 +4733,9 @@ export default class Ram extends View {
   // ---------------------------------------------------------------- the hint bar
 
   // The thin bar along the bottom (role "hint"): what the part of RAM under the
-  // pointer says (ui.js hint()) in a quiet gray, its key on the right; with the
+  // pointer says (ui.js hint()) in a quiet gray, its key first, on the left
+  // (the owner, Dec 15 2026: "shortcut keys are shown on right during hover
+  // but they should be shown on left"); with the
   // pointer on none, the main keys of the view you're in. While the side
   // column's Files has the keyboard, its own keys instead, after a FILES badge
   // (the user's ask: one bar, not a second one in the column); what doesn't
@@ -4743,8 +4745,9 @@ export default class Ram extends View {
     const row = this.sized(h_flex().id("ram-hint").size_full().px(12 * U).gap(12 * U).items_center().overflow_hidden()
       .border_t(1).border_color(t.border));
     // A menu open over the window: the item it has lit, all its words.
-    if (m?.text) return row.child(div().flex_1().min_w(0).truncate().text_size(HINT_TEXT).text_color(t.muted).child(m.text))
-      .when(Boolean(m.key), el => el.child(div().flex_none().text_size(HINT_TEXT).font_semibold().text_color(AMBER).child(m.key)));
+    if (m?.text) return row
+      .when(Boolean(m.key), el => el.child(div().flex_none().text_size(HINT_TEXT).font_semibold().text_color(AMBER).child(m.key)))
+      .child(div().flex_1().min_w(0).truncate().text_size(HINT_TEXT).text_color(t.muted).child(m.text));
     // An ask for $EDITOR that's slow (ui.js editorOn()): what a click is waiting for, over the pointer's words.
     const asking = editorAsking(shared(EDITOR_ASKING));
     if (asking) return row.child(div().id("ram-hint-asking").flex_1().min_w(0).truncate().text_size(HINT_TEXT).text_color(t.muted).child(asking));
@@ -4755,8 +4758,9 @@ export default class Ram extends View {
     // The panel that has the keyboard puts its own keys here (Files, Rift).
     const panel = shared(FILES_BAR) ?? shared(RIFT_BAR);
     if (panel && !h) return this.filesBar(row, panel, t);
-    if (h) return row.child(div().flex_1().min_w(0).truncate().text_size(HINT_TEXT).text_color(t.muted).child(h.text))
-      .when(Boolean(h.key), el => el.child(div().flex_none().text_size(HINT_TEXT).font_semibold().text_color(AMBER).child(h.key)));
+    if (h) return row
+      .when(Boolean(h.key), el => el.child(div().flex_none().text_size(HINT_TEXT).font_semibold().text_color(AMBER).child(h.key)))
+      .child(div().flex_1().min_w(0).truncate().text_size(HINT_TEXT).text_color(t.muted).child(h.text));
     const room = this.size.width - 2 * 12 * U;
     let used = 0;
     const fit = mainKeys(level()).filter(([k, what]) => {

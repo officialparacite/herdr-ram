@@ -9525,7 +9525,7 @@ if (await has("mods/night-city/main.js"))
   // Its hint line: its keys, or what the row under the pointer is and does, in gray.
   assert.deepEqual(textOf(withId(SW(), "ram-dialog-hint")), ["\u2191\u2193", "move", "\u2190\u2192", "section", "\u23ce", "tick", "Esc", "close"]);
   row("follow").handlers.on_hover(true, cx);
-  assert.deepEqual(textOf(withId(SW(), "ram-dialog-hint")), ["Follow mode: on \u00b7 Click: turn it off", "^b f"]);
+  assert.deepEqual(textOf(withId(SW(), "ram-dialog-hint")), ["^b f", "Follow mode: on \u00b7 Click: turn it off"]);
   const said = flatten(withId(SW(), "ram-dialog-hint")).find(n => n.kids.includes("Follow mode: on \u00b7 Click: turn it off"));
   assert.equal(op(said, "text_color")[0], host.colors.muted, "gray, not the bright text color");
   row("follow").handlers.on_hover(false, cx);
@@ -13201,23 +13201,24 @@ console.log("PASS: comet's mark (round 18): comet.mark { space, at } moved by co
   // The pointer on a part: what it is, what a click does, and its key on the right.
   let st = R(map, {});
   withId(st, "ram-level-meta").handlers.on_hover(true, cx);
-  assert.deepEqual(HB(), ["SP view: every space at once, at SP (the pointer that jumps) \u00b7 Click: go there", "^b m"]);
+  assert.deepEqual(HB(), ["^b m", "SP view: every space at once, at SP (the pointer that jumps) \u00b7 Click: go there"]);
   {
-    const bar = R(hb, { role: "hint" }), said = flatten(bar).find(n => n.kids.includes(HB()[0])), keyEl = flatten(bar).find(n => n.kids.includes("^b m"));
+    const bar = R(hb, { role: "hint" }), said = flatten(bar).find(n => n.kids.includes(HB()[1])), keyEl = flatten(bar).find(n => n.kids.includes("^b m"));
+    assert.deepEqual(flatten(bar).find(n => n.kids.includes(keyEl)).kids.slice(0, 2), [keyEl, said], "the key first, on the left, then the words");
     assert.deepEqual([op(said, "text_color")[0], op(said, "text_size")[0]], [host.colors.muted, 11 * 1.25], "the words in a quiet gray, 11 * U");
     assert.deepEqual([op(keyEl, "text_color")[0], op(keyEl, "text_size")[0]], ["#ffb547", 11 * 1.25], "the key in amber");
   }
   // Onto a tab chip (the level button never said it was left): the chip's.
   withId(st, "tabchip-tab0-1").handlers.on_hover(true, cx);
   assert.equal(host.shared.get("ram.hint").length, 1, "the part it came from is dropped");
-  assert.equal(HB()[0], "api / &2 Claude \u00b7 Click: show it \u00b7 Double-click: rename \u00b7 Drag: move \u00b7 Right-click: its menu");
-  assert.equal(HB()[1], "^b 2", "a tab's key: ^b and its number");
+  assert.equal(HB()[1], "api / &2 Claude \u00b7 Click: show it \u00b7 Double-click: rename \u00b7 Drag: move \u00b7 Right-click: its menu");
+  assert.equal(HB()[0], "^b 2", "a tab's key: ^b and its number");
   // Its x, inside it: the x's, the deepest; off the x, the chip's again.
   st = R(map, {});
   withId(st, "tabx-tab0-1").handlers.on_hover(true, cx);
-  assert.deepEqual(HB(), ["Close this tab \u00b7 Click: close it (Herdr asks first only for a space's last tab)", "^b X"]);
+  assert.deepEqual(HB(), ["^b X", "Close this tab \u00b7 Click: close it (Herdr asks first only for a space's last tab)"]);
   withId(st, "tabx-tab0-1").handlers.on_hover(false, cx);
-  assert(HB()[0].startsWith("api / &2 Claude"), "back on the chip");
+  assert(HB()[1].startsWith("api / &2 Claude"), "back on the chip");
   {
     // (Round 18, the PC's run: ↶'s hint showed Rift's top row's.) One motion
     // onto the x and its chip at once (a jump onto the x from off the chip,
@@ -13228,7 +13229,7 @@ console.log("PASS: comet's mark (round 18): comet.mark { space, at } moved by co
     // children). The x's, the deepest, as when the chip's comes first.
     st = R(map, {});
     withId(st, "tabx-tab0-1").handlers.on_hover(true, cx); withId(st, "tabchip-tab0-1").handlers.on_hover(true, cx);
-    assert.deepEqual(HB(), ["Close this tab \u00b7 Click: close it (Herdr asks first only for a space's last tab)", "^b X"],
+    assert.deepEqual(HB(), ["^b X", "Close this tab \u00b7 Click: close it (Herdr asks first only for a space's last tab)"],
       "one motion onto the x and its chip, the x's handler first (GPUI's order): the x's");
     // A deeper part from a motion before (drawn since), whose leaving never
     // came, still goes when the pointer comes onto a part not as deep.
@@ -13236,7 +13237,7 @@ console.log("PASS: comet's mark (round 18): comet.mark { space, at } moved by co
     withId(st, "tabchip-tab0-0").handlers.on_hover(true, cx);
     assert.deepEqual(host.shared.get("ram.hint").map(x => x.id), ["tabchip-tab0-0"], "another tab's chip, a motion later: the x left over goes, and its chip");
     withId(st, "tabchip-tab0-0").handlers.on_hover(false, cx); withId(st, "tabchip-tab0-1").handlers.on_hover(true, cx);
-    assert(HB()[0].startsWith("api / &2 Claude"), "(back on the chip)");
+    assert(HB()[1].startsWith("api / &2 Claude"), "(back on the chip)");
     // The same with nothing drawn between: the pointer comes onto a part
     // again with nothing new to show (one pressed and let go: GPUI hovers a
     // pressed part nothing, and Herdr drops that leaving; the x stands for
@@ -13252,7 +13253,7 @@ console.log("PASS: comet's mark (round 18): comet.mark { space, at } moved by co
     withId(st, "tabchip-tab0-0").handlers.on_hover(true, cx);
     assert.deepEqual(host.shared.get("ram.hint").map(x => x.id), ["tabchip-tab0-0"], "another tab's chip, nothing drawn since the x: the x goes, and its chip");
     withId(st, "tabchip-tab0-0").handlers.on_hover(false, cx); withId(st, "tabchip-tab0-1").handlers.on_hover(true, cx);
-    assert(HB()[0].startsWith("api / &2 Claude"), "(back on the chip)");
+    assert(HB()[1].startsWith("api / &2 Claude"), "(back on the chip)");
   }
   {
     // (Round 18's merge: the PC fixes' timer that ends a motion, against round 17's one timer a
@@ -13275,7 +13276,7 @@ console.log("PASS: comet's mark (round 18): comet.mark { space, at } moved by co
     // (Back on the chip, as the checks below begin.)
     st = R(map, {});
     withId(st, "tabchip-tab0-1").handlers.on_hover(true, cx);
-    assert(HB()[0].startsWith("api / &2 Claude"), "(back on the chip)");
+    assert(HB()[1].startsWith("api / &2 Claude"), "(back on the chip)");
   }
   // A part that goes away under the pointer (it never says it was left): its hint goes
   // with it, once the copy that drew it draws without it.
@@ -13287,10 +13288,10 @@ console.log("PASS: comet's mark (round 18): comet.mark { space, at } moved by co
   // A part whose words change while the pointer is on it says the new ones.
   st = R(map, {});
   withId(st, "ram-level-space").handlers.on_hover(true, cx);
-  assert.equal(HB()[0], "BP view (you're in it): api, at its BP (your work tab)");
+  assert.equal(HB()[1], "BP view (you're in it): api, at its BP (your work tab)");
   spaces[0].name = "apiX";
   R(map, {}); await settle();
-  assert.equal(HB()[0], "BP view (you're in it): apiX, at its BP (your work tab)");
+  assert.equal(HB()[1], "BP view (you're in it): apiX, at its BP (your work tab)");
   spaces[0].name = "api";
   R(map, {}); await settle();
   withId(st, "ram-level-space").handlers.on_hover(false, cx);
@@ -13725,7 +13726,7 @@ const listOf = n => {
     "the column's own bottom row stays as it was (Files' keys are on the window's bar)");
   // A part under the pointer still says what it is, in place of Files' keys.
   withId(FV(), "files-status").handlers.on_hover(true, cx);
-  assert(!HB().includes("FILES") && HB()[0].includes("on This Mac"), `the part's own words: ${HB()[0]}`);
+  assert(!HB().includes("FILES") && HB().some(x => x.includes("on This Mac")), `the part's own words: ${HB().join(" | ")}`);
   withId(FV(), "files-status").handlers.on_hover(false, cx);
   assert.equal(HB()[0], "FILES", "then Files' keys again");
   // The keyboard taken elsewhere (a click on the terminal, which needn't
@@ -15190,7 +15191,7 @@ const listOf = n => {
       assert.deepEqual(host.shared.get("ram.menu.hint"), { text: "Rename", key: "r" }, "the pointer's item is the lit one");
       // The bar says the menu's words even while the pointer rests on a part under it.
       withId(FV(), "files-status").handlers.on_hover(true, cx);
-      assert.deepEqual(HB(), ["Rename", "r"], "a menu open: its lit item's words on the bar, not the part under it");
+      assert.deepEqual(HB(), ["r", "Rename"], "a menu open: its lit item's words on the bar, not the part under it");
       withId(FV(), "files-status").handlers.on_hover(false, cx);
       {
         // An item that's off (Paste with nothing copied) doesn't light under the pointer.
@@ -20084,16 +20085,16 @@ console.log("PASS: files: yazi's keys (two-key commands with a which-key box, vi
     // The lit item is the pointer's, and its words (all of them) and key are
     // the window's hint bar's while the menu is open.
     assert.deepEqual(host.shared.get("ram.menu.hint"), { text: "Copy the code", key: "y" }, "the first item is lit as it opens");
-    assert.deepEqual(HB3(), ["Copy the code", "y"], "the bar says it");
+    assert.deepEqual(HB3(), ["y", "Copy the code"], "the bar says it");
     withId(mt, "rift-mi-1").handlers.on_hover(true, cx);
     mt = MT();
     assert.equal(op(withId(mt, "rift-mi-1"), "bg")?.[0], host.colors.selected, "the item under the pointer is the lit one");
     assert.equal(op(withId(mt, "rift-mi-0"), "bg"), undefined, "and only it");
-    assert.deepEqual(HB3(), ["Copy the JSON: the lines, where they are, and room for an answer", "c j"], "the bar: its whole words, its key");
+    assert.deepEqual(HB3(), ["c j", "Copy the JSON: the lines, where they are, and room for an answer"], "the bar: its whole words, its key");
     // The keys move it too: the pointer's item and the keys' are one.
     withId(mt, "ram-rift-menu").handlers.on_key_down({ key: "j", keystroke: "j", key_char: "j", modifiers: {} }, cx);
     mt = MT();
-    assert.deepEqual([op(withId(mt, "rift-mi-2"), "bg")?.[0], HB3()], [host.colors.selected, ["Copy the path of a file holding the JSON", "c m"]]);
+    assert.deepEqual([op(withId(mt, "rift-mi-2"), "bg")?.[0], HB3()], [host.colors.selected, ["c m", "Copy the path of a file holding the JSON"]]);
     // Esc clears the bar's words and closes it.
     host.closed = [];
     host.props = { ...lm.props, overlay: "oM1" };   // (props() is one value in this fixture: the menu's again)
@@ -28428,7 +28429,7 @@ fi`);
       await settle();
       const k = keyOf("rustc"), say = () => textOf(withId(WIN(), "ram-dialog-hint"));
       const parts = () => { const t = WIN(); return [withId(t, `usage-stop-${k}`), withId(t, `usage-row-${k}`), withId(t, "usage-rows")]; };
-      const STOP_SAYS = ["Stop rustc (pid 5120) \u00b7 Click: it asks first", "d"];
+      const STOP_SAYS = ["d", "Stop rustc (pid 5120) \u00b7 Click: it asks first"];
       let [stopEl, rowEl, listEl] = parts();
       stopEl.handlers.on_hover(true, cx); rowEl.handlers.on_hover(true, cx); listEl.handlers.on_hover(true, cx);
       assert.deepEqual(say(), STOP_SAYS, "one motion onto rustc's Stop and its row, Stop's handler first (GPUI's order): Stop's words");
@@ -28924,7 +28925,7 @@ fi`);
         gaugeNode.handlers.on_hover(false, cx);
         assert(!withId(under, "ram-hint-note") && textOf(under).some(x => x.startsWith("This Mac")), "the pointer on a part: its hint, not the note");
         host.shared.set("ram.menu.hint", { text: "Copy the path", key: "c c" });
-        assert.deepEqual([withId(HB(), "ram-hint-note"), textOf(HB())[0]], [undefined, "Copy the path"], "a menu's lit item over the note");
+        assert.deepEqual([withId(HB(), "ram-hint-note"), textOf(HB())], [undefined, ["c c", "Copy the path"]], "a menu's lit item over the note, its key first");
         host.shared.delete("ram.menu.hint");
         assert(withId(HB(), "ram-hint-note"), "(the note again)");
         host.shared.delete("ram.files.bar");
