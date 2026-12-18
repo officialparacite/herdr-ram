@@ -50,7 +50,7 @@ import { PROCS, Tail, track, sameProcs, procRows, atPrompt, execCounts, execLine
 import { GitInit, TOOL_OPEN } from "./gitinit.js";
 import { SearchView, openSearch } from "./search.js";
 import { Credits, openCredits, STRIP_NAME as CATALYST } from "./credits.js";
-import { Settings, openSettings, COMET_ALWAYS_AT } from "./settings.js";
+import { Settings, openSettings, COMET_ALWAYS_AT, METER } from "./settings.js";
 import { Files, FileMenu, FileAsk, FilePreview, FileJump, filesOn, setFilesOn, FILES_BAR } from "./files.js";
 import { Rift, RiftError, RiftMenu, RiftAsk, riftOn, setRiftOn, RIFT_BAR, CLIP_DRAG, outDir, writeOut, hash, MAX_OUT } from "./rift.js";
 import { KeysView, openKeys } from "./keys.js";
@@ -1047,6 +1047,9 @@ export default class Ram extends View {
   usageJob(cx) {
     const next = Math.min(this.stopCheck(cx), this.noteJob()), w = window();
     if (!w?.active) { this.stopSampler(cx); return next; }
+    // The meter hidden in Settings (METER) and nobody looking (the busiest
+    // programs' window shut): nothing to read for.
+    if (shared(METER) === false && !this.usageLooking()) { this.stopSampler(cx); return next; }
     if (this.usageBusy) return next;
     const now = Date.now();
     if ((this.usageSoon && this.usageLooking()) || now - (this.usageAt ?? 0) >= USAGE_MS) this.readUsage(cx, w.platform);
@@ -4334,7 +4337,8 @@ export default class Ram extends View {
     const pl = inset(), s = data.spaces.find(x => x.active);
     // Comet's icon while comet is installed or a space is marked (cometState()), when it fits (the gauge gives way first).
     const cs = this.cometState(), comet = cs && this.cometFits(s, width, pl) ? cs : null;
-    const form = this.gaugeForm(s, s ? data.spaces.indexOf(s) + 1 : 0, width, pl, comet ? COMET_W + COMET_GAP : 0);
+    // (Hidden in Settings: no meter, and its room goes to the tabs.)
+    const form = shared(METER) === false ? null : this.gaugeForm(s, s ? data.spaces.indexOf(s) + 1 : 0, width, pl, comet ? COMET_W + COMET_GAP : 0);
     this.usageShown = Boolean(form);
     const ruler = h_flex().h(12 * U).flex_none().pl(pl).overflow_hidden()
       .children(Array.from({ length: Math.max(1, Math.floor((width - pl) / (120 * U))) }, (_, k) =>

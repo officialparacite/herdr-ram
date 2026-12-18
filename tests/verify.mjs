@@ -9394,10 +9394,11 @@ if (await has("mods/night-city/main.js"))
   assert.deepEqual(page(), ["View", "What each view shows. Each view keeps its own side column (^b b: the view you're in); the SP view has the sticks too (^b P).",
     "SP VIEW", "Side column", "The main stick: every space's changed files, agents and commands.", CHECK_ICON,
     "Sticks", "Every space as a stick of memory, under the terminal.", CHECK_ICON,
-    "BP VIEW", "current", "Side column", "The space you work in: its stack, heap, machines, git and languages.", CHECK_ICON],
+    "BP VIEW", "current", "Side column", "The space you work in: its stack, heap, machines, git and languages.", CHECK_ICON,
+    "BOTH VIEWS", "CPU and memory meter", "A small meter in the strip: how busy CPU and memory are. Hover it for the numbers.", CHECK_ICON],
     "everything shows to start with (no peek strip row: it went, round 17 part 3a1, H)");
   const row = id => withId(SW(), `settings-row-${id}`), on = id => textOf(withId(SW(), `settings-${id}`)).includes(CHECK_ICON);
-  const IDS = ["side-meta", "sticks", "side-space", "follow", "newtabs", "alerts"];
+  const IDS = ["side-meta", "sticks", "side-space", "meter", "follow", "newtabs", "alerts"];
   const outlined = () => IDS.filter(id => row(id)?.kids.some(k => typeof k === "object" && op(k, "absolute") && op(k, "border_color")?.[0] === "#6fe3d3"));
   assert.deepEqual(outlined(), ["side-meta"], "the keyboard starts on the first row (outlined in cyan)");
   assert.deepEqual([op(row("sticks"), "border_b")[0], op(row("sticks"), "border_color")[0]], [1, "#00000000"], "a group's last row has no line under it");
