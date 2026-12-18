@@ -196,6 +196,11 @@ export const FOLLOW_BLUE = "#5b9dff";
 // meter) have none; SP\u25b8, BP\u25b8 and the tabs keep theirs. A border that
 // isn't drawn keeps its pixel, so nothing moves when a button lights.
 export const NO_BOX = "#00000000";
+// The sticks line up with the terminal above them (the polish round): the
+// first stick starts at the terminal's left edge and the + for a new space
+// sits at its right edge, with nothing in from either side (they were
+// centered, 16 * U in).
+export const STICKS_IN = 0;
 const WINDOW_BUTTONS = [["min", "_", "window.minimize"], ["max", "[]", "window.maximize"], ["close", "x", "window.close"]];
 // The most sticks a row draws whole (rams(), shownSticks()).
 const STICKS_WHOLE = 32;
@@ -4066,11 +4071,11 @@ export default class Ram extends View {
     // One width for every region, narrower (down to 80% of the least) so they
     // all fit, and the row's width (each stick and its gap, added one by one).
     const fit = n => {
-      const avail = width - (32 * U + NEW_W + REGION_GAP * n);
+      const avail = width - (2 * STICKS_IN + NEW_W + REGION_GAP * n);
       const each = Math.max(REGION_MIN_W * 0.8, Math.min(REGION_W, Math.floor(avail / Math.max(1, n))));
       let w = 0;
       for (let k = 0; k < n; k++) w = w + each + REGION_GAP;
-      return { each, contentW: w + NEW_W + 32 * U };
+      return { each, contentW: w + NEW_W + 2 * STICKS_IN };
     };
     // A row of more than STICKS_WHOLE sticks wider than the copy draws only
     // the sticks within its width of what shows, each way (shownSticks()),
@@ -4100,16 +4105,18 @@ export default class Ram extends View {
     // drawn any more (its half scrolled it into an empty box, or its stick
     // out of the row's drawing) never hears the pointer leave it.
     this.hoverable = new Set();
-    const regions = h_flex().id("ram-regions").w(Math.max(width, contentW)).h(regionH + 24 * U).justify_center().items_start()
-      .gap(REGION_GAP).px(16 * U).py(12 * U)
+    const regions = h_flex().id("ram-regions").w(Math.max(width, contentW)).h(regionH + 24 * U).justify_start().items_start()
+      .gap(REGION_GAP).px(STICKS_IN).py(12 * U)
       .children(items.map((x, k) => {
         if (k >= shown.lo && k < shown.hi) return this.region(x.s, x.i, data, x.w, this.gitInfo ? this.gitInfo.summary(x.s, ps) : null, regionH);
         this.drawingHalves.add(x.s.id);
         return div().w(x.w).h(regionH).flex_none();
       }))
       .when(!blocks.length, el => el.child(div().text_size(13 * U).text_color(t.muted).child("No regions yet: open a space to allocate one.")))
-      // + (a new space): a square as wide as NEW_W. (follow and e are in the settings window.)
-      .child(v_flex().id("ram-stick-buttons").flex_none().gap(6 * U).child(this.newSpace()));
+      // + (a new space): a square as wide as NEW_W, at the row's right end (the
+      // terminal's right edge) while the sticks leave room. (follow and e are in
+      // the settings window.)
+      .child(v_flex().id("ram-stick-buttons").flex_none().ml_auto().gap(6 * U).child(this.newSpace()));
     this.drewHalves = this.drawingHalves;
     this.drawingHalves = null;
     // What the row shows is this drawing's only once it's whole (a drawing
@@ -4136,7 +4143,7 @@ export default class Ram extends View {
       .when(Boolean(this.stickKeys), el => el.track_focus(this.stickKeys).on_key_down((e, cx) => this.stickKey(e, cx)));
     return this.heapWatch(root).child(scroller.child(regions));
   }
-  // Which of N sticks (EACH wide, REGION_GAP apart, 16 * U in) this drawing
+  // Which of N sticks (EACH wide, REGION_GAP apart, STICKS_IN in) this drawing
   // draws: { lo, hi } (from lo up to, not with, hi), all of them in a row
   // of up to STICKS_WHOLE or one that fits; past that, the ones within a
   // width of the copy's (WIDTH) of what shows each way, as its scroll
@@ -4146,7 +4153,7 @@ export default class Ram extends View {
     const h = this.sticksScroll;
     const all = { lo: 0, hi: n, windowed: false, drawn: null };
     if (n <= STICKS_WHOLE || contentW <= width || !h) return all;
-    const x = Math.max(0, Math.min(contentW - width, scrollX(h))), step = each + REGION_GAP, first = 16 * U;
+    const x = Math.max(0, Math.min(contentW - width, scrollX(h))), step = each + REGION_GAP, first = STICKS_IN;
     const lo = Math.max(0, Math.floor((x - width - first) / step)), hi = Math.min(n, Math.ceil((x + 2 * width - first) / step));
     return { lo, hi, windowed: true, drawn: { lo, hi, n, width, contentW, left: first + lo * step, right: first + hi * step - REGION_GAP } };
   }

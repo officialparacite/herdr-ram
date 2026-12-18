@@ -141,7 +141,8 @@ assert.deepEqual([byId("ram-rams").content, byId("ram-rams").size, byId("ram-ram
 assert(byId("ram-rams").min >= (19 + 2 * 13 + 6 + 8 + 21 + 6 + 2 * 20 + 24) * 1.25 + 2, `ram-rams min ${byId("ram-rams").min}`);
 assert.deepEqual(byId("ram-terminals").size, { weight: 2 });
 assert.equal(byId("ram-terminals").content.tab, "active");
-assert.equal(byId("ram-terminals").content.pane.header, undefined, "no pane header bar");
+assert.deepEqual(byId("ram-terminals").content.pane.header, { content: { mod: "ram-pane" }, height: 28, position: "top", reveal: "always" },
+  "every terminal has CATALYST's pane header on top (the polish round), always shown");
 const themeFile = JSON.parse(await read("themes/ram.json"));
 assert.equal(byId("ram-terminals").content.pane.border.color, themeFile.colors.border);
 assert.equal(byId("ram-terminals").content.pane.focus.color, themeFile.colors.accent);
@@ -1113,7 +1114,7 @@ console.log("PASS: meta: the strip on top (tabs); under the terminal every space
   };
   for (let each = 160; each <= 260; each += 4) {
     // The block's width that gives each stick EACH px: its padding, the + and the gaps.
-    rams.size = { width: Math.max(each * 4 + 32 * 1.25 + 30 * 1.25 + 14 * 1.25 * 4, 0), height: 340 };
+    rams.size = { width: Math.max(each * 4 + 30 * 1.25 + 14 * 1.25 * 4, 0), height: 340 };
     const t2 = RR();
     inside(t2, Math.min(each, 200 * 1.25), `${each} px`);
   }
@@ -1159,7 +1160,7 @@ console.log("PASS: meta: the strip on top (tabs); under the terminal every space
     const rowsOver = t3 => { const w = op(withId(t3, "region-s0"), "w")[0];
       return spaces.flatMap(s => s.tabs.map(tb => [tb.id, widthOf(withId(t3, `frame-${tb.id}`))])).filter(([, n]) => !(n <= w - 2 + 1e-9)); };
     try {
-      for (const size of [{ width: 160 * 4 + 32 * 1.25 + 30 * 1.25 + 14 * 1.25 * 4, height: 340 }, { width: 1400, height: 340 }]) {
+      for (const size of [{ width: 160 * 4 + 30 * 1.25 + 14 * 1.25 * 4, height: 340 }, { width: 1400, height: 340 }]) {
         rams.size = size;
         second.index = indexWas;
         const t0 = RR();
@@ -5553,7 +5554,7 @@ console.log("PASS: the search window's replace (Ctrl-R): ripgrep's JSON gives ea
     try { node = sorted(); } finally { String.prototype.localeCompare = was; }
     const want = [[["Python", ["Utils/b.py", "api/c.py", "core/a.py"]], ["no extension", ["COPYING", "LICENSE", "bin/run"]]], ["Text", "reStructuredText"]];
     assert.deepEqual([herdr, node], [want, want], "ties in RAM's order (Python before no extension, Utils/ before api/ and core/, Text before reStructuredText), in Herdr's engine and in node alike");
-    for (const dir of ["mods/ram", `mods/${BAR}`, `mods/${BIG}`, `mods/${SMALL}`, "mods/ram-menu", "mods/ram-toast", "mods/ram-notice"])
+    for (const dir of ["mods/ram", `mods/${BAR}`, `mods/${BIG}`, `mods/${SMALL}`, "mods/ram-menu", "mods/ram-toast", "mods/ram-notice", "mods/ram-pane"])
       for (const f of (await readdir(new URL(`${dir}/`, home))).filter(f => f.endsWith(".js")))
         assert(!/\.localeCompare\s*\(/.test(await read(`${dir}/${f}`)), `${dir}/${f} sorts with no localeCompare (Herdr's engine collates otherwise than node: model.js byText())`);
   }
@@ -7523,6 +7524,66 @@ console.log("PASS: LANG's dialog: \u2191\u2193 choose, Enter does what a click d
 }
 console.log("PASS: RAM's right-click menu: Copy and Paste (on the terminal right-clicked, then it closes), then Herdr's items with their keys; the keyboard works it");
 
+// ---- CATALYST's pane header (mods/ram-pane, the layout's pane header) -------------------------
+{
+  assert.deepEqual(JSON.parse(await read("mods/ram-pane/mod.json")), { place: "none", title: "CATALYST pane header" });
+  assert.equal(await read("mods/ram-pane/keytext.js"), await read("mods/ram-menu/keytext.js"), "its keytext.js is the menu's (a mod can't import another's)");
+  const ph = await import(await load("mods/ram-pane/main.js"));
+  const panesWas = host.panes, propsWas = host.props, platformWas = host.platform;
+  try {
+    host.panes = [{ pane: "pH", terminal: "tH", tab: "tab0-0", title: "zsh", name: "", program: { name: "Claude", agent: true }, status: "blocked",
+      cwd: "/home/tester/projects/api", branch: "feat/rate-limit", focused: true, zoomed: false },
+      { pane: "pI", terminal: "tI", tab: "tab0-0", title: "zsh", program: { name: "zsh", shell: true }, status: null, cwd: "/home/tester", focused: false, zoomed: true }];
+    host.props = { pane: "pH", terminal: "tH" };
+    const v = new ph.default(); v.init({}, cx);
+    let tree = v.render(cx);
+    assert.deepEqual(textOf(tree).filter(x => !x.endsWith(".svg")), ["Claude", "~/projects/api", "\u00b7", "feat/rate-limit"], "its program, then folder \u00b7 branch");
+    assert.equal(op(withId(tree, "ram-ph-pH-light"), "bg")?.[0], "#ff5f6d", "an agent that needs you: a red light");
+    assert.equal(op(tree, "border_color")?.[0], "#ffb547", "the focused terminal's header: an amber line under it");
+    const buttons = withId(tree, "ram-ph-pH-buttons").kids.map(idOf);
+    assert.deepEqual(buttons, ["ram-ph-right-pH", "ram-ph-down-pH", "ram-ph-zoom-pH", "ram-ph-close-pH"], "split right, split down, zoom, close");
+    assert(buttons.every(id => op(withId(tree, id), "opacity")?.[0] === 0.55), "dim until the pointer is on the header");
+    assert.deepEqual(flatten(tree).filter(n => n.kind === "svg").map(n => n.kids[0]),
+      ["mods/pane/split-right.svg", "mods/pane/split-down.svg", "mods/pane/zoom.svg", "mods/pane/close.svg"], "Herdr's own icons");
+    // The pointer on it: the buttons come up, and the bar says what the header is.
+    host.shared.delete("ram.hint");
+    tree.handlers.on_hover(true, cx);
+    tree = v.render(cx);
+    assert(withId(tree, "ram-ph-pH-buttons").kids.every(k => op(k, "opacity") === undefined), "the pointer on it: the buttons at full strength");
+    assert.equal(host.shared.get("ram.hint")?.at(-1)?.text, "Claude in ~/projects/api on feat/rate-limit (needs you) \u00b7 Click: focus this terminal");
+    // A button: its words and its key on the bar (deeper than the header's), its command with this pane.
+    withId(tree, "ram-ph-right-pH").handlers.on_hover(true, cx);
+    const top = host.shared.get("ram.hint").at(-1);
+    assert.deepEqual([top.text, top.key, top.depth], ["Split right: a new terminal beside this one \u00b7 Click", "^b v", 1], "split right's words and key (^b v)");
+    assert.deepEqual(host.shared.get("ram.hint").map(x => [x.id, x.depth]), [["ram-ph-pH", 0], ["ram-ph-right-pH", 1]],
+      "the button's words over the header's (the bar shows the deepest), the header's kept under them");
+    for (const [id, call] of [["right", { name: "pane.split", args: { direction: "right", pane: "pH" } }], ["down", { name: "pane.split", args: { direction: "down", pane: "pH" } }],
+      ["zoom", { name: "pane.zoom", args: { pane: "pH" } }], ["close", { name: "pane.close", args: { pane: "pH" } }]]) {
+      host.calls = []; host.stopped = false;
+      withId(v.render(cx), `ram-ph-${id}-pH`).handlers.on_click({}, cx);
+      assert.deepEqual([host.calls, host.stopped], [[call], true], `${id}: ${call.name}, on this pane, the click kept from the bar`);
+    }
+    assert.equal(host.shared.get("ram.hint").some(x => x.id === "ram-ph-close-pH"), false, "a button clicked leaves the bar (the pane may be gone)");
+    host.calls = [];
+    v.render(cx).handlers.on_click({}, cx);
+    assert.deepEqual(host.calls, [{ name: "pane.focus", args: { pane: "pH" } }], "a click on the bar: focus its pane");
+    v.render(cx).handlers.on_hover(false, cx);
+    assert.deepEqual((host.shared.get("ram.hint") ?? []).filter(x => x.id === "ram-ph-pH"), [], "the pointer gone: its words gone");
+    // Another pane: a shell at home, zoomed: no branch, unzoom, the theme's border.
+    host.props = { pane: "pI", terminal: "tI" };
+    const w2 = new ph.default(); w2.init({}, cx);
+    const t2 = w2.render(cx);
+    assert.deepEqual(textOf(t2).filter(x => !x.endsWith(".svg")), ["zsh", "~"], "a shell at home: its name and ~");
+    assert(flatten(t2).some(n => n.kind === "svg" && n.kids[0] === "mods/pane/unzoom.svg") && op(t2, "border_color")?.[0] === host.colors.border,
+      "zoomed: unzoom's icon; not focused: the theme's border");
+    host.props = { pane: "gone" };
+    assert.deepEqual(textOf(new ph.default().render(cx)), [], "a pane that isn't there: nothing");
+    host.platform = "linux";
+    assert.equal(ph.keyOf("pane.split:down"), "^b -", "keys written Linux's way there");
+  } finally { host.panes = panesWas; host.props = propsWas; host.platform = platformWas; host.shared.delete("ram.hint"); }
+}
+console.log("PASS: CATALYST's pane header (mods/ram-pane): every terminal's program, folder and branch with a state light, an amber line under the focused one, and split right, split down, zoom and close, dim until the pointer is on it; words and keys on the hint bar, never a tooltip");
+
 // ---- RAM's notification card (mods/ram-toast, the layout's root "toast") -----------------------
 {
   assert.equal(layout.toast, "ram-toast", "the layout shows Herdr's notices with RAM's card");
@@ -7837,7 +7898,7 @@ console.log("PASS: credits: a click on the strip's space name or ^b R opens them
   assert.deepEqual(jsStrings('const a = "x RAM"; // RAM\n/* RAM */ const r = /["\']RAM/g, b = `t ${f("in")} RAM ${{ k: 1 }.k} end`, d = 4 / 2, e = \'q\';', "(a test's)"),
     ["x RAM", "t ", "in", " RAM ", " end", "q"], "(the scan: strings and template text, not comments or regular expressions)");
   const files = [];
-  for (const dir of ["mods/ram", `mods/${BAR}`, "mods/ram-menu", "mods/ram-toast", "mods/ram-notice"])
+  for (const dir of ["mods/ram", `mods/${BAR}`, "mods/ram-menu", "mods/ram-toast", "mods/ram-notice", "mods/ram-pane"])
     for (const f of (await readdir(new URL(`${dir}/`, home))).filter(f => f.endsWith(".js")).sort()) files.push(`${dir}/${f}`);
   const said = new Map();
   for (const f of files) said.set(f, jsStrings(await read(f), f));
@@ -13060,7 +13121,7 @@ console.log("PASS: ^b M gone (round 18, R5: no key for comet): keys.json binds n
         const abc = 3 * 11.5 * 1.25 * 0.6;
         const rowAt = (each, terminal) => {
           host.shared.set("comet.track", { space: "s0", terminal, label: "x", at: clock });
-          rams.size = { width: each * n + 32 * 1.25 + 30 * 1.25 + 14 * 1.25 * n, height: 500 };
+          rams.size = { width: each * n + 30 * 1.25 + 14 * 1.25 * n, height: 500 };
           const st = RS(), row = withId(st, `alloc-${terminal}`);
           assert.equal(op(withId(st, "region-s0"), "w")[0], each, `(each stick ${each} px wide)`);
           const name = row.kids.find(k => typeof k === "object" && k && op(k, "max_w") && op(k, "truncate"));
@@ -19658,7 +19719,7 @@ console.log("PASS: files: yazi's keys (two-key commands with a which-key box, vi
       assert.equal((1831).toLocaleString("en-US"), "1831", "(this run's toLocaleString is Herdr's: no commas)");
       assert.deepEqual([0, 7, 999, 1000, 1831, 3000, 12345, 999999, 1234567, 1000000, -1831].map(UIK.commas),
         ["0", "7", "999", "1,000", "1,831", "3,000", "12,345", "999,999", "1,234,567", "1,000,000", "-1,831"], "commas(): every thousand parted");
-      for (const dir of ["mods/ram", `mods/${BAR}`, `mods/${BIG}`, `mods/${SMALL}`, "mods/ram-menu", "mods/ram-toast", "mods/ram-notice"])
+      for (const dir of ["mods/ram", `mods/${BAR}`, `mods/${BIG}`, `mods/${SMALL}`, "mods/ram-menu", "mods/ram-toast", "mods/ram-notice", "mods/ram-pane"])
         for (const f of (await readdir(new URL(`${dir}/`, home))).filter(f => f.endsWith(".js")))
           assert(!/\.toLocaleString\s*\(/.test(await read(`${dir}/${f}`)), `${dir}/${f} writes no number with toLocaleString (Herdr's puts no commas in: commas() does)`);
       const grepWas = RIFT.grep, moreWas = RIFT.grepMore;
