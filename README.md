@@ -1,5 +1,9 @@
 # RAM
 
+My exact setup, for my own machines. Installing it replaces the keymap, so
+none of the machine's old keybinds stay. There is one branch now: `main` and
+`private` hold the same files.
+
 A Herdr layout for working on many projects at once. Each space is one project
 (a repo with its agents and terminals), drawn as a stick of RAM, and all of
 them fit on one screen. You see which agents are working, which need you,
@@ -54,17 +58,18 @@ macOS and on Linux, where it's tested on Omarchy.
 |---|---|
 | `layouts/ram.json`, `layouts/ram.svg` | the layout, and the picture Settings shows for it |
 | `themes/ram.json` | phosphor green on near-black, amber for the current thing |
-| `mods/ram/` | the layout's mod: the strip, the side column, the sticks, LANG, GIT's dialog, the search window (and `ram-search`), Files, Rift, the clipboard button, the CPU and memory gauge, comet's icon (with comet), the key list, the settings, the hint bar and the credits |
+| `mods/ram/` | the layout's mod: the strip, the side column, the sticks, LANG, GIT's dialog, the search window (and `ram-search`), Files, Rift, the clipboard button, the CPU and memory meter, comet's icon (with comet), the key list, the settings, the hint bar and the credits |
 | `mods/ram-menu/` | the terminals' right-click menu: Copy and Paste, then Herdr's own items |
+| `mods/ram-pane/` | every terminal's header: its state light, program, folder and branch, and split, zoom and close |
 | `mods/ram-toast/` | the notification cards: Herdr's own, with a switch in RAM's settings for agents' cards |
 | `mods/ram-notice/` | a notification's whole text, when its card cuts it short: a dialog with Copy and Close |
-| `mods/ram-prefix/` | the `ctrl-b` key bar, in every layout (with `^b w` navigate mode, `^b r` to find a key, `^b g` lazygit and `^b /` search) |
-| `mods/ram-text-bigger/`, `mods/ram-text-smaller/` | ⌘+ and ⌘−: the terminals' text a size bigger or smaller |
-| `keys.json` | only the keys RAM needs; they go next to yours |
-| `nvim/` | optional: the `herdr-ram` colorscheme and the switch that follows the layout (LazyVim) |
+| `mods/prefix/` | the `ctrl-b` key bar, in every layout (with `^b w` navigate mode, `^b r` to find a key, `^b g` lazygit and `^b /` search) |
+| `mods/text-bigger/`, `mods/text-smaller/` | ⌘+ and ⌘−: the terminals' text a size bigger or smaller |
+| `keys.json` | my whole keymap, the same on my Mac and my Linux PC: the `ctrl-b` keys, ⌘+/⌘−, and my terminal keys |
+| `nvim/` | my Herdr colorschemes (`herdr`, `herdr-ram`, `herdr-traveler`, `herdr-night-city`) and the switch that follows the layout (LazyVim) |
 | `tests/` | `verify.mjs`, checks that need no Herdr window; `search-e2e.mjs`, the search window with real ripgrep, fzf and bat; `files-e2e.mjs`, Files' commands for real; `rift-e2e.mjs`, Rift with the real `rift` program and git; `bench-render.mjs` and `bench-idle.mjs`, what drawing and waiting cost; `bench-actions.mjs`, how soon Rift shows what `m`, `d`, `u`, `p` and `b` do, with the real `rift`; `same-picture.mjs`, that RAM draws what an older copy of it drew; `stub.mjs`, the stand-in for Herdr that `verify.mjs` runs in, and `world.mjs`, a window of 28 spaces in it for `bench-render.mjs`, `bench-idle.mjs` and `same-picture.mjs`; and `mutate.py` |
 | `preview.png` | a picture of the SP view (the gallery shows it) |
-| `RECIPE.md` | the brief to build RAM from scratch; your agent reads it when it adds RAM |
+| `RECIPE.md` | the brief to build RAM from scratch; an agent installs from it |
 
 ## What it installs
 
@@ -88,8 +93,8 @@ so on). The agent says what it will install and asks once first.
 - No editor: Files, LANG, search and the clipboard (`^b y`) open files in your
   own, `$VISUAL` or else `$EDITOR`, as a new terminal's shell has them (one
   set only in `~/.zshrc` counts too). With neither set they say "no $EDITOR
-  found" and open nothing. If you use Neovim on LazyVim, RAM's theme for it is
-  optional (below).
+  found" and open nothing. With Neovim on LazyVim the install adds RAM's theme
+  (below).
 - On Linux, [wl-clipboard](https://github.com/bugaevc/wl-clipboard) (`wl-copy`
   and `wl-paste`): on Wayland RAM puts the clipboard you edited back with
   them, even with Herdr's window in the back, and Neovim's clipboard uses them
@@ -108,74 +113,25 @@ monitor, is optional and isn't installed either: without it the strip has no
 comet icon, Settings' Monitor section says comet isn't installed and HEAP
 reads Herdr as before (Comet, below).
 
-## Install
+## Install on one of my machines
 
 In a Herdr terminal, ask your agent:
 
-> Read ~/.config/herdr-app/AGENTS.md, then add this layout: https://github.com/officialparacite/herdr-ram
+> Read ~/.config/herdr-app/AGENTS.md, then add this layout: https://github.com/officialparacite/herdr-ram/tree/private
 
-It reads every file first, tells you what RAM runs (git, `hc` and `herdr-app`,
-ripgrep, fzf and bat for search, the commands Files runs, the `rift` program,
-`ps` and the system's counters for the gauge, `comet-core` once comet is
-installed, your shell once to find your editor, and on Linux `wl-copy` and
-`wl-paste` for the clipboard), installs the tools above that you don't have
-yet, adds the layout and its mods next to yours, offers to put `ram-search` on
-your PATH, and merges RAM's keys into your `keys.json`, asking before it
-replaces a key you already use. Your own layout and keys stay as they are;
-`ctrl-shift-l`, or `ctrl-b` then `space`, switches between layouts.
+It installs the tools above, copies the layout, theme and mods into
+`~/.config/herdr-app`, replaces `keys.json` with mine, links `ram-search` into
+`~/.local/bin`, checks each mod and switches the window to RAM. On my Linux PC
+(Omarchy) it does the same, with the same `keys.json`: the tools come from
+pacman and rift from cargo, and Neovim gets only RAM's own scheme files and
+its line in `herdr_theme.lua`. Everything it replaces goes to
+`~/.config/herdr-app/.backup-ram-<time>/` first, and changed Neovim files are
+kept as `<file>.bak-<time>`. RECIPE.md has the steps it follows.
 
-What the keys take over, so you can say no to any of them:
+To update a machine, ask it the same again.
 
-- `ctrl-b` opens the key bar. Programs no longer get it directly (it moves back
-  a character in a shell, a page up in less and vim); `ctrl-b` `ctrl-b` sends it
-  to them.
-- ⌘+ (`cmd-=`, `cmd-+`) and ⌘− (`cmd--`) change the terminals' text size
-  instead of zooming the whole window; `ctrl-b +` and `ctrl-b _` still zoom. On
-  Linux ⌘ is the Super key, which many desktops use themselves.
-- The keys after `ctrl-b` only apply while the bar is open, so they never
-  clash with yours.
-
-### By hand
-
-From a clone of this repo, with the tools above installed. The mods go in
-before the keys: Herdr drops a key whose mod isn't there yet when it loads
-`keys.json`. Each mod folder is copied next to `mods/` and then moved in
-whole, because Herdr docks a mod folder it sees without its `mod.json` into
-the layout on screen.
-
-```sh
-H=~/.config/herdr-app
-cp layouts/ram.json layouts/ram.svg "$H/layouts/"
-cp themes/ram.json "$H/themes/"
-mkdir -p "$H/.incoming"
-for m in ram ram-menu ram-toast ram-notice ram-prefix ram-text-bigger ram-text-smaller; do
-  cp -R "mods/$m" "$H/.incoming/" && mv "$H/.incoming/$m" "$H/mods/$m"
-done
-rmdir "$H/.incoming"
-for m in ram ram-menu ram-toast ram-notice ram-prefix ram-text-bigger ram-text-smaller; do herdr-app check "$H/mods/$m"; done
-# Optional: ram-search on your PATH (~/.local/bin, or another folder on it).
-mkdir -p ~/.local/bin && ln -s "$H/mods/ram/ram-search" ~/.local/bin/ram-search
-# Merge RAM's keys into yours; a key you already use keeps yours (it says which).
-cp "$H/keys.json" "$H/keys.json.bak-$(date +%Y%m%d%H%M%S)"
-python3 - "$H/keys.json" keys.json <<'EOF'
-import json, sys
-mine_path, ours_path = sys.argv[1], sys.argv[2]
-mine = json.load(open(mine_path))
-for section, keys in json.load(open(ours_path)).items():
-    have = mine.setdefault(section, {})
-    for key, action in keys.items():
-        if key in have and have[key] != action:
-            print(f"kept yours: {section} {key} = {have[key]} (RAM's: {action})")
-        else:
-            have[key] = action
-open(mine_path, "w").write(json.dumps(mine, indent=2, ensure_ascii=True) + "\n")
-EOF
-herdr-app do layout.switch '{"name":"ram"}'
-```
-
-If it keeps your `ctrl-b`, open the bar with a key of your own:
-`"<key>": "mod.open:ram-prefix"` in your `global` section. RAM shows whichever
-key opens it.
+`ctrl-b` then `space` switches layouts. `ctrl-alt-shift-escape` always goes back
+to Herdr's `main` layout and default keys.
 
 ## The views
 
@@ -185,8 +141,17 @@ key opens it.
 | the BP view (`^b i`) | the most room, at the bright BP | a Stack \| Files switch: STACK (every space), HEAP (this space's agents and commands), `.rodata` (other machines), GIT and LANG, or Files (`^b F`) | nothing: the terminal goes down to the hint bar |
 
 The strip on top shows CATALYST with the number of the space you're in, its
-tabs, the CPU and memory gauge, comet's icon (with comet installed), the
-clipboard button and the views' buttons (`SP▸` and `BP▸`). `^b b` shows or
+tabs, the CPU and memory meter, comet's icon (with comet installed), the
+clipboard button and the views' buttons (`SP▸` and `BP▸`). The meter, comet's
+icon and the clipboard button are plain icons with no box; only `SP▸`, `BP▸`
+and the tabs have one. While follow is on, `SP▸` has a small blue light in its
+top right corner. The sticks line up with the terminal above them: the first
+at its left edge, the `+` for a new space at its right.
+
+Every terminal has a thin header: a light for its agent's state (red needs
+you, green working, cyan finished), its program, its folder and branch, and
+split right, split down, zoom and close at the right, dim until the pointer is
+on the header. The focused terminal's header has an amber line under it. `^b b` shows or
 hides the side column in the view you're in, and `^b P` the sticks in the SP
 view. Each view remembers its side column, so you can hide it in the BP view
 and still have the main stick in the SP view. In the SP view, clicks only
@@ -200,8 +165,8 @@ each half holds, and each half scrolls on its own, so no list is cut short;
 their labels count them all.
 
 **Settings:** the side column's Settings button (bottom left) opens Herdr's
-settings (`^b s`), and a ⇧-click RAM's (`^b o`); it reads `^b s|o`. RAM's set
-the side column for either view, the sticks, follow (below), where new tabs go
+settings (`^b s`), and a ⇧-click RAM's (`^b o`). RAM's set
+the side column for either view, the sticks, the CPU and memory meter, follow (below), where new tabs go
 (at the end of their space, to start with, or right after the tab you're on,
 as Herdr puts them), whether agents' notification cards show (an agent needs
 you or finished; other notices, such as errors, always do), and which spaces
@@ -211,10 +176,11 @@ Esc closes it.
 
 **Keys:** the side column's Keys button lists every key in words (`^b ?`), and
 a ⇧-click opens the `ctrl-b` bar with its line that finds a key (`^b r`,
-below); it reads `^b ?|r`.
+below).
 
 **The hint bar** along the bottom says what the part under the pointer is,
-what a click does and its key; RAM has no tooltips. With the pointer on
+what a click does and its key, the key first; RAM has no tooltips, and no key
+is written beside a button or an icon (the hint bar has them all). With the pointer on
 nothing, it lists the main keys of the view you're in, and while Files or Rift
 has the keyboard, its own keys. Keys are written your platform's way: `⌘C` and
 `⌥F` on a Mac; on Linux `^⇧C` for a terminal's copy, `Alt-F`, and `Super-` for
@@ -223,9 +189,8 @@ of their own.
 
 Click CATALYST at the top left (or press `^b R`) for the credits: what the
 word means, who made RAM, its license and its address. The side column ends
-with Settings, Keys, Commands and Find, each with its key; Find opens Herdr's
-find bar in the terminal you're in (with Herdr's own keys, ⌘F on a Mac and
-`ctrl-shift-f` elsewhere).
+with Settings, Keys, Commands and Find, as icons; Find opens Herdr's
+find bar in the terminal you're in (`ctrl-shift-f`).
 
 ## SP, BP and RET
 
@@ -276,15 +241,16 @@ helpers (mise, starship, direnv, zoxide's `cd` hook and the like).
 
 ## CPU and memory
 
-The gauge left of the clipboard button shows this computer's CPU (every core
-together) and memory as two thin bars with their numbers, amber over 60% and
-red over 85%. On a Mac the memory bar follows macOS's memory pressure instead
+The meter left of the clipboard button shows this computer's CPU (every core
+together) over its memory as two slim bars with round ends, no words or
+numbers, filled in muted green, amber over 60% and red over 85%. On a Mac the memory bar follows macOS's memory pressure instead
 (plain, amber on a warning, red when it's critical), since a Mac uses most of
 its memory at rest. With the pointer on it, the hint bar says more and names
 the three busiest programs ("This Mac: CPU 34% of 10 cores · memory 23.4 of 32
 GB, pressure normal · busiest: …"). It reads every 2 s while Herdr's window is
-in front, and nothing while it's behind. In a narrow window it drops its bars,
-then its labels, before the tabs give way.
+in front, and nothing while it's behind. In a narrow window it goes before the
+tabs give way. Settings › View › CPU and memory meter hides it; then nothing
+is read for it.
 
 A click, or `^b u`, opens the 10 busiest programs with their CPU (a share of
 one core over the last second, so 100% is a whole core) and memory. A program
@@ -579,8 +545,20 @@ shown, `^b h` (or a click in Files, or `^b F`) gives Files the keyboard
 instead, with its own keys (above). Right-click a terminal for Copy and Paste,
 then Herdr's own menu.
 
-Every key is in `keys.json` (`mod:ram-prefix` holds the keys after `ctrl-b`)
-and shows in Herdr's keybinds screen, where you can change them.
+Direct keys: ⌘+ / ⌘− make the terminals' text a size bigger or smaller
+(Settings' font size, 8 to 32; RAM's own panels keep their size). In
+terminals: ⌘C / ⌘V or `ctrl-shift-c` / `ctrl-shift-v` copy / paste
+(`ctrl-insert` / `shift-insert` too), `ctrl-v` paste image, `ctrl-shift-f`
+search (the side column's Find button too), `ctrl-left` / `ctrl-right` jump a
+word, `ctrl-backspace` delete a word, `ctrl-[` Escape (zsh/bash vi mode needs
+it on macOS; on Linux it's the same key anyway). On Linux ⌘ is the Super key,
+and Omarchy keeps some for itself: its clipboard keys take Super+C and Super+V
+(Herdr gets them as `^c` and `^v`, which copy and paste in Files and Rift),
+and Super+Backspace is its own, so RAM's typed lines clear to their start with
+`ctrl-shift-backspace` there.
+
+Every key is in `keys.json` (`mod:prefix` holds the second keys) and shows in
+Herdr's keybinds screen. The same `keys.json` serves the Mac and Linux.
 
 ## LANG: the repo's languages
 
@@ -675,25 +653,29 @@ window opens to search.
 - Replace changes the files of the computer the window runs on, so it's off in
   a space on another machine.
 
-## Neovim (optional, LazyVim + aether.nvim)
+## Neovim (LazyVim + aether.nvim)
 
-`nvim/` holds the files for `~/.config/nvim`:
+`nvim/` holds my files for `~/.config/nvim`:
 
 | File | What it does |
 |---|---|
 | `lua/plugins/herdr.lua` | registers the local theme folder and starts the layout switch |
 | `lua/plugins/herdr/colors/herdr.lua` | `herdr`: Herdr's graphite colors, for the `main` layout |
 | `lua/plugins/herdr/colors/herdr-ram.lua` | `herdr-ram`: RAM's colors, transparent so the pane shows through (`local transparent = false` for solid) |
-| `lua/plugins/herdr/lua/lualine/themes/herdr-ram.lua` | the status bar for `herdr-ram` |
-| `lua/config/herdr_theme.lua` | asks `herdr-app status` which layout is shown: `herdr-ram` in RAM, the usual colorscheme otherwise; checks again when nvim gets focus |
+| `lua/plugins/herdr/colors/herdr-traveler.lua`, `herdr-night-city.lua` | the Traveler and Night City layouts' schemes, transparent too |
+| `lua/plugins/herdr/lua/lualine/themes/` | the status bar for each of the three |
+| `lua/config/herdr_theme.lua` | asks `herdr-app status` which layout is shown: a layout's own scheme in `traveler`, `night-city` and `ram`, the usual colorscheme otherwise; checks again when nvim gets focus |
 | `lua/plugins/colorscheme.lua` | makes `herdr` the usual colorscheme (plain LazyVim only) |
-| `lua/plugins/aether.lua` | aether.nvim (v3), which draws both schemes (plain LazyVim only) |
+| `lua/plugins/aether.lua` | aether.nvim (v3), which draws the schemes (plain LazyVim only) |
 
-If you use Neovim on LazyVim, the agent copies them to the same paths under
-`~/.config/nvim` (by hand, copy them yourself), keeping any file of yours with
-the same name. On Omarchy, skip `colorscheme.lua` and `aether.lua`. If you
-already have `herdr_theme.lua` from another Herdr layout, add
-`ram = "herdr-ram",` to its `BY_LAYOUT` instead.
+With Neovim on LazyVim, the install copies them to the same paths under
+`~/.config/nvim`. Its `herdr_theme.lua` maps all three of my layouts
+(`traveler`, `night-city`, `ram`) to their schemes, which are all here. On
+Omarchy (my Linux PC) only RAM's own go in: `herdr-ram.lua` and its lualine
+theme, and `ram = "herdr-ram",` in the `BY_LAYOUT` of the `herdr_theme.lua`
+there (Traveler's install brought it; with none, `herdr_theme.lua` and
+`herdr.lua` go in too, since they do the switching); never `aether.lua` or
+`colorscheme.lua`, since Omarchy's theme brings its own.
 
 ## Speed
 
@@ -711,9 +693,9 @@ not. So RAM keeps its work small:
 - Nothing runs while nothing happens: each copy of RAM has one timer, woken
   when one of its jobs is due (a running command's last line every 2 s, the
   clipboard every second while the window is active, git's fallback every
-  minute). `SP▸` pulses for 3 s after it moves, then stays still. Idle on a
-  Linux PC (Omarchy), Herdr with RAM shown uses 0.7 to 1.2% of one core, and
-  with Herdr's own `main` layout 1.3 to 1.4%.
+  minute). `SP▸` pulses for 3 s after it moves, then stays still. Idle on my
+  Linux PC, Herdr with RAM shown uses 0.7 to 1.2% of one core, and with
+  Herdr's own `main` layout 1.3 to 1.4%.
 - Rift shows what `m`, `d`, `u`, `p` and `b` do at once, and the `rift`
   program's answer confirms it or puts it back; then it reads again only the
   files that changed. `rift` runs its git commands side by side and loads only
@@ -734,27 +716,26 @@ from the key to the screen.
 ## Tests
 
 ```sh
-node tests/verify.mjs         # Node 22+
-node tests/search-e2e.mjs     # the search window, for real
-node tests/files-e2e.mjs      # Files' commands, for real
-node tests/rift-e2e.mjs       # Rift, with the real rift program and git
-node tests/bench-render.mjs   # how long each part takes to draw
-node tests/bench-idle.mjs     # what RAM does while nothing happens
-node tests/bench-actions.mjs  # Rift's actions, from the key to the screen
+node tests/verify.mjs                                 # this repo's files (Node 22+)
+RAM_HOME=~/.config/herdr-app node tests/verify.mjs    # an installed copy
+node tests/search-e2e.mjs                             # the search window, for real
+node tests/files-e2e.mjs                              # Files' commands, for real
+node tests/rift-e2e.mjs                               # Rift, with the real rift program and git
+node tests/bench-render.mjs                           # how long each part takes to draw
+node tests/bench-idle.mjs                             # what RAM does while nothing happens
+node tests/bench-actions.mjs                          # Rift's actions, from the key to the screen
 ```
 
-They load this repo's mods with a stand-in for Herdr and check what they draw
-and run; no window, terminal or network is touched. The stand-in refuses what
-Herdr refuses (a redraw while it draws, a handler's state used once the
-handler is done), so code that would fail in the app fails here. With comet
-installed, `verify.mjs` also runs the real `comet-core`
-(`~/.local/bin/comet-core`, or `COMET_CORE`) for the Monitor section, with
-comet's settings in a folder of its own; without it, that part says SKIPPED.
-They read the keys from this repo's `keys.json`, so a home with keys of its
-own shows other hints than they expect. One part drives the search window at
-random (keys, clicks, typing and results coming in, in any order; seeded, so a
-failure repeats) and checks it after every step. `tests/mutate.py` breaks the
-code in a copy, one change at a time, to show the checks notice.
+They load the mods with a stand-in for Herdr and check what they draw and run;
+no window, terminal or network is touched. The stand-in refuses what Herdr
+refuses (a redraw while it draws, a handler's state used once the handler is
+done), so code that would fail in the app fails here. With comet installed,
+`verify.mjs` also runs the real `comet-core` (`~/.local/bin/comet-core`, or
+`COMET_CORE`) for the Monitor section, with comet's settings in a folder of
+its own; without it, that part says SKIPPED. One part drives the search window
+at random (keys, clicks, typing and results coming in, in any order; seeded,
+so a failure repeats) and checks it after every step. `tests/mutate.py` breaks
+the code in a copy, one change at a time, to show the checks notice.
 `tests/search-e2e.mjs` runs the search window's code with real ripgrep, fzf,
 bat and `ram-search` on a folder it makes in `$TMPDIR` (and removes), and
 compares what it finds, and what each replace writes, with ripgrep's own.
@@ -771,16 +752,16 @@ files and git each time.
 ```sh
 H=~/.config/herdr-app
 herdr-app do layout.switch '{"name":"main"}'
-rm -rf "$H"/mods/ram "$H"/mods/ram-menu "$H"/mods/ram-toast "$H"/mods/ram-notice "$H"/mods/ram-prefix "$H"/mods/ram-text-bigger "$H"/mods/ram-text-smaller
-rm -rf "$H"/data/ram "$H"/data/ram-menu "$H"/data/ram-toast "$H"/data/ram-notice "$H"/data/ram-prefix "$H"/data/ram-text-bigger "$H"/data/ram-text-smaller
+rm -rf "$H"/mods/ram "$H"/mods/ram-menu "$H"/mods/ram-toast "$H"/mods/ram-notice "$H"/mods/ram-pane
+rm -rf "$H"/data/ram "$H"/data/ram-menu "$H"/data/ram-toast "$H"/data/ram-notice "$H"/data/ram-pane
 rm -f "$H"/layouts/ram.json "$H"/layouts/ram.svg "$H"/layouts/.state/ram.json "$H"/themes/ram.json
 rm -f ~/.local/bin/ram-search
 rm -f ~/.local/bin/rift; cargo uninstall rift   # the rift program, if nothing else uses it
 ```
 
-Then take RAM's keys out of your `keys.json`: the `mod:ram-prefix` section,
-and in `global` the keys bound to `mod.open:ram-prefix`,
-`mod.open:ram-text-bigger` and `mod.open:ram-text-smaller`.
+Keep `mods/prefix`, `mods/text-bigger`, `mods/text-smaller` and `keys.json`
+while Traveler or another of my layouts uses the `ctrl-b` bar. The keymap from
+before the install is in the newest `"$H"/.backup-ram-*/keys.json`.
 
 ## License
 

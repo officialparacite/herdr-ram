@@ -32,6 +32,11 @@ export const SETTINGS_TOP = "ram.settings.top";
 // Agent notifications (Herdr's cards at the bottom right): off when false.
 // mods/ram-toast reads it too (the layout's own notification card).
 export const ALERTS = "ram.alerts";
+// The strip's CPU and memory meter: shown unless this is false (the owner,
+// Dec 15 2026: "I can have a toggle in settings to either have or not in the
+// UI"). Hidden, nothing is read for it (the busiest programs' window, ^b u,
+// still reads while it's open).
+export const METER = "ram.meter";
 const VIEW_NAME = { meta: "SP view", space: "BP view", both: "Both views" };
 const ICON = { view: "mods/ram/view.svg", behavior: "mods/ram/behavior.svg", notifications: "frame/settings/bell.svg",
   monitor: "mods/ram/comet.svg" };
@@ -131,6 +136,11 @@ export class Settings {
           ] },
           { level: "space", rows: [
             side("space", "The space you work in: its stack, heap, machines, git and languages."),
+          ] },
+          { level: "both", rows: [
+            flag("meter", METER, true, "", { title: "CPU and memory meter",
+              about: "A small meter in the strip: how busy CPU and memory are. Hover it for the numbers.",
+              shows: true, what: "CPU and memory meter" }),
           ] },
         ] },
       { id: "behavior", name: "Behavior", icon: ICON.behavior, about: "Where CATALYST takes you, and when.",
@@ -376,8 +386,6 @@ export class Settings {
       .child(v_flex().flex_1().min_w(0).gap(3 * U)
         .child(div().text_size(12 * U).text_color(can ? t.foreground : t.muted).child(r.title))
         .child(div().text_size(10.5 * U).text_color(t.dim).child(r.about)))
-      .when(Boolean(key), e => e.child(div().flex_none().h(17 * U).px(5 * U).flex().items_center().rounded(3)
-        .border(1).border_color(t.border).bg(t.raised).text_size(10 * U).text_color(t.muted).child(key)))
       .when(Boolean(choice), e => e.child(h_flex().id(`settings-${r.id}`).flex_none().h(20 * U).rounded(4).border(1).border_color(t.input)
         .overflow_hidden().children((choice ?? []).map((c, k) => {
           const on = c.id === r.picked;

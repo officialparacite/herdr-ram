@@ -50,7 +50,7 @@ import { PROCS, Tail, track, sameProcs, procRows, atPrompt, execCounts, execLine
 import { GitInit, TOOL_OPEN } from "./gitinit.js";
 import { SearchView, openSearch } from "./search.js";
 import { Credits, openCredits, STRIP_NAME as CATALYST } from "./credits.js";
-import { Settings, openSettings, COMET_ALWAYS_AT } from "./settings.js";
+import { Settings, openSettings, COMET_ALWAYS_AT, METER } from "./settings.js";
 import { Files, FileMenu, FileAsk, FilePreview, FileJump, filesOn, setFilesOn, FILES_BAR } from "./files.js";
 import { Rift, RiftError, RiftMenu, RiftAsk, riftOn, setRiftOn, RIFT_BAR, CLIP_DRAG, outDir, writeOut, hash, MAX_OUT } from "./rift.js";
 import { KeysView, openKeys } from "./keys.js";
@@ -188,6 +188,19 @@ const TABS_LEAST = 48 * U;
 const WIDE = /[\p{Extended_Pictographic}\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\u3000-\u303f\uff01-\uff60]/u;
 export const shownW = (text, size) => { let w = 0; for (const ch of String(text ?? "")) w += (WIDE.test(ch) ? 1.25 : 0.6) * size; return w; };
 // The window's own buttons, where Herdr asks a layout to draw them (Linux).
+// Follow's light on SP\u25b8: a blue no other part of RAM uses (amber is the
+// current thing, cyan finished and the keyboard, red needs you, purple .rodata).
+export const FOLLOW_BLUE = "#5b9dff";
+// Fewer borders (the polish the owner asked for, Dec 15 2026): a box only where
+// it says something. The strip's plain icons (comet's, the clipboard's, as the
+// meter) have none; SP\u25b8, BP\u25b8 and the tabs keep theirs. A border that
+// isn't drawn keeps its pixel, so nothing moves when a button lights.
+export const NO_BOX = "#00000000";
+// The sticks line up with the terminal above them (the polish round): the
+// first stick starts at the terminal's left edge and the + for a new space
+// sits at its right edge, with nothing in from either side (they were
+// centered, 16 * U in).
+export const STICKS_IN = 0;
 const WINDOW_BUTTONS = [["min", "_", "window.minimize"], ["max", "[]", "window.maximize"], ["close", "x", "window.close"]];
 // The most sticks a row draws whole (rams(), shownSticks()).
 const STICKS_WHOLE = 32;
@@ -1039,6 +1052,9 @@ export default class Ram extends View {
   usageJob(cx) {
     const next = Math.min(this.stopCheck(cx), this.noteJob()), w = window();
     if (!w?.active) { this.stopSampler(cx); return next; }
+    // The meter hidden in Settings (METER) and nobody looking (the busiest
+    // programs' window shut): nothing to read for.
+    if (shared(METER) === false && !this.usageLooking()) { this.stopSampler(cx); return next; }
     if (this.usageBusy) return next;
     const now = Date.now();
     if ((this.usageSoon && this.usageLooking()) || now - (this.usageAt ?? 0) >= USAGE_MS) this.readUsage(cx, w.platform);
@@ -1771,11 +1787,14 @@ export default class Ram extends View {
   // stick) and BP▸ (the BP view: the space you work in, at its BP), the one
   // you're in lit. While SP is on an agent that needs you, SP▸ turns red and
   // pulses. Their hints say where a click goes. (RAM's settings are the side
-  // column's Settings button's ⇧-click.)
+  // column's Settings button's ⇧-click.) While follow is on (^b f), SP▸ has a
+  // small blue light in its top right corner (FOLLOW_BLUE: the one color no
+  // other part of RAM uses; the owner, Dec 15 2026: "just some identifier"),
+  // in either view, and its hint says so.
   levelButtons(data, form = null, comet = null) {
-    const t = theme(), lvl = level(), s = frameSpace();
+    const t = theme(), lvl = level(), s = frameSpace(), follow = shared("ram.follow") === true;
     const sp = spPlace(), asking = sp ? askingIn(data, sp.tab).length : 0;
-    const button = (id, mark, here, markColor, action, tip, key, alarm = false) => {
+    const button = (id, mark, here, markColor, action, tip, key, alarm = false, light = false) => {
       const el = hint(h_flex().id(id).relative().w(LEVEL_W).h(26 * U).flex_none()
         .items_center().justify_center().rounded(2).border(1)
         .border_color(alarm ? RED : here ? AMBER : t.input).when(alarm, b => b.bg("#3a1118")).when(here && !alarm, b => b.bg(AMBER + "1f"))
@@ -1788,6 +1807,8 @@ export default class Ram extends View {
         if (this.motion()) pulse.loop("opacity", { from: 0.2, to: 1, period: 900 });
         el.child(pulse);
       }
+      if (light) el.child(div().id("ram-follow-light").absolute().top(2 * U).right(2 * U).size(8 * U).rounded_full().bg(FOLLOW_BLUE + "33")
+        .flex().items_center().justify_center().child(div().size(4 * U).rounded_full().bg(FOLLOW_BLUE)));
       return el;
     };
     const spSays = asking ? `SP is on ${asking === 1 ? "an agent that needs" : `${asking} agents that need`} you`
@@ -1799,7 +1820,8 @@ export default class Ram extends View {
       .when(Boolean(comet), el => el.child(this.cometButton(t, comet)))
       .child(this.clipButton(t))
       .child(button("ram-level-meta", "SP\u25b8", lvl === "meta", AMBER, () => this.goMeta(),
-        `SP view${inIt(lvl === "meta")}: ${spSays} \u00b7 Click: ${lvl === "meta" ? "the BP view" : "go there"}`, shortcut("ram.meta"), asking > 0))
+        `SP view${inIt(lvl === "meta")}: ${spSays} \u00b7 Click: ${lvl === "meta" ? "the BP view" : "go there"}${follow ? " \u00b7 Follow is on" : ""}`,
+        shortcut("ram.meta"), asking > 0, follow))
       .child(button("ram-level-space", "BP\u25b8", lvl === "space", BP_ON, () => this.enter(),
         `BP view${inIt(lvl === "space")}: ${bpSays}${lvl === "space" ? "" : " \u00b7 Click: go there"}`, shortcut("ram.space")));
   }
@@ -1807,8 +1829,10 @@ export default class Ram extends View {
   // ---------------------------------------------------------------- the clipboard
 
   // The clipboard's button, in one of three looks: plain; lit (amber) while
-  // its editor is open (clipEditing()); red while the clipboard holds
-  // something new (clipFresh()): other text than it held when the button was
+  // its editor is open (clipEditing()); green while the clipboard holds
+  // something new (clipFresh(); green, not red, since the owner's "after copy
+  // clipboard should be green. red is associated with something usually gone
+  // bad", Dec 15 2026): other text than it held when the button was
   // last seen (the pointer on it, a click or ^b y, a press to drag it) or its
   // editor last put back. Drag it onto a Rift line and that text goes there,
   // waiting, as a paste does (over the marked lines when there are some;
@@ -1824,13 +1848,13 @@ export default class Ram extends View {
     const has = this.clipHas === true, editing = clipEditing(), fresh = this.clipFresh(), big = has && this.clipBig === true;
     const file = has && this.clipFile?.text === this.clipText ? this.clipFile.path : null;
     const n = has ? this.clipLines : 0;
-    const color = fresh ? RED : editing ? AMBER : null;
+    const color = fresh ? GREEN : editing ? AMBER : null;
     // The looks in words, for the hint bar (new: also while the pointer that
     // saw it new stays on the button, which is plain again by then).
     const notes = [has && (fresh || this.clipNewHover) && "new since you last looked", editing && "its editor is open"].filter(Boolean);
     const said = notes.length ? ` (${notes.join("; ")})` : "";
     const el = hint(div().id("ram-clip").size(26 * U).flex_none().flex().items_center().justify_center().rounded(2)
-      .border(1).border_color(color ?? t.input).when(fresh, b => b.bg("#3a1118")).when(!fresh && editing, b => b.bg(AMBER + "1f"))
+      .border(1).border_color(color ?? NO_BOX).when(fresh, b => b.bg(GREEN + "1f")).when(!fresh && editing, b => b.bg(AMBER + "1f"))
       .cursor_pointer().hover(st => st.bg(t.hover)), "ram-clip",
       has ? `The clipboard: ${n} ${n === 1 ? "line" : "lines"}${said}` + (big ? ` \u00b7 Too big to edit or drag (more than ${CLIP_MAX} characters)`
         : " \u00b7 Click: edit it in your editor (it goes back on the clipboard when you quit)"
@@ -1845,7 +1869,7 @@ export default class Ram extends View {
   // Whether the clipboard holds something new: other text than what counts
   // as seen (clipSeen).
   clipFresh() { return this.clipHas === true && this.clipSeen !== undefined && this.clipText !== this.clipSeen; }
-  // What the clipboard holds now counts as seen: the button isn't red.
+  // What the clipboard holds now counts as seen: the button isn't green.
   seeClip(cx) {
     if (this.clipSeen === this.clipText) return;
     this.clipSeen = this.clipText;
@@ -2201,7 +2225,7 @@ export default class Ram extends View {
     if (!heap) { this.trackOver = false; if (this.trackSaid) this.trackSay("end"); }
     const lit = Boolean(heap) && this.trackOver === true;
     const el = hint(div().id("ram-comet").size(COMET_W).flex_none().flex().items_center().justify_center().rounded(2)
-      .border(1).border_color(t.input).cursor_pointer().hover(h => h.bg(t.hover)).when(dragging, b => b.opacity(0.5))
+      .border(1).border_color(NO_BOX).cursor_pointer().hover(h => h.bg(t.hover)).when(dragging, b => b.opacity(0.5))
       .when(lit, b => b.border_color(AMBER).bg(AMBER + "33")), "ram-comet",
       this.cometWords(st))
       .when(Boolean(heap), el => el.on_window_mouse_move((e, cx) => this.trackMove(e, cx)).on_window_mouse_up("left", (e, cx) => this.trackUp(e, cx)))
@@ -3259,8 +3283,8 @@ export default class Ram extends View {
     setShared(USAGE_NOTE, null);
     return Infinity;
   }
-  // How much of the gauge the strip has room for (usage.js GAUGE_W): whole,
-  // without its bars, its numbers alone, or none, so the tabs keep at least
+  // Whether the strip has room for the meter (usage.js GAUGE_W: its one
+  // form, "full", or none), so the tabs keep at least
   // TABS_LEAST and nothing runs past the window's right edge (CATALYST, the
   // clipboard's button, SP▸, BP▸ and the window's buttons keep their sizes;
   // CATALYST counted as wide as it draws: shownW()). S: the space shown (I:
@@ -3268,7 +3292,7 @@ export default class Ram extends View {
   // MORE: what else the row draws there (comet's icon, cometFits()).
   gaugeForm(s, i, width, pl, more = 0) {
     const left = this.stripLeft(s, width, pl) - more;
-    return ["full", "numbers", "tiny"].find(f => left - GAUGE_W[f] - 6 * U >= (s ? TABS_LEAST : 0)) ?? null;
+    return left - GAUGE_W.full - 6 * U >= (s ? TABS_LEAST : 0) ? "full" : null;
   }
   // The room the row has for the gauge and comet's icon: the window's width
   // less everything else the row keeps (gaugeForm()).
@@ -4047,11 +4071,11 @@ export default class Ram extends View {
     // One width for every region, narrower (down to 80% of the least) so they
     // all fit, and the row's width (each stick and its gap, added one by one).
     const fit = n => {
-      const avail = width - (32 * U + NEW_W + REGION_GAP * n);
+      const avail = width - (2 * STICKS_IN + NEW_W + REGION_GAP * n);
       const each = Math.max(REGION_MIN_W * 0.8, Math.min(REGION_W, Math.floor(avail / Math.max(1, n))));
       let w = 0;
       for (let k = 0; k < n; k++) w = w + each + REGION_GAP;
-      return { each, contentW: w + NEW_W + 32 * U };
+      return { each, contentW: w + NEW_W + 2 * STICKS_IN };
     };
     // A row of more than STICKS_WHOLE sticks wider than the copy draws only
     // the sticks within its width of what shows, each way (shownSticks()),
@@ -4081,16 +4105,18 @@ export default class Ram extends View {
     // drawn any more (its half scrolled it into an empty box, or its stick
     // out of the row's drawing) never hears the pointer leave it.
     this.hoverable = new Set();
-    const regions = h_flex().id("ram-regions").w(Math.max(width, contentW)).h(regionH + 24 * U).justify_center().items_start()
-      .gap(REGION_GAP).px(16 * U).py(12 * U)
+    const regions = h_flex().id("ram-regions").w(Math.max(width, contentW)).h(regionH + 24 * U).justify_start().items_start()
+      .gap(REGION_GAP).px(STICKS_IN).py(12 * U)
       .children(items.map((x, k) => {
         if (k >= shown.lo && k < shown.hi) return this.region(x.s, x.i, data, x.w, this.gitInfo ? this.gitInfo.summary(x.s, ps) : null, regionH);
         this.drawingHalves.add(x.s.id);
         return div().w(x.w).h(regionH).flex_none();
       }))
       .when(!blocks.length, el => el.child(div().text_size(13 * U).text_color(t.muted).child("No regions yet: open a space to allocate one.")))
-      // + (a new space): a square as wide as NEW_W. (follow and e are in the settings window.)
-      .child(v_flex().id("ram-stick-buttons").flex_none().gap(6 * U).child(this.newSpace()));
+      // + (a new space): a square as wide as NEW_W, at the row's right end (the
+      // terminal's right edge) while the sticks leave room. (follow and e are in
+      // the settings window.)
+      .child(v_flex().id("ram-stick-buttons").flex_none().ml_auto().gap(6 * U).child(this.newSpace()));
     this.drewHalves = this.drawingHalves;
     this.drawingHalves = null;
     // What the row shows is this drawing's only once it's whole (a drawing
@@ -4117,7 +4143,7 @@ export default class Ram extends View {
       .when(Boolean(this.stickKeys), el => el.track_focus(this.stickKeys).on_key_down((e, cx) => this.stickKey(e, cx)));
     return this.heapWatch(root).child(scroller.child(regions));
   }
-  // Which of N sticks (EACH wide, REGION_GAP apart, 16 * U in) this drawing
+  // Which of N sticks (EACH wide, REGION_GAP apart, STICKS_IN in) this drawing
   // draws: { lo, hi } (from lo up to, not with, hi), all of them in a row
   // of up to STICKS_WHOLE or one that fits; past that, the ones within a
   // width of the copy's (WIDTH) of what shows each way, as its scroll
@@ -4127,7 +4153,7 @@ export default class Ram extends View {
     const h = this.sticksScroll;
     const all = { lo: 0, hi: n, windowed: false, drawn: null };
     if (n <= STICKS_WHOLE || contentW <= width || !h) return all;
-    const x = Math.max(0, Math.min(contentW - width, scrollX(h))), step = each + REGION_GAP, first = 16 * U;
+    const x = Math.max(0, Math.min(contentW - width, scrollX(h))), step = each + REGION_GAP, first = STICKS_IN;
     const lo = Math.max(0, Math.floor((x - width - first) / step)), hi = Math.min(n, Math.ceil((x + 2 * width - first) / step));
     return { lo, hi, windowed: true, drawn: { lo, hi, n, width, contentW, left: first + lo * step, right: first + hi * step - REGION_GAP } };
   }
@@ -4318,7 +4344,8 @@ export default class Ram extends View {
     const pl = inset(), s = data.spaces.find(x => x.active);
     // Comet's icon while comet is installed or a space is marked (cometState()), when it fits (the gauge gives way first).
     const cs = this.cometState(), comet = cs && this.cometFits(s, width, pl) ? cs : null;
-    const form = this.gaugeForm(s, s ? data.spaces.indexOf(s) + 1 : 0, width, pl, comet ? COMET_W + COMET_GAP : 0);
+    // (Hidden in Settings: no meter, and its room goes to the tabs.)
+    const form = shared(METER) === false ? null : this.gaugeForm(s, s ? data.spaces.indexOf(s) + 1 : 0, width, pl, comet ? COMET_W + COMET_GAP : 0);
     this.usageShown = Boolean(form);
     const ruler = h_flex().h(12 * U).flex_none().pl(pl).overflow_hidden()
       .children(Array.from({ length: Math.max(1, Math.floor((width - pl) / (120 * U))) }, (_, k) =>
@@ -4409,13 +4436,12 @@ export default class Ram extends View {
     const label = (text, extra = []) => h_flex().h(SIDE_LABEL_H).flex_none().px(10 * U).gap(5 * U).items_center()
       .child(div().flex_1().text_size(10.5 * U).text_color(t.dim).child(text)).children(extra);
     const count = n => n ? "  " + n : "";
-    // The top row: STACK, its key (^b w, where it fits), search's button (as
-    // meta's main stick has d diff) and + for a new space.
-    const stackText = `STACK \u2193${count(data.spaces.length)}`, navKey = keyText(shortcut("navigate"));
-    const rgW = s ? 10 * U + textW(this.key("rg"), 10 * U) + 4 * U + textW("search", 10 * U) + 2 : 0;
-    const keyFits = Boolean(navKey) && 20 * U + textW(stackText, 10.5 * U) + 3 * 5 * U + rgW + 22 * U + textW(navKey, 10 * U) + 2 <= this.size.width - 2;
+    // The top row: STACK, search's button (as meta's main stick has d diff)
+    // and + for a new space. No key beside it (the owner, Dec 15 2026: "I
+    // don't like how on the ui, it shows the keybinds everywhere. There is an
+    // hint bar now"): ^b w is on the hint bar and in the key list.
+    const stackText = `STACK \u2193${count(data.spaces.length)}`;
     const stackLabel = label(stackText, [
-      ...(keyFits ? [div().flex_none().text_size(10 * U).text_color(t.dim).child(navKey)] : []),
       ...(s ? [this.reach(this.searchButton(s), "ram-rg", { open: cx => this.search(cx, s), hint: "search" })] : []),
       this.reach(this.mini("ram-space-new", "+", "New space \u00b7 Click: push a new space onto the stack", () => run("space.new"), null,
         shortcut("space.new")), "ram-space-new", { open: () => run("space.new"), hint: "new space" })]);
@@ -4628,17 +4654,15 @@ export default class Ram extends View {
       .on_click((_e, cx) => { cx.stop_propagation(); this.openLazygit(s, cx); });
     const top = h_flex().id("ram-git-line").h(GIT_TOP).flex_none().gap(6 * U).items_center().overflow_hidden().text_size(11.5 * U)
       .child(div().flex_none().text_size(10.5 * U).text_color(here ? AMBER : CYAN).child("GIT"));
-    // What the line says, so its key only shows when it fits (the hint has it too).
+    // What the line says. Its key (^b g) is on the hint bar only, not drawn here.
     const said = !g ? [g === undefined ? "checking\u2026" : sum?.old ? "git too old" : "not a repo"]
       : [sum.head?.text, ...sum.marks.map(m => m.short)].filter(Boolean);
-    const need = textW("GIT", 10.5 * U) + said.reduce((n, x) => n + textW(x, 11.5 * U) + 6 * U, 0) + 6 * U + textW(key, 10.5 * U);
-    const keyFits = Boolean(key) && need <= this.size.width - 2 - 20 * U;
     if (!g) top.child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(said[0]));
     else top
       .when(Boolean(sum.head?.text), el => el.child(headGroup(sum.head, t.foreground)))
       .children(marks(sum, 11.5 * U))
       .child(div().flex_1());
-    box.child(top.when(keyFits, el => el.child(div().flex_none().text_size(10.5 * U).text_color(t.dim).child(key))));
+    box.child(top);
     this.reach(box, "ram-git", { open: cx => this.openLazygit(s, cx), hint: "lazygit" });
     if (!g) return box;
     const line = () => h_flex().h(GIT_LINE).flex_none().gap(6 * U).items_center().text_size(11 * U);
@@ -4690,9 +4714,9 @@ export default class Ram extends View {
   }
 
   // The bottom row: Settings, Keys (every key), Commands (the palette) and Find
-  // (findInTerminal), each with its key; when the column is too narrow for the
-  // widest of them in each one's equal share, only their icons (the hints
-  // still say the keys). Settings is both: a click opens Herdr's (^b s), a
+  // (findInTerminal), as icons only: no key or word beside them (the owner,
+  // Dec 15 2026: "just icons are enough no need to add the shortcut next to
+  // it"); the hint bar says each one's words and key. Settings is both: a click opens Herdr's (^b s), a
   // ⇧-click RAM's (^b o, settings.js): ⌘-click marks things elsewhere in RAM
   // and OmniWM takes ⌥, and a click carries the modifiers held as the button
   // goes up, on the Mac and on Linux alike (GPUI's ClickEvent). So is Keys:
@@ -4711,15 +4735,12 @@ export default class Ram extends View {
       { id: "find", icon: "mods/ram/find.svg", label: "Find", tip: "Find: search this terminal (its screen and scrollback) \u00b7 Click: the find bar",
         key: terminalKey("terminal.search"), act: () => this.findInTerminal() },
     ];
-    const widest = Math.max(...items.map(x => 14 * U + 5 * U + textW(x.key || x.label, 11 * U)));
-    const icons = compact || items.length * widest + 2 * 4 * U + (items.length - 1) * 2 * U > this.size.width - 2;
     const item = x => h_flex().id(`ram-${x.id}`).flex_1().h(KEY_H).gap(5 * U).items_center().justify_center().rounded(2)
       .cursor_pointer().hover(st => st.bg(t.hover))
       .when(true, el => hint(el, `ram-${x.id}`, x.tip, x.key))
       .on_mouse_down("left", stop)
       .on_click((e, cx) => { cx.stop_propagation(); x.act(e); })
-      .child(svg(x.icon).size(14 * U).flex_none().text_color(t.muted))
-      .when(!icons, el => el.child(div().text_size(11 * U).text_color(t.dim).child(x.key || x.label)));
+      .child(svg(x.icon).size(14 * U).flex_none().text_color(t.muted));
     return h_flex().flex_none().px(4 * U).py(KEY_PAD).gap(2 * U).border_t(1).border_color(t.border).children(items.map(item));
   }
 
@@ -4739,7 +4760,9 @@ export default class Ram extends View {
   // ---------------------------------------------------------------- the hint bar
 
   // The thin bar along the bottom (role "hint"): what the part of RAM under the
-  // pointer says (ui.js hint()) in a quiet gray, its key on the right; with the
+  // pointer says (ui.js hint()) in a quiet gray, its key first, on the left
+  // (the owner, Dec 15 2026: "shortcut keys are shown on right during hover
+  // but they should be shown on left"); with the
   // pointer on none, the main keys of the view you're in. While the side
   // column's Files has the keyboard, its own keys instead, after a FILES badge
   // (the user's ask: one bar, not a second one in the column); what doesn't
@@ -4749,8 +4772,9 @@ export default class Ram extends View {
     const row = this.sized(h_flex().id("ram-hint").size_full().px(12 * U).gap(12 * U).items_center().overflow_hidden()
       .border_t(1).border_color(t.border));
     // A menu open over the window: the item it has lit, all its words.
-    if (m?.text) return row.child(div().flex_1().min_w(0).truncate().text_size(HINT_TEXT).text_color(t.muted).child(m.text))
-      .when(Boolean(m.key), el => el.child(div().flex_none().text_size(HINT_TEXT).font_semibold().text_color(AMBER).child(m.key)));
+    if (m?.text) return row
+      .when(Boolean(m.key), el => el.child(div().flex_none().text_size(HINT_TEXT).font_semibold().text_color(AMBER).child(m.key)))
+      .child(div().flex_1().min_w(0).truncate().text_size(HINT_TEXT).text_color(t.muted).child(m.text));
     // An ask for $EDITOR that's slow (ui.js editorOn()): what a click is waiting for, over the pointer's words.
     const asking = editorAsking(shared(EDITOR_ASKING));
     if (asking) return row.child(div().id("ram-hint-asking").flex_1().min_w(0).truncate().text_size(HINT_TEXT).text_color(t.muted).child(asking));
@@ -4761,8 +4785,9 @@ export default class Ram extends View {
     // The panel that has the keyboard puts its own keys here (Files, Rift).
     const panel = shared(FILES_BAR) ?? shared(RIFT_BAR);
     if (panel && !h) return this.filesBar(row, panel, t);
-    if (h) return row.child(div().flex_1().min_w(0).truncate().text_size(HINT_TEXT).text_color(t.muted).child(h.text))
-      .when(Boolean(h.key), el => el.child(div().flex_none().text_size(HINT_TEXT).font_semibold().text_color(AMBER).child(h.key)));
+    if (h) return row
+      .when(Boolean(h.key), el => el.child(div().flex_none().text_size(HINT_TEXT).font_semibold().text_color(AMBER).child(h.key)))
+      .child(div().flex_1().min_w(0).truncate().text_size(HINT_TEXT).text_color(t.muted).child(h.text));
     const room = this.size.width - 2 * 12 * U;
     let used = 0;
     const fit = mainKeys(level()).filter(([k, what]) => {

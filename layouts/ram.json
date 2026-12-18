@@ -95,6 +95,14 @@
                   "focus": {
                     "width": 1,
                     "color": "#ffb547"
+                  },
+                  "header": {
+                    "content": {
+                      "mod": "ram-pane"
+                    },
+                    "height": 28,
+                    "position": "top",
+                    "reveal": "always"
                   }
                 }
               }

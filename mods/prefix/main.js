@@ -1,19 +1,18 @@
 // tmux-style prefix (the Herdr TUI keymap from ~/.config/herdr/config.toml).
 //
-// keys.json binds ctrl-b to `mod.open:ram-prefix` (the mod's name is NAME below; a
-// copy under another name changes NAME, BAR in mods/ram/ui.js and its keys). This opens as a transparent, frameless
+// keys.json binds ctrl-b to `mod.open:prefix` (the mod's name is NAME below; a copy
+// under another name changes NAME and its keys). This opens as a transparent, frameless
 // layer over the whole window and draws a key bar along its bottom edge, so the bar
 // always sits at the bottom, full width.
 //
-// The second key is looked up in keys.json's "mod:ram-prefix" section, so every
-// prefix key shows in the keybinds screen and is edited in one place. Each action
-// there is "ram-prefix.<command>[:<first argument>]": Herdr hands it to nextCommand()
-// below, the command runs, then the bar closes. Extras: "ram-prefix.passthrough"
-// types ctrl-b into the focused terminal, "ram-prefix.worktree" opens the
-// new-worktree dialog, "ram-prefix.navigate" (^b w) is the Herdr TUI's navigate
-// mode and "ram-prefix.find" (^b r) finds a key by its words (both below). Comet,
-// the space monitor, has no key here (the owner, Dec 10 2026: "remove all the
-// keybinds for comet").
+// The second key is looked up in keys.json's "mod:prefix" section, so every prefix
+// key shows in the keybinds screen and is edited in one place. Each action there is
+// "prefix.<command>[:<first argument>]": Herdr hands it to nextCommand() below, the
+// command runs, then the bar closes. Extras: "prefix.passthrough" types ctrl-b
+// into the focused terminal, "prefix.worktree" opens the new-worktree dialog,
+// "prefix.navigate" (^b w) is the Herdr TUI's navigate mode and "prefix.find"
+// (^b r) finds a key by its words (both below). Comet, the space monitor, has
+// no key here (the owner, Dec 10 2026: "remove all the keybinds for comet").
 // Esc, any other key, or a click outside the bar closes it at once; a key runs once.
 //
 // Navigate mode (^b w): move round the window with single keys, each move shown at
@@ -52,7 +51,7 @@ import { writeKey, editLine } from "./keytext.js";
 
 // This mod's folder name: its keys.json section is mod:<NAME>, its actions <NAME>.<command>,
 // and the key that opens it mod.open:<NAME>. mods/ram/ui.js names it too (BAR).
-const NAME = "ram-prefix";
+const NAME = "prefix";
 const SECTION = `mod:${NAME}`, ACTION = `${NAME}.`;
 const NAV = "navigate.space";
 
@@ -293,7 +292,7 @@ function closesSpace(c) {
 // Welcome, Feedback: kind "window", drawn under every dialog and popup,
 // their frame never focused, and restore_focus() never hands one the
 // keyboard: v0.1.21 window.rs render_overlays(), open_overlay(),
-// restore_focus(); part L-RAM8). A "ram-prefix" listed is another bar, on
+// restore_focus(); part L-RAM8). A "prefix" listed is another bar, on
 // top: Herdr took the closing one out of its list before close()
 // (remove_overlay(); part L-RAM8). Not known in time
 // (no answer, a wrong one, or none within STATUS_WAIT_MS: Herdr keeps a

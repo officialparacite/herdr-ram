@@ -19,8 +19,8 @@ parts from these projects:
   Apache License 2.0). This copy adds each changed file's line counts, and a
   space's repo is the one its first terminal is in.
 
-- mods/ram-text-bigger and mods/ram-text-smaller change settings.json the way
-  Herdr's own Settings screen does (Herdr, Apache License 2.0).
+- mods/text-bigger and mods/text-smaller change settings.json the way Herdr's
+  own Settings screen does (Herdr, Apache License 2.0).
 
 - mods/ram-menu (a terminal's right-click menu) has the items of Herdr's own
   menu mod (Herdr, Apache License 2.0), with Copy and Paste added first.
@@ -39,8 +39,8 @@ parts from these projects:
   points drawn in a thinner line (1.6 wide, not 2).
 
 Everything else (the rest of mods/ram, mods/ram-menu, mods/ram-toast and
-mods/ram-notice, mods/ram-prefix, keys.json, layouts/, themes/, nvim/ and
-tests/) is new code.
+mods/ram-notice, mods/prefix, keys.json, layouts/, themes/, nvim/ and tests/)
+is new code.
 
 ----------------------------------------------------------------------------
 Night City (vib-z/herdr-layouts):

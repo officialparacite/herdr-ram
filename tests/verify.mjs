@@ -141,7 +141,8 @@ assert.deepEqual([byId("ram-rams").content, byId("ram-rams").size, byId("ram-ram
 assert(byId("ram-rams").min >= (19 + 2 * 13 + 6 + 8 + 21 + 6 + 2 * 20 + 24) * 1.25 + 2, `ram-rams min ${byId("ram-rams").min}`);
 assert.deepEqual(byId("ram-terminals").size, { weight: 2 });
 assert.equal(byId("ram-terminals").content.tab, "active");
-assert.equal(byId("ram-terminals").content.pane.header, undefined, "no pane header bar");
+assert.deepEqual(byId("ram-terminals").content.pane.header, { content: { mod: "ram-pane" }, height: 28, position: "top", reveal: "always" },
+  "every terminal has CATALYST's pane header on top (the polish round), always shown");
 const themeFile = JSON.parse(await read("themes/ram.json"));
 assert.equal(byId("ram-terminals").content.pane.border.color, themeFile.colors.border);
 assert.equal(byId("ram-terminals").content.pane.focus.color, themeFile.colors.accent);
@@ -712,7 +713,7 @@ assert.deepEqual(host.calls.at(-1), { name: "tab.rename", args: { id: "tab0-1" }
 // b, P and follow are in the settings window (settings.js) and on their keys.
 const levels = textOf(withId(tree, "ram-levels"));
 // (R4g: comet's icon left of the clipboard's, as comet is installed here: it always shows then, dim with nothing open.)
-assert.deepEqual(levels, ["CPU", "\u2026", "MEM", "\u2026", "mods/ram/comet.svg", "mods/ram/icons/clipboard.svg", "SP\u25b8", "BP\u25b8"], levels);
+assert.deepEqual(levels, ["mods/ram/comet.svg", "mods/ram/icons/clipboard.svg", "SP\u25b8", "BP\u25b8"], levels);
 assert.deepEqual(withId(tree, "ram-levels").kids.map(idOf), ["ram-usage", "ram-comet", "ram-clip", "ram-level-meta", "ram-level-space"], "BP\u25b8 last");
 assert(!withId(tree, "ram-settings-open") && !flatten(tree).some(n => n.kind === "svg" && n.kids[0] === "mods/ram/sliders.svg"),
   "no settings button on the strip (the side column's Settings opens RAM's with \u21e7)");
@@ -1113,7 +1114,7 @@ console.log("PASS: meta: the strip on top (tabs); under the terminal every space
   };
   for (let each = 160; each <= 260; each += 4) {
     // The block's width that gives each stick EACH px: its padding, the + and the gaps.
-    rams.size = { width: Math.max(each * 4 + 32 * 1.25 + 30 * 1.25 + 14 * 1.25 * 4, 0), height: 340 };
+    rams.size = { width: Math.max(each * 4 + 30 * 1.25 + 14 * 1.25 * 4, 0), height: 340 };
     const t2 = RR();
     inside(t2, Math.min(each, 200 * 1.25), `${each} px`);
   }
@@ -1159,7 +1160,7 @@ console.log("PASS: meta: the strip on top (tabs); under the terminal every space
     const rowsOver = t3 => { const w = op(withId(t3, "region-s0"), "w")[0];
       return spaces.flatMap(s => s.tabs.map(tb => [tb.id, widthOf(withId(t3, `frame-${tb.id}`))])).filter(([, n]) => !(n <= w - 2 + 1e-9)); };
     try {
-      for (const size of [{ width: 160 * 4 + 32 * 1.25 + 30 * 1.25 + 14 * 1.25 * 4, height: 340 }, { width: 1400, height: 340 }]) {
+      for (const size of [{ width: 160 * 4 + 30 * 1.25 + 14 * 1.25 * 4, height: 340 }, { width: 1400, height: 340 }]) {
         rams.size = size;
         second.index = indexWas;
         const t0 = RR();
@@ -1302,19 +1303,21 @@ const st = textOf(tree);
 for (const want of ["0x01", "api", "STACK \u2193  4", "HEAP \u2191  5", "\u25c2BP", "GIT", "herdr", "feat-x", "\u21912", "\u21931",
   "\u00b15", "src/app.ts", "notes.md", "+1 more", "Needs you", "Working"])
   assert(st.includes(want), want);
-// The keys row: at 300 px only its icons (Settings' ^b s|o needs 313 px now: the
-// Find section's sweep says where the keys show); at the BP view's own 340, the keys.
+// The keys row: only its icons at every width (the owner, Dec 15 2026: no key
+// beside an icon, the hint bar has it); each one's hint keeps its key.
 assert(!st.some(x => /^\^b [s?:]/.test(x)), "300 px: the keys row's icons only");
 side.size = { width: 340, height: 700 + SWITCH };
 {
-  const wideKeys = textOf(R(side, { role: "side" }));
-  for (const want of ["^b s|o", "^b ?|r", "^b :"]) assert(wideKeys.includes(want), `340 px: ${want}`);
+  const wide = R(side, { role: "side" }), wideKeys = textOf(wide);
+  for (const want of ["^b s|o", "^b ?|r", "^b :"]) assert(!wideKeys.includes(want), `340 px: no ${want} drawn`);
+  assert.deepEqual(["ram-settings", "ram-keys", "ram-commands"].map(id => hintOn(withId(wide, id)).key), ["^b s|o", "^b ?|r", "^b :"],
+    "340 px: each one's hint says its key");
 }
 side.size = { width: 300, height: 700 + SWITCH };
 // GIT's line says what the meta git line says, right after GIT: repo · branch (the
 // repo name gives way first), then short marks: ↑ to push, ↓ to pull, ± uncommitted.
-// Its key shows when there's room; the hint says it all in words, on one line.
-assert.deepEqual(textOf(withId(tree, "ram-git-line")), ["GIT", "herdr", "\u00b7", "feat-x", "\u21912", "\u21931", "\u00b15", "^b g"]);
+// Its key isn't drawn (it's on the hint bar); the hint says it all in words, on one line.
+assert.deepEqual(textOf(withId(tree, "ram-git-line")), ["GIT", "herdr", "\u00b7", "feat-x", "\u21912", "\u21931", "\u00b15"]);
 assert.equal(tip(withId(tree, "ram-git")),
   "GIT: herdr \u00b7 feat-x: 2 commits to push, 1 commit to pull, 5 uncommitted files \u00b7 Click: lazygit  ^b g");
 const headRow = flatten(withId(tree, "ram-git-line")).find(n => n.kids.some(k => typeof k === "object" && k.kids.includes("herdr")));
@@ -1329,7 +1332,7 @@ assert.equal(textOf(withId(tree, "stack-s0")).at(-1), "\u25c2BP", "BP marks the 
 assert.equal(op(flatten(withId(tree, "stack-s0")).find(n => n.kids.includes("\u25c2BP")), "text_color")[0], "#ffffff", "in BP's white");
 assert.deepEqual(textOf(withId(tree, "stack-s1")).slice(0, 2), ["0x02", "web"]);
 assert.equal(textOf(withId(tree, "stack-s1")).at(-1), "", "the others keep the BP column empty, so names line up");
-assert(st.includes("^b w"), "STACK's row says its key (^b w, navigate) where it fits");
+assert(!st.includes("^b w"), "STACK's row draws no key: ^b w is on the hint bar and in the key list");
 assert.equal(motions(withId(tree, "ram-stack")).length, 0, "nothing blinks in the stack");
 assert(!flatten(withId(tree, "ram-stack")).some(n => idOf(n)?.startsWith?.("led") || (op(n, "size") && op(n, "rounded"))),
   "no status lights in the stack rows");
@@ -3189,7 +3192,7 @@ assert.equal(host.notes.length, 0, "no toast for that");
 assert.equal(host.shared.get("ram.zoom"), "meta", "and the level stays");
 host.shared.set("ram.zoom", "space");
 let gt = R(side, { role: "side" });
-assert.deepEqual(textOf(withId(gt, "ram-git-line")), ["GIT", "not a repo", "^b g"], "GIT's line says it's not a repo");
+assert.deepEqual(textOf(withId(gt, "ram-git-line")), ["GIT", "not a repo"], "GIT's line says it's not a repo");
 host.overlays = [];
 click(gt, "ram-git"); await settle();
 assert.equal(host.overlays.at(-1)?.props?.role, "git-init", "and clicking it asks too");
@@ -3227,8 +3230,7 @@ assert.equal(keysFile[`mod:${BAR}`]["/"], `${BAR}.rg`, "^b / is bound in every l
   assert.deepEqual(textOf(sb), ["/", "search"], "its key, then search, as meta's d diff");
   assert.equal(tip(sb), "Search api \u00b7 Click: the search window, at the terminal you're in  ^b /");
   const row = flatten(st).find(n => n.kids.includes(sb));
-  assert.deepEqual(row.kids.slice(1).map(idOf), [undefined, "ram-rg", "ram-space-new"], "STACK's row: ^b w, search, then +");
-  assert.deepEqual(textOf(row.kids[1]), ["^b w"]);
+  assert.deepEqual(row.kids.slice(1).map(idOf), ["ram-rg", "ram-space-new"], "STACK's row: search, then + (no ^b w drawn)");
   // A click: the window, for the terminal you're in: its folder and its repo's top
   // (git asked there); what you pick goes to it.
   shellPane.cwd = "/repo/api/src";
@@ -5552,7 +5554,7 @@ console.log("PASS: the search window's replace (Ctrl-R): ripgrep's JSON gives ea
     try { node = sorted(); } finally { String.prototype.localeCompare = was; }
     const want = [[["Python", ["Utils/b.py", "api/c.py", "core/a.py"]], ["no extension", ["COPYING", "LICENSE", "bin/run"]]], ["Text", "reStructuredText"]];
     assert.deepEqual([herdr, node], [want, want], "ties in RAM's order (Python before no extension, Utils/ before api/ and core/, Text before reStructuredText), in Herdr's engine and in node alike");
-    for (const dir of ["mods/ram", `mods/${BAR}`, `mods/${BIG}`, `mods/${SMALL}`, "mods/ram-menu", "mods/ram-toast", "mods/ram-notice"])
+    for (const dir of ["mods/ram", `mods/${BAR}`, `mods/${BIG}`, `mods/${SMALL}`, "mods/ram-menu", "mods/ram-toast", "mods/ram-notice", "mods/ram-pane"])
       for (const f of (await readdir(new URL(`${dir}/`, home))).filter(f => f.endsWith(".js")))
         assert(!/\.localeCompare\s*\(/.test(await read(`${dir}/${f}`)), `${dir}/${f} sorts with no localeCompare (Herdr's engine collates otherwise than node: model.js byText())`);
   }
@@ -6249,6 +6251,22 @@ raw.forEach((r, i) => { if (i < 10) r.status_ms = now - i * 1000; });
   show("s0", "tab0-0"); host.calls = [];
   await FS();
   assert.deepEqual(host.shared.get("ram.sp"), { space: "s3", tab: "tab3-1", pane: null }, "t6 needs you: in the BP view SP stays");
+  {
+    // Follow's light: a small blue dot in SP\u25b8's top right corner while follow is
+    // on, in either view (here the BP view), in a blue nothing else in RAM uses;
+    // SP\u25b8's hint says it. Off: no light, no words.
+    const { FOLLOW_BLUE } = await import(await load("mods/ram/main.js"));
+    const light = () => withId(metaButton(), "ram-follow-light");
+    assert.equal(FOLLOW_BLUE, "#5b9dff");
+    assert.deepEqual([op(light(), "bg"), op(light().kids[0], "bg"), op(light(), "absolute") !== undefined, op(light(), "top"), op(light(), "right"),
+      op(light().kids[0], "rounded_full") !== undefined], [["#5b9dff33"], ["#5b9dff"], true, [2 * 1.25], [2 * 1.25], true],
+      "follow on: the blue light, a dot in a faint halo, at SP\u25b8's top right");
+    assert(tip(metaButton()).includes(" \u00b7 Follow is on  ^b m"), `SP\u25b8's hint says follow is on: ${tip(metaButton())}`);
+    assert(![host.colors.selected, "#ffb547", "#6fe3d3", "#ff5f6d", "#7dff9b", "#b68cff", "#c9a24a"].includes(FOLLOW_BLUE), "a color of its own");
+    host.shared.set("ram.follow", false);
+    assert.deepEqual([light(), tip(metaButton()).includes("Follow is on")], [undefined, false], "follow off: no light, the hint doesn't say it");
+    host.shared.set("ram.follow", true);
+  }
   assert.deepEqual(moves(), [], "nothing moves");
   assert.notDeepEqual(op(metaButton(), "border_color"), ["#ff5f6d"], "nobody asks on SP's tab: SP\u25b8 is calm");
   // Into the SP view: it shows SP (docs &2) first, then follow goes to t6.
@@ -6260,7 +6278,7 @@ raw.forEach((r, i) => { if (i < 10) r.status_ms = now - i * 1000; });
   assert.deepEqual(moves(), [{ name: "agent.focus", args: { terminal: "t6" } }], "then follow: straight to t6, waiting longest");
   show("s1", "tab1-0"); await FS();
   assert.deepEqual(op(metaButton(), "border_color"), ["#ff5f6d"], "SP\u25b8 is red: SP's agent needs you");
-  assert.equal(tip(metaButton()), "SP view (you're in it): SP is on an agent that needs you \u00b7 Click: the BP view  ^b m");
+  assert.equal(tip(metaButton()), "SP view (you're in it): SP is on an agent that needs you \u00b7 Click: the BP view \u00b7 Follow is on  ^b m");
   assert(flatten(metaButton()).some(n => n.ops.some(([k, prop]) => k === "loop" && prop === "opacity")), "and pulses");
   // You answer it: back to docs &2, where SP was.
   t6.status = "working"; host.calls = [];
@@ -7506,6 +7524,66 @@ console.log("PASS: LANG's dialog: \u2191\u2193 choose, Enter does what a click d
 }
 console.log("PASS: RAM's right-click menu: Copy and Paste (on the terminal right-clicked, then it closes), then Herdr's items with their keys; the keyboard works it");
 
+// ---- CATALYST's pane header (mods/ram-pane, the layout's pane header) -------------------------
+{
+  assert.deepEqual(JSON.parse(await read("mods/ram-pane/mod.json")), { place: "none", title: "CATALYST pane header" });
+  assert.equal(await read("mods/ram-pane/keytext.js"), await read("mods/ram-menu/keytext.js"), "its keytext.js is the menu's (a mod can't import another's)");
+  const ph = await import(await load("mods/ram-pane/main.js"));
+  const panesWas = host.panes, propsWas = host.props, platformWas = host.platform;
+  try {
+    host.panes = [{ pane: "pH", terminal: "tH", tab: "tab0-0", title: "zsh", name: "", program: { name: "Claude", agent: true }, status: "blocked",
+      cwd: "/home/tester/projects/api", branch: "feat/rate-limit", focused: true, zoomed: false },
+      { pane: "pI", terminal: "tI", tab: "tab0-0", title: "zsh", program: { name: "zsh", shell: true }, status: null, cwd: "/home/tester", focused: false, zoomed: true }];
+    host.props = { pane: "pH", terminal: "tH" };
+    const v = new ph.default(); v.init({}, cx);
+    let tree = v.render(cx);
+    assert.deepEqual(textOf(tree).filter(x => !x.endsWith(".svg")), ["Claude", "~/projects/api", "\u00b7", "feat/rate-limit"], "its program, then folder \u00b7 branch");
+    assert.equal(op(withId(tree, "ram-ph-pH-light"), "bg")?.[0], "#ff5f6d", "an agent that needs you: a red light");
+    assert.equal(op(tree, "border_color")?.[0], "#ffb547", "the focused terminal's header: an amber line under it");
+    const buttons = withId(tree, "ram-ph-pH-buttons").kids.map(idOf);
+    assert.deepEqual(buttons, ["ram-ph-right-pH", "ram-ph-down-pH", "ram-ph-zoom-pH", "ram-ph-close-pH"], "split right, split down, zoom, close");
+    assert(buttons.every(id => op(withId(tree, id), "opacity")?.[0] === 0.55), "dim until the pointer is on the header");
+    assert.deepEqual(flatten(tree).filter(n => n.kind === "svg").map(n => n.kids[0]),
+      ["mods/pane/split-right.svg", "mods/pane/split-down.svg", "mods/pane/zoom.svg", "mods/pane/close.svg"], "Herdr's own icons");
+    // The pointer on it: the buttons come up, and the bar says what the header is.
+    host.shared.delete("ram.hint");
+    tree.handlers.on_hover(true, cx);
+    tree = v.render(cx);
+    assert(withId(tree, "ram-ph-pH-buttons").kids.every(k => op(k, "opacity") === undefined), "the pointer on it: the buttons at full strength");
+    assert.equal(host.shared.get("ram.hint")?.at(-1)?.text, "Claude in ~/projects/api on feat/rate-limit (needs you) \u00b7 Click: focus this terminal");
+    // A button: its words and its key on the bar (deeper than the header's), its command with this pane.
+    withId(tree, "ram-ph-right-pH").handlers.on_hover(true, cx);
+    const top = host.shared.get("ram.hint").at(-1);
+    assert.deepEqual([top.text, top.key, top.depth], ["Split right: a new terminal beside this one \u00b7 Click", "^b v", 1], "split right's words and key (^b v)");
+    assert.deepEqual(host.shared.get("ram.hint").map(x => [x.id, x.depth]), [["ram-ph-pH", 0], ["ram-ph-right-pH", 1]],
+      "the button's words over the header's (the bar shows the deepest), the header's kept under them");
+    for (const [id, call] of [["right", { name: "pane.split", args: { direction: "right", pane: "pH" } }], ["down", { name: "pane.split", args: { direction: "down", pane: "pH" } }],
+      ["zoom", { name: "pane.zoom", args: { pane: "pH" } }], ["close", { name: "pane.close", args: { pane: "pH" } }]]) {
+      host.calls = []; host.stopped = false;
+      withId(v.render(cx), `ram-ph-${id}-pH`).handlers.on_click({}, cx);
+      assert.deepEqual([host.calls, host.stopped], [[call], true], `${id}: ${call.name}, on this pane, the click kept from the bar`);
+    }
+    assert.equal(host.shared.get("ram.hint").some(x => x.id === "ram-ph-close-pH"), false, "a button clicked leaves the bar (the pane may be gone)");
+    host.calls = [];
+    v.render(cx).handlers.on_click({}, cx);
+    assert.deepEqual(host.calls, [{ name: "pane.focus", args: { pane: "pH" } }], "a click on the bar: focus its pane");
+    v.render(cx).handlers.on_hover(false, cx);
+    assert.deepEqual((host.shared.get("ram.hint") ?? []).filter(x => x.id === "ram-ph-pH"), [], "the pointer gone: its words gone");
+    // Another pane: a shell at home, zoomed: no branch, unzoom, the theme's border.
+    host.props = { pane: "pI", terminal: "tI" };
+    const w2 = new ph.default(); w2.init({}, cx);
+    const t2 = w2.render(cx);
+    assert.deepEqual(textOf(t2).filter(x => !x.endsWith(".svg")), ["zsh", "~"], "a shell at home: its name and ~");
+    assert(flatten(t2).some(n => n.kind === "svg" && n.kids[0] === "mods/pane/unzoom.svg") && op(t2, "border_color")?.[0] === host.colors.border,
+      "zoomed: unzoom's icon; not focused: the theme's border");
+    host.props = { pane: "gone" };
+    assert.deepEqual(textOf(new ph.default().render(cx)), [], "a pane that isn't there: nothing");
+    host.platform = "linux";
+    assert.equal(ph.keyOf("pane.split:down"), "^b -", "keys written Linux's way there");
+  } finally { host.panes = panesWas; host.props = propsWas; host.platform = platformWas; host.shared.delete("ram.hint"); }
+}
+console.log("PASS: CATALYST's pane header (mods/ram-pane): every terminal's program, folder and branch with a state light, an amber line under the focused one, and split right, split down, zoom and close, dim until the pointer is on it; words and keys on the hint bar, never a tooltip");
+
 // ---- RAM's notification card (mods/ram-toast, the layout's root "toast") -----------------------
 {
   assert.equal(layout.toast, "ram-toast", "the layout shows Herdr's notices with RAM's card");
@@ -7658,15 +7736,16 @@ console.log("PASS: RAM's notification card (the layout's own, mods/ram-toast): H
       [["^b r", "find a key: type what it does, Enter runs it (the bar's keys, fuzzy)"]], "^b r, in words: the finder");
     assert.equal(rows.find(r => r.keys === "^b P")?.what, "show or hide the sticks (SP view)", "^b P: the sticks, the SP view's");
   }
-  // Keys show where their buttons are: GIT, search, STACK's row, Settings (the
-  // views' in their hints).
+  // Keys are on their buttons' hints (GIT, Settings; the views'), not drawn
+  // beside them; search's button keeps its /.
   host.shared.set("ram.zoom", "space");
   const sizeWas = side.size;
   side.size = { width: 340, height: 900 };
   const t5 = R(side, { role: "side" });
   side.size = sizeWas;
-  assert(textOf(withId(t5, "ram-git-line")).includes("^b g") && textOf(withId(t5, "ram-rg")).includes("/") && textOf(t5).includes("^b w")
-    && textOf(withId(t5, "ram-settings")).includes("^b s|o"), "GIT ^b g, search /, STACK ^b w, Settings ^b s|o");
+  assert(hintOn(withId(t5, "ram-git")).key === "^b g" && textOf(withId(t5, "ram-rg")).includes("/")
+    && hintOn(withId(t5, "ram-settings")).key === "^b s|o", "on their hints: GIT ^b g, Settings ^b s|o; search's button keeps its /");
+  assert(!textOf(t5).some(x => /^\^b /.test(x)), "no ^b key drawn beside a button in the side column (the hint bar has them)");
 }
 console.log("PASS: keys: C, < >, { }, I, P, s and o are bound after ^b (e is free; r finds a key), with the rest; the side column shows its keys by their parts");
 
@@ -7819,7 +7898,7 @@ console.log("PASS: credits: a click on the strip's space name or ^b R opens them
   assert.deepEqual(jsStrings('const a = "x RAM"; // RAM\n/* RAM */ const r = /["\']RAM/g, b = `t ${f("in")} RAM ${{ k: 1 }.k} end`, d = 4 / 2, e = \'q\';', "(a test's)"),
     ["x RAM", "t ", "in", " RAM ", " end", "q"], "(the scan: strings and template text, not comments or regular expressions)");
   const files = [];
-  for (const dir of ["mods/ram", `mods/${BAR}`, "mods/ram-menu", "mods/ram-toast", "mods/ram-notice"])
+  for (const dir of ["mods/ram", `mods/${BAR}`, "mods/ram-menu", "mods/ram-toast", "mods/ram-notice", "mods/ram-pane"])
     for (const f of (await readdir(new URL(`${dir}/`, home))).filter(f => f.endsWith(".js")).sort()) files.push(`${dir}/${f}`);
   const said = new Map();
   for (const f of files) said.set(f, jsStrings(await read(f), f));
@@ -7913,7 +7992,7 @@ console.log("PASS: CATALYST on screen (R4f): no string in any mod RAM ships (mod
     + " (each view's side column and sticks, follow, notifications)  ^b s|o", "Keys: every key \u00b7 Click: all keys \u00b7 \u21e7-click: find a key  ^b ?|r",
     "Commands: every command \u00b7 Click: the palette  ^b :",
     "Find: search this terminal (its screen and scrollback) \u00b7 Click: the find bar  ^\u21e7F"]);
-  assert.deepEqual(textOf(withId(kt, "ram-find")), ["mods/ram/find.svg", "^\u21e7F"], "its own icon and its key");
+  assert.deepEqual([textOf(withId(kt, "ram-find")), hintOn(withId(kt, "ram-find")).key], [["mods/ram/find.svg"], "^\u21e7F"], "its own icon; its key on the hint only");
   {
     // B2: with a cmd- key for it too (cmd-f, as Herdr's own Mac keys have), a
     // Mac shows \u2318F and Linux ^\u21e7F (Super-F there is the desktop's).
@@ -7923,7 +8002,7 @@ console.log("PASS: CATALYST on screen (R4f): no string in any mod RAM ships (mod
       for (const [platform, want] of [["macos", "\u2318F"], ["linux", "^\u21e7F"]]) {
         host.platform = platform;
         const t2 = R(side, { role: "side" });
-        assert.deepEqual([textOf(withId(t2, "ram-find"))[1], hintOn(withId(t2, "ram-find")).key], [want, want], `B2: the find key on ${platform}: ${want}`);
+        assert.deepEqual([textOf(withId(t2, "ram-find")).length, hintOn(withId(t2, "ram-find")).key], [1, want], `B2: the find key on ${platform}: ${want}, on the hint only`);
       }
     } finally { host.platform = "macos"; host.keys = keysNow; }
     kt = R(side, { role: "side" });
@@ -7934,30 +8013,27 @@ console.log("PASS: CATALYST on screen (R4f): no string in any mod RAM ships (mod
   assert.equal(host.overlays.at(-1)?.props?.role, "keys", "Keys: RAM's key list");
   assert(!host.calls.some(c => c.name === "app.help"), "not Herdr's help");
   assert.notEqual(textOf(withId(kt, "ram-commands"))[0], "mods/ram/find.svg", "not Commands' magnifier");
-  // Each button gets an equal share of the row; the keys show while the widest fits its
-  // share, else only the icons (the hints keep the keys).
+  // Each button gets an equal share of the row and draws only its icon at every
+  // width (no key or word beside it: the hints keep the keys).
   const share = w => (w - 2 - 2 * 4 * 1.25 - 3 * 2 * 1.25) / 4;
   const contentW = n => widthOf({ ...n, ops: n.ops.filter(([k]) => k !== "flex_1") });
-  let shownAt = null;
   for (let w = 240; w <= 420; w += 1) {
     side.size = { width: w, height: 700 };
-    const kids = row(R(side, { role: "side" })).kids, texts = kids.map(n => textOf(n).length);
-    assert(texts.every(n => n === texts[0]), `${w}: all or none`);
-    if (texts[0] === 2) { shownAt ??= w; assert(kids.every(n => contentW(n) <= share(w)), `${w}: each fits its share`); }
-    else assert(shownAt === null, `${w}: once the keys fit they stay`);
+    const kids = row(R(side, { role: "side" })).kids;
+    assert(kids.every(n => textOf(n).length === 1 && /\.svg$/.test(textOf(n)[0])), `${w}: icons only`);
+    assert(kids.every(n => contentW(n) <= share(w)), `${w}: each fits its share`);
   }
-  assert(shownAt > 240 && shownAt <= 340, `the keys show from ${shownAt} px: the column's least is icons only, its usual width has them`);
   side.size = { width: 240, height: 700 };
   kt = R(side, { role: "side" });
   assert.deepEqual(textOf(row(kt)), ["mods/workspace-chrome/settings.svg", "frame/settings/keyboard.svg", "mods/workspace-chrome/search.svg", "mods/ram/find.svg"],
     "at 240 px: only the icons");
   assert.equal(hintOn(withId(kt, "ram-find")).key, "^\u21e7F", "the hint keeps the key");
-  // With no key for it: its word, and the hint says what it does.
+  // With no key for it: still only its icon, and the hint says what it does.
   host.keys = keysWas.filter(k => k.action !== "terminal.search");
   side.size = { width: 340, height: 700 };
   kt = R(side, { role: "side" });
   assert.deepEqual([textOf(withId(kt, "ram-find")).at(-1), tip(withId(kt, "ram-find"))],
-    ["Find", "Find: search this terminal (its screen and scrollback) \u00b7 Click: the find bar"]);
+    ["mods/ram/find.svg", "Find: search this terminal (its screen and scrollback) \u00b7 Click: the find bar"]);
   host.keys = [{ section: "terminal", keys: "ctrl-shift-f", action: "terminal.search" }, ...host.keys];
   kt = R(side, { role: "side" });
   // The terminal you're in: its find bar, whichever part has the keyboard.
@@ -8020,7 +8096,7 @@ console.log("PASS: Find: the bottom row's fourth button opens Herdr's find bar i
       const row = flatten(t).find(n => n.kids.some(k => idOf(k) === "ram-settings"));
       assert.deepEqual(row.kids.map(idOf), ["ram-settings", "ram-keys", "ram-commands", "ram-find"], `${where}: Settings first, at the bottom left`);
       const st = withId(t, "ram-settings");
-      assert.deepEqual(textOf(st), ["mods/workspace-chrome/settings.svg", "^b s|o"], `${where}: its gear and both its keys`);
+      assert.deepEqual([textOf(st), hintOn(st).key], [["mods/workspace-chrome/settings.svg"], "^b s|o"], `${where}: its gear; both its keys on the hint`);
       assert.equal(tip(st), "Settings: Herdr's and CATALYST's \u00b7 Click: Herdr's settings \u00b7 \u21e7-click: CATALYST's settings"
         + " (each view's side column and sticks, follow, notifications)  ^b s|o", `${where}: its hint says both`);
       host.calls = []; host.overlays = []; host.stopped = false;
@@ -8041,7 +8117,7 @@ console.log("PASS: Find: the bottom row's fourth button opens Herdr's find bar i
     // Each key a mouse way and back: ^b s is the click, ^b o the \u21e7-click; with
     // only one of them bound, the button says that one.
     host.keys = keysWas.filter(k => k.action !== `${BAR}.ram.settings`);
-    assert.deepEqual(textOf(withId(R(side, { role: "side" }), "ram-settings")), ["mods/workspace-chrome/settings.svg", "^b s"], "RAM's unbound: ^b s");
+    assert.equal(hintOn(withId(R(side, { role: "side" }), "ram-settings")).key, "^b s", "RAM's unbound: ^b s");
     host.keys = keysWas;
     // The preview drawing (Settings' picture of the SP view): no sliders button on
     // the strip (its clipboard, SP\u25b8 and BP\u25b8 to the right edge), Settings' two keys
@@ -9263,7 +9339,7 @@ console.log("PASS: ^b r turns the ^b bar into a line you type in (every layout):
       host.shared.set("ram.zoom", lvl); host.platform = platform;
       side.size = { width: 390, height: 800 };
       const t = R(side, { role: "side" }), kb = withId(t, "ram-keys");
-      assert.deepEqual(textOf(kb), ["frame/settings/keyboard.svg", "^b ?|r"], `${where}: Keys: its icon and both its keys`);
+      assert.deepEqual([textOf(kb), hintOn(kb).key], [["frame/settings/keyboard.svg"], "^b ?|r"], `${where}: Keys: its icon; both its keys on the hint`);
       assert.equal(tip(kb), "Keys: every key \u00b7 Click: all keys \u00b7 \u21e7-click: find a key  ^b ?|r", `${where}: its hint says both`);
       host.calls = []; host.overlays = [];
       kb.handlers.on_click({ click_count: 1, modifiers: mods() }, cx);
@@ -9303,7 +9379,7 @@ console.log("PASS: ^b r turns the ^b bar into a line you type in (every layout):
     try {
       host.shared.set("ram.zoom", "space"); host.platform = "macos";
       const kb = withId(R(side, { role: "side" }), "ram-keys");
-      assert.deepEqual([textOf(kb)[1], hintOn(kb).key], ["^b ?", "^b ?"], "no key for the finder: Keys shows ^b ? alone");
+      assert.deepEqual([textOf(kb).length, hintOn(kb).key], [1, "^b ?"], "no key for the finder: Keys' hint says ^b ? alone");
       host.calls = []; host.overlays = [];
       kb.handlers.on_click({ click_count: 1, modifiers: mods({ shift: true }) }, cx);
       assert.deepEqual([host.calls, host.overlays], [[], [finderSpec]], "(its \u21e7-click still opens the line)");
@@ -9373,15 +9449,17 @@ if (await has("mods/night-city/main.js"))
   assert(withId(t, "settings-page").kids.length > 3 && withId(t, "settings-page").kids.every(k => op(k, "max_w")?.[0] === 700 * 1.25),
     "its rows keep to a width that reads well (each part of the page, the scroll area's own children)");
   // View: each view's group, the one you're in marked; a row each, with what it
-  // does, its key and its box (ticked: Herdr's check icon).
+  // does and its box (ticked: Herdr's check icon); no keycap on a row (the
+  // owner, Dec 15 2026: no keys beside things; the window's hint line has it).
   const page = () => textOf(withId(SW(), "settings-page"));
   assert.deepEqual(page(), ["View", "What each view shows. Each view keeps its own side column (^b b: the view you're in); the SP view has the sticks too (^b P).",
-    "SP VIEW", "Side column", "The main stick: every space's changed files, agents and commands.", "^b b", CHECK_ICON,
-    "Sticks", "Every space as a stick of memory, under the terminal.", "^b P", CHECK_ICON,
-    "BP VIEW", "current", "Side column", "The space you work in: its stack, heap, machines, git and languages.", "^b b", CHECK_ICON],
+    "SP VIEW", "Side column", "The main stick: every space's changed files, agents and commands.", CHECK_ICON,
+    "Sticks", "Every space as a stick of memory, under the terminal.", CHECK_ICON,
+    "BP VIEW", "current", "Side column", "The space you work in: its stack, heap, machines, git and languages.", CHECK_ICON,
+    "BOTH VIEWS", "CPU and memory meter", "A small meter in the strip: how busy CPU and memory are. Hover it for the numbers.", CHECK_ICON],
     "everything shows to start with (no peek strip row: it went, round 17 part 3a1, H)");
   const row = id => withId(SW(), `settings-row-${id}`), on = id => textOf(withId(SW(), `settings-${id}`)).includes(CHECK_ICON);
-  const IDS = ["side-meta", "sticks", "side-space", "follow", "newtabs", "alerts"];
+  const IDS = ["side-meta", "sticks", "side-space", "meter", "follow", "newtabs", "alerts"];
   const outlined = () => IDS.filter(id => row(id)?.kids.some(k => typeof k === "object" && op(k, "absolute") && op(k, "border_color")?.[0] === "#6fe3d3"));
   assert.deepEqual(outlined(), ["side-meta"], "the keyboard starts on the first row (outlined in cyan)");
   assert.deepEqual([op(row("sticks"), "border_b")[0], op(row("sticks"), "border_color")[0]], [1, "#00000000"], "a group's last row has no line under it");
@@ -9437,7 +9515,7 @@ if (await has("mods/night-city/main.js"))
   assert.deepEqual(outlined(), ["sticks"]);
   key("l");
   assert.deepEqual(page(), ["Behavior", "Where CATALYST takes you, and when.", "SP VIEW", "current",
-    "Follow mode", "When an agent needs you, SP jumps to it (the one waiting longest first), then back once you've answered.", "^b f", CHECK_ICON,
+    "Follow mode", "When an agent needs you, SP jumps to it (the one waiting longest first), then back once you've answered.", CHECK_ICON,
     "BOTH VIEWS", "New tabs", "Where a tab you make goes in its space: at the end, or right after the tab you're on (as Herdr puts it).",
     "at the end", "after this tab"],
     "follow mode (no Open tools in the BP view: tools open in the view you're in), then (R6) new tabs for both views: a choice, no key, no box");
@@ -9525,7 +9603,7 @@ if (await has("mods/night-city/main.js"))
   // Its hint line: its keys, or what the row under the pointer is and does, in gray.
   assert.deepEqual(textOf(withId(SW(), "ram-dialog-hint")), ["\u2191\u2193", "move", "\u2190\u2192", "section", "\u23ce", "tick", "Esc", "close"]);
   row("follow").handlers.on_hover(true, cx);
-  assert.deepEqual(textOf(withId(SW(), "ram-dialog-hint")), ["Follow mode: on \u00b7 Click: turn it off", "^b f"]);
+  assert.deepEqual(textOf(withId(SW(), "ram-dialog-hint")), ["^b f", "Follow mode: on \u00b7 Click: turn it off"]);
   const said = flatten(withId(SW(), "ram-dialog-hint")).find(n => n.kids.includes("Follow mode: on \u00b7 Click: turn it off"));
   assert.equal(op(said, "text_color")[0], host.colors.muted, "gray, not the bright text color");
   row("follow").handlers.on_hover(false, cx);
@@ -10903,8 +10981,8 @@ console.log("PASS: ^b M gone (round 18, R5: no key for comet): keys.json binds n
         forms[w] = f.form;
         if (steps.at(-1)?.[1] !== k) steps.push([w, k]);
       }
-      assert.deepEqual(steps.map(x => x[1]), ["full icon", "numbers icon", "tiny icon", "null icon", "null none"],
-        `a space marked: the gauge whole, without its bars, its numbers alone, gone; then the icon (${JSON.stringify(steps)})`);
+      assert.deepEqual(steps.map(x => x[1]), ["full icon", "null icon", "null none"],
+        `a space marked: the meter (its one form), gone; then the icon (${JSON.stringify(steps)})`);
       const over = [];
       for (let w = 300; w <= 900; w += 3) for (const buttons of [false, true]) {
         const f = fit(w, buttons);
@@ -13043,7 +13121,7 @@ console.log("PASS: ^b M gone (round 18, R5: no key for comet): keys.json binds n
         const abc = 3 * 11.5 * 1.25 * 0.6;
         const rowAt = (each, terminal) => {
           host.shared.set("comet.track", { space: "s0", terminal, label: "x", at: clock });
-          rams.size = { width: each * n + 32 * 1.25 + 30 * 1.25 + 14 * 1.25 * n, height: 500 };
+          rams.size = { width: each * n + 30 * 1.25 + 14 * 1.25 * n, height: 500 };
           const st = RS(), row = withId(st, `alloc-${terminal}`);
           assert.equal(op(withId(st, "region-s0"), "w")[0], each, `(each stick ${each} px wide)`);
           const name = row.kids.find(k => typeof k === "object" && k && op(k, "max_w") && op(k, "truncate"));
@@ -13201,23 +13279,24 @@ console.log("PASS: comet's mark (round 18): comet.mark { space, at } moved by co
   // The pointer on a part: what it is, what a click does, and its key on the right.
   let st = R(map, {});
   withId(st, "ram-level-meta").handlers.on_hover(true, cx);
-  assert.deepEqual(HB(), ["SP view: every space at once, at SP (the pointer that jumps) \u00b7 Click: go there", "^b m"]);
+  assert.deepEqual(HB(), ["^b m", "SP view: every space at once, at SP (the pointer that jumps) \u00b7 Click: go there"]);
   {
-    const bar = R(hb, { role: "hint" }), said = flatten(bar).find(n => n.kids.includes(HB()[0])), keyEl = flatten(bar).find(n => n.kids.includes("^b m"));
+    const bar = R(hb, { role: "hint" }), said = flatten(bar).find(n => n.kids.includes(HB()[1])), keyEl = flatten(bar).find(n => n.kids.includes("^b m"));
+    assert.deepEqual(flatten(bar).find(n => n.kids.includes(keyEl)).kids.slice(0, 2), [keyEl, said], "the key first, on the left, then the words");
     assert.deepEqual([op(said, "text_color")[0], op(said, "text_size")[0]], [host.colors.muted, 11 * 1.25], "the words in a quiet gray, 11 * U");
     assert.deepEqual([op(keyEl, "text_color")[0], op(keyEl, "text_size")[0]], ["#ffb547", 11 * 1.25], "the key in amber");
   }
   // Onto a tab chip (the level button never said it was left): the chip's.
   withId(st, "tabchip-tab0-1").handlers.on_hover(true, cx);
   assert.equal(host.shared.get("ram.hint").length, 1, "the part it came from is dropped");
-  assert.equal(HB()[0], "api / &2 Claude \u00b7 Click: show it \u00b7 Double-click: rename \u00b7 Drag: move \u00b7 Right-click: its menu");
-  assert.equal(HB()[1], "^b 2", "a tab's key: ^b and its number");
+  assert.equal(HB()[1], "api / &2 Claude \u00b7 Click: show it \u00b7 Double-click: rename \u00b7 Drag: move \u00b7 Right-click: its menu");
+  assert.equal(HB()[0], "^b 2", "a tab's key: ^b and its number");
   // Its x, inside it: the x's, the deepest; off the x, the chip's again.
   st = R(map, {});
   withId(st, "tabx-tab0-1").handlers.on_hover(true, cx);
-  assert.deepEqual(HB(), ["Close this tab \u00b7 Click: close it (Herdr asks first only for a space's last tab)", "^b X"]);
+  assert.deepEqual(HB(), ["^b X", "Close this tab \u00b7 Click: close it (Herdr asks first only for a space's last tab)"]);
   withId(st, "tabx-tab0-1").handlers.on_hover(false, cx);
-  assert(HB()[0].startsWith("api / &2 Claude"), "back on the chip");
+  assert(HB()[1].startsWith("api / &2 Claude"), "back on the chip");
   {
     // (Round 18, the PC's run: ↶'s hint showed Rift's top row's.) One motion
     // onto the x and its chip at once (a jump onto the x from off the chip,
@@ -13228,7 +13307,7 @@ console.log("PASS: comet's mark (round 18): comet.mark { space, at } moved by co
     // children). The x's, the deepest, as when the chip's comes first.
     st = R(map, {});
     withId(st, "tabx-tab0-1").handlers.on_hover(true, cx); withId(st, "tabchip-tab0-1").handlers.on_hover(true, cx);
-    assert.deepEqual(HB(), ["Close this tab \u00b7 Click: close it (Herdr asks first only for a space's last tab)", "^b X"],
+    assert.deepEqual(HB(), ["^b X", "Close this tab \u00b7 Click: close it (Herdr asks first only for a space's last tab)"],
       "one motion onto the x and its chip, the x's handler first (GPUI's order): the x's");
     // A deeper part from a motion before (drawn since), whose leaving never
     // came, still goes when the pointer comes onto a part not as deep.
@@ -13236,7 +13315,7 @@ console.log("PASS: comet's mark (round 18): comet.mark { space, at } moved by co
     withId(st, "tabchip-tab0-0").handlers.on_hover(true, cx);
     assert.deepEqual(host.shared.get("ram.hint").map(x => x.id), ["tabchip-tab0-0"], "another tab's chip, a motion later: the x left over goes, and its chip");
     withId(st, "tabchip-tab0-0").handlers.on_hover(false, cx); withId(st, "tabchip-tab0-1").handlers.on_hover(true, cx);
-    assert(HB()[0].startsWith("api / &2 Claude"), "(back on the chip)");
+    assert(HB()[1].startsWith("api / &2 Claude"), "(back on the chip)");
     // The same with nothing drawn between: the pointer comes onto a part
     // again with nothing new to show (one pressed and let go: GPUI hovers a
     // pressed part nothing, and Herdr drops that leaving; the x stands for
@@ -13252,7 +13331,7 @@ console.log("PASS: comet's mark (round 18): comet.mark { space, at } moved by co
     withId(st, "tabchip-tab0-0").handlers.on_hover(true, cx);
     assert.deepEqual(host.shared.get("ram.hint").map(x => x.id), ["tabchip-tab0-0"], "another tab's chip, nothing drawn since the x: the x goes, and its chip");
     withId(st, "tabchip-tab0-0").handlers.on_hover(false, cx); withId(st, "tabchip-tab0-1").handlers.on_hover(true, cx);
-    assert(HB()[0].startsWith("api / &2 Claude"), "(back on the chip)");
+    assert(HB()[1].startsWith("api / &2 Claude"), "(back on the chip)");
   }
   {
     // (Round 18's merge: the PC fixes' timer that ends a motion, against round 17's one timer a
@@ -13275,7 +13354,7 @@ console.log("PASS: comet's mark (round 18): comet.mark { space, at } moved by co
     // (Back on the chip, as the checks below begin.)
     st = R(map, {});
     withId(st, "tabchip-tab0-1").handlers.on_hover(true, cx);
-    assert(HB()[0].startsWith("api / &2 Claude"), "(back on the chip)");
+    assert(HB()[1].startsWith("api / &2 Claude"), "(back on the chip)");
   }
   // A part that goes away under the pointer (it never says it was left): its hint goes
   // with it, once the copy that drew it draws without it.
@@ -13287,10 +13366,10 @@ console.log("PASS: comet's mark (round 18): comet.mark { space, at } moved by co
   // A part whose words change while the pointer is on it says the new ones.
   st = R(map, {});
   withId(st, "ram-level-space").handlers.on_hover(true, cx);
-  assert.equal(HB()[0], "BP view (you're in it): api, at its BP (your work tab)");
+  assert.equal(HB()[1], "BP view (you're in it): api, at its BP (your work tab)");
   spaces[0].name = "apiX";
   R(map, {}); await settle();
-  assert.equal(HB()[0], "BP view (you're in it): apiX, at its BP (your work tab)");
+  assert.equal(HB()[1], "BP view (you're in it): apiX, at its BP (your work tab)");
   spaces[0].name = "api";
   R(map, {}); await settle();
   withId(st, "ram-level-space").handlers.on_hover(false, cx);
@@ -13725,7 +13804,7 @@ const listOf = n => {
     "the column's own bottom row stays as it was (Files' keys are on the window's bar)");
   // A part under the pointer still says what it is, in place of Files' keys.
   withId(FV(), "files-status").handlers.on_hover(true, cx);
-  assert(!HB().includes("FILES") && HB()[0].includes("on This Mac"), `the part's own words: ${HB()[0]}`);
+  assert(!HB().includes("FILES") && HB().some(x => x.includes("on This Mac")), `the part's own words: ${HB().join(" | ")}`);
   withId(FV(), "files-status").handlers.on_hover(false, cx);
   assert.equal(HB()[0], "FILES", "then Files' keys again");
   // The keyboard taken elsewhere (a click on the terminal, which needn't
@@ -15190,7 +15269,7 @@ const listOf = n => {
       assert.deepEqual(host.shared.get("ram.menu.hint"), { text: "Rename", key: "r" }, "the pointer's item is the lit one");
       // The bar says the menu's words even while the pointer rests on a part under it.
       withId(FV(), "files-status").handlers.on_hover(true, cx);
-      assert.deepEqual(HB(), ["Rename", "r"], "a menu open: its lit item's words on the bar, not the part under it");
+      assert.deepEqual(HB(), ["r", "Rename"], "a menu open: its lit item's words on the bar, not the part under it");
       withId(FV(), "files-status").handlers.on_hover(false, cx);
       {
         // An item that's off (Paste with nothing copied) doesn't light under the pointer.
@@ -19640,7 +19719,7 @@ console.log("PASS: files: yazi's keys (two-key commands with a which-key box, vi
       assert.equal((1831).toLocaleString("en-US"), "1831", "(this run's toLocaleString is Herdr's: no commas)");
       assert.deepEqual([0, 7, 999, 1000, 1831, 3000, 12345, 999999, 1234567, 1000000, -1831].map(UIK.commas),
         ["0", "7", "999", "1,000", "1,831", "3,000", "12,345", "999,999", "1,234,567", "1,000,000", "-1,831"], "commas(): every thousand parted");
-      for (const dir of ["mods/ram", `mods/${BAR}`, `mods/${BIG}`, `mods/${SMALL}`, "mods/ram-menu", "mods/ram-toast", "mods/ram-notice"])
+      for (const dir of ["mods/ram", `mods/${BAR}`, `mods/${BIG}`, `mods/${SMALL}`, "mods/ram-menu", "mods/ram-toast", "mods/ram-notice", "mods/ram-pane"])
         for (const f of (await readdir(new URL(`${dir}/`, home))).filter(f => f.endsWith(".js")))
           assert(!/\.toLocaleString\s*\(/.test(await read(`${dir}/${f}`)), `${dir}/${f} writes no number with toLocaleString (Herdr's puts no commas in: commas() does)`);
       const grepWas = RIFT.grep, moreWas = RIFT.grepMore;
@@ -20084,16 +20163,16 @@ console.log("PASS: files: yazi's keys (two-key commands with a which-key box, vi
     // The lit item is the pointer's, and its words (all of them) and key are
     // the window's hint bar's while the menu is open.
     assert.deepEqual(host.shared.get("ram.menu.hint"), { text: "Copy the code", key: "y" }, "the first item is lit as it opens");
-    assert.deepEqual(HB3(), ["Copy the code", "y"], "the bar says it");
+    assert.deepEqual(HB3(), ["y", "Copy the code"], "the bar says it");
     withId(mt, "rift-mi-1").handlers.on_hover(true, cx);
     mt = MT();
     assert.equal(op(withId(mt, "rift-mi-1"), "bg")?.[0], host.colors.selected, "the item under the pointer is the lit one");
     assert.equal(op(withId(mt, "rift-mi-0"), "bg"), undefined, "and only it");
-    assert.deepEqual(HB3(), ["Copy the JSON: the lines, where they are, and room for an answer", "c j"], "the bar: its whole words, its key");
+    assert.deepEqual(HB3(), ["c j", "Copy the JSON: the lines, where they are, and room for an answer"], "the bar: its whole words, its key");
     // The keys move it too: the pointer's item and the keys' are one.
     withId(mt, "ram-rift-menu").handlers.on_key_down({ key: "j", keystroke: "j", key_char: "j", modifiers: {} }, cx);
     mt = MT();
-    assert.deepEqual([op(withId(mt, "rift-mi-2"), "bg")?.[0], HB3()], [host.colors.selected, ["Copy the path of a file holding the JSON", "c m"]]);
+    assert.deepEqual([op(withId(mt, "rift-mi-2"), "bg")?.[0], HB3()], [host.colors.selected, ["c m", "Copy the path of a file holding the JSON"]]);
     // Esc clears the bar's words and closes it.
     host.closed = [];
     host.props = { ...lm.props, overlay: "oM1" };   // (props() is one value in this fixture: the menu's again)
@@ -26157,9 +26236,9 @@ console.log("PASS: rift: the SP view's side column (Stack | Rift, ^b d): the SP 
   assert.deepEqual(withId(CV(), "ram-levels").kids.map(idOf), ["ram-usage", "ram-comet", "ram-clip", "ram-level-meta", "ram-level-space"],
     "left of SP\u25b8 and BP\u25b8, right of the CPU and memory gauge (nothing after them now: RAM's settings are the side column's Settings, \u21e7-click)");
   const look = n => [op(n, "border_color")?.[0], op(n, "bg")?.[0], op(svgOf(n), "text_color")?.[0]];
-  const PLAIN = [host.colors.input, undefined, host.colors.muted], NEW = ["#ff5f6d", "#3a1118", "#ff5f6d"], LIT = ["#ffb547", "#ffb5471f", "#ffb547"];
+  const PLAIN = ["#00000000", undefined, host.colors.muted], NEW = ["#7dff9b", "#7dff9b1f", "#7dff9b"], LIT = ["#ffb547", "#ffb5471f", "#ffb547"];
   assert.deepEqual([op(b, "size")?.[0], op(b, "border_color")?.[0], op(b, "bg"), svgOf(b)?.kids[0], op(svgOf(b), "text_color")?.[0], op(svgOf(b), "size")?.[0]],
-    [26 * 1.25, host.colors.input, undefined, "mods/ram/icons/clipboard.svg", host.colors.muted, 14 * 1.25], "plain: nothing on the clipboard");
+    [26 * 1.25, "#00000000", undefined, "mods/ram/icons/clipboard.svg", host.colors.muted, 14 * 1.25], "plain: nothing on the clipboard, and no box (a box only while it says something)");
   assert.equal(tip(b), "The clipboard is empty \u00b7 A selection in a terminal copies itself  ^b y");
   assert.equal(op(b, "drag_paths"), undefined, "nothing to drag");
   assert((await has("mods/ram/icons/clipboard.svg")) && (await read("mods/ram/icons/clipboard.svg")).includes("<svg"), "its icon is there");
@@ -26172,7 +26251,7 @@ console.log("PASS: rift: the SP view's side column (Stack | Rift, ^b d): the SP 
   host.active = true;
   for (const t of secondly) t.fn(cx);
   assert.deepEqual([cv.clipHas, cv.clipText], [true, "hello\nworld"], "each second: it has text");
-  assert.deepEqual(look(clip()), NEW, "red: new since the button was last seen (the pointer was on it while it was empty)");
+  assert.deepEqual(look(clip()), NEW, "green: new since the button was last seen (the pointer was on it while it was empty)");
   assert.equal(tip(clip()), "The clipboard: 2 lines (new since you last looked) \u00b7 Click: edit it in your editor (it goes back on the"
     + " clipboard when you quit) \u00b7 Drag: onto a Rift line to paste it there (over the marked lines, if any), onto a terminal to type the path of a file holding it  ^b y",
     "the hint says why it's red");
@@ -26181,7 +26260,7 @@ console.log("PASS: rift: the SP view's side column (Stack | Rift, ^b d): the SP 
   host.clipboard = "three\nlines\nnow";
   for (const t of secondly) t.fn(cx);
   assert.deepEqual([cv.clipHas, cv.clipText], [true, "three\nlines\nnow"], "other text while it had some: seen each second too");
-  assert.deepEqual(look(clip()), NEW, "other text copied: red again");
+  assert.deepEqual(look(clip()), NEW, "other text copied: green again");
   assert(tip(clip()).startsWith("The clipboard: 3 lines (new since you last looked) \u00b7"), tip(clip()));
   {
     // A change the poll sees redraws the strip (the button turns red at once); the same text again doesn't.
@@ -26249,7 +26328,7 @@ console.log("PASS: rift: the SP view's side column (Stack | Rift, ^b d): the SP 
   // copy made while the pointer is on the button is seen at once: it never
   // turns red under the pointer.
   host.clipboard = "a new copy"; for (const t of secondly) t.fn(cx);
-  assert.deepEqual(look(clip()), NEW, "(something new: red)");
+  assert.deepEqual(look(clip()), NEW, "(something new: green)");
   clip().handlers["on_mouse_down:left"]({ button: "left", click_count: 1, modifiers: {} }, cx);
   assert.deepEqual(look(clip()), PLAIN, "a press: seen, plain");
   withId(CV(), "ram-strip").handlers["on_window_mouse_up:left"]({ button: "left" }, cx); await settle();   // (that drag over)
@@ -26262,7 +26341,7 @@ console.log("PASS: rift: the SP view's side column (Stack | Rift, ^b d): the SP 
     // The pointer that saw it new stays on it: drawn again (plain by then),
     // the hint still says it was new; the pointer gone and back, it doesn't.
     host.clipboard = "new under a still pointer"; for (const t of secondly) t.fn(cx);
-    assert.deepEqual(look(clip()), NEW, "(something new: red)");
+    assert.deepEqual(look(clip()), NEW, "(something new: green)");
     const said = () => (host.shared.get("ram.hint") ?? []).find(x => x.id === "ram-clip")?.text;
     const still = clip();
     still.handlers.on_hover(true, cx); await settle();
@@ -26358,7 +26437,7 @@ console.log("PASS: rift: the SP view's side column (Stack | Rift, ^b d): the SP 
   assert.deepEqual(look(clip()), LIT, "its editor open: lit");
   assert(tip(clip()).startsWith("The clipboard: 2 lines (its editor is open) \u00b7"), tip(clip()));
   host.clipboard = "copied meanwhile"; for (const t of secondly) t.fn(cx);
-  assert.deepEqual(look(clip()), NEW, "something new while it's open: red, over lit");
+  assert.deepEqual(look(clip()), NEW, "something new while it's open: green, over lit");
   assert(tip(clip()).startsWith("The clipboard: 1 line (new since you last looked; its editor is open) \u00b7"), "both, in words");
   assert.deepEqual(look(clip()), LIT, "seen: lit again (its editor is still open)");
   host.clipboard = "hello\nworld"; for (const t of secondly) t.fn(cx);
@@ -27131,7 +27210,7 @@ if (!args.includes("-n")) process.stdout.write("\\n");
   }
   host.tabNews = [];
   host.clipboard = "for the key"; for (const t of secondly) t.fn(cx);
-  assert.deepEqual(look(clip()), NEW, "(something new: red)");
+  assert.deepEqual(look(clip()), NEW, "(something new: green)");
   await takeCv("clip"); await settle();
   assert.deepEqual(host.tabNews.map(a => a.slice(0, 6)), [["do", "tab.new", "--space", "s0", "--name", "clipboard"]], "^b y: the editor, as a click");
   assert.deepEqual(look(clip()), PLAIN, "^b y is a look too, as a click: plain");
@@ -27330,7 +27409,7 @@ if (!args.includes("-n")) process.stdout.write("\\n");
   spaces[0].tabs.length = tabsWere; panes.length = panesWere;
   host.shared.clear(); for (const [k, v] of savedShared) host.shared.set(k, v);
 }
-console.log("PASS: the clipboard's button (left of SP\u25b8; plain, red while something new is on the clipboard until the pointer, a press, a click or ^b y sees it, lit while its editor is open; polled each second while active, and on hover): hovering writes the text to Rift's folder and the button drags that file, a press announces the drag to Rift (ram.clip.drag, over 60 ms after any release), a click or ^b y opens it in $EDITOR in a tool tab in the space on screen, in the view you're in, and the file goes back on the clipboard when the editor quits (not new then; on Linux under Wayland with wl-clipboard by wl-copy from that file, at once with the window in front or in the back, read back by wl-paste, the text never on a command line; else, and on a Mac and X11, by Herdr's write, read back, on Wayland only while the window is active: in the back it waits, something copied while it was away stays, an empty read is no copy, and a write the compositor refuses goes again 250 ms on 8 times, then each second; a 5 MB clipboard's lines counted once a text, not on every draw); each view remembers whether its side column had the keyboard and gives it back there (kbView, kbBack), unless a newer ^b d / ^b F claim, follow or a hidden column says otherwise");
+console.log("PASS: the clipboard's button (left of SP\u25b8; plain, green while something new is on the clipboard until the pointer, a press, a click or ^b y sees it, lit while its editor is open; polled each second while active, and on hover): hovering writes the text to Rift's folder and the button drags that file, a press announces the drag to Rift (ram.clip.drag, over 60 ms after any release), a click or ^b y opens it in $EDITOR in a tool tab in the space on screen, in the view you're in, and the file goes back on the clipboard when the editor quits (not new then; on Linux under Wayland with wl-clipboard by wl-copy from that file, at once with the window in front or in the back, read back by wl-paste, the text never on a command line; else, and on a Mac and X11, by Herdr's write, read back, on Wayland only while the window is active: in the back it waits, something copied while it was away stays, an empty read is no copy, and a write the compositor refuses goes again 250 ms on 8 times, then each second; a 5 MB clipboard's lines counted once a text, not on every draw); each view remembers whether its side column had the keyboard and gives it back there (kbView, kbBack), unless a newer ^b d / ^b F claim, follow or a hidden column says otherwise");
 
 // ---- The CPU and memory gauge (the strip, left of the clipboard's button) and its window (usage.js) ----
 // (Round 18.) Two thin bars, CPU (every core together) and memory, each with
@@ -27785,33 +27864,37 @@ fi`);
     let tree = US();
     assert.deepEqual(withId(tree, "ram-levels").kids.map(idOf), ["ram-usage", "ram-comet", "ram-clip", "ram-level-meta", "ram-level-space"],
       "the gauge, then comet's icon (R4g: comet installed), the clipboard's button, SP\u25b8 and BP\u25b8");
-    assert.deepEqual([op(G(), "w")?.[0], op(G(), "h")?.[0], op(G(), "border")?.[0], op(G(), "border_color")?.[0]],
-      [UG.GAUGE_W.full, 26 * 1.25, 1, host.colors.input], "a box as tall as the buttons beside it, its border theirs");
-    assert.deepEqual([textOf(rowOf(tree, "cpu")), textOf(rowOf(tree, "mem"))], [["CPU", "\u2026"], ["MEM", "\u2026"]], "before the first reading: \u2026");
+    assert.deepEqual([op(G(), "w")?.[0], op(G(), "h")?.[0], op(G(), "border"), op(G(), "border_color"), UG.GAUGE_W],
+      [40 * 1.25, 26 * 1.25, undefined, undefined, { full: 40 * 1.25 }], "a slot as wide as SP\u25b8 and as tall as the buttons beside it, with no box");
+    // The look: two slim bars with round ends, CPU over memory, no words and no numbers.
+    assert.deepEqual([G().kids.map(idOf), textOf(G()), op(G(), "gap")?.[0]], [["ram-usage-cpu", "ram-usage-mem"], [], 3.5 * 1.25], "CPU's bar over memory's, nothing written");
+    for (const w of ["cpu", "mem"]) assert.deepEqual([op(rowOf(tree, w), "w")?.[0], op(rowOf(tree, w), "h")?.[0], op(rowOf(tree, w), "rounded_full") !== undefined,
+      op(rowOf(tree, w), "bg")?.[0], op(fill(tree, w), "rounded_full") !== undefined, op(fill(tree, w), "w")?.[0]],
+      [28 * 1.25, 3.5 * 1.25, true, `${host.colors.input}b3`, true, 0], `${w}: 28 by 3.5 (x1.25), round ends, its empty part the input border at 70%; empty before the first reading`);
     assert.equal(tip(G()), "This Mac: CPU and memory: reading\u2026 \u00b7 Click: the busiest programs  ^b u", "its hint before then, with its key");
     // The looks at the thresholds (a reading set by hand: CPU and memory alike on Linux; a Mac's memory by its pressure).
     const look = (cpu, memShare, missing = [], { system = "linux", pressure = null } = {}) => {
       UG.GAUGE.reading = { at: Date.now(), system, cpu, cores: 11, mem: memShare === null ? null : { used: memShare, total: 100, pressure }, error: null, missing,
         programs: 0 };
       const t2 = US();
-      return ["cpu", "mem"].map(w => [textOf(num(t2, w))[0], op(num(t2, w), "text_color")?.[0], op(fill(t2, w), "bg")?.[0], op(fill(t2, w), "w")?.[0]]);
+      return ["cpu", "mem"].map(w => [op(fill(t2, w), "bg")?.[0], op(fill(t2, w), "w")?.[0]]);
     };
     const W = UG.GAUGE_BAR_W, M = host.colors.muted, A = "#ffb547", RD = "#ff5f6d";
-    assert.deepEqual(look(60, 60), [["60%", M, M, W * 0.6], ["60%", M, M, W * 0.6]], "60%: plain (its fill as wide as its share)");
-    assert.deepEqual(look(61, 61), [["61%", A, A, W * 0.61], ["61%", A, A, W * 0.61]], "61%: amber");
-    assert.deepEqual(look(85, 85), [["85%", A, A, W * 0.85], ["85%", A, A, W * 0.85]], "85%: still amber");
-    assert.deepEqual(look(86, 86), [["86%", RD, RD, W * 0.86], ["86%", RD, RD, W * 0.86]], "86%: red");
-    assert.deepEqual(look(60.4, 85.6).map(x => x.slice(0, 2)), [["60%", M], ["86%", RD]], "the color goes with the number shown (60.4 is 60%, 85.6 is 86%)");
-    assert.deepEqual(look(100, 0), [["100%", RD, RD, W], ["0%", M, M, 0]], "full and empty");
+    assert.deepEqual(look(60, 60), [[M, W * 60 / 100], [M, W * 60 / 100]], "60%: plain (its fill as wide as its share)");
+    assert.deepEqual(look(61, 61), [[A, W * 61 / 100], [A, W * 61 / 100]], "61%: amber");
+    assert.deepEqual(look(85, 85), [[A, W * 85 / 100], [A, W * 85 / 100]], "85%: still amber");
+    assert.deepEqual(look(86, 86), [[RD, W * 86 / 100], [RD, W * 86 / 100]], "86%: red");
+    assert.deepEqual(look(60.4, 85.6).map(x => x[0]), [M, RD], "the color goes with the rounded number the hint says (60.4 is 60%, 85.6 is 86%)");
+    assert.deepEqual(look(100, 0), [[RD, W], [M, 0]], "full and empty");
     // A Mac: CPU the same; memory by its pressure, its bar and number still how much of it is used.
-    assert.deepEqual(look(61, 83, [], { system: "mac", pressure: 1 }), [["61%", A, A, W * 0.61], ["83%", M, M, W * 0.83]],
+    assert.deepEqual(look(61, 83, [], { system: "mac", pressure: 1 }), [[A, W * 61 / 100], [M, W * 83 / 100]],
       "a Mac: CPU amber over 60%; memory 83% at normal pressure: plain");
-    assert.deepEqual(look(30, 70, [], { system: "mac", pressure: 2 })[1], ["70%", A, A, W * 0.7], "a Mac's memory at warning pressure: amber");
-    assert.deepEqual(look(30, 20, [], { system: "mac", pressure: 4 })[1], ["20%", RD, RD, W * 0.2], "at critical pressure: red, however little is used");
-    assert.deepEqual(look(30, 90, [], { system: "mac", pressure: null })[1], ["90%", M, M, W * 0.9], "its pressure not known: plain");
-    assert.deepEqual(look(null, null, ["iostat's CPU", "vm_stat's memory"]).map(x => [x[0], x[3]]), [["?", 0], ["?", 0]], "one that couldn't be read: ?, an empty bar");
-    assert.deepEqual(look(null, null).map(x => [x[0], x[3]]), [["\u2026", 0], ["\u2026", 0]], "one not read yet (a sampler just started): \u2026");
-    assert.deepEqual(look(null, 50, ["iostat's CPU"]).map(x => x[0]), ["?", "50%"], "each said on its own");
+    assert.deepEqual(look(30, 70, [], { system: "mac", pressure: 2 })[1], [A, W * 70 / 100], "a Mac's memory at warning pressure: amber");
+    assert.deepEqual(look(30, 20, [], { system: "mac", pressure: 4 })[1], [RD, W * 20 / 100], "at critical pressure: red, however little is used");
+    assert.deepEqual(look(30, 90, [], { system: "mac", pressure: null })[1], [M, W * 90 / 100], "its pressure not known: plain");
+    assert.deepEqual(look(null, null, ["iostat's CPU", "vm_stat's memory"]).map(x => x[1]), [0, 0], "one that couldn't be read: an empty bar");
+    assert.deepEqual(look(null, null).map(x => x[1]), [0, 0], "one not read yet (a sampler just started): empty");
+    assert.deepEqual(look(null, 50, ["iostat's CPU"]).map(x => x[1]), [0, W * 50 / 100], "each drawn on its own");
     assert(!motions(US()).length, "nothing moves (no pulse: an always-on loop costs the window frames)");
     // The hint: the computer, CPU of all its cores, memory in GB, the busiest three, the click.
     UG.GAUGE.reading = { at: Date.now(), system: "mac", cpu: 34, cores: 11, mem: { used: 16 * 1073741824 + 0.05e9, total: 18 * 1073741824, pressure: 1 }, error: null, missing: [],
@@ -27841,8 +27924,8 @@ fi`);
     assert.equal(await hovered(), "This computer: CPU ? \u00b7 memory 16 of 18 GB \u00b7 busiest: reading\u2026 \u00b7 couldn't read /proc/stat's CPU \u00b7 Click: the busiest programs  ^b u",
       "Linux: this computer (no pressure in its words); what couldn't be read is said");
     UG.GAUGE.reading = { at: Date.now(), system: null, cpu: null, cores: null, mem: null, error: "sh: no such file", missing: [], programs: 0 };
-    assert.deepEqual([textOf(num(US(), "cpu"))[0], tip(G())], ["?", "This Mac: CPU and memory couldn't be read (sh: no such file) \u00b7 Click: the busiest programs  ^b u"],
-      "a reading that failed: ? on both, and why");
+    assert.deepEqual([op(fill(US(), "cpu"), "w")?.[0], tip(G())], [0, "This Mac: CPU and memory couldn't be read (sh: no such file) \u00b7 Click: the busiest programs  ^b u"],
+      "a reading that failed: empty bars, and why on the hint");
     Object.assign(UG.GAUGE, { reading: null, rows: [], groups: new Map() });
 
     // ---- The pace: a reading every 2 s while the window is in front; none while it's behind
@@ -27974,13 +28057,13 @@ fi`);
       // An exec that took too long (a loaded machine): said, and dash kept.
       usageAnswer = () => { throw new Error("/bin/dash took longer than 15 s and was stopped"); };
       tick(2000); job(); await settle();
-      assert.deepEqual([UG.GAUGE.reading.error, Boolean(us.noDash), textOf(num(US(), "cpu"))[0]], ["/bin/dash took longer than 15 s and was stopped", false, "?"],
+      assert.deepEqual([UG.GAUGE.reading.error, Boolean(us.noDash), op(fill(US(), "cpu"), "w")?.[0]], ["/bin/dash took longer than 15 s and was stopped", false, 0],
         "an exec that took too long: the gauge says ? and its hint why; dash kept (only one that can't start makes it sh)");
       tick(2000); job(); await settle();
       assert.equal(usageRuns.at(-1).shell, "/bin/dash", "(the next reading by dash still)");
       usageAnswer = () => { throw new Error("cannot run /bin/dash: No such file or directory (os error 2)"); };
       tick(2000); job(); await settle();
-      assert.deepEqual([UG.GAUGE.reading.error, us.noDash, textOf(num(US(), "cpu"))[0]], ["cannot run /bin/dash: No such file or directory (os error 2)", true, "?"],
+      assert.deepEqual([UG.GAUGE.reading.error, us.noDash, op(fill(US(), "cpu"), "w")?.[0]], ["cannot run /bin/dash: No such file or directory (os error 2)", true, 0],
         "dash couldn't start (Herdr's \"cannot run\"): the gauge says ? and why; sh from now on");
       usageAnswer = null;
       tick(2000); job(); await settle();
@@ -28074,10 +28157,10 @@ fi`);
         assert.deepEqual([usageRuns.length - runs0, sm.sampler?.pid, sm.sampler?.dir], [0, 4243, DIRS[0]], "its group and folder kept; no reading by exec for the bars");
         assert.deepEqual([UG.GAUGE.reading?.system, UG.GAUGE.reading?.cpu, UG.GAUGE.reading?.mem?.used, UG.GAUGE.reading?.cores, UG.GAUGE.reading?.missing],
           ["mac", null, (364348 - 69 + 220886 + 392468) * 16384, 11, []], "its files read: memory at once, CPU not yet (one line, since the start)");
-        assert.deepEqual([textOf(withId(SM(), "ram-usage-cpu-num"))[0], textOf(withId(SM(), "ram-usage-mem-num"))[0]], ["\u2026", "83%"],
-          "the gauge: \u2026 for CPU until its first two seconds are in (never ?), memory now");
-        assert.deepEqual([UG.GAUGE.reading.mem.pressure, op(withId(SM(), "ram-usage-mem-num"), "text_color")?.[0], op(withId(SM(), "ram-usage-mem-fill"), "bg")?.[0]],
-          [1, host.colors.muted, host.colors.muted], "its pressure from the sampler's file (normal): 83% of the memory in use, and plain");
+        assert.deepEqual([op(withId(SM(), "ram-usage-cpu-fill"), "w")?.[0], Math.round(op(withId(SM(), "ram-usage-mem-fill"), "w")?.[0] / UG.GAUGE_BAR_W * 100)], [0, 83],
+          "the meter: CPU's bar empty until its first two seconds are in, memory's now");
+        assert.deepEqual([UG.GAUGE.reading.mem.pressure, op(withId(SM(), "ram-usage-mem-fill"), "bg")?.[0]],
+          [1, host.colors.muted], "its pressure from the sampler's file (normal): 83% of the memory in use, and plain");
         files.set(`${DIRS[0]}/cpu`, IOS(1));
         tick(2000); smJob(); await settle();
         assert.deepEqual([sampleRuns.length, usageRuns.length - runs0, UG.GAUGE.reading.cpu], [1, 0, 15], "2 s on: the same sampler, its newest line (85% idle: 15%)");
@@ -28091,14 +28174,14 @@ fi`);
             files.set(`${DIRS[0]}/mem`, VMI(row1, "pressure 1", row1, row1, `pressure ${pressure}`));
             tick(2000); sm.usageJob(seeing); await settle();
             const t2 = SM();
-            assert.deepEqual([drawn - was, textOf(withId(t2, "ram-usage-mem-num"))[0], op(withId(t2, "ram-usage-mem-num"), "text_color")?.[0],
-              op(withId(t2, "ram-usage-mem-fill"), "bg")?.[0]], [1, "83%", color, color], `pressure ${pressure} (${word}): drawn again, the memory bar ${word === "normal" ? "plain" : "colored"}`);
+            assert.deepEqual([drawn - was, Math.round(op(withId(t2, "ram-usage-mem-fill"), "w")?.[0] / UG.GAUGE_BAR_W * 100),
+              op(withId(t2, "ram-usage-mem-fill"), "bg")?.[0]], [1, 83, color], `pressure ${pressure} (${word}): drawn again, the memory bar ${word === "normal" ? "plain" : "colored"}`);
             assert(UG.gaugeWords(UG.GAUGE.reading, [], "macos", Date.now()).includes(`memory 14.9 of 18 GB, pressure ${word}`), `the hint: pressure ${word}`);
           }
           // sysctl answering something else: the pressure not known, said so; the bar plain.
           files.set(`${DIRS[0]}/mem`, VMI(row1, "pressure 1", row1, "pressure sysctl: unknown oid 'kern.memorystatus_vm_pressure_level'"));
           tick(2000); sm.usageJob(seeing); await settle();
-          assert.deepEqual([UG.GAUGE.reading.mem.pressure, UG.GAUGE.reading.missing, op(withId(SM(), "ram-usage-mem-num"), "text_color")?.[0]],
+          assert.deepEqual([UG.GAUGE.reading.mem.pressure, UG.GAUGE.reading.missing, op(withId(SM(), "ram-usage-mem-fill"), "bg")?.[0]],
             [null, ["sysctl's memory pressure"], host.colors.muted], "a pressure sysctl couldn't read: not known, plain");
           assert(UG.gaugeWords(UG.GAUGE.reading, [], "macos", Date.now()).includes("memory 14.9 of 18 GB \u00b7 couldn't read sysctl's memory pressure \u00b7 "),
             UG.gaugeWords(UG.GAUGE.reading, [], "macos", Date.now()));
@@ -28428,7 +28511,7 @@ fi`);
       await settle();
       const k = keyOf("rustc"), say = () => textOf(withId(WIN(), "ram-dialog-hint"));
       const parts = () => { const t = WIN(); return [withId(t, `usage-stop-${k}`), withId(t, `usage-row-${k}`), withId(t, "usage-rows")]; };
-      const STOP_SAYS = ["Stop rustc (pid 5120) \u00b7 Click: it asks first", "d"];
+      const STOP_SAYS = ["d", "Stop rustc (pid 5120) \u00b7 Click: it asks first"];
       let [stopEl, rowEl, listEl] = parts();
       stopEl.handlers.on_hover(true, cx); rowEl.handlers.on_hover(true, cx); listEl.handlers.on_hover(true, cx);
       assert.deepEqual(say(), STOP_SAYS, "one motion onto rustc's Stop and its row, Stop's handler first (GPUI's order): Stop's words");
@@ -28924,7 +29007,7 @@ fi`);
         gaugeNode.handlers.on_hover(false, cx);
         assert(!withId(under, "ram-hint-note") && textOf(under).some(x => x.startsWith("This Mac")), "the pointer on a part: its hint, not the note");
         host.shared.set("ram.menu.hint", { text: "Copy the path", key: "c c" });
-        assert.deepEqual([withId(HB(), "ram-hint-note"), textOf(HB())[0]], [undefined, "Copy the path"], "a menu's lit item over the note");
+        assert.deepEqual([withId(HB(), "ram-hint-note"), textOf(HB())], [undefined, ["c c", "Copy the path"]], "a menu's lit item over the note, its key first");
         host.shared.delete("ram.menu.hint");
         assert(withId(HB(), "ram-hint-note"), "(the note again)");
         host.shared.delete("ram.files.bar");
@@ -29127,14 +29210,15 @@ fi`);
             number: Boolean(withId(t2, "ram-strip-number")), comet: Boolean(withId(t2, "ram-comet")) };
         } finally { host.buttons = false; host.platform = "macos"; }
       };
-      // (480 for the numbers alone: the corner's CATALYST is 75 px, 8 px more than api's 0x01 api was.)
+      // The meter has one form: there while the strip has room for it, else gone.
       const forms = [1600, 700, 560, 520, 480, 420, 300].map(w => [w, fit(w)]);
-      assert.deepEqual(forms.map(([w, f]) => [w, f.form]), [[1600, "full"], [700, "full"], [560, "full"], [520, "numbers"], [480, "tiny"], [420, null], [300, null]],
-        "whole, then without its bars, then its numbers alone, then not at all");
-      for (const [w, f] of forms.slice(0, 5)) assert(f.need <= w && f.tabs >= 48 * 1.25 - 1e-6, `${w} px: the row fits (${f.need}), the tabs keep ${f.tabs}`);
+      assert.deepEqual([forms.map(([, f]) => f.form).filter(f => f !== "full" && f !== null), forms[0][1].form, forms.at(-1)[1].form,
+        forms.some(([, f], k) => k > 0 && f.form === "full" && forms[k - 1][1].form === null)], [[], "full", null, false],
+        `there at the usual widths, gone at narrow ones, never back once gone: ${forms.map(([w, f]) => `${w}:${f.form}`).join(" ")}`);
+      for (const [w, f] of forms.filter(([, f]) => f.form === "full")) assert(f.need <= w && f.tabs >= 48 * 1.25 - 1e-6, `${w} px: the row fits (${f.need}), the tabs keep ${f.tabs}`);
       // (Linux's own window buttons take room too.)
       const linux = fit(560, true);
-      assert(linux.need <= 560 && linux.form !== "full", `Linux with the window's buttons at 560 px: ${linux.form}, ${linux.need}`);
+      assert(linux.need <= 560 && linux.need > fit(560).need, `Linux with the window's buttons at 560 px: the row still fits, with their room counted (${linux.form}, ${linux.need})`);
       // A space named with emoji (wider than RAM's font draws a letter), or with one letter (narrower
       // than CATALYST, which the corner says whatever the name): wherever the gauge is drawn, the row fits.
       {
@@ -29175,12 +29259,8 @@ fi`);
         assert.deepEqual([fit(1600).number, fit(700).number, fit(420).number, fit(300).number], [true, true, false, false],
           "(drawn at the usual widths, gone at narrow ones)");
       }
-      // The numbers alone and without bars: no bar drawn, the hint the same.
-      us.size = { width: 480, height: 74 };
-      const tiny = US();
-      assert.deepEqual([withId(tiny, "ram-usage-cpu-bar"), textOf(withId(tiny, "ram-usage"))], [undefined, [UG.GAUGE.reading ? `${Math.round(UG.GAUGE.reading.cpu)}%` : "\u2026",
-        UG.GAUGE.reading ? `${Math.round(UG.memPct(UG.GAUGE.reading.mem))}%` : "\u2026"]], "the numbers alone");
-      us.size = { width: 1600, height: 74 };
+      // It never writes a word or a number, whatever the reading.
+      assert.deepEqual(textOf(withId(US(), "ram-usage")), [], "the meter: no words, no numbers");
       host.layouts = layoutsWas; us.cometLookAt = undefined; us.cometEngine = engineWas;
     }
 
@@ -30160,7 +30240,7 @@ console.log("PASS: Round 17 part 2c, I: the git jobs read Herdr only when not dr
     host.clipboard = `copied ${Date.now()}`;
     st.clipAt -= 1000;
     await fire(st);
-    assert.deepEqual([st.clipText, st.clipFresh()], [host.clipboard, true], "a copy: seen within the second (the button red)");
+    assert.deepEqual([st.clipText, st.clipFresh()], [host.clipboard, true], "a copy: seen within the second (the button green)");
     host.active = false;
     R(st, {}); await calm();
     const was = st.clipText;
@@ -30479,21 +30559,22 @@ console.log("PASS: Round 17 part 2d2: each copy's jobs on one timer, made when o
       assert.equal(hbt[hbt.indexOf("BP view") - 1], W4[platform], `${platform}: the hint bar writes a direct key with every modifier`);
       const st = R(map, {});
       assert.equal(hintOn(withId(st, "ram-level-space")).key, W4[platform], `${platform}: BP\u25b8's hint`);
-      // The side column's bottom row: Find's label and hint (a terminal key).
+      // The side column's bottom row: Find's hint (a terminal key; none drawn beside its icon).
       host.shared.set("ram.zoom", "space");
       const sizeWas = side.size;
       side.size = { width: 600, height: 900 };
       const sdt = R(side, { role: "side" });
       side.size = sizeWas;
-      assert(textOf(withId(sdt, "ram-find")).includes(w("ctrl-alt-shift-cmd-f")) && hintOn(withId(sdt, "ram-find")).key === w("ctrl-alt-shift-cmd-f"),
-        `${platform}: Find's button and hint: ${w("ctrl-alt-shift-cmd-f")}`);
+      assert(textOf(withId(sdt, "ram-find")).length === 1 && hintOn(withId(sdt, "ram-find")).key === w("ctrl-alt-shift-cmd-f"),
+        `${platform}: Find's hint: ${w("ctrl-alt-shift-cmd-f")}, no key drawn on the button`);
       // A button with a second key (search, ^b / rebound to shift-z here): written Z.
       assert(textOf(withId(sdt, "ram-rg")).includes("Z") && hintOn(withId(sdt, "ram-rg")).key === "^b Z", `${platform}: the search button: Z, ^b Z`);
-      // RAM's settings window: a row's keycap.
+      // RAM's settings window: a row's key, on its hint (no keycap drawn).
       const SETW = { role: "settings", at: 4242, overlay: "o-kw" };
       host.shared.set("ram.settings.top", 4242);
       const sw = view(SETW), swt = R(sw, SETW);
-      assert(textOf(withId(swt, `settings-row-side-space`)).includes(w("ctrl-alt-shift-cmd-b")), `${platform}: the settings' keycap`);
+      assert(hintOn(withId(swt, `settings-row-side-space`)).key === w("ctrl-alt-shift-cmd-b")
+        && !textOf(withId(swt, `settings-row-side-space`)).includes(w("ctrl-alt-shift-cmd-b")), `${platform}: the settings row's key, on its hint only`);
       // RAM's key list.
       const KV = await import(await load("mods/ram/keys.js"));
       const kr = KV.keyRows(host.keys, "", null, platform === "macos").flatMap(g => g.rows);
@@ -32035,7 +32116,7 @@ console.log("PASS: Round 17 part 3fix, the halves as the Linux PC's real app dra
     const tick = async () => { col.tick(cx); await settle(); };
     const again = async () => { col.plainAt -= PLAIN_MS + 1; await tick(); };
     const until = async (fn, what) => { for (let i = 0; i < 300 && !fn(); i++) await new Promise(r => setTimeout(r, 1)); assert(fn(), what); };
-    assert.deepEqual(textOf(withId(BP(), "ram-git-line")), ["GIT", "not a repo", "^b g"], "(the BP view on plain: GIT says it's not a repo)");
+    assert.deepEqual(textOf(withId(BP(), "ram-git-line")), ["GIT", "not a repo"], "(the BP view on plain: GIT says it's not a repo)");
     const reads0 = looks(), runs0 = gitRuns();
     await tick();
     assert(looks() === reads0 + 1 && gitRuns() === runs0 && !(host.reads ?? []).some(r => r.path === "/home/tester/.git"),
@@ -32063,7 +32144,7 @@ console.log("PASS: Round 17 part 3fix, the halves as the Linux PC's real app dra
     host.shared.set("ram.files.on", {});
     // Another machine's space: its folder isn't read here (it's that machine's).
     host.spaces[0].active = false; host.spaces[1].active = true; host.shared.set("ram.frame", "q1");
-    assert.deepEqual(textOf(withId(BP(), "ram-git-line")), ["GIT", "not a repo", "^b g"], "(the BP view on far, another machine's space: not a repo)");
+    assert.deepEqual(textOf(withId(BP(), "ram-git-line")), ["GIT", "not a repo"], "(the BP view on far, another machine's space: not a repo)");
     const allReads = (host.reads ?? []).length;
     await again();
     assert.equal((host.reads ?? []).length, allReads, "another machine's space: nothing read");
@@ -32123,7 +32204,7 @@ console.log("PASS: Round 17 part 3fix, the halves as the Linux PC's real app dra
       const pub2 = col.gitInfo.common.n, drew2 = [await readCounted(), await readCounted()];
       assert.deepEqual([gitRuns() - runsE, col.gitInfo.common.n - pub2, drew2, col.gitInfo.git[K], col.gitInfo.unsure.has(K)], [7, 0, [0, 0], null, true],
         "another user's .git (dubious ownership): after two looks the 2 s reads run no git, publish nothing and draw nothing");
-      assert.deepEqual(textOf(withId(BP(), "ram-git-line")), ["GIT", "not a repo", "^b g"], "(GIT says it's not a repo)");
+      assert.deepEqual(textOf(withId(BP(), "ram-git-line")), ["GIT", "not a repo"], "(GIT says it's not a repo)");
     } finally { host.execHook = null; }
     host.fileErrors = null; delete host.files[HEAD]; host.files[GIT] = null; await again();
     // A 2 s read that lands while git init makes plain's .git (its HEAD written, its objects not
