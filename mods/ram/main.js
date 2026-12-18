@@ -191,6 +191,11 @@ export const shownW = (text, size) => { let w = 0; for (const ch of String(text 
 // Follow's light on SP\u25b8: a blue no other part of RAM uses (amber is the
 // current thing, cyan finished and the keyboard, red needs you, purple .rodata).
 export const FOLLOW_BLUE = "#5b9dff";
+// Fewer borders (the polish the owner asked for, Dec 15 2026): a box only where
+// it says something. The strip's plain icons (comet's, the clipboard's, as the
+// meter) have none; SP\u25b8, BP\u25b8 and the tabs keep theirs. A border that
+// isn't drawn keeps its pixel, so nothing moves when a button lights.
+export const NO_BOX = "#00000000";
 const WINDOW_BUTTONS = [["min", "_", "window.minimize"], ["max", "[]", "window.maximize"], ["close", "x", "window.close"]];
 // The most sticks a row draws whole (rams(), shownSticks()).
 const STICKS_WHOLE = 32;
@@ -1841,7 +1846,7 @@ export default class Ram extends View {
     const notes = [has && (fresh || this.clipNewHover) && "new since you last looked", editing && "its editor is open"].filter(Boolean);
     const said = notes.length ? ` (${notes.join("; ")})` : "";
     const el = hint(div().id("ram-clip").size(26 * U).flex_none().flex().items_center().justify_center().rounded(2)
-      .border(1).border_color(color ?? t.input).when(fresh, b => b.bg(GREEN + "1f")).when(!fresh && editing, b => b.bg(AMBER + "1f"))
+      .border(1).border_color(color ?? NO_BOX).when(fresh, b => b.bg(GREEN + "1f")).when(!fresh && editing, b => b.bg(AMBER + "1f"))
       .cursor_pointer().hover(st => st.bg(t.hover)), "ram-clip",
       has ? `The clipboard: ${n} ${n === 1 ? "line" : "lines"}${said}` + (big ? ` \u00b7 Too big to edit or drag (more than ${CLIP_MAX} characters)`
         : " \u00b7 Click: edit it in your editor (it goes back on the clipboard when you quit)"
@@ -2212,7 +2217,7 @@ export default class Ram extends View {
     if (!heap) { this.trackOver = false; if (this.trackSaid) this.trackSay("end"); }
     const lit = Boolean(heap) && this.trackOver === true;
     const el = hint(div().id("ram-comet").size(COMET_W).flex_none().flex().items_center().justify_center().rounded(2)
-      .border(1).border_color(t.input).cursor_pointer().hover(h => h.bg(t.hover)).when(dragging, b => b.opacity(0.5))
+      .border(1).border_color(NO_BOX).cursor_pointer().hover(h => h.bg(t.hover)).when(dragging, b => b.opacity(0.5))
       .when(lit, b => b.border_color(AMBER).bg(AMBER + "33")), "ram-comet",
       this.cometWords(st))
       .when(Boolean(heap), el => el.on_window_mouse_move((e, cx) => this.trackMove(e, cx)).on_window_mouse_up("left", (e, cx) => this.trackUp(e, cx)))

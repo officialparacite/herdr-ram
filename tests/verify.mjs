@@ -26174,9 +26174,9 @@ console.log("PASS: rift: the SP view's side column (Stack | Rift, ^b d): the SP 
   assert.deepEqual(withId(CV(), "ram-levels").kids.map(idOf), ["ram-usage", "ram-comet", "ram-clip", "ram-level-meta", "ram-level-space"],
     "left of SP\u25b8 and BP\u25b8, right of the CPU and memory gauge (nothing after them now: RAM's settings are the side column's Settings, \u21e7-click)");
   const look = n => [op(n, "border_color")?.[0], op(n, "bg")?.[0], op(svgOf(n), "text_color")?.[0]];
-  const PLAIN = [host.colors.input, undefined, host.colors.muted], NEW = ["#7dff9b", "#7dff9b1f", "#7dff9b"], LIT = ["#ffb547", "#ffb5471f", "#ffb547"];
+  const PLAIN = ["#00000000", undefined, host.colors.muted], NEW = ["#7dff9b", "#7dff9b1f", "#7dff9b"], LIT = ["#ffb547", "#ffb5471f", "#ffb547"];
   assert.deepEqual([op(b, "size")?.[0], op(b, "border_color")?.[0], op(b, "bg"), svgOf(b)?.kids[0], op(svgOf(b), "text_color")?.[0], op(svgOf(b), "size")?.[0]],
-    [26 * 1.25, host.colors.input, undefined, "mods/ram/icons/clipboard.svg", host.colors.muted, 14 * 1.25], "plain: nothing on the clipboard");
+    [26 * 1.25, "#00000000", undefined, "mods/ram/icons/clipboard.svg", host.colors.muted, 14 * 1.25], "plain: nothing on the clipboard, and no box (a box only while it says something)");
   assert.equal(tip(b), "The clipboard is empty \u00b7 A selection in a terminal copies itself  ^b y");
   assert.equal(op(b, "drag_paths"), undefined, "nothing to drag");
   assert((await has("mods/ram/icons/clipboard.svg")) && (await read("mods/ram/icons/clipboard.svg")).includes("<svg"), "its icon is there");
