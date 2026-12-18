@@ -3270,8 +3270,8 @@ export default class Ram extends View {
     setShared(USAGE_NOTE, null);
     return Infinity;
   }
-  // How much of the gauge the strip has room for (usage.js GAUGE_W): whole,
-  // without its bars, its numbers alone, or none, so the tabs keep at least
+  // Whether the strip has room for the meter (usage.js GAUGE_W: its one
+  // form, "full", or none), so the tabs keep at least
   // TABS_LEAST and nothing runs past the window's right edge (CATALYST, the
   // clipboard's button, SP▸, BP▸ and the window's buttons keep their sizes;
   // CATALYST counted as wide as it draws: shownW()). S: the space shown (I:
@@ -3279,7 +3279,7 @@ export default class Ram extends View {
   // MORE: what else the row draws there (comet's icon, cometFits()).
   gaugeForm(s, i, width, pl, more = 0) {
     const left = this.stripLeft(s, width, pl) - more;
-    return ["full", "numbers", "tiny"].find(f => left - GAUGE_W[f] - 6 * U >= (s ? TABS_LEAST : 0)) ?? null;
+    return left - GAUGE_W.full - 6 * U >= (s ? TABS_LEAST : 0) ? "full" : null;
   }
   // The room the row has for the gauge and comet's icon: the window's width
   // less everything else the row keeps (gaugeForm()).

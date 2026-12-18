@@ -712,7 +712,7 @@ assert.deepEqual(host.calls.at(-1), { name: "tab.rename", args: { id: "tab0-1" }
 // b, P and follow are in the settings window (settings.js) and on their keys.
 const levels = textOf(withId(tree, "ram-levels"));
 // (R4g: comet's icon left of the clipboard's, as comet is installed here: it always shows then, dim with nothing open.)
-assert.deepEqual(levels, ["CPU", "\u2026", "MEM", "\u2026", "mods/ram/comet.svg", "mods/ram/icons/clipboard.svg", "SP\u25b8", "BP\u25b8"], levels);
+assert.deepEqual(levels, ["mods/ram/comet.svg", "mods/ram/icons/clipboard.svg", "SP\u25b8", "BP\u25b8"], levels);
 assert.deepEqual(withId(tree, "ram-levels").kids.map(idOf), ["ram-usage", "ram-comet", "ram-clip", "ram-level-meta", "ram-level-space"], "BP\u25b8 last");
 assert(!withId(tree, "ram-settings-open") && !flatten(tree).some(n => n.kind === "svg" && n.kids[0] === "mods/ram/sliders.svg"),
   "no settings button on the strip (the side column's Settings opens RAM's with \u21e7)");
@@ -10919,8 +10919,8 @@ console.log("PASS: ^b M gone (round 18, R5: no key for comet): keys.json binds n
         forms[w] = f.form;
         if (steps.at(-1)?.[1] !== k) steps.push([w, k]);
       }
-      assert.deepEqual(steps.map(x => x[1]), ["full icon", "numbers icon", "tiny icon", "null icon", "null none"],
-        `a space marked: the gauge whole, without its bars, its numbers alone, gone; then the icon (${JSON.stringify(steps)})`);
+      assert.deepEqual(steps.map(x => x[1]), ["full icon", "null icon", "null none"],
+        `a space marked: the meter (its one form), gone; then the icon (${JSON.stringify(steps)})`);
       const over = [];
       for (let w = 300; w <= 900; w += 3) for (const buttons of [false, true]) {
         const f = fit(w, buttons);
@@ -27802,33 +27802,37 @@ fi`);
     let tree = US();
     assert.deepEqual(withId(tree, "ram-levels").kids.map(idOf), ["ram-usage", "ram-comet", "ram-clip", "ram-level-meta", "ram-level-space"],
       "the gauge, then comet's icon (R4g: comet installed), the clipboard's button, SP\u25b8 and BP\u25b8");
-    assert.deepEqual([op(G(), "w")?.[0], op(G(), "h")?.[0], op(G(), "border")?.[0], op(G(), "border_color")?.[0]],
-      [UG.GAUGE_W.full, 26 * 1.25, 1, host.colors.input], "a box as tall as the buttons beside it, its border theirs");
-    assert.deepEqual([textOf(rowOf(tree, "cpu")), textOf(rowOf(tree, "mem"))], [["CPU", "\u2026"], ["MEM", "\u2026"]], "before the first reading: \u2026");
+    assert.deepEqual([op(G(), "w")?.[0], op(G(), "h")?.[0], op(G(), "border"), op(G(), "border_color"), UG.GAUGE_W],
+      [40 * 1.25, 26 * 1.25, undefined, undefined, { full: 40 * 1.25 }], "a slot as wide as SP\u25b8 and as tall as the buttons beside it, with no box");
+    // The look: two slim bars with round ends, CPU over memory, no words and no numbers.
+    assert.deepEqual([G().kids.map(idOf), textOf(G()), op(G(), "gap")?.[0]], [["ram-usage-cpu", "ram-usage-mem"], [], 3.5 * 1.25], "CPU's bar over memory's, nothing written");
+    for (const w of ["cpu", "mem"]) assert.deepEqual([op(rowOf(tree, w), "w")?.[0], op(rowOf(tree, w), "h")?.[0], op(rowOf(tree, w), "rounded_full") !== undefined,
+      op(rowOf(tree, w), "bg")?.[0], op(fill(tree, w), "rounded_full") !== undefined, op(fill(tree, w), "w")?.[0]],
+      [28 * 1.25, 3.5 * 1.25, true, `${host.colors.input}b3`, true, 0], `${w}: 28 by 3.5 (x1.25), round ends, its empty part the input border at 70%; empty before the first reading`);
     assert.equal(tip(G()), "This Mac: CPU and memory: reading\u2026 \u00b7 Click: the busiest programs  ^b u", "its hint before then, with its key");
     // The looks at the thresholds (a reading set by hand: CPU and memory alike on Linux; a Mac's memory by its pressure).
     const look = (cpu, memShare, missing = [], { system = "linux", pressure = null } = {}) => {
       UG.GAUGE.reading = { at: Date.now(), system, cpu, cores: 11, mem: memShare === null ? null : { used: memShare, total: 100, pressure }, error: null, missing,
         programs: 0 };
       const t2 = US();
-      return ["cpu", "mem"].map(w => [textOf(num(t2, w))[0], op(num(t2, w), "text_color")?.[0], op(fill(t2, w), "bg")?.[0], op(fill(t2, w), "w")?.[0]]);
+      return ["cpu", "mem"].map(w => [op(fill(t2, w), "bg")?.[0], op(fill(t2, w), "w")?.[0]]);
     };
     const W = UG.GAUGE_BAR_W, M = host.colors.muted, A = "#ffb547", RD = "#ff5f6d";
-    assert.deepEqual(look(60, 60), [["60%", M, M, W * 0.6], ["60%", M, M, W * 0.6]], "60%: plain (its fill as wide as its share)");
-    assert.deepEqual(look(61, 61), [["61%", A, A, W * 0.61], ["61%", A, A, W * 0.61]], "61%: amber");
-    assert.deepEqual(look(85, 85), [["85%", A, A, W * 0.85], ["85%", A, A, W * 0.85]], "85%: still amber");
-    assert.deepEqual(look(86, 86), [["86%", RD, RD, W * 0.86], ["86%", RD, RD, W * 0.86]], "86%: red");
-    assert.deepEqual(look(60.4, 85.6).map(x => x.slice(0, 2)), [["60%", M], ["86%", RD]], "the color goes with the number shown (60.4 is 60%, 85.6 is 86%)");
-    assert.deepEqual(look(100, 0), [["100%", RD, RD, W], ["0%", M, M, 0]], "full and empty");
+    assert.deepEqual(look(60, 60), [[M, W * 60 / 100], [M, W * 60 / 100]], "60%: plain (its fill as wide as its share)");
+    assert.deepEqual(look(61, 61), [[A, W * 61 / 100], [A, W * 61 / 100]], "61%: amber");
+    assert.deepEqual(look(85, 85), [[A, W * 85 / 100], [A, W * 85 / 100]], "85%: still amber");
+    assert.deepEqual(look(86, 86), [[RD, W * 86 / 100], [RD, W * 86 / 100]], "86%: red");
+    assert.deepEqual(look(60.4, 85.6).map(x => x[0]), [M, RD], "the color goes with the rounded number the hint says (60.4 is 60%, 85.6 is 86%)");
+    assert.deepEqual(look(100, 0), [[RD, W], [M, 0]], "full and empty");
     // A Mac: CPU the same; memory by its pressure, its bar and number still how much of it is used.
-    assert.deepEqual(look(61, 83, [], { system: "mac", pressure: 1 }), [["61%", A, A, W * 0.61], ["83%", M, M, W * 0.83]],
+    assert.deepEqual(look(61, 83, [], { system: "mac", pressure: 1 }), [[A, W * 61 / 100], [M, W * 83 / 100]],
       "a Mac: CPU amber over 60%; memory 83% at normal pressure: plain");
-    assert.deepEqual(look(30, 70, [], { system: "mac", pressure: 2 })[1], ["70%", A, A, W * 0.7], "a Mac's memory at warning pressure: amber");
-    assert.deepEqual(look(30, 20, [], { system: "mac", pressure: 4 })[1], ["20%", RD, RD, W * 0.2], "at critical pressure: red, however little is used");
-    assert.deepEqual(look(30, 90, [], { system: "mac", pressure: null })[1], ["90%", M, M, W * 0.9], "its pressure not known: plain");
-    assert.deepEqual(look(null, null, ["iostat's CPU", "vm_stat's memory"]).map(x => [x[0], x[3]]), [["?", 0], ["?", 0]], "one that couldn't be read: ?, an empty bar");
-    assert.deepEqual(look(null, null).map(x => [x[0], x[3]]), [["\u2026", 0], ["\u2026", 0]], "one not read yet (a sampler just started): \u2026");
-    assert.deepEqual(look(null, 50, ["iostat's CPU"]).map(x => x[0]), ["?", "50%"], "each said on its own");
+    assert.deepEqual(look(30, 70, [], { system: "mac", pressure: 2 })[1], [A, W * 70 / 100], "a Mac's memory at warning pressure: amber");
+    assert.deepEqual(look(30, 20, [], { system: "mac", pressure: 4 })[1], [RD, W * 20 / 100], "at critical pressure: red, however little is used");
+    assert.deepEqual(look(30, 90, [], { system: "mac", pressure: null })[1], [M, W * 90 / 100], "its pressure not known: plain");
+    assert.deepEqual(look(null, null, ["iostat's CPU", "vm_stat's memory"]).map(x => x[1]), [0, 0], "one that couldn't be read: an empty bar");
+    assert.deepEqual(look(null, null).map(x => x[1]), [0, 0], "one not read yet (a sampler just started): empty");
+    assert.deepEqual(look(null, 50, ["iostat's CPU"]).map(x => x[1]), [0, W * 50 / 100], "each drawn on its own");
     assert(!motions(US()).length, "nothing moves (no pulse: an always-on loop costs the window frames)");
     // The hint: the computer, CPU of all its cores, memory in GB, the busiest three, the click.
     UG.GAUGE.reading = { at: Date.now(), system: "mac", cpu: 34, cores: 11, mem: { used: 16 * 1073741824 + 0.05e9, total: 18 * 1073741824, pressure: 1 }, error: null, missing: [],
@@ -27858,8 +27862,8 @@ fi`);
     assert.equal(await hovered(), "This computer: CPU ? \u00b7 memory 16 of 18 GB \u00b7 busiest: reading\u2026 \u00b7 couldn't read /proc/stat's CPU \u00b7 Click: the busiest programs  ^b u",
       "Linux: this computer (no pressure in its words); what couldn't be read is said");
     UG.GAUGE.reading = { at: Date.now(), system: null, cpu: null, cores: null, mem: null, error: "sh: no such file", missing: [], programs: 0 };
-    assert.deepEqual([textOf(num(US(), "cpu"))[0], tip(G())], ["?", "This Mac: CPU and memory couldn't be read (sh: no such file) \u00b7 Click: the busiest programs  ^b u"],
-      "a reading that failed: ? on both, and why");
+    assert.deepEqual([op(fill(US(), "cpu"), "w")?.[0], tip(G())], [0, "This Mac: CPU and memory couldn't be read (sh: no such file) \u00b7 Click: the busiest programs  ^b u"],
+      "a reading that failed: empty bars, and why on the hint");
     Object.assign(UG.GAUGE, { reading: null, rows: [], groups: new Map() });
 
     // ---- The pace: a reading every 2 s while the window is in front; none while it's behind
@@ -27991,13 +27995,13 @@ fi`);
       // An exec that took too long (a loaded machine): said, and dash kept.
       usageAnswer = () => { throw new Error("/bin/dash took longer than 15 s and was stopped"); };
       tick(2000); job(); await settle();
-      assert.deepEqual([UG.GAUGE.reading.error, Boolean(us.noDash), textOf(num(US(), "cpu"))[0]], ["/bin/dash took longer than 15 s and was stopped", false, "?"],
+      assert.deepEqual([UG.GAUGE.reading.error, Boolean(us.noDash), op(fill(US(), "cpu"), "w")?.[0]], ["/bin/dash took longer than 15 s and was stopped", false, 0],
         "an exec that took too long: the gauge says ? and its hint why; dash kept (only one that can't start makes it sh)");
       tick(2000); job(); await settle();
       assert.equal(usageRuns.at(-1).shell, "/bin/dash", "(the next reading by dash still)");
       usageAnswer = () => { throw new Error("cannot run /bin/dash: No such file or directory (os error 2)"); };
       tick(2000); job(); await settle();
-      assert.deepEqual([UG.GAUGE.reading.error, us.noDash, textOf(num(US(), "cpu"))[0]], ["cannot run /bin/dash: No such file or directory (os error 2)", true, "?"],
+      assert.deepEqual([UG.GAUGE.reading.error, us.noDash, op(fill(US(), "cpu"), "w")?.[0]], ["cannot run /bin/dash: No such file or directory (os error 2)", true, 0],
         "dash couldn't start (Herdr's \"cannot run\"): the gauge says ? and why; sh from now on");
       usageAnswer = null;
       tick(2000); job(); await settle();
@@ -28091,10 +28095,10 @@ fi`);
         assert.deepEqual([usageRuns.length - runs0, sm.sampler?.pid, sm.sampler?.dir], [0, 4243, DIRS[0]], "its group and folder kept; no reading by exec for the bars");
         assert.deepEqual([UG.GAUGE.reading?.system, UG.GAUGE.reading?.cpu, UG.GAUGE.reading?.mem?.used, UG.GAUGE.reading?.cores, UG.GAUGE.reading?.missing],
           ["mac", null, (364348 - 69 + 220886 + 392468) * 16384, 11, []], "its files read: memory at once, CPU not yet (one line, since the start)");
-        assert.deepEqual([textOf(withId(SM(), "ram-usage-cpu-num"))[0], textOf(withId(SM(), "ram-usage-mem-num"))[0]], ["\u2026", "83%"],
-          "the gauge: \u2026 for CPU until its first two seconds are in (never ?), memory now");
-        assert.deepEqual([UG.GAUGE.reading.mem.pressure, op(withId(SM(), "ram-usage-mem-num"), "text_color")?.[0], op(withId(SM(), "ram-usage-mem-fill"), "bg")?.[0]],
-          [1, host.colors.muted, host.colors.muted], "its pressure from the sampler's file (normal): 83% of the memory in use, and plain");
+        assert.deepEqual([op(withId(SM(), "ram-usage-cpu-fill"), "w")?.[0], Math.round(op(withId(SM(), "ram-usage-mem-fill"), "w")?.[0] / UG.GAUGE_BAR_W * 100)], [0, 83],
+          "the meter: CPU's bar empty until its first two seconds are in, memory's now");
+        assert.deepEqual([UG.GAUGE.reading.mem.pressure, op(withId(SM(), "ram-usage-mem-fill"), "bg")?.[0]],
+          [1, host.colors.muted], "its pressure from the sampler's file (normal): 83% of the memory in use, and plain");
         files.set(`${DIRS[0]}/cpu`, IOS(1));
         tick(2000); smJob(); await settle();
         assert.deepEqual([sampleRuns.length, usageRuns.length - runs0, UG.GAUGE.reading.cpu], [1, 0, 15], "2 s on: the same sampler, its newest line (85% idle: 15%)");
@@ -28108,14 +28112,14 @@ fi`);
             files.set(`${DIRS[0]}/mem`, VMI(row1, "pressure 1", row1, row1, `pressure ${pressure}`));
             tick(2000); sm.usageJob(seeing); await settle();
             const t2 = SM();
-            assert.deepEqual([drawn - was, textOf(withId(t2, "ram-usage-mem-num"))[0], op(withId(t2, "ram-usage-mem-num"), "text_color")?.[0],
-              op(withId(t2, "ram-usage-mem-fill"), "bg")?.[0]], [1, "83%", color, color], `pressure ${pressure} (${word}): drawn again, the memory bar ${word === "normal" ? "plain" : "colored"}`);
+            assert.deepEqual([drawn - was, Math.round(op(withId(t2, "ram-usage-mem-fill"), "w")?.[0] / UG.GAUGE_BAR_W * 100),
+              op(withId(t2, "ram-usage-mem-fill"), "bg")?.[0]], [1, 83, color], `pressure ${pressure} (${word}): drawn again, the memory bar ${word === "normal" ? "plain" : "colored"}`);
             assert(UG.gaugeWords(UG.GAUGE.reading, [], "macos", Date.now()).includes(`memory 14.9 of 18 GB, pressure ${word}`), `the hint: pressure ${word}`);
           }
           // sysctl answering something else: the pressure not known, said so; the bar plain.
           files.set(`${DIRS[0]}/mem`, VMI(row1, "pressure 1", row1, "pressure sysctl: unknown oid 'kern.memorystatus_vm_pressure_level'"));
           tick(2000); sm.usageJob(seeing); await settle();
-          assert.deepEqual([UG.GAUGE.reading.mem.pressure, UG.GAUGE.reading.missing, op(withId(SM(), "ram-usage-mem-num"), "text_color")?.[0]],
+          assert.deepEqual([UG.GAUGE.reading.mem.pressure, UG.GAUGE.reading.missing, op(withId(SM(), "ram-usage-mem-fill"), "bg")?.[0]],
             [null, ["sysctl's memory pressure"], host.colors.muted], "a pressure sysctl couldn't read: not known, plain");
           assert(UG.gaugeWords(UG.GAUGE.reading, [], "macos", Date.now()).includes("memory 14.9 of 18 GB \u00b7 couldn't read sysctl's memory pressure \u00b7 "),
             UG.gaugeWords(UG.GAUGE.reading, [], "macos", Date.now()));
@@ -29144,14 +29148,15 @@ fi`);
             number: Boolean(withId(t2, "ram-strip-number")), comet: Boolean(withId(t2, "ram-comet")) };
         } finally { host.buttons = false; host.platform = "macos"; }
       };
-      // (480 for the numbers alone: the corner's CATALYST is 75 px, 8 px more than api's 0x01 api was.)
+      // The meter has one form: there while the strip has room for it, else gone.
       const forms = [1600, 700, 560, 520, 480, 420, 300].map(w => [w, fit(w)]);
-      assert.deepEqual(forms.map(([w, f]) => [w, f.form]), [[1600, "full"], [700, "full"], [560, "full"], [520, "numbers"], [480, "tiny"], [420, null], [300, null]],
-        "whole, then without its bars, then its numbers alone, then not at all");
-      for (const [w, f] of forms.slice(0, 5)) assert(f.need <= w && f.tabs >= 48 * 1.25 - 1e-6, `${w} px: the row fits (${f.need}), the tabs keep ${f.tabs}`);
+      assert.deepEqual([forms.map(([, f]) => f.form).filter(f => f !== "full" && f !== null), forms[0][1].form, forms.at(-1)[1].form,
+        forms.some(([, f], k) => k > 0 && f.form === "full" && forms[k - 1][1].form === null)], [[], "full", null, false],
+        `there at the usual widths, gone at narrow ones, never back once gone: ${forms.map(([w, f]) => `${w}:${f.form}`).join(" ")}`);
+      for (const [w, f] of forms.filter(([, f]) => f.form === "full")) assert(f.need <= w && f.tabs >= 48 * 1.25 - 1e-6, `${w} px: the row fits (${f.need}), the tabs keep ${f.tabs}`);
       // (Linux's own window buttons take room too.)
       const linux = fit(560, true);
-      assert(linux.need <= 560 && linux.form !== "full", `Linux with the window's buttons at 560 px: ${linux.form}, ${linux.need}`);
+      assert(linux.need <= 560 && linux.need > fit(560).need, `Linux with the window's buttons at 560 px: the row still fits, with their room counted (${linux.form}, ${linux.need})`);
       // A space named with emoji (wider than RAM's font draws a letter), or with one letter (narrower
       // than CATALYST, which the corner says whatever the name): wherever the gauge is drawn, the row fits.
       {
@@ -29192,12 +29197,8 @@ fi`);
         assert.deepEqual([fit(1600).number, fit(700).number, fit(420).number, fit(300).number], [true, true, false, false],
           "(drawn at the usual widths, gone at narrow ones)");
       }
-      // The numbers alone and without bars: no bar drawn, the hint the same.
-      us.size = { width: 480, height: 74 };
-      const tiny = US();
-      assert.deepEqual([withId(tiny, "ram-usage-cpu-bar"), textOf(withId(tiny, "ram-usage"))], [undefined, [UG.GAUGE.reading ? `${Math.round(UG.GAUGE.reading.cpu)}%` : "\u2026",
-        UG.GAUGE.reading ? `${Math.round(UG.memPct(UG.GAUGE.reading.mem))}%` : "\u2026"]], "the numbers alone");
-      us.size = { width: 1600, height: 74 };
+      // It never writes a word or a number, whatever the reading.
+      assert.deepEqual(textOf(withId(US(), "ram-usage")), [], "the meter: no words, no numbers");
       host.layouts = layoutsWas; us.cometLookAt = undefined; us.cometEngine = engineWas;
     }
 

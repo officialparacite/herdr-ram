@@ -856,37 +856,30 @@ export class UsageAsk {
 
 // ---------------------------------------------------------------- the gauge in the strip
 
-// Its widths: whole (CPU over MEM, each with its bar and its number), the
-// words and numbers without the bars, the numbers alone (the strip gives
-// way: main.js strip()). Each text's box is a px wider than 0.6 em a
-// character, as GPUI rounds a run of glyphs up.
-const LABEL_T = 8.5 * U, NUM_T = 9 * U, PAD = 5 * U, GAP = 3 * U;
-export const GAUGE_LABEL_W = Math.ceil(textW("MEM", LABEL_T)) + 1, GAUGE_NUM_W = Math.ceil(textW("100%", NUM_T)) + 1, GAUGE_BAR_W = 30 * U;
-export const GAUGE_W = {
-  full: 2 + 2 * PAD + GAUGE_LABEL_W + GAP + GAUGE_BAR_W + GAP + GAUGE_NUM_W,
-  numbers: 2 + 2 * PAD + GAUGE_LABEL_W + GAP + GAUGE_NUM_W,
-  tiny: 2 + 2 * PAD + GAUGE_NUM_W,
-};
-// The gauge (FORM: full, numbers or tiny) for reading R: CPU over MEM, each
-// a bar (its fill as wide as its share) and its number, amber over AMBER_AT
-// and red over RED_AT (a Mac's memory by its pressure: memColor()); … before
-// the first reading, ? for one that couldn't be read. TIP: its hint, KEY ^b
-// u's; ON_HOVER and ON_CLICK.
+// The meter's look (the owner, Dec 2026: "The CPU and MEM meter does not look
+// good", "I just want a meter to see cpu and mem", "make the cpu and mem meter
+// look more aesthetic"): two slim bars with round ends, CPU over memory, in a
+// slot as wide as SP\u25b8's, with no box, no words and no numbers (the hint
+// bar says the numbers). One form: when the strip has no room for it, it goes
+// (main.js gaugeForm()).
+export const GAUGE_BAR_W = 28 * U, GAUGE_BAR_H = 3.5 * U, GAUGE_GAP = 3.5 * U;
+export const GAUGE_W = { full: 40 * U };
+// The empty part of a bar: the theme's input border color at 70%.
+const track = t => `${String(t.input ?? "#3f6b52").slice(0, 7)}b3`;
+// The meter for reading R: CPU's bar over memory's, each filled as far as its
+// share, in the theme's muted green, amber over AMBER_AT and red over RED_AT
+// (a Mac's memory by its pressure: memColor()); empty before the first
+// reading and for one that couldn't be read (the hint says which). TIP: its
+// hint, KEY ^b u's; ON_HOVER and ON_CLICK.
 export function gauge(r, form, tip, key, onHover, onClick) {
   const t = theme();
   const cpu = r && !r.error ? r.cpu : null, mem = r && !r.error ? memPct(r.mem) : null;
-  const row = (id, label, p, lost, color) => {
-    const el = h_flex().id(id).h(10 * U).flex_none().gap(GAP).items_center();
-    if (form !== "tiny") el.child(div().w(GAUGE_LABEL_W).flex_none().text_size(LABEL_T).text_color(t.dim).child(label));
-    if (form === "full") el.child(div().id(`${id}-bar`).w(GAUGE_BAR_W).h(3 * U).flex_none().rounded(1).bg(t.raised).overflow_hidden()
-      .child(div().id(`${id}-fill`).h_full().w(p === null ? 0 : GAUGE_BAR_W * Math.min(100, Math.max(0, p)) / 100).bg(color ?? t.muted)));
-    return el.child(div().id(`${id}-num`).w(GAUGE_NUM_W).flex_none().flex().justify_end().text_size(NUM_T)
-      .text_color(color ?? (p === null ? t.dim : t.muted)).child(p === null ? (lost ? "?" : "\u2026") : `${Math.round(p)}%`));
-  };
-  return hint(v_flex().id("ram-usage").w(GAUGE_W[form]).h(26 * U).flex_none().px(PAD).justify_center().gap(2 * U).rounded(2)
-    .border(1).border_color(t.input).cursor_pointer().hover(st => st.bg(t.hover)), "ram-usage", tip, key, 0, onHover)
+  const bar = (id, p, color) => div().id(id).w(GAUGE_BAR_W).h(GAUGE_BAR_H).flex_none().rounded_full().bg(track(t)).overflow_hidden()
+    .child(div().id(`${id}-fill`).h_full().rounded_full().w(p === null ? 0 : GAUGE_BAR_W * Math.min(100, Math.max(0, p)) / 100).bg(color ?? t.muted));
+  return hint(v_flex().id("ram-usage").w(GAUGE_W[form] ?? GAUGE_W.full).h(26 * U).flex_none().items_center().justify_center().gap(GAUGE_GAP).rounded(2)
+    .cursor_pointer().hover(st => st.bg(t.hover)), "ram-usage", tip, key, 0, onHover)
     .on_mouse_down("left", stop)
     .on_click((_e, cx) => { cx.stop_propagation(); onClick(cx); })
-    .child(row("ram-usage-cpu", "CPU", cpu, lostCpu(r), levelColor(cpu)))
-    .child(row("ram-usage-mem", "MEM", mem, lostMem(r), mem === null ? null : memColor(r)));
+    .child(bar("ram-usage-cpu", cpu, levelColor(cpu)))
+    .child(bar("ram-usage-mem", mem, mem === null ? null : memColor(r)));
 }
