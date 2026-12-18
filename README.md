@@ -1,9 +1,8 @@
-# RAM (private: my own setup)
+# RAM
 
-This is the `private` branch: my exact setup, for my own machines. Installing
-it replaces the keymap, so none of the machine's old keybinds stay. The `main`
-branch is the package for other people: it adds only the keys RAM needs, next
-to theirs, and follows Herdr's rules for shared layouts.
+My exact setup, for my own machines. Installing it replaces the keymap, so
+none of the machine's old keybinds stay. There is one branch now: `main` and
+`private` hold the same files.
 
 A Herdr layout for working on many projects at once. Each space is one project
 (a repo with its agents and terminals), drawn as a stick of RAM, and all of
@@ -59,8 +58,9 @@ macOS and on Linux, where it's tested on Omarchy.
 |---|---|
 | `layouts/ram.json`, `layouts/ram.svg` | the layout, and the picture Settings shows for it |
 | `themes/ram.json` | phosphor green on near-black, amber for the current thing |
-| `mods/ram/` | the layout's mod: the strip, the side column, the sticks, LANG, GIT's dialog, the search window (and `ram-search`), Files, Rift, the clipboard button, the CPU and memory gauge, comet's icon (with comet), the key list, the settings, the hint bar and the credits |
+| `mods/ram/` | the layout's mod: the strip, the side column, the sticks, LANG, GIT's dialog, the search window (and `ram-search`), Files, Rift, the clipboard button, the CPU and memory meter, comet's icon (with comet), the key list, the settings, the hint bar and the credits |
 | `mods/ram-menu/` | the terminals' right-click menu: Copy and Paste, then Herdr's own items |
+| `mods/ram-pane/` | every terminal's header: its state light, program, folder and branch, and split, zoom and close |
 | `mods/ram-toast/` | the notification cards: Herdr's own, with a switch in RAM's settings for agents' cards |
 | `mods/ram-notice/` | a notification's whole text, when its card cuts it short: a dialog with Copy and Close |
 | `mods/prefix/` | the `ctrl-b` key bar, in every layout (with `^b w` navigate mode, `^b r` to find a key, `^b g` lazygit and `^b /` search) |
@@ -141,8 +141,17 @@ to Herdr's `main` layout and default keys.
 | the BP view (`^b i`) | the most room, at the bright BP | a Stack \| Files switch: STACK (every space), HEAP (this space's agents and commands), `.rodata` (other machines), GIT and LANG, or Files (`^b F`) | nothing: the terminal goes down to the hint bar |
 
 The strip on top shows CATALYST with the number of the space you're in, its
-tabs, the CPU and memory gauge, comet's icon (with comet installed), the
-clipboard button and the views' buttons (`SP▸` and `BP▸`). `^b b` shows or
+tabs, the CPU and memory meter, comet's icon (with comet installed), the
+clipboard button and the views' buttons (`SP▸` and `BP▸`). The meter, comet's
+icon and the clipboard button are plain icons with no box; only `SP▸`, `BP▸`
+and the tabs have one. While follow is on, `SP▸` has a small blue light in its
+top right corner. The sticks line up with the terminal above them: the first
+at its left edge, the `+` for a new space at its right.
+
+Every terminal has a thin header: a light for its agent's state (red needs
+you, green working, cyan finished), its program, its folder and branch, and
+split right, split down, zoom and close at the right, dim until the pointer is
+on the header. The focused terminal's header has an amber line under it. `^b b` shows or
 hides the side column in the view you're in, and `^b P` the sticks in the SP
 view. Each view remembers its side column, so you can hide it in the BP view
 and still have the main stick in the SP view. In the SP view, clicks only
@@ -156,8 +165,8 @@ each half holds, and each half scrolls on its own, so no list is cut short;
 their labels count them all.
 
 **Settings:** the side column's Settings button (bottom left) opens Herdr's
-settings (`^b s`), and a ⇧-click RAM's (`^b o`); it reads `^b s|o`. RAM's set
-the side column for either view, the sticks, follow (below), where new tabs go
+settings (`^b s`), and a ⇧-click RAM's (`^b o`). RAM's set
+the side column for either view, the sticks, the CPU and memory meter, follow (below), where new tabs go
 (at the end of their space, to start with, or right after the tab you're on,
 as Herdr puts them), whether agents' notification cards show (an agent needs
 you or finished; other notices, such as errors, always do), and which spaces
@@ -167,10 +176,11 @@ Esc closes it.
 
 **Keys:** the side column's Keys button lists every key in words (`^b ?`), and
 a ⇧-click opens the `ctrl-b` bar with its line that finds a key (`^b r`,
-below); it reads `^b ?|r`.
+below).
 
 **The hint bar** along the bottom says what the part under the pointer is,
-what a click does and its key; RAM has no tooltips. With the pointer on
+what a click does and its key, the key first; RAM has no tooltips, and no key
+is written beside a button or an icon (the hint bar has them all). With the pointer on
 nothing, it lists the main keys of the view you're in, and while Files or Rift
 has the keyboard, its own keys. Keys are written your platform's way: `⌘C` and
 `⌥F` on a Mac; on Linux `^⇧C` for a terminal's copy, `Alt-F`, and `Super-` for
@@ -179,7 +189,7 @@ of their own.
 
 Click CATALYST at the top left (or press `^b R`) for the credits: what the
 word means, who made RAM, its license and its address. The side column ends
-with Settings, Keys, Commands and Find, each with its key; Find opens Herdr's
+with Settings, Keys, Commands and Find, as icons; Find opens Herdr's
 find bar in the terminal you're in (`ctrl-shift-f`).
 
 ## SP, BP and RET
@@ -231,15 +241,16 @@ helpers (mise, starship, direnv, zoxide's `cd` hook and the like).
 
 ## CPU and memory
 
-The gauge left of the clipboard button shows this computer's CPU (every core
-together) and memory as two thin bars with their numbers, amber over 60% and
-red over 85%. On a Mac the memory bar follows macOS's memory pressure instead
+The meter left of the clipboard button shows this computer's CPU (every core
+together) over its memory as two slim bars with round ends, no words or
+numbers, filled in muted green, amber over 60% and red over 85%. On a Mac the memory bar follows macOS's memory pressure instead
 (plain, amber on a warning, red when it's critical), since a Mac uses most of
 its memory at rest. With the pointer on it, the hint bar says more and names
 the three busiest programs ("This Mac: CPU 34% of 10 cores · memory 23.4 of 32
 GB, pressure normal · busiest: …"). It reads every 2 s while Herdr's window is
-in front, and nothing while it's behind. In a narrow window it drops its bars,
-then its labels, before the tabs give way.
+in front, and nothing while it's behind. In a narrow window it goes before the
+tabs give way. Settings › View › CPU and memory meter hides it; then nothing
+is read for it.
 
 A click, or `^b u`, opens the 10 busiest programs with their CPU (a share of
 one core over the last second, so 100% is a whole core) and memory. A program
@@ -741,8 +752,8 @@ files and git each time.
 ```sh
 H=~/.config/herdr-app
 herdr-app do layout.switch '{"name":"main"}'
-rm -rf "$H"/mods/ram "$H"/mods/ram-menu "$H"/mods/ram-toast "$H"/mods/ram-notice
-rm -rf "$H"/data/ram "$H"/data/ram-menu "$H"/data/ram-toast "$H"/data/ram-notice
+rm -rf "$H"/mods/ram "$H"/mods/ram-menu "$H"/mods/ram-toast "$H"/mods/ram-notice "$H"/mods/ram-pane
+rm -rf "$H"/data/ram "$H"/data/ram-menu "$H"/data/ram-toast "$H"/data/ram-notice "$H"/data/ram-pane
 rm -f "$H"/layouts/ram.json "$H"/layouts/ram.svg "$H"/layouts/.state/ram.json "$H"/themes/ram.json
 rm -f ~/.local/bin/ram-search
 rm -f ~/.local/bin/rift; cargo uninstall rift   # the rift program, if nothing else uses it

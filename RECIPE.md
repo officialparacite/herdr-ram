@@ -1,6 +1,7 @@
-# RAM (private)
+# RAM
 
-The owner's exact setup; the `main` branch is the package to share.
+The owner's exact setup. There is one branch: `main` and `private` hold the
+same files.
 
 Work on many projects at once and see them all on one screen. Each space is
 one project (a repo with its agents and terminals), drawn as a stick of RAM.
@@ -29,22 +30,31 @@ and a Neovim theme. Runs on macOS and Linux.
   (`0x05`; a narrow window drops it first), its tabs as fixed 118x23 chips
   (`*1` the shown tab, `&2` the rest, `!n` when an agent there needs you; long
   names truncate), one square `+`, and at the right edge the CPU and memory
-  gauge and, while comet is installed, comet's icon (both below), then a 26x26
-  clipboard button (`icons/clipboard.svg`: plain; amber while its editor is
-  open; red on `#3a1118` while the clipboard holds something you haven't seen,
-  until the pointer reaches it, a click or a press to drag it) and two fixed
-  40x26 view buttons with the views' pointers, `SP▸` (amber) and `BP▸`
-  (white), the view you're in lit (`SP▸` red and pulsing while SP is on an
-  agent that needs you). The left 100 points stay clear of the macOS window
-  buttons.
-- **The gauge** (`usage.js`, left of comet's icon and the clipboard button): a
-  box 26x1.25 high of two rows, `CPU` over `MEM`, each a 30x1.25 bar (its fill
-  as wide as its share) and its number (`34%`; `…` before the first reading,
-  `?` for one that couldn't be read), amber over 60% and red over 85%; on a
+  meter and, while comet is installed, comet's icon (both below), then a 26x26
+  clipboard button (`icons/clipboard.svg`: plain, with no box; amber while its
+  editor is open; green (`#7dff9b`, its wash `#7dff9b1f`) while the clipboard
+  holds something you haven't seen, until the pointer reaches it, a click or a
+  press to drag it) and two fixed 40x26 view buttons with the views' pointers,
+  `SP▸` (amber) and `BP▸` (white), the view you're in lit (`SP▸` red and
+  pulsing while SP is on an agent that needs you; while follow is on, a blue
+  `#5b9dff` light, a 4x1.25 dot in an 8x1.25 halo of it at 20%, in its top
+  right corner, and its hint ends `· Follow is on`). Only `SP▸`, `BP▸` and the
+  tabs have boxes: the meter, comet's icon and the clipboard button are plain
+  icons (a transparent 1 px border, so nothing moves when one lights). No key
+  is written beside any button or icon anywhere in RAM; the hint bar says each
+  one's key. The left 100 points stay clear of the macOS window buttons.
+- **The meter** (`usage.js`, left of comet's icon and the clipboard button): a
+  40x1.25 slot, 26x1.25 high, with no box, words or numbers: CPU's bar over
+  memory's, each 28x3.5 (x1.25) with round ends, 3.5x1.25 apart, its empty part
+  the theme's input border at 70% (`#3f6b52b3`), its fill as wide as its share
+  in muted green, amber over 60% and red over 85%; empty before the first
+  reading and for one that couldn't be read (the hint says which); on a
   Mac the memory bar's color is macOS's memory pressure instead
   (`kern.memorystatus_vm_pressure_level`: plain, amber on a warning, red when
-  critical). As the strip narrows it drops the bars, then the labels, then
-  itself (comet's icon goes next), while the tabs keep their least. Its hint:
+  critical). It has one form: as the strip narrows it goes (comet's icon goes
+  next), while the tabs keep their least. Settings › View › BOTH VIEWS has a
+  `CPU and memory meter` row (on at first): off hides it and nothing is read
+  for it. Its hint:
   the computer (`This Mac`, or `This computer` on Linux), CPU of how many
   cores, memory used of the total (and the pressure on a Mac), the three
   busiest programs and `Click: the busiest programs`. A click or `^b u` opens
@@ -101,8 +111,10 @@ and a Neovim theme. Runs on macOS and Linux.
   each space's work tab, white in the space you work in and dim in the others;
   `RET▸` (dim amber) on follow's return address while it's away; two on one
   tab by their initials (`SB▸`, `BR▸`). Sticks share one width, 200x1.25,
-  narrowing to 128x1.25 before the row scrolls. Right of the last stick, a
-  dashed 30x1.25 `+` (a new space); the space you're in has an amber outline,
+  narrowing to 128x1.25 before the row scrolls. The row lines up with the
+  terminal above it: the first stick at the terminal's left edge and a dashed
+  30x1.25 `+` (a new space) at its right edge, nothing in from either side;
+  the space you're in has an amber outline,
   another machine's a dashed one. The side column is the **main stick**
   `0x00 @`, under a `Stack | Rift` switch (28x1.25), as with Files: its STACK,
   every space with its changed files as a tree (letter, folder/name,
@@ -113,12 +125,24 @@ and a Neovim theme. Runs on macOS and Linux.
   first, then the names narrow), are two halves with the divider halfway, as
   in a stick; its last line `@` with every repo's marks added up. Under it
   `.rodata` (other machines, `Add a machine`, `+`) and
-  Settings / Keys / Commands / Find with their keys (`^b s|o`, `^b ?|r`,
-  `^b :`, `^⇧F`), or only their icons in a column too narrow for every key.
+  Settings / Keys / Commands / Find as icons only, at every width (their keys,
+  `^b s|o`, `^b ?|r`, `^b :` and `^⇧F`, are on their hints).
+- **Every terminal's header** (`mods/ram-pane`, the terminals block's pane
+  header, 28 px, always shown): on the theme's `chrome`, a 6x1.25 light (red
+  needs you, green working, cyan finished, amber on the focused terminal, else
+  dim), the program or agent's name in semibold, then its folder (`~` for home)
+  `·` its branch in dim, and at the right split right, split down, zoom (unzoom
+  while zoomed) and close in 18x1.25 buttons with Herdr's own icons
+  (`mods/pane/*.svg`), at 55% until the pointer is on the header and lit under
+  it; a 1 px line under it, amber on the focused terminal. A click on the bar
+  focuses its pane; the buttons run `pane.split`, `pane.zoom` and `pane.close`
+  on it. Their words and keys go to the hint bar (shared `ram.hint`, the
+  key first), never a tooltip.
 - **The BP view:** the terminal fills the rest. The side column's top is a
   `Stack | Files` switch; under it STACK (every space from `0x01` down, a
   white `◂BP` on the one you work in, `@machine`, FAULT, `+n`, and on its
-  label row `^b w`, a bordered `/ search` button and `+` for a new space) and
+  label row a bordered `/ search` button and `+` for a new space; `^b w`,
+  navigate, is on the hint bar) and
   HEAP (this space's agents and commands, the oldest at the bottom), two
   halves of one height with the dashed divider halfway, each scrolling on its
   own; then `.rodata`, GIT (`repo · branch`, marks, changed files, `+n more`
@@ -1136,7 +1160,7 @@ and a Neovim theme. Runs on macOS and Linux.
 **Install (for an agent):**
 
 This branch is the owner's exact setup for the owner's own machines (the
-`main` branch is the shared package). Here the owner's choice replaces Herdr's
+`main` branch holds the same files). Here the owner's choice replaces Herdr's
 usual rules for someone else's layout: the keymap is replaced, not merged, and
 no keybind of the old one is kept; older copies of these mods are replaced,
 not renamed. Everything replaced goes first to
@@ -1171,7 +1195,7 @@ not renamed. Everything replaced goes first to
    the editor).
 3. Copy `layouts/ram.json`, `layouts/ram.svg` and `themes/ram.json` to the
    same paths in `~/.config/herdr-app`. Then each of `mods/ram`,
-   `mods/ram-menu`, `mods/ram-toast`, `mods/ram-notice`, `mods/prefix`,
+   `mods/ram-menu`, `mods/ram-toast`, `mods/ram-notice`, `mods/ram-pane`, `mods/prefix`,
    `mods/text-bigger` and `mods/text-smaller`: copy it next to `mods/`
    (without `gpui-kit.d.ts`, `herdr.d.ts` and `jsconfig.json`), move the old
    one into the backup, then move the new one in whole (Herdr docks a mod
@@ -1493,7 +1517,7 @@ not renamed. Everything replaced goes first to
 - On Linux, the key list, the hint bar and the menus write no ⌘ or ⌥ (`^⇧C`,
   `Alt-F`, `Super-` for Herdr's `cmd-` keys), and the key list has no Super-⌫.
 - Right-clicking a terminal offers Copy and Paste.
-- Text copied in another app turns the strip's clipboard button red, and the
+- Text copied in another app turns the strip's clipboard button green, and the
   pointer on it makes it plain again; a click opens it in the editor in the
   space on screen (the button amber meanwhile), and quitting the editor puts
   what was saved on the clipboard (on Wayland by `wl-copy`, with Herdr's
