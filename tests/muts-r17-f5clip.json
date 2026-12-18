@@ -1,0 +1,152 @@
+[
+ [
+  "4: on Linux Herdr's write, never wl-copy (the old way)",
+  "mods/ram/main.js",
+  "const how = window()?.platform === \"macos\" ? \"mac\" : await clipWayland(path, trim);",
+  "const how = \"mac\";"
+ ],
+ [
+  "4: wl-copy's ok not believed (Herdr's write instead)",
+  "mods/ram/main.js",
+  "      if (how === \"ok\") {\n",
+  "      if (how === \"ok!\") {\n"
+ ],
+ [
+  "4: wl-copy's other taken for there",
+  "mods/ram/main.js",
+  "if (how === \"other\") { this.clipPending = null; return; }",
+  "if (how === \"other\") { this.clipSaved(text, cx); return; }"
+ ],
+ [
+  "4: wl-copy's failed taken for other (Herdr's write never tried)",
+  "mods/ram/main.js",
+  "if (how === \"other\") { this.clipPending = null; return; }",
+  "if (how === \"other\" || how === \"failed\") { this.clipPending = null; return; }"
+ ],
+ [
+  "4: X11 taken for Wayland (nothing written from the back)",
+  "mods/ram/main.js",
+  "wayland: how !== \"mac\" && how !== \"x11\"",
+  "wayland: how !== \"mac\""
+ ],
+ [
+  "4: the review's case: Herdr's write tried in the back on Wayland, its read believed",
+  "mods/ram/main.js",
+  "    if (p.wayland && !active) {\n      if (p.seen === undefined) p.seen = read() || null;\n      p.away = true;\n      return Infinity;\n    }\n",
+  ""
+ ],
+ [
+  "4: in the back, what it held as the window went not kept (a copy made while away overwritten)",
+  "mods/ram/main.js",
+  "      if (p.seen === undefined) p.seen = read() || null;\n      p.away = true;",
+  "      p.away = true;"
+ ],
+ [
+  "4: the empty read in the back taken for what it held (the edit dropped)",
+  "mods/ram/main.js",
+  "      if (p.seen === undefined) p.seen = read() || null;\n      p.away = true;",
+  "      if (p.seen === undefined) p.seen = read();\n      p.away = true;"
+ ],
+ [
+  "4: an empty read taken for a copy (dropped on it)",
+  "mods/ram/main.js",
+  "if (was && p.seen !== null && was !== p.seen)",
+  "if (p.seen !== null && was !== p.seen)"
+ ],
+ [
+  "4: an unknown before never learnt (a later copy overwritten)",
+  "mods/ram/main.js",
+  "      if (p.seen === null) p.seen = was || null;\n",
+  ""
+ ],
+ [
+  "4: given up after 8 writes until the window comes back (the old way)",
+  "mods/ram/main.js",
+  "        const gap = p.tries < CLIP_TRIES ? CLIP_CHECK : CLIP_MS;\n        if (now - p.at < gap) return p.at + gap;",
+  "        if (p.tries >= CLIP_TRIES) return Infinity;\n        if (now - p.at < CLIP_CHECK) return p.at + CLIP_CHECK;"
+ ],
+ [
+  "4: the pointer on the button in the back takes Herdr's stale read over wl-copy's",
+  "mods/ram/main.js",
+  "    if (this.clipSure && window()?.active !== true) text = this.clipText;\n",
+  ""
+ ],
+ [
+  "sh: wl-copy's stderr kept (its background half holds Herdr's exec)",
+  "mods/ram/main.js",
+  "< \\\"$1\\\" > /dev/null 2>&1 || { echo failed; exit 0; }",
+  "< \\\"$1\\\" > /dev/null || { echo failed; exit 0; }"
+ ],
+ [
+  "sh: no type given (wl-copy guesses one by xdg-mime)",
+  "mods/ram/main.js",
+  "$t wl-copy $n -t 'text/plain;charset=utf-8' <",
+  "$t wl-copy $n <"
+ ],
+ [
+  "sh: the last newline not left out (-n)",
+  "mods/ram/main.js",
+  "'n=; [ \"$2\" = 1 ] && n=-n',",
+  "'n=',"
+ ],
+ [
+  "sh: a link followed",
+  "mods/ram/main.js",
+  "'[ -f \"$1\" ] && [ ! -L \"$1\" ] || { echo gone; exit 0; }',",
+  "'[ -f \"$1\" ] || { echo gone; exit 0; }',"
+ ],
+ [
+  "sh: ok without reading it back",
+  "mods/ram/main.js",
+  "'  [ \"$got\" = \"$want\" ] && { echo ok; exit 0; }',",
+  "'  { echo ok; exit 0; }',"
+ ],
+ [
+  "sh: wl-paste's newline taken for the text's",
+  "mods/ram/main.js",
+  "'  else got=$($t wl-paste -n -t text",
+  "'  else got=$($t wl-paste -t text"
+ ],
+ [
+  "sh: no WAYLAND_DISPLAY not told apart (X11 taken for Wayland)",
+  "mods/ram/main.js",
+  "  '[ -n \"${WAYLAND_DISPLAY:-}\" ] || { echo x11; exit 0; }',\n",
+  ""
+ ],
+ [
+  "sh: wl-paste not needed (written without a way to read it back)",
+  "mods/ram/main.js",
+  "'command -v wl-copy >/dev/null 2>&1 && command -v wl-paste >/dev/null 2>&1 || { echo nowl; exit 0; }',",
+  "'command -v wl-copy >/dev/null 2>&1 || { echo nowl; exit 0; }',"
+ ],
+ [
+  "sh: no timeout around wl-copy and wl-paste",
+  "mods/ram/main.js",
+  "'t=; command -v timeout >/dev/null 2>&1 && t=\"timeout 5\"',",
+  "'t=',"
+ ],
+ [
+  "sh: read back once only",
+  "mods/ram/main.js",
+  "'while [ \"$i\" -lt 4 ]; do',",
+  "'while [ \"$i\" -lt 1 ]; do',"
+ ],
+ [
+  "big: the lines counted on every draw (the old way)",
+  "mods/ram/main.js",
+  "const n = has ? this.clipLines : 0;",
+  "const n = has ? this.clipText.split(\"\\n\").length : 0;"
+ ],
+ [
+  "big: the lines counted for the first text only",
+  "mods/ram/main.js",
+  "this.clipLines = has ? text.split(\"\\n\").length - (text.endsWith(\"\\n\") ? 1 : 0) : 0;",
+  "this.clipLines ??= has ? text.split(\"\\n\").length - (text.endsWith(\"\\n\") ? 1 : 0) : 0;"
+ ],
+ [
+  "big: what its editor put back not counted",
+  "mods/ram/main.js",
+  "    this.clipIs(text);\n    this.clipSeen = this.clipText;",
+  "    this.clipHas = text.length > 0; this.clipText = text;\n    this.clipSeen = this.clipText;"
+ ]
+]

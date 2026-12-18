@@ -1,0 +1,68 @@
+[
+  [
+    "merge2 bar: staged with a diff open, no n N first (3b1's list without 3b2a's found)",
+    "mods/ram/riftkeys.js",
+    "    ? [...found, [\"j k\", \"move\"], [\"ctrl-j ctrl-k\", \"next, previous file\"], [\"space\", \"mark\"], [\"m\", \"take the review back\"]",
+    "    ? [[\"j k\", \"move\"], [\"ctrl-j ctrl-k\", \"next, previous file\"], [\"space\", \"mark\"], [\"m\", \"take the review back\"]"
+  ],
+  [
+    "merge2 bar: staged's list, no n N first",
+    "mods/ram/riftkeys.js",
+    "    : [...found, [\"j k\", \"move\"], [\"l\", \"its diff\"], [\"m\", \"take the review back\"]",
+    "    : [[\"j k\", \"move\"], [\"l\", \"its diff\"], [\"m\", \"take the review back\"]"
+  ],
+  [
+    "merge2 bar: a diff open, no n N first",
+    "mods/ram/riftkeys.js",
+    "  if (state.open) return [...found, [\"j k\", \"move\"], [\"ctrl-j ctrl-k\", \"next, previous file\"],",
+    "  if (state.open) return [[\"j k\", \"move\"], [\"ctrl-j ctrl-k\", \"next, previous file\"],"
+  ],
+  [
+    "merge2 bar: the list, no n N first",
+    "mods/ram/riftkeys.js",
+    "  return [...found, [\"j k\", \"move\"], [\"l\", \"its diff\"], [\"m\", \"review\"], [\"d\", \"throw away\"], [\"b\", \"compare\"],",
+    "  return [[\"j k\", \"move\"], [\"l\", \"its diff\"], [\"m\", \"review\"], [\"d\", \"throw away\"], [\"b\", \"compare\"],"
+  ],
+  [
+    "merge2 bar: show, no n N first",
+    "mods/ram/riftkeys.js",
+    "  if (state.show) return [...found, [\"j k\", \"move\"], [\"l\", \"its diff\"], [\"H L\", \"older, newer\"], [\"b\", \"compare\"],",
+    "  if (state.show) return [[\"j k\", \"move\"], [\"l\", \"its diff\"], [\"H L\", \"older, newer\"], [\"b\", \"compare\"],"
+  ],
+  [
+    "merge2 bar: the list says S search (3b1's side) for / find",
+    "mods/ram/riftkeys.js",
+    "    [\"f\", \"filter\"], [\"/\", \"find\"], [\"p\", \"paste a change\"], [\"u U\", \"undo, redo\"],",
+    "    [\"f\", \"filter\"], [\"S\", \"search\"], [\"p\", \"paste a change\"], [\"u U\", \"undo, redo\"],"
+  ],
+  [
+    "merge2 shareBar: the hint bar not told a find is kept",
+    "mods/ram/rift.js",
+    "        find: Boolean(this.find), typing: this.typing?.kind ?? null }) } : null;",
+    "        typing: this.typing?.kind ?? null }) } : null;"
+  ],
+  [
+    "merge2 shareBar: the hint bar not told the view is staged (3b2a's side)",
+    "mods/ram/rift.js",
+    "show: this.source().kind === \"show\", staged: this.source().kind === \"staged\",\n        find: Boolean(this.find),",
+    "show: this.source().kind === \"show\",\n        find: Boolean(this.find),"
+  ],
+  [
+    "merge2 laidOut: no reviewed line's ✓ room where the find's rule was merged",
+    "mods/ram/rift.js",
+    "      ? this.find?.text ?? null : null, ok = changed(line) && line.reviewed === true;",
+    "      ? this.find?.text ?? null : null, ok = false;"
+  ],
+  [
+    "merge2 search: a run stops the run before though its folder is gone",
+    "mods/ram/search.js",
+    "'if [ -n \"$old\" ] && [ -d \"$olddir\" ] && [ ! -e \"$olddir/end\" ]; then kill -s TERM -- \"-$old\" 2>/dev/null; fi',",
+    "'if [ -n \"$old\" ] && [ ! -e \"$olddir/end\" ]; then kill -s TERM -- \"-$old\" 2>/dev/null; fi',"
+  ],
+  [
+    "merge2 search: the window stops its run though its folder is gone",
+    "mods/ram/search.js",
+    "'if [ -n \"$1\" ] && [ -d \"$2\" ] && [ ! -e \"$2/end\" ]; then kill -s TERM -- \"-$1\" 2>/dev/null; fi',",
+    "'if [ -n \"$1\" ] && [ ! -e \"$2/end\" ]; then kill -s TERM -- \"-$1\" 2>/dev/null; fi',"
+  ]
+]

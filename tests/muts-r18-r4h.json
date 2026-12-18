@@ -1,0 +1,326 @@
+[
+ [
+  "r4h-0 a comment only (must survive)",
+  "mods/ram/comet.js",
+  "// HEAP's commands as comet saw them start (R4h; procs.js atPrompt(), main.js\n",
+  "// HEAP's commands as comet saw them start (R4h; procs.js atPrompt(), main.js (a comment)\n"
+ ],
+ [
+  "r4h-1 comet: --run sent though no answer carried one",
+  "mods/ram/comet.js",
+  "const run = after.length && Number.isInteger(cursor.run) && cursor.run >= 0 ? [\"--run\", String(cursor.run)] : [];",
+  "const run = after.length ? [\"--run\", String(cursor.run ?? 0)] : [];"
+ ],
+ [
+  "r4h-2 comet: the first call with --after 0",
+  "mods/ram/comet.js",
+  "const after = cursor && Number.isInteger(cursor.seq) && cursor.seq >= 0 ? [\"--after\", String(cursor.seq)] : [];",
+  "const after = [\"--after\", String(cursor?.seq ?? 0)];"
+ ],
+ [
+  "r4h-3 comet: a 2 s wait",
+  "mods/ram/comet.js",
+  "export const EXECS_WAIT = 20,",
+  "export const EXECS_WAIT = 2,"
+ ],
+ [
+  "r4h-4 comet: Herdr's 10 s exec limit kept",
+  "mods/ram/comet.js",
+  "EXECS_MS = (EXECS_WAIT + 10) * 1000,",
+  "EXECS_MS = COMET_MS,"
+ ],
+ [
+  "r4h-5 comet: an answer's run never kept",
+  "mods/ram/comet.js",
+  "run: Number.isInteger(out.run) && out.run >= 0 ? out.run : null, skipped",
+  "run: null, skipped"
+ ],
+ [
+  "r4h-6 comet: an exec with no terminal kept",
+  "mods/ram/comet.js",
+  "if (!e || typeof e.terminal !== \"string\" || !e.terminal || !Number.isInteger(e.pid)",
+  "if (!e || !Number.isInteger(e.pid)"
+ ],
+ [
+  "r4h-7 comet: cometCore's own 10 s for execs",
+  "mods/ram/comet.js",
+  "{ timeout: opts.timeout ?? COMET_MS }",
+  "{ timeout: COMET_MS }"
+ ],
+ [
+  "r4h-8 comet: execs answers not read",
+  "mods/ram/comet.js",
+  "if (out?.comet === 1 && out.kind === \"execs\" && typeof out.watching",
+  "if (out?.comet === 1 && out.kind === \"execs_\" && typeof out.watching"
+ ],
+ [
+  "r4h-9 procs: at its prompt whatever Herdr names",
+  "mods/ram/procs.js",
+  "!agentish(t) && t.program?.shell === true\n",
+  "!agentish(t)\n"
+ ],
+ [
+  "r4h-10 procs: an agent's terminal at its prompt",
+  "mods/ram/procs.js",
+  "t.state !== \"finished\" && !agentish(t) && t.program?.shell",
+  "t.state !== \"finished\" && t.program?.shell"
+ ],
+ [
+  "r4h-11 procs: an editor counts",
+  "mods/ram/procs.js",
+  "if (WAITING.has(first) || WAITING.has(name) || WAITING.has(bare(first))) return false;",
+  ""
+ ],
+ [
+  "r4h-12 procs: a shell alone counts",
+  "mods/ram/procs.js",
+  "if ((SHELLS.has(bare(first)) || SHELLS.has(bare(name))) && !cut && words.slice(1).every(a => String(a).startsWith(\"-\"))) return false;",
+  ""
+ ],
+ [
+  "r4h-13 procs: a REPL counts",
+  "mods/ram/procs.js",
+  "return !((REPL.has(bare(first)) || REPL.has(bare(name))) && alone);",
+  "return true;"
+ ],
+ [
+  "r4h-14 procs: comet's entry not marked",
+  "mods/ram/procs.js",
+  "line: lines?.[t.address] ?? null, comet: true };",
+  "line: lines?.[t.address] ?? null };"
+ ],
+ [
+  "r4h-15 procs: comet's alone kept as Done",
+  "mods/ram/procs.js",
+  "if (!was || shown.has(tab) || was.comet) continue;",
+  "if (!was || shown.has(tab)) continue;"
+ ],
+ [
+  "r4h-16 procs: Herdr's entry from now",
+  "mods/ram/procs.js",
+  "since: early?.pid === run.pid ? early.since : now",
+  "since: now"
+ ],
+ [
+  "r4h-17 procs: comet's name kept once Herdr names it",
+  "mods/ram/procs.js",
+  "was.pid === run.pid && !early ? was",
+  "was.pid === run.pid ? was"
+ ],
+ [
+  "r4h-18 procs: a process's new program from its own start",
+  "mods/ram/procs.js",
+  "since: early?.pid === e.pid ? early.since : e.at",
+  "since: e.at"
+ ],
+ [
+  "r4h-19 procs: held shown whatever Herdr says",
+  "mods/ram/procs.js",
+  "if (e && atPrompt(t)) {",
+  "if (e) {"
+ ],
+ [
+  "r4h-20 main: Linux asks",
+  "mods/ram/main.js",
+  "this.cometEngine === false || !isMac() || window()?.active !== true) return false;",
+  "this.cometEngine === false || window()?.active !== true) return false;"
+ ],
+ [
+  "r4h-21 main: asked while behind",
+  "mods/ram/main.js",
+  "this.cometEngine === false || !isMac() || window()?.active !== true) return false;",
+  "this.cometEngine === false || !isMac()) return false;"
+ ],
+ [
+  "r4h-22 main: asked with comet-core missing",
+  "mods/ram/main.js",
+  "if (this.cometClosed || this.cometEngine === false || !isMac()",
+  "if (this.cometClosed || !isMac()"
+ ],
+ [
+  "r4h-23 main: a mark doesn't count",
+  "mods/ram/main.js",
+  "return Boolean(markOf(shared(COMET_MARK))) || (this.cometAlways?.size ?? 0) > 0 || this.cometOpenPanes() > 0;",
+  "return (this.cometAlways?.size ?? 0) > 0 || this.cometOpenPanes() > 0;"
+ ],
+ [
+  "r4h-24 main: two calls at once",
+  "mods/ram/main.js",
+  "    if (this.execsBusy) return held;\n",
+  ""
+ ],
+ [
+  "r4h-25 main: the next call at once",
+  "mods/ram/main.js",
+  "const due = this.execsOn ? this.execsDone + EXECS_GAP :",
+  "const due = this.execsOn ? 0 :"
+ ],
+ [
+  "r4h-26 main: not watching: every 250 ms",
+  "mods/ram/main.js",
+  ": this.execsDone + EXECS_AGAIN_MS;\n",
+  ": this.execsDone + EXECS_GAP;\n"
+ ],
+ [
+  "r4h-27 main: a change of comet.mark or always.at waits",
+  "mods/ram/main.js",
+  "this.execsStampNow() !== this.execsStamp ? 0 : this.execsDone",
+  "this.execsDone"
+ ],
+ [
+  "r4h-28 main: always.at not in the stamp",
+  "mods/ram/main.js",
+  "\\u0000${alwaysStamp()}`; }",
+  "`; }"
+ ],
+ [
+  "r4h-29 main: the mark not in the stamp",
+  "mods/ram/main.js",
+  "execsStampNow() { return `${JSON.stringify(shared(COMET_MARK) ?? null)}",
+  "execsStampNow() { return `${null}"
+ ],
+ [
+  "r4h-30 main: no_engine keeps the cursor",
+  "mods/ram/main.js",
+  "if (got?.code === \"no_engine\" || (got?.code === \"bad_args\" && sent)) this.execsCursor = null;",
+  "if (got?.code === \"bad_args\" && sent) this.execsCursor = null;"
+ ],
+ [
+  "r4h-31 main: a refused --run keeps the cursor",
+  "mods/ram/main.js",
+  "if (got?.code === \"no_engine\" || (got?.code === \"bad_args\" && sent)) this.execsCursor = null;",
+  "if (got?.code === \"no_engine\") this.execsCursor = null;"
+ ],
+ [
+  "r4h-32 main: another run taken as the same",
+  "mods/ram/main.js",
+  "const moved = Boolean(sent) && x.run !== (sent.run ?? null);",
+  "const moved = false;"
+ ],
+ [
+  "r4h-33 main: the run never kept",
+  "mods/ram/main.js",
+  "this.execsCursor = moved ? null : { seq: x.seq, run: x.run };",
+  "this.execsCursor = moved ? null : { seq: x.seq, run: null };"
+ ],
+ [
+  "r4h-34 main: watching false taken as watching",
+  "mods/ram/main.js",
+  "    this.execsOn = x.watching;\n",
+  "    this.execsOn = true;\n"
+ ],
+ [
+  "r4h-35 main: a child's exec no sign of life",
+  "mods/ram/main.js",
+  "h.alive = Math.max(h.alive, e.at); continue;",
+  "continue;"
+ ],
+ [
+  "r4h-36 main: any process's child",
+  "mods/ram/main.js",
+  "|| !atPrompt(t) || (!same && e.ppid !== t.foreground.pid)) continue;",
+  "|| !atPrompt(t)) continue;"
+ ],
+ [
+  "r4h-37 main: one listed ended shown",
+  "mods/ram/main.js",
+  "if (e.ended !== null || !execCounts(e)) {",
+  "if (!execCounts(e)) {"
+ ],
+ [
+  "r4h-38 main: what isn't a command shown",
+  "mods/ram/main.js",
+  "if (e.ended !== null || !execCounts(e)) {",
+  "if (e.ended !== null) {"
+ ],
+ [
+  "r4h-39 main: a pipe's last program",
+  "mods/ram/main.js",
+  " || (h && !same && Math.abs(e.at - h.at) <= EXECS_PIPE_MS)) continue;",
+  ") continue;"
+ ],
+ [
+  "r4h-40 main: trackProcs without what's held",
+  "mods/ram/main.js",
+  "this.tail.lines, now, this.execsHeld ?? null);",
+  "this.tail.lines, now, null);"
+ ],
+ [
+  "r4h-41 main: held past Herdr naming it",
+  "mods/ram/main.js",
+  "if (!atPrompt(byAddress.get(address)) || now >= Math.max(h.at, h.alive) + EXECS_HOLD_MS) held.delete(address);",
+  "if (now >= Math.max(h.at, h.alive) + EXECS_HOLD_MS) held.delete(address);"
+ ],
+ [
+  "r4h-42 main: the hold from its start only",
+  "mods/ram/main.js",
+  "|| now >= Math.max(h.at, h.alive) + EXECS_HOLD_MS) held.delete(address);",
+  "|| now >= h.at + EXECS_HOLD_MS) held.delete(address);"
+ ],
+ [
+  "r4h-43 main: the job never drops what's done waiting",
+  "mods/ram/main.js",
+  "    if (this.heldDue() <= now) this.trackProcs();\n",
+  ""
+ ],
+ [
+  "r4h-44 main: no time for what's held",
+  "mods/ram/main.js",
+  "due = Math.min(due, Math.max(h.at, h.alive) + EXECS_HOLD_MS);",
+  "due = Math.min(due, Infinity);"
+ ],
+ [
+  "r4h-45 main: the stamp never kept",
+  "mods/ram/main.js",
+  "    this.execsStamp = this.execsStampNow();\n    cx.spawn",
+  "    cx.spawn"
+ ],
+ [
+  "r4h-46 main: the strip's tick without it",
+  "mods/ram/main.js",
+  ", [\"comet\", () => this.cometJob(cx)], [\"execs\", () => this.execsJob(cx)]);",
+  ", [\"comet\", () => this.cometJob(cx)]);"
+ ],
+ [
+  "r4h-47 main: Herdr's wait not given",
+  "mods/ram/main.js",
+  "got = await cometCore(args, { timeout: EXECS_MS });",
+  "got = await cometCore(args);"
+ ],
+ [
+  "r4h-48 procs: a shell's hooks count",
+  "mods/ram/procs.js",
+  "  if (hook === null || hook?.includes(String(e?.argv?.[1] ?? \"\"))) return false;\n",
+  ""
+ ],
+ [
+  "r4h-49 procs: a hook program's every word a hook",
+  "mods/ram/procs.js",
+  "if (hook === null || hook?.includes(String(e?.argv?.[1] ?? \"\"))) return false;",
+  "if (hook !== undefined) return false;"
+ ],
+ [
+  "r4h-50 procs: a hook by its program alone",
+  "mods/ram/procs.js",
+  "if (hook === null || hook?.includes(String(e?.argv?.[1] ?? \"\"))) return false;",
+  "if (hook === null) return false;"
+ ],
+ [
+  "r4h-51 main: a new terminal's setup shown",
+  "mods/ram/main.js",
+  "      if (!same && e.at < (Number(t.created_ms) || 0) + EXECS_START_MS) continue;\n",
+  ""
+ ],
+ [
+  "r4h-52 comet: a 0.2 s setup window",
+  "mods/ram/comet.js",
+  "EXECS_START_MS = 2000;",
+  "EXECS_START_MS = 200;"
+ ],
+ [
+  "r4h-53 main: the setup window never ends",
+  "mods/ram/main.js",
+  "if (!same && e.at < (Number(t.created_ms) || 0) + EXECS_START_MS) continue;",
+  "if (!same && e.at >= (Number(t.created_ms) || 0)) continue;"
+ ]
+]

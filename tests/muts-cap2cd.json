@@ -1,0 +1,32 @@
+[
+ [
+  "CAP2CDR-0 comment only (must survive)",
+  "mods/ram/main.js",
+  "// (its spaces' tabs and every pane's): a new tab's comet dock claims its",
+  "// (its spaces' tabs and every pane's):  a new tab's comet dock claims its"
+ ],
+ [
+  "CAP2CDR-1 (comet's CAP-2Cd, REV-CAP-2Cb's Low 2) a new tab's dock writes its entry without the tab ids",
+  "mods/ram/main.js",
+  "        this.cometPend(token, { before, tabs });",
+  "        this.cometPend(token, { before });"
+ ],
+ [
+  "CAP2CDR-2 (Low 2) cometPend drops the tab ids",
+  "mods/ram/main.js",
+  "at: now, ...(Array.isArray(e.tabs) ? { tabs: [...e.tabs] } : {}) } });",
+  "at: now } });"
+ ],
+ [
+  "CAP2CDR-3 (Low 2) a new tab's look takes a comet pane in any tab",
+  "mods/ram/main.js",
+  "(d.tab ? p.tab === d.tab : !d.tabs?.has(p.tab))",
+  "(!d.tab || p.tab === d.tab)"
+ ],
+ [
+  "CAP2CDR-4 (Low 2) a new tab's dock looks without the tab ids",
+  "mods/ram/main.js",
+  "        this.cometDocking = { token, beside: null, tab: null, tabs: new Set(tabs), before, tries: 0 };",
+  "        this.cometDocking = { token, beside: null, tab: null, before, tries: 0 };"
+ ]
+]

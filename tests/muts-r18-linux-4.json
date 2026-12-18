@@ -1,0 +1,80 @@
+[
+ [
+  "lr4-0 a comment only (must survive)",
+  "mods/prefix/main.js",
+  "// rename prompt, the New menu, another of RAM's dialogs); the dialog under it\n",
+  "// rename prompt, the New menu, another of RAM's dialogs); the dialog under it (a comment)\n"
+ ],
+ [
+  "lr4-1 the bar's close tells RAM's dialogs after a key ran too (no !this.ran: the review's M1)",
+  "mods/prefix/main.js",
+  "    if (this.ran) return;\n",
+  "    if (this.ran) { setShared(RAM_KB, { at: Date.now(), n: `bar${++barCloses}` }); return; }\n"
+ ],
+ [
+  "lr4-2 a key that ran never counts (finish() doesn't say so)",
+  "mods/prefix/main.js",
+  "    this.done = true;\n    this.ran = !QUIET.has(String(c).split(\":\")[0]);\n",
+  "    this.done = true;\n"
+ ],
+ [
+  "lr4-3 every bar counts as one that ran a key (Esc tells RAM's dialogs nothing)",
+  "mods/prefix/main.js",
+  "    this.ran = false;\n",
+  "    this.ran = true;\n"
+ ],
+ [
+  "lr4-4 the reveal while the pointer holds the rows (the review's L2)",
+  "mods/ram/usage.js",
+  "    if (lit >= 0 && !this.held && this.lit === this.litSeen?.key && lit !== this.litSeen.at) {\n",
+  "    if (lit >= 0 && this.lit === this.litSeen?.key && lit !== this.litSeen.at) {\n"
+ ],
+ [
+  "lr4-5 the held rows' place taken as last drawn (the review's one-liner alone: out of view after the hold)",
+  "mods/ram/usage.js",
+  "    if (!this.held || this.lit !== this.litSeen?.key) this.litSeen = { key: this.lit, at: lit };\n",
+  "    this.litSeen = { key: this.lit, at: lit };\n"
+ ],
+ [
+  "lr4-6 a row lit while held not kept either (its move at the hold's end not brought into view)",
+  "mods/ram/usage.js",
+  "    if (!this.held || this.lit !== this.litSeen?.key) this.litSeen = { key: this.lit, at: lit };\n",
+  "    if (!this.held) this.litSeen = { key: this.lit, at: lit };\n"
+ ],
+ [
+  "lr4-7 the open poll says nothing of whether comet-core is there (the review's L3)",
+  "mods/ram/main.js",
+  "    const engine = got?.missing ? false : got?.spaces ? true : this.cometEngine;\n    if (engine !== this.cometEngine) { this.cometEngine = engine; cx.notify(); }\n",
+  ""
+ ],
+ [
+  "lr4-8 comet-core installed not followed (only no such program counts)",
+  "mods/ram/main.js",
+  "    const engine = got?.missing ? false : got?.spaces ? true : this.cometEngine;\n",
+  "    const engine = got?.missing ? false : this.cometEngine;\n"
+ ],
+ [
+  "lr4-9 comet-core removed not followed (only the spaces open count)",
+  "mods/ram/main.js",
+  "    const engine = got?.missing ? false : got?.spaces ? true : this.cometEngine;\n",
+  "    const engine = got?.spaces ? true : this.cometEngine;\n"
+ ],
+ [
+  "lr4-10 an answer that went wrong taken as comet-core there",
+  "mods/ram/main.js",
+  "    const engine = got?.missing ? false : got?.spaces ? true : this.cometEngine;\n",
+  "    const engine = got?.missing ? false : got?.spaces ? true : true;\n"
+ ],
+ [
+  "lr4-11 an answer that went wrong taken as no comet-core",
+  "mods/ram/main.js",
+  "    const engine = got?.missing ? false : got?.spaces ? true : this.cometEngine;\n",
+  "    const engine = got?.missing ? false : got?.spaces ? true : false;\n"
+ ],
+ [
+  "lr4-12 not drawn again when it changes",
+  "mods/ram/main.js",
+  "    if (engine !== this.cometEngine) { this.cometEngine = engine; cx.notify(); }\n",
+  "    if (engine !== this.cometEngine) { this.cometEngine = engine; }\n"
+ ]
+]

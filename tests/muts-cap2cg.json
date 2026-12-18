@@ -1,0 +1,80 @@
+[
+ [
+  "CAP2CGR-0 comment only (must survive)",
+  "mods/ram/main.js",
+  "  // ((Comet's part CAP-2Cg; REV-CAP-2Ce, the lead's call: RAM reads",
+  "  // ((Comet's part CAP-2Cg;  REV-CAP-2Ce, the lead's call: RAM reads"
+ ],
+ [
+  "CAP2CGR-1 (comet's CAP-2Cg) RAM reads no closing entry (82ba127): its cap, Dock's words and Close every comet close and count a pane comet or RAM is closing",
+  "mods/ram/main.js",
+  "    return new Set(Object.entries(v).filter(([pane, at]) => live.has(pane) && Math.abs(now - Number(at)) < COMET_CLOSING_MS).map(([pane]) => pane));",
+  "    return new Set();"
+ ],
+ [
+  "CAP2CGR-2 the cap's plan reads no closing entry: it closes a pane comet is closing again (Herdr's red toast)",
+  "mods/ram/main.js",
+  "going = this.cometClosingNow(live), shut = [], empty = [];",
+  "going = new Set(), shut = [], empty = [];"
+ ],
+ [
+  "CAP2CGR-3 the cap's plan skips a closing pane but counts it beside the last (its lone rule): the last closes, and its space with it",
+  "mods/ram/main.js",
+  "    const shows = pane => Object.values(all).some(e => e.pane === pane && paneShows(e)), going = this.cometClosingNow(live), shut = [], empty = [];\n    const back = new Set(Object.values(all).filter(cameBack).map(e => e.pane));\n    for (const p of [...live.values()].filter(p => p.mod === MONITOR && p.pane !== keep && !going.has(p.pane)",
+  "    const shows = pane => Object.values(all).some(e => e.pane === pane && paneShows(e)), going = new Set(), closingNow = this.cometClosingNow(live), shut = [], empty = [];\n    const back = new Set(Object.values(all).filter(cameBack).map(e => e.pane));\n    for (const p of [...live.values()].filter(p => p.mod === MONITOR && p.pane !== keep && !closingNow.has(p.pane)"
+ ],
+ [
+  "CAP2CGR-4 the cap's plan doesn't skip a closing pane (its lone rule still counts it gone)",
+  "mods/ram/main.js",
+  "p.pane !== keep && !going.has(p.pane) && !back.has(p.pane)).slice(Math.max(0, COMET_PANE_CAP - 1))",
+  "p.pane !== keep && !back.has(p.pane)).slice(Math.max(0, COMET_PANE_CAP - 1))"
+ ],
+ [
+  "CAP2CGR-5 Close every comet closes a recorded pane that's closing again",
+  "mods/ram/main.js",
+  "      if (going.has(e.pane)) continue;\n",
+  ""
+ ],
+ [
+  "CAP2CGR-6 Close every comet closes an unrecorded pane that's closing again",
+  "mods/ram/main.js",
+  "!named.has(p.pane) && !going.has(p.pane) && !this.cometAlone(p, live, going)",
+  "!named.has(p.pane) && !this.cometAlone(p, live, going)"
+ ],
+ [
+  "CAP2CGR-7 Close every comet's lone rule counts a closing pane beside the last: the last closes, and its space with it",
+  "mods/ram/main.js",
+  "going = this.cometClosingNow(live), already = new Set(going);",
+  "going = new Set(), already = this.cometClosingNow(live);"
+ ],
+ [
+  "CAP2CGR-8 Close every comet writes the closing panes it left anew (their times reset)",
+  "mods/ram/main.js",
+  "    this.cometClosing([...going].filter(p => !already.has(p)));",
+  "    this.cometClosing([...going]);"
+ ],
+ [
+  "CAP2CGR-9 Close every comet's count takes in the closing panes",
+  "mods/ram/main.js",
+  "    return going.size - already;",
+  "    return going.size;"
+ ],
+ [
+  "CAP2CGR-10 a closing entry counts however old",
+  "mods/ram/main.js",
+  "live.has(pane) && Math.abs(now - Number(at)) < COMET_CLOSING_MS).map",
+  "live.has(pane)).map"
+ ],
+ [
+  "CAP2CGR-11 an entry dated ahead counts however far (a clock set back)",
+  "mods/ram/main.js",
+  "live.has(pane) && Math.abs(now - Number(at)) < COMET_CLOSING_MS).map",
+  "live.has(pane) && now - Number(at) < COMET_CLOSING_MS).map"
+ ],
+ [
+  "CAP2CGR-12 Close every comet's count reads no closing entry",
+  "mods/ram/main.js",
+  "going = this.cometClosingNow(live), already = going.size;",
+  "going = new Set(), already = 0;"
+ ]
+]

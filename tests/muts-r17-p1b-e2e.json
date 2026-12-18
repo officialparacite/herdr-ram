@@ -1,0 +1,20 @@
+[
+ [
+  "E1: H never stops at the first commit (rift's parent ignored)",
+  "mods/ram/rift.js",
+  "    return commits.length > 0 && commits.every(r => r.commit.parent === null);",
+  "    return false;"
+ ],
+ [
+  "E1: no_commit shown as a failure (red, its words)",
+  "mods/ram/rift.js",
+  "const far = r.error.code === \"no_commit\"",
+  "const far = r.error.code === \"no_commitx\""
+ ],
+ [
+  "E1: the first commit of any repository stops H",
+  "mods/ram/rift.js",
+  "    return commits.length > 0 && commits.every(r => r.commit.parent === null);",
+  "    return commits.length > 0 && commits.some(r => r.commit.parent === null);"
+ ]
+]

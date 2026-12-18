@@ -1,0 +1,248 @@
+[
+ [
+  "5 a machine the search failed on: its files counted as none",
+  "mods/ram/rift.js",
+  "    if (g.failed?.has(r.machine ?? \"\")) return -1;\n",
+  ""
+ ],
+ [
+  "5 the search's failure put on the line at the bottom (the next key takes it away)",
+  "mods/ram/rift.js",
+  "const { out, why } = await this.askRaw(machine, args, cx, true);",
+  "const { out, why } = await this.askRaw(machine, args, cx);"
+ ],
+ [
+  "5 a rift older than RAM not told apart",
+  "mods/ram/rift.js",
+  "/^no such (option|source)\\b/",
+  "/^never$/"
+ ],
+ [
+  "5 an old rift's help is rift's own (no word of the new one)",
+  "mods/ram/rift.js",
+  "is older than CATALYST`, help: NEW_RIFT }",
+  "is older than CATALYST`, help: String(why?.help ?? \"\") }"
+ ],
+ [
+  "5 the count beside the line: no word of a failed search",
+  "mods/ram/rift.js",
+  ".when(Boolean(f?.failed), el => el.child(hint(div().id(\"rift-found-n\")",
+  ".when(false, el => el.child(hint(div().id(\"rift-found-n\")"
+ ],
+ [
+  "5 the count beside the line: a count for a failed search too",
+  "mods/ram/rift.js",
+  ".when(Boolean(f?.known && !f.failed), el =>",
+  ".when(Boolean(f?.known), el =>"
+ ],
+ [
+  "5 the badge says the same for an old rift",
+  "mods/ram/rift.js",
+  ".child(f.failed.old ? \"rift too old\" : \"search failed\")",
+  ".child(\"search failed\")"
+ ],
+ [
+  "5 the kept find says nothing of the failure",
+  "mods/ram/rift.js",
+  "${f.failed ? (f.failed.old ? \"rift is older than CATALYST\" : \"search failed\") : !f.known ?",
+  "${!f.known ?"
+ ],
+ [
+  "5 the kept find's failure not in red",
+  "mods/ram/rift.js",
+  "      color = f.failed ? RED : AMBER;",
+  "      color = AMBER;"
+ ],
+ [
+  "5 the hint bar: no word of why it failed",
+  "mods/ram/rift.js",
+  "said = `${f.failed ? failedWords(f, q) : f.known ?",
+  "said = `${f.known ?"
+ ],
+ [
+  "5 why without how to put in the new one",
+  "mods/ram/rift.js",
+  "${f.failed.help ? ` \\u00b7 ${f.failed.help}` : \"\"}`;",
+  "`;"
+ ],
+ [
+  "5 the total doesn't carry the failure",
+  "mods/ram/rift.js",
+  "        else if (h === -1) failed ??= this.grepped?.failed?.get(r.machine ?? \"\") ?? null;\n",
+  ""
+ ],
+ [
+  "5 a failed search never asked again",
+  "mods/ram/rift.js",
+  " && !(g.failed?.size && Date.now() - g.at >= GREP_AGAIN)) return;",
+  ") return;"
+ ],
+ [
+  "5 a failed search asked again at every draw",
+  "mods/ram/rift.js",
+  "Date.now() - g.at >= GREP_AGAIN)) return;",
+  "Date.now() - g.at >= 0)) return;"
+ ],
+ [
+  "12 each machine searched with the view as it is after the one before",
+  "mods/ram/rift.js",
+  "const args = [\"grep\", \"--find\", text, \"--all\", ...src,",
+  "const args = [\"grep\", \"--find\", text, \"--all\", ...this.sourceArgs(),"
+ ],
+ [
+  "9 the walk leaves the files it opened and found nothing in",
+  "mods/ram/rift.js",
+  "this.entryFk(e)]) };\n    this.closeEntry(e.key, cx);\n",
+  "this.entryFk(e)]) };\n"
+ ],
+ [
+  "9 the walk looks again in what it found nothing in (round and round)",
+  "mods/ram/rift.js",
+  "    if (g?.text === text && g.view === e.view) this.grepped = { ...g, none: new Set([...g.none ?? [], this.entryFk(e)]) };\n",
+  ""
+ ],
+ [
+  "9 the program's count kept for a file read with none in it",
+  "mods/ram/rift.js",
+  "    if (g.none?.has(fk)) return 0;\n",
+  ""
+ ],
+ [
+  "9 a file open before n closed by the walk too",
+  "mods/ram/rift.js",
+  "if (fresh) e.lookFor = q;",
+  "e.lookFor = q;"
+ ],
+ [
+  "9 nothing found: the cursor left on the last file looked in",
+  "mods/ram/rift.js",
+  "        if (go.start && this.atId !== go.start.id) this.backTo(go.start, cx);\n",
+  ""
+ ],
+ [
+  "10 U goes to an undo a newer change forgets",
+  "mods/ram/rift.js",
+  "\n      && !(redo && this.acts.some(b => b.kind !== \"undo\" && b.n > a.n))) ?? null;",
+  ") ?? null;"
+ ],
+ [
+  "10 an undo's redo kept for U whatever was asked after it",
+  "mods/ram/rift.js",
+  "const list = into === \"redos\" && act ? this.redosFor(act) : this[into];",
+  "const list = this[into];"
+ ],
+ [
+  "10 a redo done taken off U's list only (it comes back with a refused change)",
+  "mods/ram/rift.js",
+  "if (redo) { const list = this.redosFor(act), k = list.indexOf(last); if (k >= 0) list.splice(k, 1); }",
+  "if (redo) this.redos = this.redos.filter(u => u !== last);"
+ ],
+ [
+  "10 putBack's restore as before (only with nothing since, and nothing redoable now)",
+  "mods/ram/rift.js",
+  "    for (const q of [...drop].reverse()) this.passRedos(q);\n    if (from === 0) this.passRedos(act);",
+  "    if (from === 0 && act.redosWere && !this.redos.length && !this.acts.some(a => a !== act && a.kind !== \"undo\" && a.n > act.n)) this.redos = act.redosWere;"
+ ],
+ [
+  "10 a new change keeps the redo list only when there is one",
+  "mods/ram/rift.js",
+  "if (act.kind !== \"undo\") { act.redosWere = this.redos; this.redos = []; }",
+  "if (act.kind !== \"undo\" && this.redos.length) { act.redosWere = this.redos; this.redos = []; }"
+ ],
+ [
+  "12 tick: a time already past for a file whose space shows (50 ticks a second)",
+  "mods/ram/rift.js",
+  "    if (this.waiting?.move && due > now) next = Math.min(next, due);",
+  "    if (this.waiting?.move) next = Math.min(next, due);"
+ ],
+ [
+  "12 who: repositories by their top alone",
+  "mods/ram/rift.js",
+  "const rk = rkOf(p.machine, g.top);\n        repoOf.set(k, rk);",
+  "const rk = rkOf(null, g.top);\n        repoOf.set(k, rk);"
+ ],
+ [
+  "12 who: files by top and path alone",
+  "mods/ram/rift.js",
+  "const key = fkOf(machine, g.top, f.path);",
+  "const key = fkOf(null, g.top, f.path);"
+ ],
+ [
+  "12 whoOf without the machine",
+  "mods/ram/rift.js",
+  "const w = this.who.get(fkOf(r.machine ?? null, topOf(r), f.path));",
+  "const w = this.who.get(fkOf(null, topOf(r), f.path));"
+ ],
+ [
+  "12 Rift's own changes noted without the machine",
+  "mods/ram/rift.js",
+  "this.mine.set(fkOf(machine, root, path),",
+  "this.mine.set(fkOf(null, root, path),"
+ ],
+ [
+  "12 a look that blinks to null forgets its repository's files",
+  "mods/ram/rift.js",
+  "if (!g?.top) { if (wasOf.has(k)) { repoOf.set(k, wasOf.get(k)); held.add(wasOf.get(k)); } continue; }",
+  "if (!g?.top) continue;"
+ ],
+ [
+  "12 a repository's first look credits what it shows",
+  "mods/ram/rift.js",
+  "const first = !known.has(rk);",
+  "const first = false;"
+ ],
+ [
+  "12 agents Herdr no longer lists kept for ever",
+  "mods/ram/rift.js",
+  "    for (const k of [...seen0.keys()]) if (!listed.has(k)) seen0.delete(k);\n",
+  ""
+ ],
+ [
+  "12 the space row says nothing changed in every view",
+  "mods/ram/rift.js",
+  "NOTHING[this.source().kind]",
+  "\"nothing changed\""
+ ],
+ [
+  "12 changed by A 5m ago never worked out again",
+  "mods/ram/rift.js",
+  "who.length ? (on, cx) => { if (on && this.whoWords(r.r, f).join(\"\\n\") !== who.join(\"\\n\")) cx.notify(); } : null",
+  "null"
+ ],
+ [
+  "12 the row drawn again at every hover",
+  "mods/ram/rift.js",
+  "if (on && this.whoWords(r.r, f).join(\"\\n\") !== who.join(\"\\n\")) cx.notify();",
+  "if (on) cx.notify();"
+ ],
+ [
+  "untracked: an untracked file written is never its change",
+  "mods/ram/rift.js",
+  "const wrote = f.xy === \"?\" && Boolean(log?.paths?.has(f.path));",
+  "const wrote = false;"
+ ],
+ [
+  "untracked: a batch makes every untracked file changed",
+  "mods/ram/rift.js",
+  "Boolean(log?.paths?.has(f.path))",
+  "Boolean(log?.paths?.size)"
+ ],
+ [
+  "untracked: the watch's log read from its start each time",
+  "mods/ram/rift.js",
+  "      logs.set(rk, newest);",
+  "      logs.set(rk, 0);"
+ ],
+ [
+  "untracked: a new file's review (? to A) counts as a change",
+  "mods/ram/rift.js",
+  " || (fresh(was) && added(mark))",
+  ""
+ ],
+ [
+  "untracked: a new file's review taken back (A to ?) counts as a change",
+  "mods/ram/rift.js",
+  " || (added(was) && fresh(mark))",
+  ""
+ ]
+]

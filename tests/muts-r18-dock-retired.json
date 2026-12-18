@@ -1,0 +1,92 @@
+[
+ {
+  "list": "muts-r18-mark.json",
+  "mutant": [
+   "23 dock: the record without its space",
+   "mods/ram/main.js",
+   "    const space = (tab ? (spaces() ?? []).find(s => (s.tabs ?? []).some(t => t.id === tab))?.id : null) ?? f.space ?? null;",
+   "    const space = null;"
+  ],
+  "why": "DOCK-2C: the behavior it planted is the new rule now (a dock's record has no space)"
+ },
+ {
+  "list": "muts-r18-r4e.json",
+  "mutant": [
+   "r4e-7 what a pane shows: closed ignored",
+   "mods/ram/comet.js",
+   "  if (!r || typeof r !== \"object\" || r.closed === true) return null;",
+   "  if (!r || typeof r !== \"object\") return null;"
+  ],
+  "why": "DOCK-2C: the behavior it planted is the new rule now (no `closed` any more: no point is what shows nothing)"
+ },
+ {
+  "list": "muts-r18-r4e.json",
+  "mutant": [
+   "r4e-8 what a pane shows: where it was docked before where it sits",
+   "mods/ram/comet.js",
+   "  return s?.id ?? (typeof r.space === \"string\" && r.space ? r.space : null);",
+   "  return (typeof r.space === \"string\" && r.space ? r.space : null) ?? s?.id ?? null;"
+  ],
+  "why": "DOCK-2C: neither where it was docked nor where it sits is shown now (r18d-1 plants the record's space back)"
+ },
+ {
+  "list": "muts-r18-r4e.json",
+  "mutant": [
+   "r4e-10 a clear: the lone pane's entry kept as it was (not closed)",
+   "mods/ram/main.js",
+   "      else if (this.cometAlone(live.get(e.pane), live)) { left[token] = { ...e, closed: true }; changed = true; }",
+   "      else if (this.cometAlone(live.get(e.pane), live)) { left[token] = e; changed = true; }"
+  ],
+  "why": "DOCK-2C: a clear closes no pane, lone or not (r18d-9 plants the points kept)"
+ },
+ {
+  "list": "muts-r18-r4f.json",
+  "mutant": [
+   "r4f-21 Dock's props without the space",
+   "mods/ram/main.js",
+   "props: { dock: token, ...(space ? { space } : {}) } }); }",
+   "props: { dock: token } }); }"
+  ],
+  "why": "DOCK-2C: the behavior it planted is the new rule now (no space in a dock's props)"
+ },
+ {
+  "list": "muts-r18-r4f.json",
+  "mutant": [
+   "r4f-44 the lone pane's record not closed",
+   "mods/ram/main.js",
+   "      if (this.cometAlone(live.get(e.pane), live)) left[token] = { ...e, closed: true };",
+   "      if (this.cometAlone(live.get(e.pane), live)) left[token] = e;"
+  ],
+  "why": "DOCK-2C: replaced by r18d-12 (the lone pane keeps its point)"
+ },
+ {
+  "list": "muts-r18-r4f.json",
+  "mutant": [
+   "r4f-55 a closed record's pane counted as open",
+   "mods/ram/main.js",
+   "panes().filter(p => p.mod === MONITOR && !shut.has(p.pane)).length",
+   "panes().filter(p => p.mod === MONITOR).length"
+  ],
+  "why": "DOCK-2C: replaced by r18d-10 (a pane showing nothing counted as open)"
+ },
+ {
+  "list": "muts-r18-r4g.json",
+  "mutant": [
+   "r4g-20 a pane whose record says closed counted as open",
+   "mods/ram/main.js",
+   "    const { kept } = this.cometPanes(), shut = new Set(Object.values(kept).filter(e => e.closed === true).map(e => e.pane));\n    return panes().filter(",
+   "    const { kept } = this.cometPanes(), shut = new Set(Object.values(kept).filter(e => e.closed === 1).map(e => e.pane));\n    return panes().filter("
+  ],
+  "why": "DOCK-2C: no `closed` any more (r18d-10 plants a pane showing nothing counted as open)"
+ },
+ {
+  "list": "muts-r18-cometui.json",
+  "mutant": [
+   "112 a closed copy still records",
+   "mods/ram/main.js",
+   "    if (!d || this.cometClosed) return;\n    if (d.fresh) {",
+   "    if (!d) return;\n    if (d.fresh) {"
+  ],
+  "why": "DOCK-2C2 (the review of DOCK-2C's finding 9): equivalent in Herdr. A released view's tasks are cancelled (herdr-shell entities.rs:284-296 calls the QuickJS scheduler's cancel_view, scheduler.rs:431), so cometDocked's timer never runs after the strip's copy is gone and this.cometClosed is never seen true there; it survived at 5b455d1 too (DOCK-2C's run pair1)."
+ }
+]

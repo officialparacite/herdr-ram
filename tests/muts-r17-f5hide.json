@@ -1,0 +1,11 @@
+[
+  ["f5hide-1: the hidden side column's panels go on reading", "mods/ram/main.js",
+   "    if (hidden) { this.files?.dropBar(); this.rift?.hide(); }\n    if (role === \"side\") jobs.push([\"LANG\", () => this.langJob(cx)], [\"Files\", () => hidden ? Infinity : this.files?.tick(cx) ?? Infinity],",
+   "    if (role === \"side\") jobs.push([\"LANG\", () => this.langJob(cx)], [\"Files\", () => this.files?.tick(cx) ?? Infinity],"],
+  ["f5hide-2: Files goes on reading while the column is hidden", "mods/ram/main.js",
+   "[\"Files\", () => hidden ? Infinity : this.files?.tick(cx) ?? Infinity]", "[\"Files\", () => this.files?.tick(cx) ?? Infinity]"],
+  ["f5hide-3: Rift goes on reading while the column is hidden", "mods/ram/main.js",
+   "{ this.files?.dropBar(); this.rift?.hide(); }", "{ this.files?.dropBar(); }"],
+  ["f5hide-4: the hidden side column reads last lines every 2 s", "mods/ram/main.js",
+   "level() === \"space\" && sidebarHidden() !== true\n", "level() === \"space\"\n"]
+]

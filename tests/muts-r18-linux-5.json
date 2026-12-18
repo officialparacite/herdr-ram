@@ -1,0 +1,20 @@
+[
+ [
+  "lr5-0 a comment only (must survive)",
+  "mods/prefix/main.js",
+  "// after one, what the key opened has the keyboard (part L-RAM5: ^b s over\n",
+  "// after one, what the key opened has the keyboard (part L-RAM5: ^b s, over\n"
+ ],
+ [
+  "lr5-1 the bar's close gives comet's monitor the keyboard after a key ran too (no !this.ran: the code before)",
+  "mods/prefix/main.js",
+  "    if (this.ran) return;\n",
+  "    if (this.ran) { if (shared(\"layout\") === MONITOR) setShared(MONITOR_KB, { at: Date.now() }); return; }\n"
+ ],
+ [
+  "lr5-2 comet's monitor told only after a key ran (Esc over it tells it nothing)",
+  "mods/prefix/main.js",
+  "    if (this.ran) return;\n    const monitor = shared(\"layout\") === MONITOR, opens = barOpens, left = await overlaysLeft();\n    // (A bar opened while Herdr answered has the keyboard now, and its own\n    // close decides: a stamp now, the answer's or the fallback's, would hand\n    // the keyboard to what's under it; part L-RAM8.)\n    if (barOpens !== opens) return;\n    if (monitor && (!left || !left.length || left[left.length - 1] === COMET_WINDOW)) setShared(MONITOR_KB, { at: Date.now() });\n",
+  "    if (this.ran && shared(\"layout\") === MONITOR) setShared(MONITOR_KB, { at: Date.now() });\n    if (this.ran) return;\n    const monitor = shared(\"layout\") === MONITOR, opens = barOpens, left = await overlaysLeft();\n    // (A bar opened while Herdr answered has the keyboard now, and its own\n    // close decides: a stamp now, the answer's or the fallback's, would hand\n    // the keyboard to what's under it; part L-RAM8.)\n    if (barOpens !== opens) return;\n"
+ ]
+]

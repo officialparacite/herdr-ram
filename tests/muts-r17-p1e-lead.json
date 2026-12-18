@@ -1,0 +1,50 @@
+[
+ [
+  "B1 partial revert: a removed line beside no added one never said while the change has added lines",
+  "mods/ram/rift.js",
+  "const comes = back.length && whole ? []",
+  "const comes = back.length ? []"
+ ],
+ [
+  "B1 partial: every change counted as going whole",
+  "mods/ram/rift.js",
+  "const whole = linesOf(change).every(l => going.has(l) || l.reviewed === true);",
+  "const whole = true;"
+ ],
+ [
+  "B1 partial: no change counted as going whole",
+  "mods/ram/rift.js",
+  "const whole = linesOf(change).every(l => going.has(l) || l.reviewed === true);",
+  "const whole = false;"
+ ],
+ [
+  "B1 partial: a removed line whose partner goes named on its own too",
+  "mods/ram/rift.js",
+  "!alone(l) && !going.has(partner.get(l))).map(l => l.old)",
+  "!alone(l)).map(l => l.old)"
+ ],
+ [
+  "B1 partial: a change's lines read past its run (unchanged lines counted)",
+  "mods/ram/rift.js",
+  "for (let i = from; i >= 0 && i < lines.length && inRun(lines, i); i++) if (changed(lines[i])) out.push(lines[i]);",
+  "for (let i = from; i >= 0 && i < lines.length; i++) out.push(lines[i]);"
+ ],
+ [
+  "L1 revert: Ctrl-Left doesn't move a word on Linux",
+  "mods/ram/keytext.js",
+  "if (ks === \"alt-left\" || (!mac && ks === \"ctrl-left\"))",
+  "if (ks === \"alt-left\")"
+ ],
+ [
+  "L1: Ctrl-Left moves a word on a Mac too",
+  "mods/ram/keytext.js",
+  "(!mac && ks === \"ctrl-left\")",
+  "(ks === \"ctrl-left\")"
+ ],
+ [
+  "L1 revert: Ctrl-Right doesn't move a word on Linux",
+  "mods/ram/keytext.js",
+  "if (ks === \"alt-right\" || (!mac && ks === \"ctrl-right\"))",
+  "if (ks === \"alt-right\")"
+ ]
+]

@@ -1,0 +1,176 @@
+[
+ [
+  "RT-0 comment only (must survive)",
+  "mods/ram/comet.js",
+  "// When this window's VM began (COMET_VM's stamp, ms; none: now).",
+  "// When the window's VM began (COMET_VM's stamp, ms; none: now)."
+ ],
+ [
+  "RT-1 RAM's module stamps no VM",
+  "mods/ram/comet.js",
+  "globalThis[COMET_VM] ??= { at: Date.now() };\n",
+  "\n"
+ ],
+ [
+  "RT-2 RAM's module stamps the VM over comet's stamp",
+  "mods/ram/comet.js",
+  "globalThis[COMET_VM] ??= { at: Date.now() };",
+  "globalThis[COMET_VM] = { at: Date.now() };"
+ ],
+ [
+  "RT-3 no RAM copy forgets what was watched before a start",
+  "mods/ram/main.js",
+  "    cometFresh();\n    // When this copy started",
+  "    // When this copy started"
+ ],
+ [
+  "RT-4 every RAM copy forgets, not only the VM's first (a hot reload's, a switch back's)",
+  "mods/ram/comet.js",
+  "  if (globalThis[RAM_FRESH]) return false;\n",
+  ""
+ ],
+ [
+  "RT-5 a mark and a track written since the start forgotten too",
+  "mods/ram/comet.js",
+  "!(Number(v.at) >= vmAt());",
+  "true;"
+ ],
+ [
+  "RT-6 the first copy keeps the mark from before",
+  "mods/ram/comet.js",
+  "  if (fromBefore(shared(COMET_MARK))) setShared(COMET_MARK, null);\n",
+  ""
+ ],
+ [
+  "RT-7 the first copy keeps the track from before",
+  "mods/ram/comet.js",
+  "  if (fromBefore(shared(COMET_TRACK))) setShared(COMET_TRACK, null);\n",
+  ""
+ ],
+ [
+  "RT-8 a clear keeps what narrowed its views (its place) (re-aimed FIX-2Cx5: its line changed)",
+  "mods/ram/main.js",
+  "          if (got.mark === null && from) { this.cometEmptyPanes(from); calmPlaces([from], true); }",
+  "          if (got.mark === null && from) { this.cometEmptyPanes(from); }"
+ ],
+ [
+  "RT-9 a move of the mark and a refused clear forget the old space's place too (re-aimed FIX-2Cx5: its line changed)",
+  "mods/ram/main.js",
+  "          if (got.mark === null && from) { this.cometEmptyPanes(from); calmPlaces([from], true); }",
+  "          if (from) calmPlaces([from], true);\n          if (got.mark === null && from) { this.cometEmptyPanes(from); }"
+ ],
+ [
+  "RT-10 Close every comet keeps every place",
+  "mods/ram/main.js",
+  "    calmPlaces([...(spaces() ?? []).map(s => s?.id), COMET_INIT, ...ids]);\n",
+  ""
+ ],
+ [
+  "RT-11 Close every comet forgets only the places of the spaces it closes in comet-core",
+  "mods/ram/main.js",
+  "calmPlaces([...(spaces() ?? []).map(s => s?.id), COMET_INIT, ...ids]);",
+  "calmPlaces([...ids]);"
+ ],
+ [
+  "RT-12 the kind chips kept in a calmed place",
+  "mods/ram/comet.js",
+  "COMET_NARROWS = Object.freeze([\"sel\", \"find\", \"kinds\", \"count\"]);",
+  "COMET_NARROWS = Object.freeze([\"sel\", \"find\", \"count\"]);"
+ ],
+ [
+  "RT-13 the comet count kept in a calmed place",
+  "mods/ram/comet.js",
+  "COMET_NARROWS = Object.freeze([\"sel\", \"find\", \"kinds\", \"count\"]);",
+  "COMET_NARROWS = Object.freeze([\"sel\", \"find\", \"kinds\"]);"
+ ],
+ [
+  "RT-14 Init's terminals listed but none turned off (comet.js initForget)",
+  "mods/ram/comet.js",
+  "    try { await run([\"track\", \"--space\", COMET_INIT, \"--terminal\", t, \"off\"]); } catch (_) { /* the next one */ }",
+  "    void t;"
+ ],
+ [
+  "RT-15 Close every comet keeps Init's terminals (main.js cometCloseAll) (re-aimed comet's TRACK-2Cg: its line changed in eecde83)",
+  "mods/ram/main.js",
+  "    if (!missing && !this.initAlways()) { await initForget(); if (this.cometClosed) return; }\n",
+  ""
+ ],
+ [
+  "RT-16 the Clear of the mark on Init keeps its terminals (main.js cometMark) (re-aimed comet's TRACK-2Cg: its line changed in eecde83)",
+  "mods/ram/main.js",
+  "if (from === COMET_INIT && got.mark !== undefined && got.mark?.space !== COMET_INIT && !got.closeError && (!to || !keep.has(COMET_INIT)) && !this.initAlways()) {",
+  "if (from === COMET_INIT && got.mark !== undefined && got.mark?.space !== COMET_INIT && !got.closeError && to && !keep.has(COMET_INIT) && !this.initAlways()) {"
+ ],
+ [
+  "RT-17 the mark moved off Init keeps its terminals (main.js cometMark) (re-aimed comet's TRACK-2Cg: its line changed in eecde83)",
+  "mods/ram/main.js",
+  "if (from === COMET_INIT && got.mark !== undefined && got.mark?.space !== COMET_INIT && !got.closeError && (!to || !keep.has(COMET_INIT)) && !this.initAlways()) {",
+  "if (from === COMET_INIT && got.mark !== undefined && got.mark?.space !== COMET_INIT && !got.closeError && !to && !this.initAlways()) {"
+ ],
+ [
+  "RT-18 a pane on Init doesn't keep its terminals at a move (main.js cometMark) (re-aimed comet's TRACK-2Cg: its line changed in eecde83)",
+  "mods/ram/main.js",
+  "if (from === COMET_INIT && got.mark !== undefined && got.mark?.space !== COMET_INIT && !got.closeError && (!to || !keep.has(COMET_INIT)) && !this.initAlways()) {",
+  "if (from === COMET_INIT && got.mark !== undefined && got.mark?.space !== COMET_INIT && !got.closeError && !this.initAlways()) {"
+ ],
+ [
+  "RT-19 track's answer not read (comet.js cometCore)",
+  "mods/ram/comet.js",
+  "  if (out?.comet === 1 && out.kind === \"track\" && Array.isArray(out.terminals))",
+  "  if (false)"
+ ],
+ [
+  "RT-20 the Clear of the mark on an Init watched all the time stops its terminals (main.js cometMark, TRACK-2Cf)",
+  "mods/ram/main.js",
+  "&& (!to || !keep.has(COMET_INIT)) && !this.initAlways()) {",
+  "&& (!to || !keep.has(COMET_INIT))) {"
+ ],
+ [
+  "RT-21 Close every comet stops the terminals of an Init watched all the time (main.js cometCloseAll)",
+  "mods/ram/main.js",
+  "if (!missing && !this.initAlways()) { await initForget();",
+  "if (!missing) { await initForget();"
+ ],
+ [
+  "RT-22 Init never taken as watched all the time (main.js initAlways)",
+  "mods/ram/main.js",
+  "initAlways() { return Boolean(this.cometAlways?.has?.(COMET_INIT)); }",
+  "initAlways() { return false; }"
+ ],
+ [
+  "RT-23 the Clear's tip on an Init watched all the time says nothing of its terminals (comet.js cometItems)",
+  "mods/ram/comet.js",
+  "initKept = m?.id === COMET_INIT && p?.every?.init === true;",
+  "initKept = false;"
+ ],
+ [
+  "RT-24 Close every comet's tip says nothing of an Init watched all the time (comet.js everyItem) (re-aimed comet's FIX-2Ce: its line changed)",
+  "mods/ram/comet.js",
+  "init = e?.init === true ? ` \\u00b7 ${INIT_KEPT}` : \"\";",
+  "init = false ? ` \\u00b7 ${INIT_KEPT}` : \"\";"
+ ],
+ [
+  "RT-25 RAM's writes of comet.open drop comet-core's word of the spaces watched all the time (comet.js openSpaces)",
+  "mods/ram/comet.js",
+  "s.name : s.id, ...(s.always === true ? { always: true } : {}) });",
+  "s.name : s.id });"
+ ],
+ [
+  "RT-26 RAM's comet.open writes miss a change of the always word alone (comet.js openKey)",
+  "mods/ram/comet.js",
+  "list.map(s => [s.id, s.name, s.always === true])",
+  "list.map(s => [s.id, s.name])"
+ ],
+ [
+  "RT-27 the menu not told Init is watched all the time (main.js cometEvery)",
+  "mods/ram/main.js",
+  "...(core && this.initAlways() ? { init: true } : {}) };",
+  "...({}) };"
+ ],
+ [
+  "RT-28 RAM's Init words send him to Settings › Monitor again (comet.js INIT_KEPT, comet's REV-TRACK-2Cc's Medium)",
+  "mods/ram/comet.js",
+  "(comet's \\u2026 \\u203a Watched all the time on ${COMET_INIT_NAME} stops that)",
+  "(Settings \\u203a Monitor stops that)"
+ ]
+]

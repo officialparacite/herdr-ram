@@ -1,0 +1,488 @@
+[
+ [
+  "pcfix-0: a comment only (must survive)",
+  "mods/ram/ui.js",
+  "// A count as RAM writes it, its thousands parted by commas: 1,831.",
+  "// A count as RAM writes it, its thousands parted by commas (1,831)."
+ ],
+ [
+  "pcfix-1a: the fix undone: coming onto a part drops every deeper one, those of the same motion too",
+  "mods/ram/ui.js",
+  "(x.depth < depth || (x.depth > depth && entered.has(x.id))) && x.overlay === overlay",
+  "x.depth < depth && x.overlay === overlay"
+ ],
+ [
+  "pcfix-1b: every deeper part kept, one left from a motion before too",
+  "mods/ram/ui.js",
+  "(x.depth < depth || (x.depth > depth && entered.has(x.id)))",
+  "(x.depth < depth || x.depth > depth)"
+ ],
+ [
+  "pcfix-1c: a draw doesn't begin a new motion",
+  "mods/ram/ui.js",
+  "drawer = null; entered = new Set(); }",
+  "drawer = null; }"
+ ],
+ [
+  "pcfix-1d: the parts the pointer comes onto not noted",
+  "mods/ram/ui.js",
+  "if (on) { entered.add(id); cx.timer.after(0",
+  "if (on) { cx.timer.after(0"
+ ],
+ [
+  "pcfix-1f (neighbour): other places' parts kept",
+  "mods/ram/ui.js",
+  ") && x.overlay === overlay),",
+  ")),"
+ ],
+ [
+  "pcfix-1g (neighbour): a part as deep kept",
+  "mods/ram/ui.js",
+  "(x.depth < depth || (x.depth > depth",
+  "(x.depth <= depth || (x.depth > depth"
+ ],
+ [
+  "pcfix-1h (neighbour): the part left kept on leaving",
+  "mods/ram/ui.js",
+  "{ id, text, key, depth, overlay, from }] : rest;",
+  "{ id, text, key, depth, overlay, from }] : now;"
+ ],
+ [
+  "pcfix-1i (neighbour): hintNow shows the shallowest",
+  "mods/ram/ui.js",
+  "x.depth >= best.depth",
+  "x.depth < best.depth"
+ ],
+ [
+  "pcfix-1j (neighbour): a part no longer drawn kept",
+  "mods/ram/ui.js",
+  "drawn.has(x.id) ? [{ ...x, ...drawn.get(x.id) }] : []",
+  "drawn.has(x.id) ? [{ ...x, ...drawn.get(x.id) }] : [x]"
+ ],
+ [
+  "pcfix-1k: no timer ends a motion (only a draw does)",
+  "mods/ram/ui.js",
+  "if (on) { entered.add(id); cx.timer.after(0, () => { entered = new Set(); }); }",
+  "if (on) entered.add(id);"
+ ],
+ [
+  "pcfix-1l: the timer after a motion ends nothing",
+  "mods/ram/ui.js",
+  "cx.timer.after(0, () => { entered = new Set(); });",
+  "cx.timer.after(0, () => {});"
+ ],
+ [
+  "pcfix-2a: commas() parts nothing (as Herdr's toLocaleString)",
+  "mods/ram/ui.js",
+  "export const commas = n => String(n).replace(/^-?\\d+/, i => i.replace(/\\B(?=(\\d{3})+$)/g, \",\"));",
+  "export const commas = n => String(n);"
+ ],
+ [
+  "pcfix-2b: commas() parts every two digits",
+  "mods/ram/ui.js",
+  "(?=(\\d{3})+$)",
+  "(?=(\\d{2})+$)"
+ ],
+ [
+  "pcfix-2c: commas() parts nothing of a count below zero",
+  "mods/ram/ui.js",
+  "replace(/^-?\\d+/,",
+  "replace(/^\\d+/,"
+ ],
+ [
+  "pcfix-2d: the fix undone in Rift's count()",
+  "mods/ram/rift.js",
+  "`${commas(n)} ${n === 1 ? one : many}`",
+  "`${n.toLocaleString(\"en-US\")} ${n === 1 ? one : many}`"
+ ],
+ [
+  "pcfix-2e: the fix undone on Rift's find count",
+  "mods/ram/rift.js",
+  ".child(f.n ? `${commas(f.n)}${f.more",
+  ".child(f.n ? `${f.n.toLocaleString(\"en-US\")}${f.more"
+ ],
+ [
+  "pcfix-2f: the fix undone on a file's count of finds",
+  "mods/ram/rift.js",
+  ".child(commas(hits))))",
+  ".child(hits.toLocaleString(\"en-US\"))))"
+ ],
+ [
+  "pcfix-2g: the fix undone in Rift's linesWords()",
+  "mods/ram/rift.js",
+  "const linesWords = f => `${commas(f.n)}",
+  "const linesWords = f => `${f.n.toLocaleString(\"en-US\")}"
+ ],
+ [
+  "pcfix-2h: the fix undone in Files' count()",
+  "mods/ram/files.js",
+  "`${commas(n)} ${n === 1 ? one : many}`",
+  "`${n.toLocaleString(\"en-US\")} ${n === 1 ? one : many}`"
+ ],
+ [
+  "pcfix-2i: the fix undone in Files' marked",
+  "mods/ram/files.js",
+  "`${commas(marked.length)} marked`",
+  "`${marked.length.toLocaleString(\"en-US\")} marked`"
+ ],
+ [
+  "pcfix-2j: the fix undone in Files' of (over LIMIT)",
+  "mods/ram/files.js",
+  " of ${commas(total)}`",
+  " of ${total.toLocaleString(\"en-US\")}`"
+ ],
+ [
+  "pcfix-2k: the fix undone in Files' hidden",
+  "mods/ram/files.js",
+  "`${commas(hiddenN)} hidden`",
+  "`${hiddenN.toLocaleString(\"en-US\")} hidden`"
+ ],
+ [
+  "pcfix-2l: the fix undone in Files' to paste",
+  "mods/ram/files.js",
+  "`${commas(c.names.length)} to paste`",
+  "`${c.names.length.toLocaleString(\"en-US\")} to paste`"
+ ],
+ [
+  "pcfix-2m: the fix undone in Files' z window count",
+  "mods/ram/files.js",
+  "`${commas(this.rows.length)} of ${commas(this.all.length)}`",
+  "`${this.rows.length.toLocaleString(\"en-US\")} of ${this.all.length.toLocaleString(\"en-US\")}`"
+ ],
+ [
+  "pcfix-2n: the fix undone in the search window's plural()",
+  "mods/ram/search.js",
+  "`${commas(n)} ${n === 1 ? one : many}`",
+  "`${n.toLocaleString(\"en-US\")} ${n === 1 ? one : many}`"
+ ],
+ [
+  "pcfix-2o: the fix undone in the search window's MAX_ROWS note",
+  "mods/ram/search.js",
+  "`Over ${commas(MAX_ROWS)} lines",
+  "`Over ${MAX_ROWS.toLocaleString(\"en-US\")} lines"
+ ],
+ [
+  "pcfix-2p: the fix undone in the search window's matches",
+  "mods/ram/search.js",
+  "return `${commas(m)}${more}",
+  "return `${m.toLocaleString(\"en-US\")}${more}"
+ ],
+ [
+  "pcfix-2q: the fix undone in the search window's count",
+  "mods/ram/search.js",
+  "return `${commas(n)}${more} ${kind}",
+  "return `${n.toLocaleString(\"en-US\")}${more} ${kind}"
+ ],
+ [
+  "pcfix-2r: Rift's find count without commas()",
+  "mods/ram/rift.js",
+  ".child(f.n ? `${commas(f.n)}${f.more",
+  ".child(f.n ? `${f.n}${f.more"
+ ],
+ [
+  "pcfix-2s: a file's count of finds without commas()",
+  "mods/ram/rift.js",
+  ".child(commas(hits))))",
+  ".child(String(hits))))"
+ ],
+ [
+  "pcfix-2t: Rift's count() without commas()",
+  "mods/ram/rift.js",
+  "`${commas(n)} ${n === 1 ? one : many}`",
+  "`${n} ${n === 1 ? one : many}`"
+ ],
+ [
+  "pcfix-2u: Rift's linesWords() without commas()",
+  "mods/ram/rift.js",
+  "const linesWords = f => `${commas(f.n)}",
+  "const linesWords = f => `${f.n}"
+ ],
+ [
+  "pcfix-2v: Files' count() without commas()",
+  "mods/ram/files.js",
+  "`${commas(n)} ${n === 1 ? one : many}`",
+  "`${n} ${n === 1 ? one : many}`"
+ ],
+ [
+  "pcfix-2w: Files' marked without commas()",
+  "mods/ram/files.js",
+  "`${commas(marked.length)} marked`",
+  "`${marked.length} marked`"
+ ],
+ [
+  "pcfix-2x: the search window's count without commas()",
+  "mods/ram/search.js",
+  "return `${commas(n)}${more} ${kind}",
+  "return `${n}${more} ${kind}"
+ ],
+ [
+  "pcfix-2y: the search window's MAX_ROWS note without commas()",
+  "mods/ram/search.js",
+  "`Over ${commas(MAX_ROWS)} lines",
+  "`Over ${MAX_ROWS} lines"
+ ],
+ [
+  "pcfix-3a: the fix undone: who put down after the draw, no draw asked",
+  "mods/ram/rift.js",
+  "if (fresh && this.watchWho() && this.shown) cx.notify();",
+  "if (fresh) this.watchWho();"
+ ],
+ [
+  "pcfix-3b: a draw asked while Rift isn't shown",
+  "mods/ram/rift.js",
+  "if (fresh && this.watchWho() && this.shown) cx.notify();",
+  "if (fresh && this.watchWho()) cx.notify();"
+ ],
+ [
+  "pcfix-3c: an agent put down doesn't count",
+  "mods/ram/rift.js",
+  "        this.who.set(key, who);\n        changed = true;\n",
+  "        this.who.set(key, who);\n"
+ ],
+ [
+  "pcfix-3d: agents forgotten don't count",
+  "mods/ram/rift.js",
+  "      if (this.who.delete(key)) changed = true;\n",
+  "      this.who.delete(key);\n"
+ ],
+ [
+  "pcfix-3e: every look counts as a change",
+  "mods/ram/rift.js",
+  "    return changed;\n  }",
+  "    return true;\n  }"
+ ],
+ [
+  "pcfix-3f (neighbour): who put down only when Rift shows",
+  "mods/ram/rift.js",
+  "if (fresh && this.watchWho() && this.shown) cx.notify();\n    if (!this.shown) return Infinity;",
+  "if (!this.shown) return Infinity;\n    if (fresh && this.watchWho()) cx.notify();"
+ ],
+ [
+  "pcfix-6a: the fix undone: every pick worked out in the draw",
+  "mods/ram/rift.js",
+  "    if (this.weight(p) <= OUT_SOON) { this.outWork(p, id, cx); return; }\n",
+  "    this.outWork(p, id, cx); return;\n"
+ ],
+ [
+  "pcfix-6b: a big pick's task asks for no draw",
+  "mods/ram/rift.js",
+  "      if (this.out !== was) cx.notify();\n",
+  ""
+ ],
+ [
+  "pcfix-6c: a pick weighs nothing",
+  "mods/ram/rift.js",
+  "n += (this.lineOf(r)?.text?.length ?? 0) + 64;",
+  "n += 0;"
+ ],
+ [
+  "pcfix-6d: the task works inside the draw that starts it",
+  "mods/ram/rift.js",
+  "      await new Promise(res => cx.timer.after(0, () => res()));\n      if (this.outId !== id) return;",
+  "      if (this.outId !== id) return;"
+ ],
+ [
+  "pcfix2-0: a comment only (must survive)",
+  "mods/ram/git.js",
+  "  // Whether another copy keeps place K, with nothing on its way there: the",
+  "  // Whether another copy keeps place K, with nothing on its way: the"
+ ],
+ [
+  "pcfix-8a: the fix undone: a place this copy hadn't read is looked at, whoever keeps it",
+  "mods/ram/git.js",
+  "    if (need.first && look && this.kept(key)) { if (look.at > (this.checked[key] ?? -1)) this.adopt(key, look, cx); return; }\n",
+  ""
+ ],
+ [
+  "pcfix-8b: an idle copy's look kept (the sticks hidden)",
+  "mods/ram/git.js",
+  "by === this || by.closed || by.idling || !by.keys.has(k)",
+  "by === this || by.closed || !by.keys.has(k)"
+ ],
+ [
+  "pcfix-8c: a closed copy's look kept",
+  "mods/ram/git.js",
+  "by === this || by.closed || by.idling || !by.keys.has(k)",
+  "by === this || by.idling || !by.keys.has(k)"
+ ],
+ [
+  "pcfix-8d: a look kept by a copy that has the place out of view",
+  "mods/ram/git.js",
+  "by.idling || !by.keys.has(k) || !(Date.now()",
+  "by.idling || !(Date.now()"
+ ],
+ [
+  "pcfix-8e: every place with a look kept",
+  "mods/ram/git.js",
+  "    const c = this.common, by = c.looks.get(k)?.by, fly = c.flying.get(k);\n",
+  "    return true;\n"
+ ],
+ [
+  "pcfix-8f: a look on its way there doesn't count",
+  "mods/ram/git.js",
+  "    if (fly && c.live(fly, LOOK_MAX)) return false;\n",
+  ""
+ ],
+ [
+  "pcfix-8g: a look due by the copy that keeps it doesn't count",
+  "mods/ram/git.js",
+  "    return !(by.herdr.has(k) || by.marked.has(k) || by.pending.has(k) || by.looking.has(k) || by.deferred.has(k) || (repo && by.waits.has(repo)));",
+  "    return true;"
+ ],
+ [
+  "pcfix-8h: a copy that hasn't seen the spaces for a while still keeps them",
+  "mods/ram/git.js",
+  " || !by.keys.has(k) || !(Date.now() - by.sawAt < LOOK_MAX)) return false;",
+  " || !by.keys.has(k)) return false;"
+ ],
+ [
+  "pcfix-8i: two draws before the tick: the first sight lost",
+  "mods/ram/git.js",
+  "this.herdr.set(k, was && !was.first ? later(was, first) : first);",
+  "this.herdr.set(k, later(was, first));"
+ ],
+ [
+  "pcfix-8j: a first sight not marked (a look of its own)",
+  "mods/ram/git.js",
+  "const first = { ...since, first: true };",
+  "const first = { ...since };"
+ ],
+ [
+  "pcfix-8k: when it saw the spaces not kept",
+  "mods/ram/git.js",
+  "    this.sawAt = since.at;\n",
+  ""
+ ],
+ [
+  "pcfix-10a: the fix undone: the tab column 24 px whatever the tab",
+  "mods/ram/main.js",
+  ".child(div().w(refW).flex_none().text_size(11.5 * U)",
+  ".child(div().w(24 * U).flex_none().text_size(11.5 * U)"
+ ],
+ [
+  "pcfix-10b: the column exactly as wide as the text (no px for the rounding)",
+  "mods/ram/main.js",
+  "refW = Math.max(refW, textW(REF(a.tab_index, false), 11.5 * U) + 2 * U);",
+  "refW = Math.max(refW, textW(REF(a.tab_index, false), 11.5 * U));"
+ ],
+ [
+  "pcfix-10c: the last row's width, not the widest",
+  "mods/ram/main.js",
+  "refW = Math.max(refW, textW(REF(a.tab_index, false), 11.5 * U) + 2 * U);",
+  "refW = Math.max(24 * U, textW(REF(a.tab_index, false), 11.5 * U) + 2 * U);"
+ ],
+ [
+  "pcfix-10d: no 24 px at the least",
+  "mods/ram/main.js",
+  "    let refW = 24 * U;\n",
+  "    let refW = 0;\n"
+ ],
+ [
+  "pcfix-5a: the fix undone: git 2.56's words for a gone worktree unsure again",
+  "mods/ram/git.js",
+  "const NOT_A_REPO = /not a git repository|gitfile does not point to a valid repository: \\//i;",
+  "const NOT_A_REPO = /not a git repository/i;"
+ ],
+ [
+  "pcfix-5b: older gits' words for it unsure (only 2.56's read)",
+  "mods/ram/git.js",
+  "const NOT_A_REPO = /not a git repository|gitfile does not point to a valid repository: \\//i;",
+  "const NOT_A_REPO = /gitfile does not point to a valid repository: \\//i;"
+ ],
+ [
+  "pcfix-5c: 2.56's words with any path (a broken submodule's too) not a repository",
+  "mods/ram/git.js",
+  "const NOT_A_REPO = /not a git repository|gitfile does not point to a valid repository: \\//i;",
+  "const NOT_A_REPO = /not a git repository|gitfile does not point to a valid repository/i;"
+ ],
+ [
+  "pcfix-5d: every refusal not a repository (another user's too)",
+  "mods/ram/git.js",
+  "const unsure = !NOT_A_REPO.test(stderr);",
+  "const unsure = false;"
+ ],
+ [
+  "pcfix-5e: every refusal unsure",
+  "mods/ram/git.js",
+  "const unsure = !NOT_A_REPO.test(stderr);",
+  "const unsure = true;"
+ ],
+ [
+  "pcfix-lca: the fix undone: byText() is localeCompare",
+  "mods/ram/model.js",
+  "export const byText = (a, b) => (a < b ? -1 : a > b ? 1 : 0);",
+  "export const byText = (a, b) => a.localeCompare(b);"
+ ],
+ [
+  "pcfix-lcb: byText() the other way round",
+  "mods/ram/model.js",
+  "export const byText = (a, b) => (a < b ? -1 : a > b ? 1 : 0);",
+  "export const byText = (a, b) => (a < b ? 1 : a > b ? -1 : 0);"
+ ],
+ [
+  "pcfix-lcc: byText() says every two the same",
+  "mods/ram/model.js",
+  "export const byText = (a, b) => (a < b ? -1 : a > b ? 1 : 0);",
+  "export const byText = () => 0;"
+ ],
+ [
+  "pcfix-lcd: LANG's languages of one size and count by localeCompare",
+  "mods/ram/langs.js",
+  "b.count - a.count || byText(a.name, b.name));",
+  "b.count - a.count || a.name.localeCompare(b.name));"
+ ],
+ [
+  "pcfix-lce: LANG's languages of one size and count the other way round",
+  "mods/ram/langs.js",
+  "b.count - a.count || byText(a.name, b.name));",
+  "b.count - a.count || byText(b.name, a.name));"
+ ],
+ [
+  "pcfix-lcf: a language's files of one size by localeCompare",
+  "mods/ram/langs.js",
+  "b.size - a.size || byText(a.path, b.path));",
+  "b.size - a.size || a.path.localeCompare(b.path));"
+ ],
+ [
+  "pcfix-lcg: a language's files of one size the other way round",
+  "mods/ram/langs.js",
+  "b.size - a.size || byText(a.path, b.path));",
+  "b.size - a.size || byText(b.path, a.path));"
+ ],
+ [
+  "pcfix-lch: the picker's kinds of one size by localeCompare",
+  "mods/ram/langs.js",
+  "b.bytes - a.bytes || byText(a.key, b.key));",
+  "b.bytes - a.bytes || a.key.localeCompare(b.key));"
+ ],
+ [
+  "pcfix-lci: the picker's kinds of one size the other way round",
+  "mods/ram/langs.js",
+  "b.bytes - a.bytes || byText(a.key, b.key));",
+  "b.bytes - a.bytes || byText(b.key, a.key));"
+ ],
+ [
+  "pcfix-lcj: follow's agents of one time by localeCompare",
+  "mods/ram/main.js",
+  "(b.status_ms ?? 0) || byText(a.address, b.address))[0];",
+  "(b.status_ms ?? 0) || a.address.localeCompare(b.address))[0];"
+ ],
+ [
+  "pcfix-lck: follow's agents of one time the other way round",
+  "mods/ram/main.js",
+  "(b.status_ms ?? 0) || byText(a.address, b.address))[0];",
+  "(b.status_ms ?? 0) || byText(b.address, a.address))[0];"
+ ],
+ [
+  "pcfix-lcl: the blockers of one time by localeCompare",
+  "mods/ram/model.js",
+  "(a.status_ms ?? 0) || byText(a.address, b.address));",
+  "(a.status_ms ?? 0) || a.address.localeCompare(b.address));"
+ ],
+ [
+  "pcfix-lcm: the blockers of one time the other way round",
+  "mods/ram/model.js",
+  "(a.status_ms ?? 0) || byText(a.address, b.address));",
+  "(a.status_ms ?? 0) || byText(b.address, a.address));"
+ ]
+]

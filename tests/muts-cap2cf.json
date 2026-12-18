@@ -1,0 +1,38 @@
+[
+ [
+  "CAP2CFR-0 comment only (must survive)",
+  "mods/ram/main.js",
+  "  // ((Comet's part CAP-2Cf) Panes IDS, whose close RAM just asked, in shared",
+  "  // ((Comet's part CAP-2Cf)  Panes IDS, whose close RAM just asked, in shared"
+ ],
+ [
+  "CAP2CFR-1 (comet's CAP-2Cf) cometCap writes no closing entry (296167d)",
+  "mods/ram/main.js",
+  "    this.cometClosing(gone.map(p => p.pane));\n",
+  "\n"
+ ],
+ [
+  "CAP2CFR-2 (CAP-2Cf) Close every comet writes no closing entry (296167d)",
+  "mods/ram/main.js",
+  "    this.cometClosing([...going].filter(p => !already.has(p)));\n",
+  "\n"
+ ],
+ [
+  "CAP2CFR-3 (CAP-2Cf) cometClosing keeps an entry past COMET_CLOSING_MS",
+  "mods/ram/main.js",
+  "listed.has(pane) && Math.abs(now - Number(at)) < COMET_CLOSING_MS);",
+  "listed.has(pane));"
+ ],
+ [
+  "CAP2CFR-4 (CAP-2Cf) cometClosing keeps an entry whose pane Herdr no longer lists",
+  "mods/ram/main.js",
+  "listed.has(pane) && Math.abs(now - Number(at)) < COMET_CLOSING_MS);",
+  "Math.abs(now - Number(at)) < COMET_CLOSING_MS);"
+ ],
+ [
+  "CAP2CFR-5 (CAP-2Cf) the closing list's key renamed on RAM's side",
+  "mods/ram/comet.js",
+  "export const COMET_CLOSING = \"comet.closing\";",
+  "export const COMET_CLOSING = \"comet.closing2\";"
+ ]
+]

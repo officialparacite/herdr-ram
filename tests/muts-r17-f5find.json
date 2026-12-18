@@ -1,0 +1,110 @@
+[
+ [
+  "control: a comment changed (must SURVIVE)",
+  "mods/ram/halves.js",
+  "// The usual of HEIGHTS (the lower median): a few heights, counted.",
+  "// The usual of HEIGHTS (the lower median), a few heights counted."
+ ],
+ [
+  "F2: a key only spelled so (space) first again, before the keys whose words have it",
+  "mods/prefix/main.js",
+  "const tier = keyLit && (row.key === q || all) ? 0 : all ? 1 : 2;",
+  "const tier = keyLit ? 0 : all ? 1 : 2;"
+ ],
+ [
+  "F2: a key spelled so whose words have it too not first",
+  "mods/prefix/main.js",
+  "const tier = keyLit && (row.key === q || all) ? 0 : all ? 1 : 2;",
+  "const tier = keyLit && row.key === q ? 0 : all ? 1 : 2;"
+ ],
+ [
+  "F2: a key as the bar writes it first only when its words have it too",
+  "mods/prefix/main.js",
+  "const tier = keyLit && (row.key === q || all) ? 0 : all ? 1 : 2;",
+  "const tier = keyLit && all ? 0 : all ? 1 : 2;"
+ ],
+ [
+  "F2: a key only spelled so not found",
+  "mods/prefix/main.js",
+  "if (all || keyLit) out.push(",
+  "if (all) out.push("
+ ],
+ [
+  "N1: a click on a row draws nothing (navigate mode stays undrawn)",
+  "mods/prefix/main.js",
+  "this.choose(m, cx); if (!this.done) cx.notify(); })",
+  "this.choose(m, cx); })"
+ ],
+ [
+  "N2: the line's claims only type (a key claimed once the line is gone is dropped)",
+  "mods/prefix/main.js",
+  "const typed = (e, cx) => { this.dispatch(String(e?.action ?? \"\").slice(ACTION.length), cx); if (!this.done) cx.notify(); };",
+  "const typed = (e, cx) => { this.findKey(typedEvent(keysFor(String(e?.action ?? \"\").slice(ACTION.length))), cx); if (!this.done) cx.notify(); };"
+ ],
+ [
+  "A1: the bar ignores its props' find",
+  "mods/prefix/main.js",
+  "if (props()?.find === true) this.startFind();",
+  "if (false) this.startFind();"
+ ],
+ [
+  "A2: RAM leaves a mark in shared state too",
+  "mods/ram/main.js",
+  "  openOverlay({ mod: BAR, ...BAR_OVERLAY, props: { find: true } });",
+  "  setShared(`${BAR}.find`, Date.now());\n  openOverlay({ mod: BAR, ...BAR_OVERLAY, props: { find: true } });"
+ ],
+ [
+  "A3: the bar takes a fresh mark in shared state",
+  "mods/prefix/main.js",
+  "if (props()?.find === true) this.startFind();",
+  "if (props()?.find === true || Date.now() - (Number(shared(`${NAME}.find`)) || 0) < 2000) this.startFind();"
+ ],
+ [
+  "A4: RAM's overlay for the bar not its mod.json's",
+  "mods/ram/main.js",
+  "const BAR_OVERLAY = { kind: \"popup\", at: \"top\", offset: 0, width: 0.999, height: 0.999, frame: \"none\" };",
+  "const BAR_OVERLAY = { kind: \"popup\", at: \"top\", offset: 0, width: 0.999, height: 0.5, frame: \"none\" };"
+ ],
+ [
+  "A5: RAM opens the bar by mod.open again (no props)",
+  "mods/ram/main.js",
+  "  openOverlay({ mod: BAR, ...BAR_OVERLAY, props: { find: true } });",
+  "  run(\"mod.open\", { name: BAR });"
+ ],
+ [
+  "C1: the ask asked after the rows are drawn (a drawing cut off between loses it)",
+  "mods/ram/halves.js",
+  "    if (reveal >= 0) { state.pin = { key: items[reveal].key, until: now + PIN_MS }; h.scroll_to_item(first + reveal); }\n  }\n  // What it draws: what's on screen and BUFFER rows past each edge, and the\n  // same around where it lands showing the row it's being scrolled to (as\n  // Herdr scrolls: the least that shows that row whole). A half that shows\n  // all it holds draws it all. BUFFER rows of the usual height (the median\n  // row's: in the main stick's tree a row is a space's group, so one space\n  // with 150 changed files is no reason to draw hundreds of rows past each\n  // edge; one that overlaps what's drawn is drawn whole).\n  let ranges = [[0, total]];\n  if (windowing && h && total > room) {\n    const buffer = BUFFER * usual(hs), views = [y];\n    if (state.pin && state.pin.until > now) {\n      const i = indexOf(state.pin.key);\n      if (i >= 0) {\n        const t = tops[i], b = t + hs[i];\n        views.push(clamp(b - t > room || t < y ? t : b > y + room ? b - room : y, 0, max));\n      } else state.pin = null;\n    } else state.pin = null;\n    ranges = joined(views.map(v => [clamp(v - buffer, 0, total), clamp(v + room + buffer, 0, total)]));\n  }\n  const inside = i => ranges.some(([a, b]) => tops[i] < b && tops[i] + hs[i] > a);\n  const windowed = ranges.length > 1 || ranges[0][0] > 0 || ranges[0][1] < total;\n  // Its parts: (rows at the bottom: first a part that takes the room they\n  // leave, none once they fill it) then one per row, drawn or an empty box.\n  const kids = bottom ? [div().flex_1().min_h(0)] : [];\n  for (let i = 0; i < n; i++) {\n    const it = items[i];\n    if (!windowed || inside(i)) {\n      const el = it.draw();\n      kids.push(it.kb && view ? view.reach(el, it.kb.id, it.kb.act) : el);\n    } else {\n      // (A group not drawn: one box as tall as its rows are laid out, on\n      // whole screen pixels: pixelsOf() of that height is their sum.)\n      kids.push(div().h(it.hs ? hs[i] : it.h).flex_none());\n      if (it.kb && view?.kbList) view.kbList.push({ id: it.kb.id, ...it.kb.act });\n      if (it.kbs && view?.kbList) for (const k of it.kbs()) view.kbList.push({ id: k.id, ...k.act });\n    }\n  }\n  state.drawn = { ranges, room, total, windowed };",
+  "    if (reveal >= 0) state.pin = { key: items[reveal].key, until: now + PIN_MS };\n  }\n  // What it draws: what's on screen and BUFFER rows past each edge, and the\n  // same around where it lands showing the row it's being scrolled to (as\n  // Herdr scrolls: the least that shows that row whole). A half that shows\n  // all it holds draws it all. BUFFER rows of the usual height (the median\n  // row's: in the main stick's tree a row is a space's group, so one space\n  // with 150 changed files is no reason to draw hundreds of rows past each\n  // edge; one that overlaps what's drawn is drawn whole).\n  let ranges = [[0, total]];\n  if (windowing && h && total > room) {\n    const buffer = BUFFER * usual(hs), views = [y];\n    if (state.pin && state.pin.until > now) {\n      const i = indexOf(state.pin.key);\n      if (i >= 0) {\n        const t = tops[i], b = t + hs[i];\n        views.push(clamp(b - t > room || t < y ? t : b > y + room ? b - room : y, 0, max));\n      } else state.pin = null;\n    } else state.pin = null;\n    ranges = joined(views.map(v => [clamp(v - buffer, 0, total), clamp(v + room + buffer, 0, total)]));\n  }\n  const inside = i => ranges.some(([a, b]) => tops[i] < b && tops[i] + hs[i] > a);\n  const windowed = ranges.length > 1 || ranges[0][0] > 0 || ranges[0][1] < total;\n  // Its parts: (rows at the bottom: first a part that takes the room they\n  // leave, none once they fill it) then one per row, drawn or an empty box.\n  const kids = bottom ? [div().flex_1().min_h(0)] : [];\n  for (let i = 0; i < n; i++) {\n    const it = items[i];\n    if (!windowed || inside(i)) {\n      const el = it.draw();\n      kids.push(it.kb && view ? view.reach(el, it.kb.id, it.kb.act) : el);\n    } else {\n      // (A group not drawn: one box as tall as its rows are laid out, on\n      // whole screen pixels: pixelsOf() of that height is their sum.)\n      kids.push(div().h(it.hs ? hs[i] : it.h).flex_none());\n      if (it.kb && view?.kbList) view.kbList.push({ id: it.kb.id, ...it.kb.act });\n      if (it.kbs && view?.kbList) for (const k of it.kbs()) view.kbList.push({ id: k.id, ...k.act });\n    }\n  }\n  if (reveal >= 0) h.scroll_to_item(first + reveal);\n  state.drawn = { ranges, room, total, windowed };"
+ ],
+ [
+  "C2: sticksDrawn written while drawing (a cut-off drawing's)",
+  "mods/ram/main.js",
+  "return { lo, hi, windowed: true, drawn: { lo, hi, n, width, contentW, left: first + lo * step, right: first + hi * step - REGION_GAP } };",
+  "return { lo, hi, windowed: true, drawn: this.sticksDrawn = { lo, hi, n, width, contentW, left: first + lo * step, right: first + hi * step - REGION_GAP } };"
+ ],
+ [
+  "H1: a hovered frame not drawn is kept",
+  "mods/ram/main.js",
+  "    if (this.hoverTab && !this.hoverable.has(this.hoverTab)) this.hoverTab = null;\n",
+  ""
+ ],
+ [
+  "H2: hovering() notes no frame (the x goes at the next drawing)",
+  "mods/ram/main.js",
+  "    this.hoverable?.add(id);\n",
+  ""
+ ],
+ [
+  "B1: the buffer two of the tallest row again (a 150-file space draws hundreds of rows)",
+  "mods/ram/halves.js",
+  "const buffer = BUFFER * usual(hs), views = [y];",
+  "const buffer = BUFFER * Math.max(0, ...hs), views = [y];"
+ ],
+ [
+  "P1: a probe zero pixels tall not taken (a 1x screen never measured)",
+  "mods/ram/halves.js",
+  "    this.seen[probe] = h > 0 && h <= 1 ? h : 0;\n",
+  "    if (!(h > 0)) return;\n    this.seen[probe] = h <= 1 ? h : 0;\n"
+ ]
+]

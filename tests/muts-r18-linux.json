@@ -1,0 +1,38 @@
+[
+ [
+  "lr1-0 a comment only (must survive)",
+  "mods/ram/comet.js",
+  "// no comet-core at all (nothing records anything: comet's layout without its\n",
+  "// no comet-core at all (nothing records anything: comet's layout without its (a comment)\n"
+ ],
+ [
+  "lr1-1 moveMark: no comet-core isn't a close (the mark kept for good)",
+  "mods/ram/comet.js",
+  "    else if (got?.code === \"no_engine\" || got?.code === \"bad_args\" || got?.missing) gone = null;",
+  "    else if (got?.code === \"no_engine\" || got?.code === \"bad_args\") gone = null;"
+ ],
+ [
+  "lr1-2 moveMark: no comet-core counted as no_space (gone)",
+  "mods/ram/comet.js",
+  "    else if (got?.code === \"no_engine\" || got?.code === \"bad_args\" || got?.missing) gone = null;",
+  "    else if (got?.code === \"no_engine\" || got?.code === \"bad_args\" || got?.missing) gone = from;"
+ ],
+ [
+  "lr1-3 Close every comet: no comet-core said as a failure again (re-aimed comet's TRACK-2Cc: its line changed)",
+  "mods/ram/main.js",
+  "      } else if (got?.missing) { missing = true; break; }\n",
+  "      } else if (got?.missing) { missing = true; failed.push([id, coreWords(got)]); break; }\n"
+ ],
+ [
+  "lr1-4 Close every comet: no comet-core asked of every space (re-aimed comet's TRACK-2Cc: its line changed)",
+  "mods/ram/main.js",
+  "      } else if (got?.missing) { missing = true; break; }\n",
+  "      } else if (got?.missing) { missing = true; continue; }\n"
+ ],
+ [
+  "lr1-5 Close every comet: a refusal no longer said",
+  "mods/ram/main.js",
+  "      else if (got?.code !== \"no_engine\" && got?.code !== \"bad_args\") failed.push([id, coreWords(got) ?? \"comet-core said no more\"]);",
+  "      else if (got?.code !== \"no_engine\" && got?.code !== \"bad_args\") { /* said nowhere */ }"
+ ]
+]

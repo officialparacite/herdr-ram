@@ -1,0 +1,56 @@
+[
+ [
+  "r4c-0 a comment only (must survive)",
+  "mods/ram/main.js",
+  "      // (heapMenu(); the stick's own, the space's, stays off).",
+  "      // (heapMenu(): the stick's own, the space's, stays off)."
+ ],
+ [
+  "r4c-1 a stick's HEAP row has no right-click",
+  "mods/ram/main.js",
+  "        .on_mouse_down(\"right\", (_e, cx) => this.heapMenu(a, cx))\n        .on_click((_e, cx) => { cx.stop_propagation(); if (!this.heapDrag?.moved) this.open(a); })\n        .child(led(a, 6, this.motion()))",
+  "        .on_click((_e, cx) => { cx.stop_propagation(); if (!this.heapDrag?.moved) this.open(a); })\n        .child(led(a, 6, this.motion()))"
+ ],
+ [
+  "r4c-2 a stick's HEAP row's right-click opens the space's menu",
+  "mods/ram/main.js",
+  "        .on_mouse_down(\"right\", (_e, cx) => this.heapMenu(a, cx))\n        .on_click((_e, cx) => { cx.stop_propagation(); if (!this.heapDrag?.moved) this.open(a); })\n        .child(led(a, 6, this.motion()))",
+  "        .on_mouse_down(\"right\", (_e, cx) => this.spaceMenu(s.id, cx))\n        .on_click((_e, cx) => { cx.stop_propagation(); if (!this.heapDrag?.moved) this.open(a); })\n        .child(led(a, 6, this.motion()))"
+ ],
+ [
+  "r4c-3 a stick's hint without the right-click",
+  "mods/ram/main.js",
+  "hint(el, `alloc-${a.address}`, `${tipOf(a)}${tracked ? \" \\u00b7 Comet tracks it\" : \"\"} \\u00b7 Drag onto comet's icon: track it in comet \\u00b7 Right-click: its menu`))",
+  "hint(el, `alloc-${a.address}`, `${tipOf(a)}${tracked ? \" \\u00b7 Comet tracks it\" : \"\"} \\u00b7 Drag onto comet's icon: track it in comet`))"
+ ],
+ [
+  "r4c-4 the HEAP menu lets the right-click on",
+  "mods/ram/main.js",
+  "  heapMenu(a, cx) {\n    cx.stop_propagation();\n",
+  "  heapMenu(a, cx) {\n"
+ ],
+ [
+  "r4c-5 a stick's right-click presses the row too",
+  "mods/ram/main.js",
+  "        .on_mouse_down(\"right\", (_e, cx) => this.heapMenu(a, cx))\n        .on_click((_e, cx) => { cx.stop_propagation(); if (!this.heapDrag?.moved) this.open(a); })\n        .child(led(a, 6, this.motion()))",
+  "        .on_mouse_down(\"right\", (e, cx) => { this.heapPress(a, e, cx); this.heapMenu(a, cx); })\n        .on_click((_e, cx) => { cx.stop_propagation(); if (!this.heapDrag?.moved) this.open(a); })\n        .child(led(a, 6, this.motion()))"
+ ],
+ [
+  "r4c-8 the icon's room without its gap",
+  "mods/ram/main.js",
+  "      const tracked = trackedTerminal() === a.address, iconW = GAP + 12 * U;",
+  "      const tracked = trackedTerminal() === a.address, iconW = 12 * U;"
+ ],
+ [
+  "r4c-9 the name's room ignores the icon",
+  "mods/ram/main.js",
+  "      const nameMax = Math.max(0, Math.min(110 * U, inner - used - (trackFits ? iconW : 0)));",
+  "      const nameMax = Math.max(0, Math.min(110 * U, inner - used));"
+ ],
+ [
+  "r4c-10 the state's word ignores the room",
+  "mods/ram/main.js",
+  "      const showStatus = Boolean(status) && inner - fixed(4) - statusW - (trackFits ? iconW : 0) >= few;",
+  "      const showStatus = Boolean(status);"
+ ]
+]

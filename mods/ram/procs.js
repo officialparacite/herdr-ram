@@ -58,7 +58,7 @@ export const execLine = argv => Array.isArray(argv) && argv.length ? [base(argv[
 // we should do that instead"): while comet's watcher runs, the strip's copy
 // asks comet-core which programs started in the terminals of the spaces
 // comet records (main.js execsJob()), each { pid, ppid, name, argv, argc, at,
-// ended } as comet-core gives it (NAME=… already hidden). A terminal whose
+// ended } as comet-core gives it (each command line whole). A terminal whose
 // shell Herdr still has at its prompt (ATPROMPT) shows its shell's own child
 // (ppid: the shell, Herdr's foreground then) as its command at once (HELD:
 // { address: { pid, name, cmd, at, alive } }, main.js takeExecs()), in

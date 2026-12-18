@@ -1,0 +1,248 @@
+[
+ [
+  "P1 revert: the keyboard claimed before the menu opens",
+  "mods/ram/rift.js",
+  "    this.notePointer(e, !r);\n    this.menu(cx);\n    this.claim();\n  }",
+  "    this.claim();\n    this.notePointer(e, !r);\n    this.menu(cx);\n  }"
+ ],
+ [
+  "P1: a file row's right-press claims first (the old handler)",
+  "mods/ram/rift.js",
+  ".on_mouse_down(\"right\", (e, cx) => this.rightPress(r, e, cx))\n      .on_click((ev, cx) => this.clickFile(r, ev, cx))",
+  ".on_mouse_down(\"right\", (e, cx) => { this.grab(e, cx); this.goTo(r, cx); this.notePointer(e); this.menu(cx); })\n      .on_click((ev, cx) => this.clickFile(r, ev, cx))"
+ ],
+ [
+  "P1: Rift's own right-press claims first (the old handler)",
+  "mods/ram/rift.js",
+  ".on_mouse_down(\"right\", (e, cx) => this.rightPress(null, e, cx))",
+  ".on_mouse_down(\"right\", (e, cx) => { this.claim(); this.notePointer(e, true); this.menu(cx); })"
+ ],
+ [
+  "P1: a line's right-press claims first (the old handler)",
+  "mods/ram/rift.js",
+  "        .on_mouse_down(\"right\", (e, cx) => this.rightPress(r, e, cx)))\n      .when(waiting",
+  "        .on_mouse_down(\"right\", (e, cx) => { this.grab(e, cx); this.goTo(r, cx); this.notePointer(e); this.menu(cx); }))\n      .when(waiting"
+ ],
+ [
+  "P2: no dialog takes the keys back",
+  "mods/ram/main.js",
+  "    if (at < this.openedAt || id === this.keysBack) return;",
+  "    if (at <= Infinity || id === this.keysBack) return;"
+ ],
+ [
+  "P2: the column's focus doesn't say it took the keys",
+  "mods/ram/main.js",
+  "          this.handle.focus();\n          this.tookKeys();\n          cx.notify();",
+  "          this.handle.focus();\n          cx.notify();"
+ ],
+ [
+  "P2: the key list takes the keys back to its handle, not its field",
+  "mods/ram/keys.js",
+  "takeKeys() { if (!this.leaving) this.input.focus(); }",
+  "takeKeys() { if (!this.leaving) this.handle.focus(); }"
+ ],
+ [
+  "P2: only dialogs opened after the take take the keys back",
+  "mods/ram/main.js",
+  "    if (at < this.openedAt || id === this.keysBack) return;",
+  "    if (at > this.openedAt || id === this.keysBack) return;"
+ ],
+ [
+  "P3 revert: a line's row only a least height (GPUI's line height makes it taller)",
+  "mods/ram/rift.js",
+  "    const el = hint(h_flex().id(`rift-${r.id}`).relative().h(this.rowHeight(r)).flex_none()\n      .pl(TREE_X + TREE_STEP * r.depth).pr(6 * U)",
+  "    const el = hint(h_flex().id(`rift-${r.id}`).relative().min_h(DIFF_ROW).flex_none()\n      .pl(TREE_X + TREE_STEP * r.depth).pr(6 * U)"
+ ],
+ [
+  "P3: no line height on a line's row",
+  "mods/ram/rift.js",
+  ".text_size(DIFF_SIZE).line_height(`${this.drawn(DIFF_ROW)}px`)\n      .when(Boolean(bg) && !lit",
+  ".text_size(DIFF_SIZE)\n      .when(Boolean(bg) && !lit"
+ ],
+ [
+  "P3: rows counted at their nominal height",
+  "mods/ram/rift.js",
+  "if (r.kind !== \"line\" && r.kind !== \"pline\" && r.kind !== \"pair\") return this.drawn(r.h);",
+  "if (r.kind !== \"line\" && r.kind !== \"pline\" && r.kind !== \"pair\") return r.h;"
+ ],
+ [
+  "P3: a drop counts the top row nominally",
+  "mods/ram/rift.js",
+  "    const at = y - this.drawn(TOP_H);",
+  "    const at = y - TOP_H;"
+ ],
+ [
+  "P3: wrapped pieces not rounded up to screen pixels",
+  "mods/ram/rift.js",
+  "    return wrapLines(list, room, p => Math.ceil(f32(chars(p.text) * z) * s));",
+  "    return wrapLines(list, room, p => f32(chars(p.text) * z) * s);"
+ ],
+ [
+  "P3: the scale probe read as a whole scale",
+  "mods/ram/rift.js",
+  "    const s = h > 0 && h <= 1 ? Math.round(120 / h) / 120 : 1;",
+  "    const s = h > 0 && h <= 1 ? Math.round(1 / h) : 1;"
+ ],
+ [
+  "P4 revert: only the git folder watched",
+  "mods/ram/git.js",
+  "    for (const dir of [info.top, ...(under(common, info.top) ? [] : [common])]) {",
+  "    for (const dir of [common]) {"
+ ],
+ [
+  "P4: what git ignores counts as a change",
+  "mods/ram/git.js",
+  "    if (this.files.has(rel)) return true;\n    for (let i = rel.indexOf(\"/\"); ; i = rel.indexOf(\"/\", i + 1)) {\n      const part = i < 0 ? rel : rel.slice(0, i);\n      // (An ignored path may be a folder: what's under it is ignored too.)\n      if (this.dirs.has(`${part}/`) || this.answers.get(part) === true) return true;",
+  "    if (this.files.has(rel + \"x\")) return true;\n    for (let i = rel.indexOf(\"/\"); ; i = rel.indexOf(\"/\", i + 1)) {\n      const part = i < 0 ? rel : rel.slice(0, i);\n      // (An ignored path may be a folder: what's under it is ignored too.)\n      if (this.answers.get(part) === true) return true;"
+ ],
+ [
+  "P4: a saved file bumps no stamp",
+  "mods/ram/git.js",
+  "    if (files) this.stamp[repo] = (this.stamp[repo] ?? 0) + 1;",
+  "    void files;"
+ ],
+ [
+  "P4: a watch no place needs isn't cancelled",
+  "mods/ram/git.js",
+  "if (!used.has(e.repo)) { this.watches.delete(dir); e.w?.cancel?.(); this.resume.add(e.repo); }",
+  "if (!used.has(e.repo)) { this.watches.delete(dir); this.resume.add(e.repo); }"
+ ],
+ [
+  "P4: Rift doesn't read the stamp",
+  "mods/ram/rift.js",
+  "${g.behind}:${g.stamp ?? 0}:${(g.files",
+  "${g.behind}:${(g.files"
+ ],
+ [
+  "P4: git's objects count as a change",
+  "mods/ram/git.js",
+  "        if (/^(objects|logs)(\\/|$)/.test(inGit)) continue;",
+  "        if (/^(objectz)(\\/|$)/.test(inGit)) continue;"
+ ],
+ [
+  "P5 revert: Rift's Keep it icon from Herdr's frame",
+  "mods/ram/rift.js",
+  "it(\"keep\", \"Keep it\", \"check\", \"enter\"",
+  "it(\"keep\", \"Keep it\", \"frame/settings/check.svg\", \"enter\""
+ ],
+ [
+  "P5 revert: the settings' tick from Herdr's frame",
+  "mods/ram/settings.js",
+  "const CHECK = \"mods/ram/icons/check.svg\", CLOSE",
+  "const CHECK = \"frame/settings/check.svg\", CLOSE"
+ ],
+ [
+  "P5 revert: Mark reviewed's icon from Herdr's frame",
+  "mods/ram/rift.js",
+  "\"Mark reviewed\", \"check\", \"m\"",
+  "\"Mark reviewed\", \"frame/settings/check.svg\", \"m\""
+ ],
+ [
+  "P6 revert: the address by object (0x00)",
+  "mods/ram/rift.js",
+  "      i: all.findIndex(x => x.id === s.id) + 1,",
+  "      i: all.indexOf(s) + 1,"
+ ],
+ [
+  "P6: the address one less",
+  "mods/ram/rift.js",
+  "      i: all.findIndex(x => x.id === s.id) + 1,",
+  "      i: all.findIndex(x => x.id === s.id),"
+ ],
+ [
+  "P7 revert: $EDITOR as one quoted word",
+  "mods/ram/ui.js",
+  "export const EDITOR_SH = '[ -n \"${VISUAL:-$EDITOR}\" ] || { ' + NO_EDITOR + '; }; eval \"exec ${VISUAL:-$EDITOR} \\\\\"\\\\$1\\\\\"\"';",
+  "export const EDITOR_SH = '[ -n \"${VISUAL:-$EDITOR}\" ] || { ' + NO_EDITOR + '; }; exec \"${VISUAL:-$EDITOR}\" \"$1\"';"
+ ],
+ [
+  "P7: $EDITOR without exec",
+  "mods/ram/ui.js",
+  "export const EDITOR_SH = '[ -n \"${VISUAL:-$EDITOR}\" ] || { ' + NO_EDITOR + '; }; eval \"exec ${VISUAL:-$EDITOR} \\\\\"\\\\$1\\\\\"\"';",
+  "export const EDITOR_SH = '[ -n \"${VISUAL:-$EDITOR}\" ] || { ' + NO_EDITOR + '; }; eval \"${VISUAL:-$EDITOR} \\\\\"\\\\$1\\\\\"\"';"
+ ],
+ [
+  "P7: Files' file path not kept one argument",
+  "mods/ram/files.js",
+  "const EDIT = '[ -n \"${VISUAL:-$EDITOR}\" ] || { ' + NO_EDITOR + '; }; eval \"exec ${VISUAL:-$EDITOR} \\\\\"\\\\$1\\\\\"\"';",
+  "const EDIT = '[ -n \"${VISUAL:-$EDITOR}\" ] || { ' + NO_EDITOR + '; }; eval \"exec ${VISUAL:-$EDITOR} $1\"';"
+ ],
+ [
+  "P7 revert: the search window's ^e",
+  "mods/ram/search.js",
+  "export const EDIT_SH = '[ -n \"${VISUAL:-$EDITOR}\" ] || { ' + NO_EDITOR + '; }; eval \"exec ${VISUAL:-$EDITOR} \\\\\"+\\\\$1\\\\\" \\\\\"\\\\$2\\\\\"\"';",
+  "export const EDIT_SH = '[ -n \"${VISUAL:-$EDITOR}\" ] || { ' + NO_EDITOR + '; }; exec ${VISUAL:-$EDITOR} \"+$1\" \"$2\"';"
+ ],
+ [
+  "P7 revert: LANG's own quoted $EDITOR",
+  "mods/ram/langs.js",
+  "argv: [\"exec\", \"sh\", \"-c\", EDITOR_SH, \"sh\", path] });",
+  "argv: [\"exec\", \"sh\", \"-c\", 'exec \"${EDITOR:-vi}\" \"$1\"', \"sh\", path] });"
+ ],
+ [
+  "S1 revert: O opens at the pointer",
+  "mods/ram/files.js",
+  "      case \"openwith\": this.openWith(cx, true); break;",
+  "      case \"openwith\": this.openWith(cx); break;"
+ ],
+ [
+  "S1: O's anchor not at the row's name",
+  "mods/ram/files.js",
+  "    const x = MARK_W + 6 * U + ICON_W + 6 * U, y = TOP_H",
+  "    const x = MARK_W + ICON_W, y = TOP_H"
+ ],
+ [
+  "S1: @ opens at the pointer",
+  "mods/ram/files.js",
+  "      case \"machines\": this.machineMenu(cx, true); break;",
+  "      case \"machines\": this.machineMenu(cx); break;"
+ ],
+ [
+  "S1: Files' place in the window never noted",
+  "mods/ram/files.js",
+  "    if (l && Number.isFinite(l.x) && Number.isFinite(l.y)) this.origin = { x: e.position.x - l.x, y: e.position.y - l.y };\n  }\n  // Where a menu a key opened goes",
+  "  }\n  // Where a menu a key opened goes"
+ ],
+ [
+  "S2 revert: the command key everywhere",
+  "mods/ram/rift.js",
+  "const addClick = () => window()?.platform === \"macos\" ? \"\\u2318-click\" : \"Ctrl-click\";",
+  "const addClick = () => \"\\u2318-click\";"
+ ],
+ [
+  "S2: ctrl on the Mac, the command key elsewhere",
+  "mods/ram/rift.js",
+  "const addClick = () => window()?.platform === \"macos\" ? \"\\u2318-click\" : \"Ctrl-click\";",
+  "const addClick = () => window()?.platform !== \"macos\" ? \"\\u2318-click\" : \"Ctrl-click\";"
+ ],
+ [
+  "S3 revert: a dot for every waiting line",
+  "mods/ram/rift.js",
+  "        .child(kind.trim()))\n      .child(text)\n      // Reviewed:",
+  "        .child(waiting ? \"\\u00b7\" : kind.trim()))\n      .child(text)\n      // Reviewed:"
+ ],
+ [
+  "S3: the waiting sign cyan",
+  "mods/ram/rift.js",
+  "      .child(div().w(6 * U).flex_none().text_color(kind === \"+\" ?",
+  "      .child(div().w(6 * U).flex_none().text_color(waiting ? CYAN : kind === \"+\" ?"
+ ],
+ [
+  "L1 revert: dotfiles counted as no extension",
+  "mods/ram/langs.js",
+  "  if (dot === 0 && name.length > 1) return { lang: null, key: name.toLowerCase() };\n",
+  ""
+ ],
+ [
+  "L1: a dotfile keyed as no extension",
+  "mods/ram/langs.js",
+  "return { lang: null, key: name.toLowerCase() };",
+  "return { lang: null, key: NO_EXT };"
+ ],
+ [
+  "L1: a name without a dot is its own kind",
+  "mods/ram/langs.js",
+  "  return { lang: null, key: ext ? `.${ext}` : NO_EXT };",
+  "  return { lang: null, key: ext ? `.${ext}` : name };"
+ ]
+]

@@ -1,0 +1,122 @@
+[
+ [
+  "r4g-0 a comment only (must survive)",
+  "mods/ram/main.js",
+  "  // list is read again at most every COMET_LOOK_MS.",
+  "  // list is read again at most once every COMET_LOOK_MS."
+ ],
+ [
+  "r4g-1 comet's layout never counts as installed",
+  "mods/ram/main.js",
+  "this.cometLayout = (layouts() ?? []).includes(MONITOR); }",
+  "this.cometLayout = false; }"
+ ],
+ [
+  "r4g-2 comet-core alone never counts",
+  "mods/ram/main.js",
+  "    return this.cometLayout === true || this.cometEngine === true;",
+  "    return this.cometLayout === true;"
+ ],
+ [
+  "r4g-3 the layout list read at every draw",
+  "mods/ram/main.js",
+  "    if (!(now - this.cometLookAt < COMET_LOOK_MS)) {",
+  "    if (true) {"
+ ],
+ [
+  "r4g-4 the layout list never read again",
+  "mods/ram/main.js",
+  "    if (!(now - this.cometLookAt < COMET_LOOK_MS)) {",
+  "    if (this.cometLookAt === undefined) {"
+ ],
+ [
+  "r4g-5 the icon only while a space is marked (installed ignored)",
+  "mods/ram/main.js",
+  "    if (!mark && !this.cometInstalled()) return null;",
+  "    if (!mark) return null;"
+ ],
+ [
+  "r4g-6 a mark no longer shows it without comet installed",
+  "mods/ram/main.js",
+  "    if (!mark && !this.cometInstalled()) return null;",
+  "    if (!this.cometInstalled()) return null;"
+ ],
+ [
+  "r4g-7 a comet pane open still counts as nothing open",
+  "mods/ram/main.js",
+  "    const idle = !mark && !always.size && !this.cometOpenPanes();",
+  "    const idle = !mark && !always.size;"
+ ],
+ [
+  "r4g-8 a marked space counts as nothing open",
+  "mods/ram/main.js",
+  "    const idle = !mark && !always.size && !this.cometOpenPanes();",
+  "    const idle = !always.size && !this.cometOpenPanes();"
+ ],
+ [
+  "r4g-9 nothing open not drawn dim",
+  "mods/ram/main.js",
+  ".text_color(lit ? AMBER : this.cometError || st.idle ? t.dim : t.muted));",
+  ".text_color(lit ? AMBER : this.cometError ? t.dim : t.muted));"
+ ],
+ [
+  "r4g-10 nothing open: the old words (re-aimed DOCK-2C2: the line changed, the same intent) (re-aimed DOCK-2C3: the line changed, the same intent)",
+  "mods/ram/main.js",
+  "    if (st.idle) return `comet: ${kept}",
+  "    if (false) return `comet: ${kept}"
+ ],
+ [
+  "r4g-11 nothing open: no drag in the words",
+  "mods/ram/main.js",
+  "Right-click: its menu${drag}`;",
+  "Right-click: its menu`;"
+ ],
+ [
+  "r4g-12 the drag gone from the old words",
+  "mods/ram/main.js",
+  " \\u00b7 Click: comet's layout${right}${drag}`;",
+  " \\u00b7 Click: comet's layout${right}`;"
+ ],
+ [
+  "r4g-13 comet-core's answer never says whether it's there",
+  "mods/ram/main.js",
+  "        if (this.cometEngine !== !got?.missing) { this.cometEngine = !got?.missing; cx.notify(); }",
+  "        if (false) { this.cometEngine = !got?.missing; cx.notify(); }"
+ ],
+ [
+  "r4g-14 comet-core there or not: not drawn again",
+  "mods/ram/main.js",
+  "        if (this.cometEngine !== !got?.missing) { this.cometEngine = !got?.missing; cx.notify(); }",
+  "        if (this.cometEngine !== !got?.missing) { this.cometEngine = !got?.missing; }"
+ ],
+ [
+  "r4g-15 no such program counted as there",
+  "mods/ram/main.js",
+  "        if (this.cometEngine !== !got?.missing) { this.cometEngine = !got?.missing; cx.notify(); }",
+  "        if (this.cometEngine !== true) { this.cometEngine = true; cx.notify(); }"
+ ],
+ [
+  "r4g-16 drawn again on every answer",
+  "mods/ram/main.js",
+  "        if (this.cometEngine !== !got?.missing) { this.cometEngine = !got?.missing; cx.notify(); }",
+  "        { this.cometEngine = !got?.missing; cx.notify(); }"
+ ],
+ [
+  "r4g-17 no menu with nothing open",
+  "mods/ram/main.js",
+  "    if (st) this.cometOpen(st, e?.position ?? this.cometAnchor);",
+  "    if (st && !st.idle) this.cometOpen(st, e?.position ?? this.cometAnchor);"
+ ],
+ [
+  "r4g-18 no click with nothing open",
+  "mods/ram/main.js",
+  "        this.cometEnd(cx);\n        this.cometShow();",
+  "        this.cometEnd(cx);\n        if (!st.idle) this.cometShow();"
+ ],
+ [
+  "r4g-19 Close every comet counts no pane (re-aimed DOCK-2C3: the line changed, the same intent)",
+  "mods/ram/main.js",
+  "    return { panes: this.cometShutPanes(), spaces: core ? this.cometRecorded().length : 0,",
+  "    return { panes: 0, spaces: core ? this.cometRecorded().length : 0,"
+ ]
+]

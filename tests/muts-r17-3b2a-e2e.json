@@ -1,0 +1,38 @@
+[
+ [
+  "e2e 19 grep without --all",
+  "mods/ram/rift.js",
+  "const args = [\"grep\", \"--find\", text, \"--all\", ...src, ...list.flatMap(x => [\"--root\", x])];",
+  "const args = [\"grep\", \"--find\", text, ...src, ...list.flatMap(x => [\"--root\", x])];"
+ ],
+ [
+  "e2e 19 each place counted once a file",
+  "mods/ram/rift.js",
+  "          byFile.set(fk, (byFile.get(fk) ?? 0) + 1);",
+  "          byFile.set(fk, 1);"
+ ],
+ [
+  "e2e 19 the places keyed by where rift ran, not the repository's top",
+  "mods/ram/rift.js",
+  "          const fk = fkOf(machine, q.top ?? q.root, q.file);",
+  "          const fk = fkOf(machine, q.root + \"/\", q.file);"
+ ],
+ [
+  "e2e 19 removed lines not found",
+  "mods/ram/rift.js",
+  "const LINE_KINDS = new Set([\"+\", \"-\", \" \"]);",
+  "const LINE_KINDS = new Set([\"+\", \" \"]);"
+ ],
+ [
+  "e2e 19 smart case gone",
+  "mods/ram/rift.js",
+  "  const exact = /[A-Z]/.test(q), low = String(q).toLowerCase();",
+  "  const exact = false, low = String(q).toLowerCase();"
+ ],
+ [
+  "e2e 19 Enter doesn't go into it",
+  "mods/ram/rift.js",
+  "          this.askGrep(cx);\n          this.goFind(cx);\n        }",
+  "          this.askGrep(cx);\n        }"
+ ]
+]

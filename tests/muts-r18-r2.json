@@ -1,0 +1,164 @@
+[
+ [
+  "r2-0 a comment only (must survive)",
+  "mods/ram/comet.js",
+  "// comet-core is there, main.js cometInstalled()).",
+  "// comet-core is there: main.js cometInstalled())."
+ ],
+ [
+  "r2-1 comet.always.at never read (always asked once only)",
+  "mods/ram/main.js",
+  "const alwaysStamp = () => Number(shared(COMET_ALWAYS_AT)) || 0;",
+  "const alwaysStamp = () => 0;"
+ ],
+ [
+  "r2-2 the strip's draw doesn't look at comet.always.at",
+  "mods/ram/main.js",
+  "    this.cometAlwaysMoved(cx);\n    cx.spawn(async () => this.trackProcs());",
+  "    cx.spawn(async () => this.trackProcs());"
+ ],
+ [
+  "r2-3 the ask doesn't note the stamp it answers (asked at every tick)",
+  "mods/ram/main.js",
+  "    this.cometAlwaysSeen = alwaysStamp();\n",
+  ""
+ ],
+ [
+  "r2-4 the draw wakes the timer whatever the stamp",
+  "mods/ram/main.js",
+  "    if (alwaysStamp() === this.cometAlwaysSeen && !this.cometAlwaysRetry) return;\n    this.ticks?.wake(cx, Date.now());\n  }",
+  "    this.ticks?.wake(cx, Date.now());\n  }"
+ ],
+ [
+  "r2-5 settings: comet.always.at not written after a change",
+  "mods/ram/settings.js",
+  "            if (got.list) { m.list = got.list; m.why = got.why; m.missing = false; setShared(COMET_ALWAYS_AT, Date.now()); }",
+  "            if (got.list) { m.list = got.list; m.why = got.why; m.missing = false; }"
+ ],
+ [
+  "r2-6 settings: comet.always.at written after a refused change too",
+  "mods/ram/settings.js",
+  "            if (got.list) { m.list = got.list; m.why = got.why; m.missing = false; setShared(COMET_ALWAYS_AT, Date.now()); }",
+  "            setShared(COMET_ALWAYS_AT, Date.now()); if (got.list) { m.list = got.list; m.why = got.why; m.missing = false; }"
+ ],
+ [
+  "r2-7 the clipboard's and LANG's editor: vi without $EDITOR",
+  "mods/ram/ui.js",
+  "export const EDITOR_SH = '[ -n \"${VISUAL:-$EDITOR}\" ] || { ' + NO_EDITOR + '; }; eval \"exec ${VISUAL:-$EDITOR} \\\\\"\\\\$1\\\\\"\"';",
+  "export const EDITOR_SH = '[ -n \"${VISUAL:-${EDITOR:-vi}}\" ] || { ' + NO_EDITOR + '; }; eval \"exec ${VISUAL:-${EDITOR:-vi}} \\\\\"\\\\$1\\\\\"\"';"
+ ],
+ [
+  "r2-8 Files' editor: vi without $VISUAL or $EDITOR",
+  "mods/ram/files.js",
+  "const EDIT = '[ -n \"${VISUAL:-$EDITOR}\" ] || { ' + NO_EDITOR + '; }; eval \"exec ${VISUAL:-$EDITOR} \\\\\"\\\\$1\\\\\"\"';",
+  "const EDIT = '[ -n \"${VISUAL:-${EDITOR:-vi}}\" ] || { ' + NO_EDITOR + '; }; eval \"exec ${VISUAL:-${EDITOR:-vi}} \\\\\"\\\\$1\\\\\"\"';"
+ ],
+ [
+  "r2-9 the search window's editor: vim without $EDITOR",
+  "mods/ram/search.js",
+  "export const EDIT_SH = '[ -n \"${VISUAL:-$EDITOR}\" ] || { ' + NO_EDITOR + '; }; eval \"exec ${VISUAL:-$EDITOR} \\\\\"+\\\\$1\\\\\" \\\\\"\\\\$2\\\\\"\"';",
+  "export const EDIT_SH = '[ -n \"${VISUAL:-${EDITOR:-vim}}\" ] || { ' + NO_EDITOR + '; }; eval \"exec ${VISUAL:-${EDITOR:-vim}} \\\\\"+\\\\$1\\\\\" \\\\\"\\\\$2\\\\\"\"';"
+ ],
+ [
+  "r2-10 other words than the owner's",
+  "mods/ram/ui.js",
+  "export const NO_EDITOR = \"printf '%s\\\\n' 'no $EDITOR found' 'Press Enter to close this tab.' >&2; read -r _; exit 127\";",
+  "export const NO_EDITOR = \"printf '%s\\\\n' 'no editor set' 'Press Enter to close this tab.' >&2; read -r _; exit 127\";"
+ ],
+ [
+  "r2-11 the tab doesn't wait for Enter",
+  "mods/ram/ui.js",
+  "export const NO_EDITOR = \"printf '%s\\\\n' 'no $EDITOR found' 'Press Enter to close this tab.' >&2; read -r _; exit 127\";",
+  "export const NO_EDITOR = \"printf '%s\\\\n' 'no $EDITOR found' 'Press Enter to close this tab.' >&2; exit 127\";"
+ ],
+ [
+  "r2-12 the no-editor words not on the tab's stderr",
+  "mods/ram/ui.js",
+  "export const NO_EDITOR = \"printf '%s\\\\n' 'no $EDITOR found' 'Press Enter to close this tab.' >&2; read -r _; exit 127\";",
+  "export const NO_EDITOR = \"printf '%s\\\\n' 'no $EDITOR found' 'Press Enter to close this tab.' >/dev/null; read -r _; exit 127\";"
+ ],
+ [
+  "r2-13 Linux: names by comm (exe not looked at)",
+  "mods/ram/usage.js",
+  "    for (const s of [a, b]) for (const p of s?.procs ?? []) if (exe.has(p.pid)) p.name = exe.get(p.pid);",
+  ""
+ ],
+ [
+  "r2-14 Linux: comm replaced by the executable's name too (Stop's check)",
+  "mods/ram/usage.js",
+  "    for (const s of [a, b]) for (const p of s?.procs ?? []) if (exe.has(p.pid)) p.name = exe.get(p.pid);",
+  "    for (const s of [a, b]) for (const p of s?.procs ?? []) if (exe.has(p.pid)) p.name = p.comm = exe.get(p.pid);"
+ ],
+ [
+  "r2-15 Linux: a deleted executable keeps \" (deleted)\"",
+  "mods/ram/usage.js",
+  "  const path = m[2].replace(/ \\(deleted\\)$/, \"\"), name = path.slice(path.lastIndexOf(\"/\") + 1);",
+  "  const path = m[2], name = path.slice(path.lastIndexOf(\"/\") + 1);"
+ ],
+ [
+  "r2-16 Linux: the script lists no executables",
+  "mods/ram/usage.js",
+  " echo @exe; ls -l \"$P\"/[0-9]*/exe 2>/dev/null;",
+  ""
+ ],
+ [
+  "r2-17 the icon's room without the tabs' least",
+  "mods/ram/main.js",
+  "  cometFits(s, width, pl) { return this.stripLeft(s, width, pl) - COMET_W - COMET_GAP >= (s ? TABS_LEAST : 0); }",
+  "  cometFits(s, width, pl) { return this.stripLeft(s, width, pl) - COMET_W - COMET_GAP >= 0; }"
+ ],
+ [
+  "r2-18 a key that stops the drag leaves its click",
+  "mods/ram/main.js",
+  "    this.cometNoClick = true;",
+  "    this.cometNoClick = false;"
+ ],
+ [
+  "r2-19 a modifier alone stops the drag",
+  "mods/ram/main.js",
+  "    if (MODIFIER_KEYS.includes(e?.key)) return;\n    cx.stop_propagation();\n    if (!this.cometDrag) {",
+  "    cx.stop_propagation();\n    if (!this.cometDrag) {"
+ ],
+ [
+  "r2-20 a dock looked for 20 times",
+  "mods/ram/comet.js",
+  "export const COMET_DOCK_STEP = 50, COMET_DOCK_TRIES = 40;",
+  "export const COMET_DOCK_STEP = 50, COMET_DOCK_TRIES = 20;"
+ ],
+ [
+  "r2-21 a pane that never came not said",
+  "mods/ram/main.js",
+  "      notify({ title: \"Couldn't dock comet\", body: `The dock didn't happen: its pane didn't come in ${COMET_DOCK_PANE_TRIES * COMET_DOCK_STEP / 1000} s (Herdr says why when it can't make a pane).`,",
+  "      void ({ title: \"Couldn't dock comet\", body: `The dock didn't happen: its pane didn't come in ${COMET_DOCK_PANE_TRIES * COMET_DOCK_STEP / 1000} s (Herdr says why when it can't make a pane).`,"
+ ],
+ [
+  "r2-22 a refused split not said",
+  "mods/ram/main.js",
+  "      notify({ title: \"Couldn't dock comet\", body: errorWords(e), level: \"error\", timeout: 6000 });\n      return;\n    }\n    this.cometPend(token, { tab, beside, before });\n    if (side === \"left\"",
+  "      void e;\n      return;\n    }\n    this.cometPend(token, { tab, beside, before });\n    if (side === \"left\""
+ ],
+ [
+  "r2-23 a pane alone in its space's only tab closed",
+  "mods/ram/main.js",
+  "    if (!p?.tab || [...live.values()].some(x => x !== p && x.tab === p.tab)) return false;",
+  "    return false;"
+ ],
+ [
+  "r2-24 a pane beside a terminal counted alone",
+  "mods/ram/main.js",
+  "    if (!p?.tab || [...live.values()].some(x => x !== p && x.tab === p.tab)) return false;",
+  "    if (!p?.tab || [...live.values()].some(x => x !== p && x.tab === p.tab && x.mod === MONITOR)) return false;"
+ ],
+ [
+  "r2-25 the menu placed without the hint bar",
+  "mods/ram/main.js",
+  "    const m = menuAt(cometMenuHeight(items), at, hintBox?.y);",
+  "    const m = menuAt(cometMenuHeight(items), at, undefined);"
+ ],
+ [
+  "r2-27 the sticks' icon drawn without room",
+  "mods/ram/main.js",
+  "    const markFits = marked && inner - headUsed(tight, showDone) - (machineW >= textW(\"@ab\", 10.5 * U) ? machineW + GAP : 0) >= GAP + 12 * U;",
+  "    const markFits = marked;"
+ ]
+]

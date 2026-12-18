@@ -1,0 +1,266 @@
+[
+ [
+  "1 ^b d toggles back to the stack (the old code)",
+  "mods/ram/main.js",
+  "else if (c === \"changes\") this.sideShow(\"rift\");",
+  "else if (c === \"changes\") this.sideShow(lvl === \"meta\" && riftOn(\"meta\") && !sidebarHidden() ? \"stack\" : \"rift\");"
+ ],
+ [
+  "1 ^b d with Rift shown shows the stack",
+  "mods/ram/main.js",
+  "else if (c === \"changes\") this.sideShow(\"rift\");",
+  "else if (c === \"changes\") this.sideShow(riftOn(\"meta\") ? \"stack\" : \"rift\");"
+ ],
+ [
+  "2 the d rift box back in the main stick's header",
+  "mods/ram/all.js",
+  "      .child(div().flex_1().min_w(0).truncate().text_size(12 * U).font_semibold().text_color(t.foreground).child(\"@\"));",
+  "      .child(div().flex_1().min_w(0).truncate().text_size(12 * U).font_semibold().text_color(t.foreground).child(\"@\"))\n      .child(this.view.reach(h_flex().id(\"ram-all-toggle\").h(15 * U).px(5 * U).child(div().child(\"d\")).child(div().child(\"rift\")), \"ram-all-toggle\", { hint: \"rift\" }));"
+ ],
+ [
+  "2 the drawing keeps the box",
+  "layouts/ram.svg",
+  "  <line x1=\"6\" y1=\"42\" x2=\"86\" y2=\"42\" stroke=\"#24402f\" stroke-width=\"0.5\"/>\n",
+  "  <line x1=\"6\" y1=\"42\" x2=\"86\" y2=\"42\" stroke=\"#24402f\" stroke-width=\"0.5\"/>\n  <rect x=\"68.5\" y=\"35.5\" width=\"16\" height=\"5.5\" rx=\"0.6\" fill=\"none\" stroke=\"#2c4a38\" stroke-width=\"0.5\"/>\n"
+ ],
+ [
+  "2 the drawing keeps its words",
+  "layouts/ram.svg",
+  "<text x=\"21\" y=\"40\" fill=\"#c8f7d3\" font-weight=\"bold\">@</text>",
+  "<text x=\"21\" y=\"40\" fill=\"#c8f7d3\" font-weight=\"bold\">@</text><text x=\"73.5\" y=\"39.6\" fill=\"#5f8a70\" font-size=\"3.2\">rift</text>"
+ ],
+ [
+  "3 another space's file: SP stays where it is",
+  "mods/ram/main.js",
+  "    if (away) this.go(at.space);\n",
+  ""
+ ],
+ [
+  "3 the scans before SP gets there give up",
+  "mods/ram/rift.js",
+  "      if (a.move && !this.scanned.has(a.space)) {",
+  "      if (a.move && false) {"
+ ],
+ [
+  "3 the file of another space opens under a space Rift shows",
+  "mods/ram/rift.js",
+  "?? (a.move ? null : this.spaces.find(x => x.roots.some(same)));",
+  "?? this.spaces.find(x => x.roots.some(same));"
+ ],
+ [
+  "3 SP never getting there is never said",
+  "mods/ram/rift.js",
+  "if (gone || (!there && Date.now() - (a.asked ?? 0) > MOVE_MS)) {",
+  "if (gone) {"
+ ],
+ [
+  "4 the halves don't wrap (the old code)",
+  "mods/ram/rift.js",
+  "        .child(h_flex().flex_1().min_w(0).when(!wrap, el => el.overflow_hidden()).when(wrap, el => el.flex_wrap())",
+  "        .child(h_flex().flex_1().min_w(0).overflow_hidden()"
+ ],
+ [
+  "4 the empty half black again (the old code)",
+  "mods/ram/rift.js",
+  "const bg = !line ? EMPTY_HALF :",
+  "const bg = !line ? t.canvas :"
+ ],
+ [
+  "4 a pair as tall as its shorter half",
+  "mods/ram/rift.js",
+  "return Math.max(rows(r.pair[0], room), rows(r.pair[1], room)) * DIFF_ROW;",
+  "return Math.min(rows(r.pair[0], room), rows(r.pair[1], room)) * DIFF_ROW;"
+ ],
+ [
+  "4 scrolling counts every row one row tall",
+  "mods/ram/rift.js",
+  "used += this.rows[k] ? this.rowHeight(this.rows[k]) : DIFF_ROW;",
+  "used += this.rows[k]?.h ?? DIFF_ROW;"
+ ],
+ [
+  "5 b brings nothing back (the old code)",
+  "mods/ram/rift.js",
+  "    this.comeBack = this.views.get(viewKey(this.source())) ?? null;",
+  "    this.comeBack = null;"
+ ],
+ [
+  "5 the cursor doesn't come back",
+  "mods/ram/rift.js",
+  "    if (kept.at) this.atId = kept.at;\n",
+  ""
+ ],
+ [
+  "5 every commit of show one view",
+  "mods/ram/rift.js",
+  "const viewKey = src => src.kind === \"show\" ? `show:${src.back}` : src.kind;",
+  "const viewKey = src => src.kind;"
+ ],
+ [
+  "5 a view passed through forgets what it kept",
+  "mods/ram/rift.js",
+  "    this.keepView(this.comeBack?.view === was ? this.comeBack",
+  "    this.keepView(false ? this.comeBack"
+ ],
+ [
+  "6 no commit that far back in red (the old code)",
+  "mods/ram/rift.js",
+  "text: `${baseName(r.root)}: ${said}`, bad: !far,",
+  "text: `${baseName(r.root)}: ${said}`, bad: true,"
+ ],
+ [
+  "6 H goes past the first commit (the old code)",
+  "mods/ram/rift.js",
+  "if (action === \"older\" && this.atFirst(now)) {",
+  "if (action === \"older\" && false) {"
+ ],
+ [
+  "6 one repository at its first commit stops H for all",
+  "mods/ram/rift.js",
+  "return commits.length > 0 && commits.every(r => r.commit.parent === null);",
+  "return commits.length > 0 && commits.some(r => r.commit.parent === null);"
+ ],
+ [
+  "7 the links menu at the pointer (the old code)",
+  "mods/ram/rift.js",
+  "this.openMenu(props2, 280, this.linkAnchor() ?? this.pointer);",
+  "this.openMenu(props2, 280);"
+ ],
+ [
+  "7 the anchor not zoomed across",
+  "mods/ram/rift.js",
+  "return { x: o.x + x * z, y: o.y + y * z };",
+  "return { x: o.x + x, y: o.y + y * z };"
+ ],
+ [
+  "7 the anchor at the top row's foot",
+  "mods/ram/rift.js",
+  "const y = (TOP_H - 1 - 15 * U) / 2 + 15 * U;",
+  "const y = TOP_H;"
+ ],
+ [
+  "7 the anchor misses a wider compare box",
+  "mods/ram/rift.js",
+  "(2 * 4 * U + 2 + textW(this.baseLabel(), 10 * U))",
+  "(2 * 4 * U + 2 + textW(this.source().kind, 10 * U))"
+ ],
+ [
+  "8 a line's code not lit (the old code)",
+  "mods/ram/rift.js",
+  ".children(pieceEls(pieces(line, fg, wordBg, t, this.find?.text)));",
+  ".children(pieceEls(pieces(line, fg, wordBg, t)));"
+ ],
+ [
+  "8 the filter's letters amber only (the old code)",
+  "mods/ram/rift.js",
+  ".when(on, x => x.text_color(AMBER).bg(AMBER + \"30\").rounded(2)).child(s)));",
+  ".when(on, x => x.text_color(AMBER)).child(s)));"
+ ],
+ [
+  "8 the 2px bar under a found row back (the old code)",
+  "mods/ram/rift.js",
+  "  draw(r, i, width, t) {\n    const here = i === this.at;\n    return r.kind === \"spothead\" ? this.spotHead(r, t)",
+  "  draw(r, i, width, t) {\n    const here = i === this.at;\n    const el = this.drawRow(r, here, width, t);\n    return this.found(r) ? el.relative().child(div().id(`rift-found-${r.id}`).absolute().left(0).right(0).bottom(0).h(2 * U).bg(AMBER)) : el;\n  }\n  drawRow(r, here, width, t) {\n    return r.kind === \"spothead\" ? this.spotHead(r, t)"
+ ],
+ [
+  "8 (3b2a) a place's note lit by / again",
+  "mods/ram/rift.js",
+  "      .child(div().flex_1().min_w(0).truncate().text_size(10 * U).text_color(t.muted ?? t.dim).child(q.note ?? \"\"));",
+  "      .child(lit(div().flex_1().min_w(0).truncate().text_size(10 * U).text_color(t.muted ?? t.dim), q.note ?? \"\", 0, matchRuns(q.note ?? \"\", this.find?.text), `rift-snote-${r.id}`));"
+ ],
+ [
+  "9 c c copies the first file's only (the old code)",
+  "mods/ram/rift.js",
+  "const each = fn => [...new Set(fulls.map(fn))].join(\"\\n\");",
+  "const each = fn => fulls.map(fn)[0] ?? \"\";"
+ ],
+ [
+  "9 c d says a folder twice",
+  "mods/ram/rift.js",
+  "const each = fn => [...new Set(fulls.map(fn))].join(\"\\n\");",
+  "const each = fn => fulls.map(fn).join(\"\\n\");"
+ ],
+ [
+  "9 the menu says the first file's (the old words)",
+  "mods/ram/rift.js",
+  "it(\"path\", many ? \"Copy the files' paths\" : \"Copy the file's path\",",
+  "it(\"path\", many ? \"Copy the first file's path\" : \"Copy the file's path\","
+ ],
+ [
+  "9 two lines of one file read as two files",
+  "mods/ram/rift.js",
+  "paths: p.kind === \"lines\" ? this.groups(p.lines).filter(g => g.owner).length :",
+  "paths: p.kind === \"lines\" ? p.lines.length :"
+ ],
+ [
+  "10 the old question (those N lines)",
+  "mods/ram/rift.js",
+  "return { text: `Throw away ${w.one ? \"the change\" : \"the changes\"} ${w.name ? `at ${w.name} of` : \"in\"} ${name}?`,",
+  "return { text: `Throw away ${count(x.lines.length, \"line\")}?`,"
+ ],
+ [
+  "10 a removed line goes back to how it was",
+  "mods/ram/rift.js",
+  "b ? `${b} ${single(removed) ? \"comes\" : \"come\"} back` : \"\"",
+  "b ? `${b} ${single(removed) ? \"goes back to how it was before\" : \"go back to how they were before\"}` : \"\""
+ ],
+ [
+  "10 'lines you reviewed stay' said always",
+  "mods/ram/rift.js",
+  "${f.staged ? \" (lines you reviewed stay)\" : \"\"}`;",
+  "${\" (lines you reviewed stay)\"}`;"
+ ],
+ [
+  "10 lines in two files asked as whole files",
+  "mods/ram/rift.js",
+  "text: items.every(x => x.lines) ? `Throw away these changes in",
+  "text: false ? `Throw away these changes in"
+ ],
+ [
+  "11 the tool's new tab unknown until Herdr lists its label (the bug)",
+  "mods/ram/main.js",
+  "const tool = isToolTab(now.tab) || now.tab === made || (was?.tool === true && was.tab === now.tab);",
+  "const tool = isToolTab(now.tab) || (was?.tool === true && was.tab === now.tab);"
+ ],
+ [
+  "11 a quitting tool's tab stops being one before it closes",
+  "mods/ram/main.js",
+  "const tool = isToolTab(now.tab) || now.tab === made || (was?.tool === true && was.tab === now.tab);",
+  "const tool = isToolTab(now.tab) || now.tab === made;"
+ ],
+ [
+  "11 the clipboard's editor tab not noted",
+  "mods/ram/main.js",
+  "          if (made.tab) setShared(TOOL_MADE, { tab: made.tab, at: Date.now() });\n          await hc([\"label\", made.terminal, `${CLIP_LABEL}=${path}`]);",
+  "          await hc([\"label\", made.terminal, `${CLIP_LABEL}=${path}`]);"
+ ],
+ [
+  "11 lazygit's tab not noted",
+  "mods/ram/main.js",
+  "          if (made.tab) setShared(TOOL_MADE, { tab: made.tab, at: Date.now() });\n          if (!tool.own) await hc(",
+  "          if (!tool.own) await hc("
+ ],
+ [
+  "G no extension counts only when included (the old code)",
+  "mods/ram/langs.js",
+  "f.key === NO_EXT || include.has(f.key);",
+  "include.has(f.key);"
+ ],
+ [
+  "G LANG counted taller than it's drawn",
+  "mods/ram/main.js",
+  "const langH = () => langOn ? langHeight(langList.length > 0) : 0;",
+  "const langH = () => langOn ? langHeight(langList.length > 0) + 20 * U : 0;"
+ ],
+ [
+  "G the line doesn't count the files with no extension",
+  "mods/ram/main.js",
+  "noExt ? `${noExt.count} with no extension` : \"\"",
+  "\"\""
+ ],
+ [
+  "G the picker offers no extension",
+  "mods/ram/langs.js",
+  "if ((f.lang && COUNTED.has(f.lang.kind)) || f.key === NO_EXT) continue;",
+  "if (f.lang && COUNTED.has(f.lang.kind)) continue;"
+ ]
+]

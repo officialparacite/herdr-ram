@@ -1,0 +1,56 @@
+[
+ [
+  "e2e 22 the drag's file written in place, not whole (no file beside it moved over)",
+  "mods/ram/rift.js",
+  "mv -f -- \"$t\" \"$a\" && printf %s \"$a\"",
+  "cat -- \"$t\" > \"$a\" && printf %s \"$a\""
+ ],
+ [
+  "e2e 22 the file beside it left there (copied, not moved)",
+  "mods/ram/rift.js",
+  "mv -f -- \"$t\" \"$a\" && printf %s \"$a\"",
+  "cp -- \"$t\" \"$a\" && printf %s \"$a\""
+ ],
+ [
+  "e2e 22 the drag's file reused by what's in it (not made new)",
+  "mods/ram/rift.js",
+  "this.write(dir, `rift-lines-${textHash}.txt`, text, machine, cx, true, run)",
+  "this.write(dir, `rift-lines-${textHash}.txt`, text, machine, cx, false, run)"
+ ],
+ [
+  "e2e 22 Enter makes a .txt message as a patch",
+  "mods/ram/rift.js",
+  "c.as ?? (/\\.json$/i.test(c.path) ? \"--message\" : \"--patch\")",
+  "(/\\.json$/i.test(c.path) ? \"--message\" : \"--patch\")"
+ ],
+ [
+  "e2e 21 the removed lines left out of a place's detail",
+  "mods/ram/rift.js",
+  "detail: x.lines.map(l => ({ kind: kinds[l.kind]",
+  "detail: x.lines.filter(l => l.kind !== \"-\").map(l => ({ kind: kinds[l.kind]"
+ ],
+ [
+  "e2e 21 a changed line's partner not brought in",
+  "mods/ram/rift.js",
+  "const mine = new Set(this.withPartners(g.e, picked, true));",
+  "const mine = new Set(picked);"
+ ],
+ [
+  "e2e 14 let go over the marks: only the line it's on",
+  "mods/ram/rift.js",
+  "land.where === \"list\" ? \"below\" : land.where, cx, null, land.where !== \"over\");",
+  "land.where === \"list\" ? \"below\" : land.where, cx, null, true);"
+ ],
+ [
+  "e2e A any JSON with \"rift\" in it is a message",
+  "mods/ram/rift.js",
+  "return Boolean(o) && typeof o === \"object\" && !Array.isArray(o) && Object.prototype.hasOwnProperty.call(o, \"rift\");",
+  "return t.includes('\"rift\"');"
+ ],
+ [
+  "e2e A broken JSON that says it's Rift's is text",
+  "mods/ram/rift.js",
+  "  } catch (_) { return /\"rift\"\\s*:\\s*-?\\d/.test(t); }",
+  "  } catch (_) { return false; }"
+ ]
+]

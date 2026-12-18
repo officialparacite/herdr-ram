@@ -1,0 +1,50 @@
+[
+ [
+  "G e2e: Herdr's own write names in its home asked about (not skipped)",
+  "mods/ram/git.js",
+  "      if (home && HERDR_TEMP.test(base(rel)) && under(p, home)) continue;\n",
+  ""
+ ],
+ [
+  "G e2e: only <file>.tmp.<pid>.<n> known as Herdr's (a mod's write name asked about)",
+  "mods/ram/git.js",
+  "const HERDR_TEMP = /^(?:.+\\.tmp\\.\\d+\\.\\d+|\\.herdr-app-write-\\d+|\\.herdr-app-(?:write|original)\\.[A-Za-z0-9]{6,})$/;",
+  "const HERDR_TEMP = /^(?:.+\\.tmp\\.\\d+\\.\\d+)$/;"
+ ],
+ [
+  "G e2e: Herdr's home never known (appHome() not read)",
+  "mods/ram/git.js",
+  "    if (this.home === undefined) { try { this.home = appHome() || null; } catch { this.home = null; } }",
+  "    if (this.home === undefined) this.home = null;"
+ ],
+ [
+  "G e2e: each copy asks git itself (a path on its way asked again)",
+  "mods/ram/git.js",
+  "if (!t.ignored(rel) && !t.answers.has(rel) && !t.asking(rel)) t.queue.add(rel);",
+  "if (!t.ignored(rel) && !t.answers.has(rel)) t.queue.add(rel);"
+ ],
+ [
+  "G e2e: a Git keeps its own Common (the one it's given unused)",
+  "mods/ram/git.js",
+  "    this.common = common;\n",
+  "    this.common = new Common();\n"
+ ],
+ [
+  "G e2e: what git answered not learned (asked again)",
+  "mods/ram/git.js",
+  "    this.answers.set(rel, ignored);\n",
+  ""
+ ],
+ [
+  "G e2e: a batch's new paths count even when git said it ignores them",
+  "mods/ram/git.js",
+  "count = [...w.rels].filter((rel) => !t?.ignored(rel));",
+  "count = [...w.rels];"
+ ],
+ [
+  "I e2e: a look asked for with no reason takes any earlier look (since 0 by default)",
+  "mods/ram/git.js",
+  "  async check(key, cx, since = Infinity) {",
+  "  async check(key, cx, since = 0) {"
+ ]
+]

@@ -1,0 +1,146 @@
+[
+ [
+  "lr6-0 a comment only (must survive)",
+  "mods/prefix/main.js",
+  "// (RAN). A command missing here keeps the keyboard where Herdr put it.\n",
+  "// (RAN). A command missing here keeps the keyboard where Herdr put it (a comment).\n"
+ ],
+ [
+  "lr6-1 every key counts as one that ran (the code before: ^b n over a dialog leaves it deaf)",
+  "mods/prefix/main.js",
+  "    this.ran = !QUIET.has(String(c).split(\":\")[0]);\n",
+  "    this.ran = true;\n"
+ ],
+ [
+  "lr6-2 the other way round: only a key that opens nothing counts as run",
+  "mods/prefix/main.js",
+  "    this.ran = !QUIET.has(String(c).split(\":\")[0]);\n",
+  "    this.ran = QUIET.has(String(c).split(\":\")[0]);\n"
+ ],
+ [
+  "lr6-3 a key's argument kept (tab.select:2, pane.go:left, layout.toggle:sidebar count as run)",
+  "mods/prefix/main.js",
+  "    this.ran = !QUIET.has(String(c).split(\":\")[0]);\n",
+  "    this.ran = !QUIET.has(String(c));\n"
+ ],
+ [
+  "lr6-4 pane moves not quiet (^b h j k l over a dialog leaves it deaf)",
+  "mods/prefix/main.js",
+  "  \"space.earlier\", \"space.later\", \"pane.go\", \"pane.swap\", \"pane.zoom\", \"agent.next\", \"agent.prev\", \"layout.toggle\",\n",
+  "  \"space.earlier\", \"space.later\", \"pane.swap\", \"pane.zoom\", \"agent.next\", \"agent.prev\", \"layout.toggle\",\n"
+ ],
+ [
+  "lr6-5 ^b n not quiet",
+  "mods/prefix/main.js",
+  "const QUIET = new Set([\"tab.next\", \"tab.prev\", \"tab.select\", \"tab.left\", \"tab.right\", \"space.next\", \"space.prev\",\n",
+  "const QUIET = new Set([\"tab.prev\", \"tab.select\", \"tab.left\", \"tab.right\", \"space.next\", \"space.prev\",\n"
+ ],
+ [
+  "lr6-6 the zoom keys not quiet (^b + over a dialog leaves it deaf)",
+  "mods/prefix/main.js",
+  "  \"app.zoom_in\", \"app.zoom_out\", \"app.zoom_reset\"]);\n",
+  "  \"app.zoom_out\", \"app.zoom_reset\"]);\n"
+ ],
+ [
+  "lr6-7 Herdr's palette counted as opening nothing (the dialog under it takes the keyboard from it: M1 again)",
+  "mods/prefix/main.js",
+  "  \"app.zoom_in\", \"app.zoom_out\", \"app.zoom_reset\"]);\n",
+  "  \"app.zoom_in\", \"app.zoom_out\", \"app.zoom_reset\", \"app.palette\"]);\n"
+ ],
+ [
+  "lr6-8 the agent keys not quiet",
+  "mods/prefix/main.js",
+  "  \"space.earlier\", \"space.later\", \"pane.go\", \"pane.swap\", \"pane.zoom\", \"agent.next\", \"agent.prev\", \"layout.toggle\",\n",
+  "  \"space.earlier\", \"space.later\", \"pane.go\", \"pane.swap\", \"pane.zoom\", \"layout.toggle\",\n"
+ ],
+ [
+  "lr6-9 j or k's scroll not recorded (the re-review's issue 2: the row left out of view after the hold)",
+  "mods/ram/usage.js",
+  "    this.litSeen = { key: this.lit, at: to };\n",
+  ""
+ ],
+ [
+  "lr6-10 j or k's scroll recorded only while the rows aren't held (where it matters: the hold's end)",
+  "mods/ram/usage.js",
+  "    this.litSeen = { key: this.lit, at: to };\n",
+  "    if (!this.held) this.litSeen = { key: this.lit, at: to };\n"
+ ],
+ [
+  "lr6-11 ^b / and ^b g outside RAM don't count as a key that ran (the re-review's rr2-0, on the new line)",
+  "mods/prefix/main.js",
+  "    this.ran = !QUIET.has(String(c).split(\":\")[0]);\n    if ((c === \"lazygit\" || c === \"rg\") && shared(\"layout\") !== \"ram\" && cx) {\n",
+  "    this.ran = !QUIET.has(String(c).split(\":\")[0]) && !((c === \"lazygit\" || c === \"rg\") && shared(\"layout\") !== \"ram\" && cx);\n    if ((c === \"lazygit\" || c === \"rg\") && shared(\"layout\") !== \"ram\" && cx) {\n"
+ ],
+ [
+  "lr6-12 a comment only (must survive)",
+  "mods/prefix/main.js",
+  "// The longest the bar waits for that; then it goes, as it did before.\n",
+  "// The longest the bar waits for that; then it goes, as it did before (a comment).\n"
+ ],
+ [
+  "lr6-13 the bar goes at once after ^b : (the order before: the palette's frame gets the keyboard for 0.6 s)",
+  "mods/prefix/main.js",
+  "    if ((HERDR_OPENS.has(name) || (name === \"app.help\" && shared(\"layout\") !== \"ram\") || closesSpace(c)) && cx) {\n",
+  "    if (false && (HERDR_OPENS.has(name) || (name === \"app.help\" && shared(\"layout\") !== \"ram\") || closesSpace(c)) && cx) {\n"
+ ],
+ [
+  "lr6-14 the bar goes at its first draw, the keyboard still on it",
+  "mods/prefix/main.js",
+  "      if (!this.handle.is_focused?.()) cx.timer.after(0, () => this.goAfterOpen());\n",
+  "      if (true) cx.timer.after(0, () => this.goAfterOpen());\n"
+ ],
+ [
+  "lr6-15 the bar goes during the draw, before the frame that draws the new one is painted",
+  "mods/prefix/main.js",
+  "      if (!this.handle.is_focused?.()) cx.timer.after(0, () => this.goAfterOpen());\n",
+  "      if (!this.handle.is_focused?.()) this.goAfterOpen();\n"
+ ],
+ [
+  "lr6-16 never goes after a draw (only at 400 ms)",
+  "mods/prefix/main.js",
+  "      if (!this.handle.is_focused?.()) cx.timer.after(0, () => this.goAfterOpen());\n",
+  "      if (false) cx.timer.after(0, () => this.goAfterOpen());\n"
+ ],
+ [
+  "lr6-17 the bar's 50 ms focus takes the keyboard back from the new one",
+  "mods/prefix/main.js",
+  "    this.refocus = cx.timer.after(50, () => { if (!this.leaving) this.handle.focus(); });\n",
+  "    this.refocus = cx.timer.after(50, () => { this.handle.focus(); });\n"
+ ],
+ [
+  "lr6-18 no 400 ms bound (a prompt that didn't open leaves the bar up)",
+  "mods/prefix/main.js",
+  "      cx.timer.after(OPENS_WAIT_MS, () => this.goAfterOpen());\n",
+  ""
+ ],
+ [
+  "lr6-19 it goes twice (no once)",
+  "mods/prefix/main.js",
+  "    if (this.leftOpen) return;\n",
+  ""
+ ],
+ [
+  "lr6-20 Herdr closing it while it waits: it never lets go",
+  "mods/prefix/main.js",
+  "    if (this.leaving) this.goAfterOpen();\n",
+  ""
+ ],
+ [
+  "lr6-21 the palette not among Herdr's own (^b : as before)",
+  "mods/prefix/main.js",
+  "const HERDR_OPENS = new Set([\"app.palette\", \"tab.rename\", \"space.rename\", \"app.settings\", \"space.close\"]);\n",
+  "const HERDR_OPENS = new Set([\"tab.rename\", \"space.rename\", \"app.settings\", \"space.close\"]);\n"
+ ],
+ [
+  "lr6-22 Herdr's settings not among them",
+  "mods/prefix/main.js",
+  "const HERDR_OPENS = new Set([\"app.palette\", \"tab.rename\", \"space.rename\", \"app.settings\", \"space.close\"]);\n",
+  "const HERDR_OPENS = new Set([\"app.palette\", \"tab.rename\", \"space.rename\", \"space.close\"]);\n"
+ ],
+ [
+  "lr6-23 every key's bar waits (^b n, RAM's keys stay up)",
+  "mods/prefix/main.js",
+  "    if ((HERDR_OPENS.has(name) || (name === \"app.help\" && shared(\"layout\") !== \"ram\") || closesSpace(c)) && cx) {\n",
+  "    if (cx) {\n"
+ ]
+]

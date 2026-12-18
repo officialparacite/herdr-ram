@@ -1,0 +1,206 @@
+[
+ [
+  "1 revert: check-ignore with the paths as arguments again (-z without --stdin)",
+  "mods/ram/git.js",
+  "r = await exec(\"sh\", [\"-c\", IGNORED_SH, \"sh\", ...rels], { cwd: top, on: null });",
+  "r = await exec(\"git\", [...READ, \"check-ignore\", \"-z\", \"--\", ...rels], { cwd: top, on: null });"
+ ],
+ [
+  "1: the script without --stdin",
+  "mods/ram/git.js",
+  "check-ignore -z --stdin`;",
+  "check-ignore -z`;"
+ ],
+ [
+  "1: the paths fed a newline after each, git reading NULs",
+  "mods/ram/git.js",
+  "const IGNORED_SH = `printf \"%s\\\\0\" \"$@\"",
+  "const IGNORED_SH = `printf \"%s\\\\n\" \"$@\""
+ ],
+ [
+  "1: git asked without its read options (it may take a lock)",
+  "mods/ram/git.js",
+  "exec git ${READ.join(\" \")} check-ignore",
+  "exec git check-ignore"
+ ],
+ [
+  "1: the paths after sh's $0 lose the first one",
+  "mods/ram/git.js",
+  "[\"-c\", IGNORED_SH, \"sh\", ...rels]",
+  "[\"-c\", IGNORED_SH, ...rels]"
+ ],
+ [
+  "2 revert: the probe's reported width taken as the text's own",
+  "mods/ram/rift.js",
+  "const I = ownWidth(this.probeW, this.scale);",
+  "const I = this.probeW;"
+ ],
+ [
+  "2 revert: the probe back to 100 characters",
+  "mods/ram/widths.js",
+  "export const PROBE_N = 2000;",
+  "export const PROBE_N = 100;"
+ ],
+ [
+  "2: the text's own width rounded up instead of down",
+  "mods/ram/rift.js",
+  "Math.floor(Math.round(w * s) / s + 1e-6)",
+  "Math.ceil(Math.round(w * s) / s - 1e-6)"
+ ],
+ [
+  "2: the screen's scale measured after the probe leaves the advance as it was",
+  "mods/ram/rift.js",
+  "if (s !== this.scale) { this.scale = s; this.setAdvance(); cx.notify(); }",
+  "if (s !== this.scale) { this.scale = s; cx.notify(); }"
+ ],
+ [
+  "2: a piece not rounded to whole window px first",
+  "mods/ram/rift.js",
+  "(cps, from, n) => screenPx(run.whole(cps, from, n), s)",
+  "(cps, from, n) => Math.ceil(f32(run.width(cps, from, n) * s))"
+ ],
+ [
+  "4: the anchor's x not zoomed",
+  "mods/ram/files.js",
+  "return { x: o.x + NAME_X * z, y: o.y + y * z };",
+  "return { x: o.x + NAME_X, y: o.y + y * z };"
+ ],
+ [
+  "4: the anchor's y not zoomed",
+  "mods/ram/files.js",
+  "return { x: o.x + NAME_X * z, y: o.y + y * z };",
+  "return { x: o.x + NAME_X * z, y: o.y + y };"
+ ],
+ [
+  "6: a crash in a module loaded as a data: URL (the kill says TypeError)",
+  "mods/ram/ui.js",
+  "const next = now.flatMap(x =>",
+  "const next = now.flatMapX(x =>"
+ ],
+ [
+  "7 revert: a render sorts when the order changed (list() sorts in a render too)",
+  "mods/ram/files.js",
+  "    if (!rendering() && !this.sortedNow()) this.resort();\n",
+  "    if (!this.sortedNow()) this.resort();\n"
+ ],
+ [
+  "7: a render that finds another order never asks the timer",
+  "mods/ram/files.js",
+  "    this.sortAsked = true;\n    cx.timer.after(0, cx => {",
+  "    this.sortAsked = true;\n    if (false) cx.timer.after(0, cx => {"
+ ],
+ [
+  "7: a timer asked by every render",
+  "mods/ram/files.js",
+  "    if (this.sortAsked) return;\n",
+  ""
+ ],
+ [
+  "7: the timer sorts but asks for no redraw",
+  "mods/ram/files.js",
+  "      this.resort();\n      cx.notify();\n    });",
+  "      this.resort();\n    });"
+ ],
+ [
+  "7: the key's handler leaves the sort to a later render",
+  "mods/ram/files.js",
+  "    // Sorted now, in the key's own handler: the render after it only draws.\n    if (!rendering()) this.resort();\n",
+  ""
+ ],
+ [
+  "7: the rows kept across a new sort (cache by hidden and filter only)",
+  "mods/ram/files.js",
+  "if (c && c.all === all && c.key === key) return c.out;",
+  "if (c && c.key === key) return c.out;"
+ ],
+ [
+  "7: hidden files filtered from the unsorted entries",
+  "mods/ram/files.js",
+  "const all = s?.entries === this.entries ? s.list : this.entries;",
+  "const all = this.entries;"
+ ],
+ [
+  "7: a digit run keeps its leading zeros",
+  "mods/ram/fileops.js",
+  "nums: parts.map((p, k) => k % 2 ? p.replace(/^0+/, \"\") : null)",
+  "nums: parts.map((p, k) => k % 2 ? p : null)"
+ ],
+ [
+  "7: the natural key not lower-cased",
+  "mods/ram/fileops.js",
+  "const chunks = s => s.toLowerCase().split(/(\\d+)/);",
+  "const chunks = s => s.split(/(\\d+)/);"
+ ],
+ [
+  "7: alphabetical ties left unbroken by the name",
+  "mods/ram/fileops.js",
+  "const byLower = (x, xl, y, yl) => xl < yl ? -1 : xl > yl ? 1 : x < y ? -1 : x > y ? 1 : 0;",
+  "const byLower = (x, xl, y, yl) => xl < yl ? -1 : xl > yl ? 1 : 0;"
+ ],
+ [
+  "7: equal names' keys compared by length only",
+  "mods/ram/fileops.js",
+  "return a.length - b.length || (x.name < y.name ? -1 : x.name > y.name ? 1 : 0);",
+  "return a.length - b.length;"
+ ],
+ [
+  "7: a digit run compared as text",
+  "mods/ram/fileops.js",
+  "      if (nx.length !== ny.length) return nx.length - ny.length;\n",
+  ""
+ ],
+ [
+  "7: by extension, the name's key in place of its extension",
+  "mods/ram/fileops.js",
+  "ext: (a, b) => byLower(a.ext, a.extLower, b.ext, b.extLower),",
+  "ext: (a, b) => byKeys(a.n, b.n),"
+ ],
+ [
+  "8 revert: the space row's name as the scan found it",
+  "mods/ram/rift.js",
+  ".text_color(s.active ? AMBER : t.foreground).child(s.name))",
+  ".text_color(s.active ? AMBER : t.foreground).child(p.s.name))"
+ ],
+ [
+  "8: the hint's name as the scan found it",
+  "mods/ram/rift.js",
+  "`${ADDR(at)} ${s.name}${p.machine",
+  "`${ADDR(at)} ${p.s.name}${p.machine"
+ ],
+ [
+  "8: the address as the scan found it",
+  "mods/ram/rift.js",
+  ".text_color(p.machine ? ROM : s.active ? AMBER : CYAN).child(ADDR(at)))",
+  ".text_color(p.machine ? ROM : s.active ? AMBER : CYAN).child(ADDR(p.i)))"
+ ],
+ [
+  "9 revert: the note ends the removed run",
+  "mods/ram/rift.js",
+  "      if (lines[i]?.kind === \"\\\\\") { oldNote = lines[i++]; oldAt = removed.length - 1; }\n",
+  "      if (lines[i]?.kind === \"\\\\\") break;\n"
+ ],
+ [
+  "9: the old file's note not drawn",
+  "mods/ram/rift.js",
+  "      if (k === oldAt) out.push([oldNote, null]);\n",
+  ""
+ ],
+ [
+  "9: the old file's note after the change, not under its pair",
+  "mods/ram/rift.js",
+  "      if (k === oldAt) out.push([oldNote, null]);",
+  "      if (k === Math.max(removed.length, added.length) - 1 && oldNote) out.push([oldNote, null]);"
+ ],
+ [
+  "9: the new file's note not drawn",
+  "mods/ram/rift.js",
+  "    for (const n of notes) out.push([n, null]);\n",
+  ""
+ ],
+ [
+  "9: d's change ends at the note (its words split it in two)",
+  "mods/ram/rift.js",
+  "      while (i > 0 && inRun(lines, i - 1)) i--;",
+  "      while (i > 0 && changed(lines[i - 1])) i--;"
+ ]
+]

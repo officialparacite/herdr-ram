@@ -1,0 +1,8 @@
+[
+ [
+  "7 e2e: the rows from the listing as read, not as sorted",
+  "mods/ram/files.js",
+  "const all = s?.entries === this.entries ? s.list : this.entries;",
+  "const all = this.entries;"
+ ]
+]

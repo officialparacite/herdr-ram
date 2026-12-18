@@ -1,0 +1,122 @@
+[
+ [
+  "f6rift 1: the old walk (only the walk that opened a file closes it)",
+  "mods/ram/rift.js",
+  "      if (t.how === \"file\") {\n        // (A file this walk opens, not one open before, is marked with what\n        // the find looks for: once it's read, nothing of that in it, it\n        // closes again, whichever walk waits by then (findLanded()). Its\n        // read lands after this: loadEntry() awaits the program.)\n        const fresh = !this.opened.has(r.id);\n        this.findGo = { into: r.id, back: go.back, start: go.start };\n        const e = this.openEntry(r, cx);\n        if (fresh) e.lookFor = q;\n        this.settle(cx);\n      }\n      return;\n    }\n  }\n  // A file a find opened is read (or couldn't be): the cursor goes to its\n  // first line that has the find (its last, going up), or on to the next\n  // line found after it when none of its lines has it now. One the find\n  // opened to look in (LOOKFOR: what it looked for, goFind()) is looked in\n  // once, at its first read that lands: with none of that in it, it closes\n  // again, whichever walk waits by then (n again before the read, N gone on\n  // past it, another key that dropped the walk), unless the cursor is in it\n  // (its row, or the row saying it's being read); one open before stays\n  // open, and so does one that has it. A walk doesn't look in it again for\n  // this search (grepHits(): none).\n  findLanded(e, cx) {\n    const go = this.findGo, lookFor = e.lookFor ?? null;\n    if (lookFor !== null) e.lookFor = null;\n    const into = go?.into === e.key;\n    if (into) this.findGo = null;\n    const q = this.find?.text;\n    if (into && q && this.atId === e.key) {\n      this.settle(cx);\n      const m = finder(q), i = this.index?.get(e.key) ?? -1;\n      let to = -1;\n      for (let k = i + 1; i >= 0 && k < this.rows.length && this.rows[k].e === e; k++) {\n        if (rowHas(this.rows[k], m)) { to = k; if (!go.back) break; }\n      }\n      if (to >= 0) { this.moveTo(to, cx); return; }\n      const g = this.grepped;\n      if (lookFor !== null && e.diff && !e.failed && g?.text === q && g.view === e.view) this.lookedIn(e, q, cx);\n      this.findGo = { at: this.atId, from: e.key, fromAt: this.at, back: go.back, here: false, start: go.start };\n      this.goFind(cx);\n      return;\n    }\n    // No walk waits on it now (one went on, or a key dropped it).\n    if (lookFor === null || !e.diff || e.failed || this.atId === e.key || this.row()?.e === e || this.entryHits(e, lookFor) > 0) return;\n    this.lookedIn(e, lookFor, cx);\n  }\n  // Open diff E, opened by the find to look for TEXT and read with none of\n  // it: it closes again, known to have none for this search.\n  lookedIn(e, text, cx) {\n    const g = this.grepped;\n    if (g?.text === text && g.view === e.view) this.grepped = { ...g, none: new Set([...g.none ?? [], this.entryFk(e)]) };\n    this.closeEntry(e.key, cx);\n    this.settle(cx);\n  }\n",
+  "      if (t.how === \"file\") {\n        // (Whether this walk opens it: one it opened to look in and found\n        // nothing in closes again, findLanded().)\n        this.findGo = { into: r.id, back: go.back, opened: !this.opened.has(r.id), start: go.start };\n        this.openEntry(r, cx);\n        this.settle(cx);\n      }\n      return;\n    }\n  }\n  // A file a find opened is read (or couldn't be): the cursor goes to its\n  // first line that has the find (its last, going up), or on to the next\n  // line found after it when none of its lines has it now: then a file the\n  // walk opened to look in closes again (one open before stays open), and\n  // the walk doesn't look in it again for this search (grepHits(): none).\n  findLanded(e, cx) {\n    const go = this.findGo;\n    if (!go?.into || go.into !== e.key) return;\n    this.findGo = null;\n    const q = this.find?.text;\n    if (!q || this.atId !== e.key) return;\n    this.settle(cx);\n    const m = finder(q), i = this.index?.get(e.key) ?? -1;\n    let to = -1;\n    for (let k = i + 1; i >= 0 && k < this.rows.length && this.rows[k].e === e; k++) {\n      if (rowHas(this.rows[k], m)) { to = k; if (!go.back) break; }\n    }\n    if (to >= 0) { this.moveTo(to, cx); return; }\n    const g = this.grepped;\n    if (go.opened && e.diff && !e.failed && g?.text === q && g.view === e.view) {\n      this.grepped = { ...g, none: new Set([...g.none ?? [], this.entryFk(e)]) };\n      this.closeEntry(e.key, cx);\n      this.settle(cx);\n    }\n    this.findGo = { at: this.atId, from: e.key, fromAt: this.at, back: go.back, here: false, start: go.start };\n    this.goFind(cx);\n  }\n"
+ ],
+ [
+  "f6rift 1: n again takes the file off the find (the walk after finds it open)",
+  "mods/ram/rift.js",
+  "if (fresh) e.lookFor = q;",
+  "e.lookFor = fresh ? q : null;"
+ ],
+ [
+  "f6rift 1: with no walk waiting, a file the find opened stays",
+  "mods/ram/rift.js",
+  "    if (lookFor === null || !e.diff || e.failed || this.atId === e.key || this.row()?.e === e || this.entryHits(e, lookFor) > 0) return;\n    this.lookedIn(e, lookFor, cx);\n",
+  ""
+ ],
+ [
+  "f6rift 1: with no walk waiting, closed without being known to have none",
+  "mods/ram/rift.js",
+  "    this.lookedIn(e, lookFor, cx);\n  }\n",
+  "    this.closeEntry(e.key, cx); this.settle(cx);\n  }\n"
+ ],
+ [
+  "f6rift 1: the cursor on its row doesn't keep it",
+  "mods/ram/rift.js",
+  "e.failed || this.atId === e.key || this.row()?.e === e",
+  "e.failed || this.row()?.e === e"
+ ],
+ [
+  "f6rift 1: the cursor on its Reading row doesn't keep it",
+  "mods/ram/rift.js",
+  "this.atId === e.key || this.row()?.e === e || this.entryHits",
+  "this.atId === e.key || this.entryHits"
+ ],
+ [
+  "f6rift 1: what it looks for in it doesn't keep it",
+  "mods/ram/rift.js",
+  "this.row()?.e === e || this.entryHits(e, lookFor) > 0) return;",
+  "this.row()?.e === e) return;"
+ ],
+ [
+  "f6rift 1: the walk closes one it found open (yours) too",
+  "mods/ram/rift.js",
+  "if (lookFor !== null && e.diff && !e.failed && g?.text === q",
+  "if (e.diff && !e.failed && g?.text === q"
+ ],
+ [
+  "f6rift 1: a click in the main stick leaves it the find's",
+  "mods/ram/rift.js",
+  "    else if (row) this.opened.get(id).lookFor = null;\n",
+  ""
+ ],
+ [
+  "f6rift 1: the SP view away and back forgets it was the find's",
+  "mods/ram/rift.js",
+  "this.openEntry(row, cx).lookFor = lookFor;",
+  "this.openEntry(row, cx);"
+ ],
+ [
+  "f6rift 2: the red line stays after the pick's files are written (the old code)",
+  "mods/ram/rift.js",
+  "        if (all && this.error?.code === \"io\" && this.error.outOn === (machine ?? \"\") && this.error.outAt < run) this.error = null;\n",
+  ""
+ ],
+ [
+  "f6rift 2: a refused write isn't marked as the try's",
+  "mods/ram/rift.js",
+  "this.error = { code: \"io\", message: r.error, ...(run ? { outOn: machine ?? \"\", outAt: run } : {}) };",
+  "this.error = { code: \"io\", message: r.error };"
+ ],
+ [
+  "f6rift 2: DIR_SH's refusal isn't marked as the try's",
+  "mods/ram/rift.js",
+  "this.error = { code: \"io\", message: r.error, ...(run ? { outOn: key, outAt: run } : {}) };",
+  "this.error = { code: \"io\", message: r.error };"
+ ],
+ [
+  "f6rift 2: any io error goes once a pick's files are written (a paste's too)",
+  "mods/ram/rift.js",
+  "this.error?.code === \"io\" && this.error.outOn === (machine ?? \"\") && this.error.outAt < run",
+  "this.error?.code === \"io\""
+ ],
+ [
+  "f6rift 3: a clipboard over MAX_OUT read through as any other (the old code)",
+  "mods/ram/rift.js",
+  "  if (String(text ?? \"\").length > MAX_OUT) return \"big\";\n",
+  ""
+ ],
+ [
+  "f6rift 3: its name worked out anyway (read through)",
+  "mods/ram/rift.js",
+  "name: kind === \"big\" ? null : baseName(text.trim())",
+  "name: baseName(text.trim())"
+ ],
+ [
+  "f6rift 3: let go and p don't refuse it (it goes on as code or places)",
+  "mods/ram/rift.js",
+  "    if (kind === \"big\") { this.say(\"The clipboard holds too much to paste: copy less of it\", cx); return; }\n",
+  ""
+ ],
+ [
+  "f6rift 3: the bottom line doesn't say why",
+  "mods/ram/rift.js",
+  "    if (w.kind === \"big\") return \"Let go: nothing, the clipboard holds too much\";\n",
+  ""
+ ],
+ [
+  "f6rift 3: a drag file holding too much code waits as code",
+  "mods/ram/rift.js",
+  "      if (kind === \"big\") { this.say(`${baseName(path)} holds too much to paste`, cx); return; }\n",
+  ""
+ ],
+ [
+  "f6rift 3: a drag file holding a message of more than MAX_OUT refused as too much",
+  "mods/ram/rift.js",
+  "(kind === \"big\" && r.stdout.trimStart().startsWith(\"{\"))",
+  "false"
+ ]
+]

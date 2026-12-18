@@ -1,0 +1,188 @@
+[
+ [
+  "R1 tick: a plan dropped while the first scan after showing again is on its way (loadedAt 0)",
+  "mods/ram/rift.js",
+  "    if (plan) this.reread(plan, cx);\n",
+  "    if (plan) { if (this.loadedAt) this.reread(plan, cx); }\n"
+ ],
+ [
+  "R1 gitPlan: a repository git.js finds while the first scan is on its way not read whole",
+  "mods/ram/rift.js",
+  "          this.logSeen.set(g.repo, git.logged(g.repo));\n          want(rk, { all: true });",
+  "          this.logSeen.set(g.repo, git.logged(g.repo));\n          if (this.loadedAt) want(rk, { all: true });"
+ ],
+ [
+  "R2 build: the key set before the rows are built (a render cut off keeps the old rows as built)",
+  "mods/ram/rift.js",
+  "    const rows = [], listed = new Set();\n",
+  "    this.builtKey = key;\n    const rows = [], listed = new Set();\n"
+ ],
+ [
+  "R3 memo: no phase asked (a cut-off render's answers go to handlers, timers and init)",
+  "mods/ram/ui.js",
+  "(f.cx && phaseOf(f.cx) !== \"render\")",
+  "false"
+ ],
+ [
+  "R3 memo: the frame's age not counted",
+  "mods/ram/ui.js",
+  "if (Date.now() - f.at >= FRAME_MS || (f.cx && phaseOf(f.cx) !== \"render\"))",
+  "if (f.cx && phaseOf(f.cx) !== \"render\")"
+ ],
+ [
+  "R3 memo: rendering() says yes for a frame left behind",
+  "mods/ram/ui.js",
+  "export const rendering = () => live() !== null;",
+  "export const rendering = () => frame !== null;"
+ ],
+ [
+  "R3 memo: framePanes() from a frame left behind",
+  "mods/ram/ui.js",
+  "export const framePanes = () => live()?.kept.get(\"panes\");",
+  "export const framePanes = () => frame?.kept.get(\"panes\");"
+ ],
+ [
+  "R3 main.js: the render's cx not given to its frame (no phase to ask)",
+  "mods/ram/main.js",
+  "    beginFrame(cx);\n",
+  "    beginFrame();\n"
+ ],
+ [
+  "R3 gitinit: create() runs git init with no folder (the home folder)",
+  "mods/ram/gitinit.js",
+  "    if (!p.folder) { this.error = \"No folder to create the repo in, so git init didn't run\"; cx.notify(); return; }\n",
+  ""
+ ],
+ [
+  "R4 arriving: the cursor not kept on its row as the row at the top comes",
+  "mods/ram/rift.js",
+  "    const on = this.incoming = { what, n: ++this.clock };\n    this.settle(cx);\n",
+  "    const on = this.incoming = { what, n: ++this.clock };\n"
+ ],
+ [
+  "R4 arrived: the cursor not kept on its row as the row at the top goes",
+  "mods/ram/rift.js",
+  "{ this.incoming = null; this.settle(cx); cx?.notify?.(); }",
+  "{ this.incoming = null; cx?.notify?.(); }"
+ ],
+ [
+  "R5 setSource: the diffs a view brings back at once not marked as it left them",
+  "mods/ram/rift.js",
+  "{ e.asLeft = true; this.loadEntry(e, cx); }",
+  "this.loadEntry(e, cx);"
+ ],
+ [
+  "R5 bringBack: the diffs brought back after the scan not marked as left",
+  "mods/ram/rift.js",
+  "      this.opened.set(e.key, e);\n      e.asLeft = true;\n",
+  "      this.opened.set(e.key, e);\n"
+ ],
+ [
+  "R5 review: m doesn't wait for a diff shown as its view left it",
+  "mods/ram/rift.js",
+  "    const old = jobs.find(j => j.e.asLeft);\n    if (old) { this.say(`${baseName(old.path)} is being read again: m again in a moment`, cx); return; }\n",
+  ""
+ ],
+ [
+  "R5 discard: d doesn't wait for a diff shown as its view left it",
+  "mods/ram/rift.js",
+  "    const old = lineItems.find(x => this.opened.get(x.row.id)?.asLeft);\n    if (old) { this.say(`${baseName(old.row.f.path)} is being read again: d again in a moment`, cx); return; }\n",
+  ""
+ ],
+ [
+  "R5 yes: d's answer doesn't wait for a diff shown as its view left it",
+  "mods/ram/rift.js",
+  "        if (old) { this.say(`${baseName(old.row.f.path)} is being read again: nothing was thrown away (d again in a moment)`, cx); return; }\n",
+  ""
+ ],
+ [
+  "R5 loadEntry: a view's diff never counted as read again",
+  "mods/ram/rift.js",
+  "      e.asLeft = false;\n",
+  ""
+ ],
+ [
+  "R5 loadEntry: a read set aside (a change on its way) counted as read",
+  "mods/ram/rift.js",
+  "      if (this.guarded(null, fk, at)) { cx.notify(); return; }\n      // (A read since its view came back (b) is in: m and d on its lines go\n      // by what's read now, not by how the view left it.)\n      e.asLeft = false;\n",
+  "      e.asLeft = false;\n      if (this.guarded(null, fk, at)) { cx.notify(); return; }\n"
+ ],
+ [
+  "R6 remember: the record made as if no u were on its way",
+  "mods/ram/rift.js",
+  "undoneBy: (into === \"redos\" ? act.redoneBy : act.undoneBy) ?? null",
+  "undoneBy: null"
+ ],
+ [
+  "R7 pump: no try/finally (a mistake after the answer leaves Changing… for good)",
+  "mods/ram/rift.js",
+  "      try {\n        try {\n          if (refused !== null) this.putBack(act, refused, cx);\n          act.finish?.(act, refused, cx);\n        } finally {\n          this.readBackAct(act, cx);\n          readBack = true;\n        }\n      } catch (e) {\n        this.error ??= { code: \"internal\", message: `Something went wrong in Rift after the change: ${String(e?.message ?? e)}` };\n      } finally {\n        if (!readBack) this.acts = this.acts.filter(a => a !== act);\n        this.running = null;\n        this.pump(cx);\n        this.settle(cx);\n        cx.notify();\n      }\n",
+  "      if (refused !== null) this.putBack(act, refused, cx);\n      act.finish?.(act, refused, cx);\n      this.readBackAct(act, cx);\n      this.running = null;\n      this.pump(cx);\n      this.settle(cx);\n      cx.notify();\n"
+ ],
+ [
+  "R7 pump: a change whose read back threw left waiting",
+  "mods/ram/rift.js",
+  "        if (!readBack) this.acts = this.acts.filter(a => a !== act);\n",
+  ""
+ ],
+ [
+  "R7 pump: nothing read back when finish throws",
+  "mods/ram/rift.js",
+  "        try {\n          if (refused !== null) this.putBack(act, refused, cx);\n          act.finish?.(act, refused, cx);\n        } finally {\n          this.readBackAct(act, cx);\n          readBack = true;\n        }\n",
+  "        if (refused !== null) this.putBack(act, refused, cx);\n        act.finish?.(act, refused, cx);\n        this.readBackAct(act, cx);\n        readBack = true;\n"
+ ],
+ [
+  "R8 targets: the cursor's change before marked files (the PC's bug)",
+  "mods/ram/rift.js",
+  "    if (marked.length || files.length) {\n",
+  "    if (marked.length || (files.length && !this.row()?.e)) {\n"
+ ],
+ [
+  "R8 targets: marked lines left out when files are marked too",
+  "mods/ram/rift.js",
+  "      return { groups: this.lineGroups(marked).filter(g => !whole.has(this.rowFk(g.owner))), files, lines: marked.length > 0 };",
+  "      return { groups: files.length ? [] : this.lineGroups(marked), files, lines: marked.length > 0 };"
+ ],
+ [
+  "R8 targets: a file marked whole doesn't take its marked lines",
+  "mods/ram/rift.js",
+  "      return { groups: this.lineGroups(marked).filter(g => !whole.has(this.rowFk(g.owner))), files, lines: marked.length > 0 };",
+  "      return { groups: this.lineGroups(marked), files, lines: marked.length > 0 };"
+ ],
+ [
+  "R8 review: the review taken back by the lines alone when files are marked too",
+  "mods/ram/rift.js",
+  "    const unstage = src === \"staged\" || (lines.every(l => l.reviewed === true) && files.every(x => x.f.todo === false));",
+  "    const unstage = src === \"staged\" || (lines.length ? lines.every(l => l.reviewed === true) : files.every(x => x.f.todo === false));"
+ ],
+ [
+  "R8 review: says only the lines when lines and files go",
+  "mods/ram/rift.js",
+  "    const what = [n ? linesWhat : \"\", whole.length ? filesWhat : \"\"].filter(Boolean).join(\" and \");",
+  "    const what = n ? linesWhat : filesWhat;"
+ ],
+ [
+  "R8 discard: the marked files left out when lines are marked too",
+  "mods/ram/rift.js",
+  "    const fileItems = files.filter(x => x.f.todo !== false).map(row => ({ row, lines: null }));",
+  "    const fileItems = lineItems.length ? [] : files.filter(x => x.f.todo !== false).map(row => ({ row, lines: null }));"
+ ],
+ [
+  "R8 discard: the question's files not in the list's order",
+  "mods/ram/rift.js",
+  "    this.askDiscard([...lineItems, ...fileItems].sort((a, b) => at(a) - at(b)), cx);",
+  "    this.askDiscard([...lineItems, ...fileItems], cx);"
+ ],
+ [
+  "R8 menu: reviewed by the lines alone when files are marked too",
+  "mods/ram/rift.js",
+  "      reviewed: (lines.length > 0 || files.length > 0) && (src === \"staged\" || (lines.every(l => l.reviewed === true) && files.every(x => x.f.todo === false))),",
+  "      reviewed: src === \"staged\" || (lines.length ? lines.every(l => l.reviewed === true) : files.length > 0 && files.every(x => x.f.todo === false)),"
+ ],
+ [
+  "ui hint: the copy that draws kept from the render before",
+  "mods/ram/ui.js",
+  "export function beginHints() { drawing = new Map(); drawer = null; entered = new Set(); }",
+  "export function beginHints() { drawing = new Map(); entered = new Set(); }"
+ ]
+]

@@ -1,0 +1,182 @@
+[
+ [
+  "B1 revert: d takes only the marked lines (no partner)",
+  "mods/ram/rift.js",
+  "lines: this.withPartners(g.e, g.lines.filter(l => l.reviewed !== true)) }))",
+  "lines: g.lines.filter(l => l.reviewed !== true) }))"
+ ],
+ [
+  "B1: a reviewed partner is thrown away too",
+  "mods/ram/rift.js",
+  "if (mine.has(a) && !mine.has(b) && (all || b.reviewed !== true)) mine.add(b);",
+  "if (mine.has(a) && !mine.has(b)) mine.add(b);"
+ ],
+ [
+  "B1: only a removed line brings its partner (an added one alone)",
+  "mods/ram/rift.js",
+  "        else if (mine.has(b) && !mine.has(a) && (all || a.reviewed !== true)) mine.add(a);\n",
+  ""
+ ],
+ [
+  "B1 words: a reviewed partner is never said",
+  "mods/ram/rift.js",
+  "const alone = l => { const p = partner.get(l); return Boolean(p) && !going.has(p) && p.reviewed === true; };",
+  "const alone = l => false;"
+ ],
+ [
+  "B1 words: a removed line beside its reviewed replacement is left unsaid",
+  "mods/ram/rift.js",
+  "        [\"stays\", nums(ls, \"-\", true)]];",
+  "        [\"stays\", []]];"
+ ],
+ [
+  "K revert: moveTo puts the row at the bottom",
+  "mods/ram/rift.js",
+  "    this.atId = rows[next]?.id ?? null;\n    this.showRow(next);",
+  "    this.atId = rows[next]?.id ?? null;\n    this.scrollTo(next);"
+ ],
+ [
+  "K revert: openSpot puts the place at the bottom",
+  "mods/ram/rift.js",
+  "if (k >= 0) { this.at = k; this.atId = id; this.showRow(k); }",
+  "if (k >= 0) { this.at = k; this.atId = id; this.scrollTo(k); }"
+ ],
+ [
+  "K revert: markSpot ends with its first line at the bottom",
+  "mods/ram/rift.js",
+  "this.showRow(Math.min(this.rows.length - 1, k + (b - a) + 1)); this.showRow(k); }",
+  "this.scrollTo(Math.min(this.rows.length - 1, k + (b - a) + 1)); this.scrollTo(k); }"
+ ],
+ [
+  "K revert: applyWaiting puts the file at the bottom",
+  "mods/ram/rift.js",
+  "if (i >= 0) { this.at = i; this.atId = id; this.showRow(i); }",
+  "if (i >= 0) { this.at = i; this.atId = id; this.scrollTo(i); }"
+ ],
+ [
+  "K: showRow never scrolls down",
+  "mods/ram/rift.js",
+  "    if (used > this.room) this.scrollTo(i);\n",
+  ""
+ ],
+ [
+  "B2 revert: off the Mac the cmd- key is picked (ui.js)",
+  "mods/ram/ui.js",
+  "const pool = mac ? ks : ks.filter(k => !/(^|-)cmd-/.test(k));",
+  "const pool = ks;"
+ ],
+ [
+  "B2: cmd- written ⌘ everywhere (ui.js)",
+  "mods/ram/keytext.js",
+  "cmd: \"Super-\", fn: \"Fn-\" },",
+  "cmd: \"\\u2318\", fn: \"Fn-\" },"
+ ],
+ [
+  "B2: alt- written ⌥ everywhere (ui.js)",
+  "mods/ram/keytext.js",
+  "linux: { ctrl: \"^\", alt: \"Alt-\",",
+  "linux: { ctrl: \"^\", alt: \"\\u2325\","
+ ],
+ [
+  "B2: a letter after Super- stays small (ui.js)",
+  "mods/ram/keytext.js",
+  "else if (mods.some(x => x !== \"ctrl\")) key = key.toUpperCase();",
+  "else if (mac && mods.some(x => x !== \"ctrl\")) key = key.toUpperCase();"
+ ],
+ [
+  "B2 revert: off the Mac the cmd- key is picked (ram-menu)",
+  "mods/ram-menu/main.js",
+  "const pool = mac ? direct : direct.filter(k => !/(^|-)cmd-/.test(k));",
+  "const pool = direct;"
+ ],
+ [
+  "B2: cmd- written ⌘ everywhere (ram-menu)",
+  "mods/ram-menu/main.js",
+  "export const pretty = k => writeKey(k, window()?.platform === \"macos\");",
+  "export const pretty = k => writeKey(k, true);"
+ ],
+ [
+  "B2b revert: keyWord writes ⌘ everywhere",
+  "mods/ram/ui.js",
+  "export const keyText = k => k ? remembered(\"s\", String(k), isMac()) : \"\";",
+  "export const keyText = k => k ? remembered(\"s\", String(k), true) : \"\";"
+ ],
+ [
+  "B2b: cmd-backspace ⌘⌫ everywhere",
+  "mods/ram/keytext.js",
+  "function writeStroke(stroke, mac) {\n  const p = parse(stroke);",
+  "function writeStroke(stroke, mac) {\n  if (stroke === \"cmd-backspace\") return \"\\u2318\\u232b\";\n  const p = parse(stroke);"
+ ],
+ [
+  "B3 revert: the one long title line",
+  "mods/ram/langs.js",
+  "      .child(head(\"LANG\", \"what else counts, in every repo\"))\n      .child(div().id(\"lang-ext-note\").flex_none().text_size(10.5 * U).text_color(t.dim).child(\"Code and markup always count.\"))\n",
+  "      .child(head(\"LANG\", \"what else counts, in every repo (code and markup always do)\"))\n"
+ ],
+ [
+  "B3: what always counts left out",
+  "mods/ram/langs.js",
+  "      .child(div().id(\"lang-ext-note\").flex_none().text_size(10.5 * U).text_color(t.dim).child(\"Code and markup always count.\"))\n",
+  ""
+ ],
+ [
+  "B3: the long words kept on the first line too",
+  "mods/ram/langs.js",
+  ".child(head(\"LANG\", \"what else counts, in every repo\"))",
+  ".child(head(\"LANG\", \"what else counts, in every repo, code and markup always do\"))"
+ ],
+ [
+  "L1 revert: Linux's paste keys don't paste",
+  "mods/ram/keytext.js",
+  "if (ks === \"cmd-v\" || (!mac && (ks === \"shift-insert\" || ks === \"ctrl-v\" || ks === \"ctrl-shift-v\"))) {",
+  "if (ks === \"cmd-v\") {"
+ ],
+ [
+  "L1: Shift-Insert (Omarchy's Super+V) doesn't paste",
+  "mods/ram/keytext.js",
+  "(!mac && (ks === \"shift-insert\" || ks === \"ctrl-v\"",
+  "(!mac && (ks === \"ctrl-v\""
+ ],
+ [
+  "L1: Ctrl-V pastes on a Mac too",
+  "mods/ram/keytext.js",
+  "|| (!mac && (ks === \"shift-insert\" || ks === \"ctrl-v\" || ks === \"ctrl-shift-v\"))) {",
+  "|| ks === \"ctrl-v\" || (!mac && (ks === \"shift-insert\" || ks === \"ctrl-shift-v\"))) {"
+ ],
+ [
+  "L1: Ctrl-Backspace takes no word on Linux",
+  "mods/ram/keytext.js",
+  " || (!mac && ks === \"ctrl-backspace\")) {",
+  ") {"
+ ],
+ [
+  "L1: Ctrl-Shift-Backspace doesn't clear",
+  "mods/ram/keytext.js",
+  "if (ks === \"cmd-backspace\" || (!mac && ks === \"ctrl-shift-backspace\")) return",
+  "if (ks === \"cmd-backspace\") return"
+ ],
+ [
+  "L1 revert: the clear button names cmd-backspace everywhere",
+  "mods/ram/search.js",
+  "keyWords(clearKey(isMac()))",
+  "keyWords(\"cmd-backspace\")"
+ ],
+ [
+  "O: the anchor stops at the icon's edge (no second gap)",
+  "mods/ram/files.js",
+  "const ROW_GAP = 6 * U, NAME_X = MARK_W + ROW_GAP + ICON_W + ROW_GAP;",
+  "const ROW_GAP = 6 * U, NAME_X = MARK_W + ROW_GAP + ICON_W;"
+ ],
+ [
+  "O: the row's gap and the anchor's part ways",
+  "mods/ram/files.js",
+  ".pr(8 * U).gap(ROW_GAP).items_center()",
+  ".pr(8 * U).gap(7 * U).items_center()"
+ ],
+ [
+  "O: the menu a row too high",
+  "mods/ram/files.js",
+  "const y = TOP_H + CRUMB_H + HEAD_H + (i - this.top + 1) * ROW_H;",
+  "const y = TOP_H + CRUMB_H + HEAD_H + (i - this.top) * ROW_H;"
+ ]
+]

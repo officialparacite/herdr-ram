@@ -1,0 +1,188 @@
+[
+ [
+  "lr7-0 a comment only (must survive)",
+  "mods/prefix/main.js",
+  "// (no answer, a wrong one, or none within STATUS_WAIT_MS: Herdr keeps a\n",
+  "// (no answer, a wrong one, or none within STATUS_WAIT_MS: Herdr keeps a (a comment)\n"
+ ],
+ [
+  "lr7-1 comet's monitor told whatever is left open (the review's scenario B)",
+  "mods/prefix/main.js",
+  "    if (monitor && (!left || !left.length || left[left.length - 1] === COMET_WINDOW)) setShared(MONITOR_KB, { at: Date.now() });\n",
+  "    if (monitor) setShared(MONITOR_KB, { at: Date.now() });\n"
+ ],
+ [
+  "lr7-2 RAM's dialogs told whatever is left open (the review's scenario A)",
+  "mods/prefix/main.js",
+  "    if (!left || !left.length || left[left.length - 1] === \"ram\") setShared(RAM_KB, { at: Date.now(), n: `bar${++barCloses}` });\n",
+  "    setShared(RAM_KB, { at: Date.now(), n: `bar${++barCloses}` });\n"
+ ],
+ [
+  "lr7-3 RAM's dialogs told only when nothing is left (not with RAM's on top)",
+  "mods/prefix/main.js",
+  "    if (!left || !left.length || left[left.length - 1] === \"ram\") setShared(RAM_KB, { at: Date.now(), n: `bar${++barCloses}` });\n",
+  "    if (!left || !left.length) setShared(RAM_KB, { at: Date.now(), n: `bar${++barCloses}` });\n"
+ ],
+ [
+  "lr7-4 the monitor told with RAM's dialog on top too",
+  "mods/prefix/main.js",
+  "    if (monitor && (!left || !left.length || left[left.length - 1] === COMET_WINDOW)) setShared(MONITOR_KB, { at: Date.now() });\n",
+  "    if (monitor && (!left || !left.length || left[left.length - 1] === COMET_WINDOW || left[left.length - 1] === \"ram\")) setShared(MONITOR_KB, { at: Date.now() });\n"
+ ],
+ [
+  "lr7-5 toasts not left out",
+  "mods/prefix/main.js",
+  "    return Array.isArray(list) ? list.filter((m) => !TOASTS.has(m)) : null;\n",
+  "    return Array.isArray(list) ? list : null;\n"
+ ],
+ [
+  "lr7-6 (part L-RAM8: the bar filter back) a bar listed left out of what's open (another bar, opened by ^b after this one closed, on top)",
+  "mods/prefix/main.js",
+  "    return Array.isArray(list) ? list.filter((m) => !TOASTS.has(m)) : null;\n",
+  "    return Array.isArray(list) ? list.filter((m) => m !== NAME && !TOASTS.has(m)) : null;\n"
+ ],
+ [
+  "lr7-7 RAM's own toast cards taken for a dialog",
+  "mods/prefix/main.js",
+  "const TOASTS = new Set([\"toast\", \"ram-toast\", \"frame-whatsnew\", \"frame-welcome\", \"frame-feedback\"]);\n",
+  "const TOASTS = new Set([\"toast\", \"frame-whatsnew\", \"frame-welcome\", \"frame-feedback\"]);\n"
+ ],
+ [
+  "lr7-8 a status that failed or was too slow taken as something open (nothing told)",
+  "mods/prefix/main.js",
+  "  } catch (_e) {\n    return null;\n",
+  "  } catch (_e) {\n    return [\"?\"];\n"
+ ],
+ [
+  "lr7-9 an answer without overlays taken as something open (nothing told)",
+  "mods/prefix/main.js",
+  "    return Array.isArray(list) ? list.filter((m) => !TOASTS.has(m)) : null;\n",
+  "    return Array.isArray(list) ? list.filter((m) => !TOASTS.has(m)) : [\"?\"];\n"
+ ],
+ [
+  "lr7-10 a wait longer than Herdr keeps a closing copy (250 ms)",
+  "mods/prefix/main.js",
+  "const STATUS_WAIT_MS = 150;\n",
+  "const STATUS_WAIT_MS = 1000;\n"
+ ],
+ [
+  "lr7-11 no limit on the wait",
+  "mods/prefix/main.js",
+  "    const r = await exec(\"herdr-app\", [\"status\"], { timeout: STATUS_WAIT_MS });\n",
+  "    const r = await exec(\"herdr-app\", [\"status\"], {});\n"
+ ],
+ [
+  "lr7-12 told before Herdr answers (the answer never waited for)",
+  "mods/prefix/main.js",
+  "    const monitor = shared(\"layout\") === MONITOR, opens = barOpens, left = await overlaysLeft();\n",
+  "    const monitor = shared(\"layout\") === MONITOR, opens = barOpens, left = null; overlaysLeft();\n"
+ ],
+ [
+  "lr7-13 asked after a key that ran too",
+  "mods/prefix/main.js",
+  "    if (this.ran) return;\n    const monitor = shared(\"layout\") === MONITOR, opens = barOpens, left = await overlaysLeft();\n",
+  "    const monitor = shared(\"layout\") === MONITOR, opens = barOpens, left = await overlaysLeft();\n    if (this.ran) return;\n"
+ ],
+ [
+  "lr7-14 asked twice per close",
+  "mods/prefix/main.js",
+  "    const monitor = shared(\"layout\") === MONITOR, opens = barOpens, left = await overlaysLeft();\n",
+  "    const monitor = shared(\"layout\") === MONITOR, opens = barOpens, left = (await overlaysLeft(), await overlaysLeft());\n"
+ ],
+ [
+  "lr7-15 Herdr's \"Close space?\" (^b D) not waited for",
+  "mods/prefix/main.js",
+  "\"app.settings\", \"space.close\"]);\n",
+  "\"app.settings\"]);\n"
+ ],
+ [
+  "lr7-16 Herdr's keys list outside RAM (^b ?) not waited for",
+  "mods/prefix/main.js",
+  "(name === \"app.help\" && shared(\"layout\") !== \"ram\")",
+  "(false && name === \"app.help\" && shared(\"layout\") !== \"ram\")"
+ ],
+ [
+  "lr7-17 ^b ? waited for in RAM's layout too (RAM's own key list)",
+  "mods/prefix/main.js",
+  "(name === \"app.help\" && shared(\"layout\") !== \"ram\")",
+  "(name === \"app.help\")"
+ ],
+ [
+  "lr7-18 a comment only in the menu (must survive)",
+  "mods/ram-menu/main.js",
+  "// again only 0.6 s on, the question's Enter not at all. So the menu stays\n",
+  "// again only 0.6 s on, the question's Enter not at all. So the menu stays (a comment)\n"
+ ],
+ [
+  "lr7-19 the menu never waits (closes in the same moment, as before)",
+  "mods/ram-menu/main.js",
+  "    if (cx && (it.asks || (it.steps ?? []).some(([name]) => HERDR_OPENS.has(name)))) {\n",
+  "    if (false && cx && (it.asks || (it.steps ?? []).some(([name]) => HERDR_OPENS.has(name)))) {\n"
+ ],
+ [
+  "lr7-20 a second pick while it waits runs the rename again",
+  "mods/ram-menu/main.js",
+  "  choose(i, cx) {\n    if (this.leaving) return;\n",
+  "  choose(i, cx) {\n"
+ ],
+ [
+  "lr7-21 it goes in the draw that sees the keyboard gone (before that frame's paint)",
+  "mods/ram-menu/main.js",
+  "      if (!this.handle.is_focused?.()) cx.timer.after(0, () => this.goAfterOpen());\n",
+  "      if (!this.handle.is_focused?.()) this.goAfterOpen();\n"
+ ],
+ [
+  "lr7-22 no 400 ms limit on the wait",
+  "mods/ram-menu/main.js",
+  "      cx.timer.after(OPENS_WAIT_MS, () => this.goAfterOpen());\n",
+  ""
+ ],
+ [
+  "lr7-23 Close (Herdr's question) not waited for",
+  "mods/ram-menu/main.js",
+  "const HERDR_OPENS = new Set([\"space.rename\", \"space.close\"]);\n",
+  "const HERDR_OPENS = new Set([\"space.rename\"]);\n"
+ ],
+ [
+  "lr7-24 Enter passes no cx (never waits)",
+  "mods/ram-menu/main.js",
+  "        else if (e.key === \"enter\") this.choose(this.at, cx);\n",
+  "        else if (e.key === \"enter\") this.choose(this.at);\n"
+ ],
+ [
+  "lr7-25 a click passes no cx (never waits)",
+  "mods/ram-menu/main.js",
+  "          .on_click((_e, cx) => this.choose(i, cx))\n",
+  "          .on_click(() => this.choose(i))\n"
+ ],
+ [
+  "lr7-26 it can go twice (no once)",
+  "mods/ram-menu/main.js",
+  "  goAfterOpen() {\n    if (this.leftOpen) return;\n",
+  "  goAfterOpen() {\n"
+ ],
+ [
+  "lr7-27 keys still act while it waits",
+  "mods/ram-menu/main.js",
+  "        if (this.leaving) return;\n        if (!list.length)",
+  "        if (!list.length)"
+ ],
+ [
+  "lr7-28 it never looks again while the keyboard is still on it",
+  "mods/ram-menu/main.js",
+  "      else if (!this.looking) { this.looking = true; cx.timer.after(16, (cx) => { this.looking = false; cx.notify(); }); }\n",
+  ""
+ ],
+ [
+  "lr7-29 one of Herdr's own refused: the bar not closed (the review's 4a)",
+  "mods/prefix/main.js",
+  "      try { runCommand(c); } catch (e) { this.hide(); throw e; }\n",
+  "      try { runCommand(c); } catch (e) { throw e; }\n"
+ ],
+ [
+  "lr7-30 ^b C (Herdr's New menu) among QUIET (the review's 4b)",
+  "mods/prefix/main.js",
+  "\"agent.next\", \"agent.prev\", \"layout.toggle\",",
+  "\"agent.next\", \"agent.prev\", \"layout.toggle\", \"newmenu\","
+ ]
+]

@@ -1,0 +1,182 @@
+[
+ [
+  "r4-0 a comment only (must survive)",
+  "mods/ram/ui.js",
+  "// (EDITOR_ASK_AS). One exec an ask; each at most EDITOR_ASK_MS (an",
+  "// (EDITOR_ASK_AS): one exec an ask; each at most EDITOR_ASK_MS (an"
+ ],
+ [
+  "r4-1 no second ask",
+  "mods/ram/ui.js",
+  "      if (got.editor === \"\") got = await ask(EDITOR_ASK_AS(editorFlags(m || null)));\n",
+  ""
+ ],
+ [
+  "r4-2 a second ask after a failure too",
+  "mods/ram/ui.js",
+  "if (got.editor === \"\") got = await ask(",
+  "if (!got.editor) got = await ask("
+ ],
+ [
+  "r4-3 the second ask without -i",
+  "mods/ram/ui.js",
+  "machine || window()?.platform !== \"linux\" ? \"-l -i\" : \"-i\";",
+  "machine || window()?.platform !== \"linux\" ? \"-l\" : \"-i\";"
+ ],
+ [
+  "r4-4 local Linux asked as a login shell",
+  "mods/ram/ui.js",
+  "machine || window()?.platform !== \"linux\" ? \"-l -i\" : \"-i\";",
+  "\"-l -i\";"
+ ],
+ [
+  "r4-5 another machine on Linux asked -i",
+  "mods/ram/ui.js",
+  "machine || window()?.platform !== \"linux\" ? \"-l -i\" : \"-i\";",
+  "window()?.platform !== \"linux\" ? \"-l -i\" : \"-i\";"
+ ],
+ [
+  "r4-6 TERM kept",
+  "mods/ram/ui.js",
+  "\\' TERM=dumb exec \"${SHELL:-/bin/sh}\" '",
+  "\\' exec \"${SHELL:-/bin/sh}\" '"
+ ],
+ [
+  "r4-7 stdin kept",
+  "mods/ram/ui.js",
+  "\\'/bin/sh -c \"$RAM_ASK\"\\' < /dev/null 2> /dev/null';",
+  "\\'/bin/sh -c \"$RAM_ASK\"\\' 2> /dev/null';"
+ ],
+ [
+  "r4-8 stderr kept",
+  "mods/ram/ui.js",
+  "\\'/bin/sh -c \"$RAM_ASK\"\\' < /dev/null 2> /dev/null';",
+  "\\'/bin/sh -c \"$RAM_ASK\"\\' < /dev/null';"
+ ],
+ [
+  "r4-9 nothing kept",
+  "mods/ram/ui.js",
+  "      if (got.editor) editorsFound.set(m, got.editor);\n      else if",
+  "      if (false) editorsFound.set(m, got.editor);\n      else if"
+ ],
+ [
+  "r4-11 kept for every machine",
+  "mods/ram/ui.js",
+  "  const m = machine ?? \"\", known = editorsFound.get(m);",
+  "  const m = machine ?? \"\", known = editorsFound.get(\"\");"
+ ],
+ [
+  "r4-12 the kept one never used",
+  "mods/ram/ui.js",
+  "  if (known) { if (!editorAnswered.has(m)) editorAsk(m); return { editor: known, why: null }; }\n",
+  ""
+ ],
+ [
+  "r4-13 no hint for a slow ask",
+  "mods/ram/ui.js",
+  "      setShared(EDITOR_ASKING, { id, machine: machine ?? null, at: Date.now() });\n",
+  ""
+ ],
+ [
+  "r4-14 the hint said after the answer",
+  "mods/ram/ui.js",
+  "      if (done) return;\n      shown = true;",
+  "      shown = true;"
+ ],
+ [
+  "r4-15 the hint never taken off",
+  "mods/ram/ui.js",
+  "    if (shown && shared(EDITOR_ASKING)?.id === id) setShared(EDITOR_ASKING, null);\n",
+  ""
+ ],
+ [
+  "r4-16 the hint at once",
+  "mods/ram/ui.js",
+  "    cx?.timer?.after?.(EDITOR_SLOW_MS, () => {",
+  "    cx?.timer?.after?.(0, () => {"
+ ],
+ [
+  "r4-17 the bar doesn't draw it",
+  "mods/ram/main.js",
+  "    if (asking) return row.child(div().id(\"ram-hint-asking\")",
+  "    if (false) return row.child(div().id(\"ram-hint-asking\")"
+ ],
+ [
+  "r4-18 the bar draws it under the pointer's words",
+  "mods/ram/main.js",
+  "    const asking = editorAsking(shared(EDITOR_ASKING));",
+  "    const asking = h ? null : editorAsking(shared(EDITOR_ASKING));"
+ ],
+ [
+  "r4-19 a stale one drawn forever",
+  "mods/ram/ui.js",
+  " && now - (Number(v.at) || 0) < 2 * EDITOR_ASK_MS\n",
+  "\n"
+ ],
+ [
+  "r4-20 another machine's words as this one's",
+  "mods/ram/ui.js",
+  "`Asking ${v.machine ? `${v.machine}'s` : \"your\"} shell",
+  "`Asking ${\"your\"} shell"
+ ],
+ [
+  "r4-21 the clipboard's ask without its cx",
+  "mods/ram/main.js",
+  "editorTrouble(await editorOn(s.machine ?? null, cx));",
+  "editorTrouble(await editorOn(s.machine ?? null));"
+ ],
+ [
+  "r4-22 a command named by its program",
+  "mods/ram/comet.js",
+  "String((a?.proc && a?.cmd) || a?.program?.name",
+  "String(a?.program?.name"
+ ],
+ [
+  "r4-23 no cut",
+  "mods/ram/comet.js",
+  "chars.length > TRACK_WORDS ? chars.slice(0, TRACK_WORDS - 1).join(\"\").trimEnd() + \"\\u2026\" : what",
+  "what"
+ ],
+ [
+  "r4-24 cut without the ellipsis",
+  "mods/ram/comet.js",
+  ".join(\"\").trimEnd() + \"\\u2026\" : what",
+  ".join(\"\").trimEnd() : what"
+ ],
+ [
+  "r4-25 procs.js keeps no command line",
+  "mods/ram/procs.js",
+  "name: run.name, cmd: commandLine(t), since",
+  "name: run.name, since"
+ ],
+ [
+  "r4-26 the program by its path",
+  "mods/ram/procs.js",
+  "[base(argv[0]), ...argv.slice(1).map(String)].join(\" \")",
+  "argv.map(String).join(\" \")"
+ ],
+ [
+  "r4-27 the row without it",
+  "mods/ram/procs.js",
+  " cmd: typeof e.cmd === \"string\" ? e.cmd : \"\",",
+  ""
+ ],
+ [
+  "r4-28 over the icon: no words",
+  "mods/ram/main.js",
+  "{ this.trackOver = over; this.trackSay(over); cx.notify(); }",
+  "{ this.trackOver = over; cx.notify(); }"
+ ],
+ [
+  "r4-29 off it: the drag's words not put back",
+  "mods/ram/main.js",
+  "setShared(MENU_HINT, on === \"end\" ? null : said.was);",
+  "setShared(MENU_HINT, null);"
+ ],
+ [
+  "r4-30 the mark words always",
+  "mods/ram/main.js",
+  "const text = `Let go: ${name ? `mark ${name} and ` : \"\"}track",
+  "const text = `Let go: ${`mark ${name} and `}track"
+ ]
+]

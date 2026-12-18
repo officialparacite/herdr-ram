@@ -1,0 +1,242 @@
+[
+[
+"CAP2CR-0 comment only (must survive)",
+"mods/ram/main.js",
+"  // (Comet's part CAP-2C) Where pane P (one of panes()) is, by Herdr's",
+"  // (Comet's part CAP-2C)  Where pane P (one of panes()) is, by Herdr's"
+],
+[
+"CAP2CR-1 COMET_PANE_CAP raised to 2",
+"mods/ram/comet.js",
+"export const COMET_PANE_CAP = 1;",
+"export const COMET_PANE_CAP = 2;"
+],
+[
+"CAP2CR-2 (CAP-2Cb, rule 4) RAM's dock record carries no time",
+"mods/ram/main.js",
+"{ pane: made.pane, beside: d.beside, at: Date.now() } });",
+"{ pane: made.pane, beside: d.beside } });"
+],
+[
+"CAP2CR-3 cometDocked never caps",
+"mods/ram/main.js",
+"    this.cometCap(made.pane, cx);\n",
+""
+],
+[
+"CAP2CR-4 cometCap never closes the old pane",
+"mods/ram/main.js",
+"      try { run(\"pane.close\", { pane: p.pane }); gone.push(p); for (const t of tokensOf(p.pane)) delete next[t]; }",
+"      try { gone.push(p); for (const t of tokensOf(p.pane)) delete next[t]; }"
+],
+[
+"CAP2CR-5 cometCap keeps the closed pane's records",
+"mods/ram/main.js",
+"      try { run(\"pane.close\", { pane: p.pane }); gone.push(p); for (const t of tokensOf(p.pane)) delete next[t]; }",
+"      try { run(\"pane.close\", { pane: p.pane }); gone.push(p); }"
+],
+[
+"CAP2CR-6 cometCap closes a lone pane (its space with it)",
+"mods/ram/main.js",
+"      if (!this.cometAlone(p, live, going)) { going.add(p.pane); shut.push(p); }",
+"      if (true) { going.add(p.pane); shut.push(p); }"
+],
+[
+"CAP2CR-7 cometCap leaves a lone pane's point",
+"mods/ram/main.js",
+"    for (const p of plan.empty) { for (const t of tokensOf(p.pane)) { const { point: _, ...rest } = next[t]; next[t] = rest; } stayed.push(p); }",
+"    for (const p of plan.empty) { stayed.push(p); }"
+],
+[
+"CAP2CR-8 (CAP-2Cb) cometCap empties a lone pane already empty again",
+"mods/ram/main.js",
+"      else if (shows(p.pane)) empty.push(p);",
+"      else empty.push(p);"
+],
+[
+"CAP2CR-9 (CAP-2Cb) cometCap says a note when nothing changed",
+"mods/ram/main.js",
+"    if (!gone.length && !stayed.length) return;\n",
+""
+],
+[
+"CAP2CR-10 cometCap's note never said",
+"mods/ram/main.js",
+"    this.usageNote(gone.length && !stayed.length ? `The comet pane in ${at(gone)} closed: ${one}`",
+"    void (gone.length && !stayed.length ? `The comet pane in ${at(gone)} closed: ${one}`"
+],
+[
+"CAP2CR-11 cometPlace names no place",
+"mods/ram/main.js",
+"    return s && t ? `${s.name || s.id} \\u203a ${t.name ?? t.index ?? t.id}` : \"another tab\";",
+"    return \"another tab\";"
+],
+[
+"CAP2CR-12 (CAP-2Cb) Dock's words name a lone pane as closing",
+"mods/ram/main.js",
+"    const { shut, empty: empties } = P.kind === \"there\" ? { shut: [], empty: [] } : this.cometCapPlan(null);",
+"    const { shut: s0, empty: empties } = P.kind === \"there\" ? { shut: [], empty: [] } : this.cometCapPlan(null), shut = [...s0, ...empties];"
+],
+[
+"CAP2CR-13 (CAP-2Cb) Dock's words name a lone pane already empty",
+"mods/ram/main.js",
+"    const { shut, empty: empties } = P.kind === \"there\" ? { shut: [], empty: [] } : this.cometCapPlan(null);",
+"    const { shut } = P.kind === \"there\" ? { shut: [] } : this.cometCapPlan(null), empties = P.kind === \"there\" ? [] : panes().filter(p => p.mod === MONITOR && this.cometAlone(p, new Map(panes().map(x => [x.pane, x]))));"
+],
+[
+"CAP2CR-14 (CAP-2Cb) the words for both kinds",
+"mods/ram/comet.js",
+"    : shut && kept ? `; the comet pane in ${shut} closes, the one in ${kept}",
+"    : false ? `; the comet pane in ${shut} closes, the one in ${kept}"
+],
+[
+"CAP2CR-15 (CAP-2Cb) a lone pane's words say it closes",
+"mods/ram/comet.js",
+"    : shut ? `; the comet pane in ${shut} closes (${one})` : `; the comet pane in ${kept} stays, showing nothing: it's alone in its space (${one})`;",
+"    : `; the comet pane in ${shut || kept} closes (${one})`;"
+],
+[
+"CAP2CR-16 Dock's label never names the move",
+"mods/ram/comet.js",
+"  if (moves) return { label: \"Move comet here\"",
+"  if (false) return { label: \"Move comet here\""
+],
+[
+"CAP2CR-17 Dock's new-tab label never names the move",
+"mods/ram/comet.js",
+"  if (moves && d?.kind === \"tab\") return { label: \"Move comet to a new tab\"",
+"  if (false && moves && d?.kind === \"tab\") return { label: \"Move comet to a new tab\""
+],
+[
+"CAP2CR-18 Dock's new-space label never names the move",
+"mods/ram/comet.js",
+"  if (moves && d?.kind === \"space\") return { label: \"Move comet to a new space\"",
+"  if (false && moves && d?.kind === \"space\") return { label: \"Move comet to a new space\""
+],
+[
+"CAP2CR-19 (CAP-2Cb, the review's finding 4) cometCap's lone ignores the panes it just closed",
+"mods/ram/main.js",
+"    const stays = x => x !== p && !going?.has(x.pane);",
+"    const stays = x => x !== p;"
+],
+[
+"CAP2CR-20 (CAP-2Cb, the review's finding 4) cometCap never notes a closed pane as going",
+"mods/ram/main.js",
+"{ going.add(p.pane); shut.push(p); }",
+"{ shut.push(p); }"
+],
+[
+"CAP2CR-21 (CAP-2Cc) the dock's pane looked for 2 s again",
+"mods/ram/comet.js",
+"export const COMET_DOCK_PANE_TRIES = 200;",
+"export const COMET_DOCK_PANE_TRIES = 40;"
+],
+[
+"CAP2CR-22 (CAP-2Cc) the dock's pane looked for as a new space's terminal is",
+"mods/ram/main.js",
+"if (!made && ++d.tries < COMET_DOCK_PANE_TRIES) {",
+"if (!made && ++d.tries < COMET_DOCK_TRIES) {"
+],
+[
+"CAP2CR-23 (CAP-2Cc) a dock that gave up closes the old pane all the same",
+"mods/ram/main.js",
+"    if (!made) {\n      this.cometUnpend(d.token);\n      notify({ title: \"Couldn't dock comet\", body: `The dock didn't happen",
+"    if (!made) {\n      this.cometUnpend(d.token);\n      this.cometCap(null, cx);\n      notify({ title: \"Couldn't dock comet\", body: `The dock didn't happen"
+],
+[
+"CAP2CR-24 (CAP-2Cc) a dock that gave up says the old words",
+"mods/ram/main.js",
+"body: `The dock didn't happen: its pane didn't come in ${COMET_DOCK_PANE_TRIES * COMET_DOCK_STEP / 1000} s (Herdr says why when it can't make a pane).`,",
+"body: \"Its pane didn't come in 2 s (Herdr says why when it can't split a pane).\","
+],
+[
+"CAP2CR-25 (CAP-2Cc) Close every comet asks whether a recorded pane is alone forgetting what it closed",
+"mods/ram/main.js",
+"      if (this.cometAlone(live.get(e.pane), live, going)) left[token] = unpointed(e);",
+"      if (this.cometAlone(live.get(e.pane), live)) left[token] = unpointed(e);"
+],
+[
+"CAP2CR-26 (CAP-2Cc) Close every comet never counts a recorded pane it closed as gone",
+"mods/ram/main.js",
+"run(\"pane.close\", { pane: e.pane }); going.add(e.pane); }",
+"run(\"pane.close\", { pane: e.pane }); }"
+],
+[
+"CAP2CR-27 (CAP-2Cc) Close every comet asks whether a pane no record names is alone forgetting what it closed",
+"mods/ram/main.js",
+"!named.has(p.pane) && !going.has(p.pane) && !this.cometAlone(p, live, going)) {",
+"!named.has(p.pane) && !going.has(p.pane) && !this.cometAlone(p, live)) {"
+],
+[
+"CAP2CR-28 (CAP-2Cc) Close every comet never counts a pane no record names it closed as gone",
+"mods/ram/main.js",
+"try { run(\"pane.close\", { pane: p.pane }); going.add(p.pane); } catch (_) { /* it stays */ }",
+"try { run(\"pane.close\", { pane: p.pane }); } catch (_) { /* it stays */ }"
+],
+[
+"CAP2CR-29 (CAP-2Cc) Close every comet's count asks whether a pane is alone forgetting what it closes",
+"mods/ram/main.js",
+"!this.cometAlone(p, live, going)) going.add(p.pane);",
+"!this.cometAlone(p, live)) going.add(p.pane);"
+],
+[
+"CAP2CR-30 (CAP-2Cc, REV-CAP-2C's issue 2) Dock writes no pending entry",
+"mods/ram/main.js",
+"    this.cometPend(token, { tab, beside, before });\n",
+""
+],
+[
+"CAP2CR-31 (CAP-2Cc, REV-CAP-2C's issue 2) the pending entry stays after the record",
+"mods/ram/main.js",
+"at: Date.now() } });\n    this.cometUnpend(d.token);\n",
+"at: Date.now() } });\n"
+],
+[
+"CAP2CR-32 (CAP-2Cc, REV-CAP-2C's issue 2) the pending entry stays after the give-up",
+"mods/ram/main.js",
+"    if (!made) {\n      this.cometUnpend(d.token);\n",
+"    if (!made) {\n"
+],
+[
+"CAP2CR-33 (CAP-2Cc, REV-CAP-2C's issue 2) RAM records and caps again a pane a comet copy recorded",
+"mods/ram/main.js",
+"    if (dockedPanes(shared(COMET_PANES))[d.token]) { this.cometDocking = null; return; }\n",
+""
+],
+[
+"CAP2CR-34 (CAP-2Cc, REV-CAP-2C's issue 3) the compass's words never say the move",
+"mods/ram/comet.js",
+"const tail = moveTail(dock), verb = tail ? \"move\" : \"dock\";",
+"const tail = \"\", verb = \"dock\";"
+],
+[
+"CAP2CR-35 (CAP-2Cc, REV-CAP-2C's issue 3) the compass's props carry no move",
+"mods/ram/main.js",
+"const d = this.cometDockWords(), dock = moveTail(d) ? { dock: d } : {};",
+"const d = this.cometDockWords(), dock = {};"
+],
+[
+"CAP2CR-36 (CAP-2Cc, REV-CAP-2C's issue 3) the icon's drag hint never says the move",
+"mods/ram/main.js",
+"const tail = Object.keys(dockedPanes(shared(COMET_PANES))).length ? moveTail(this.cometDockWords()) : \"\";",
+"const tail = \"\";"
+],
+[
+"CAP2CR-37 (CAP-2Cc, REV-CAP-2C's issue 3) the compass draws its words without where Dock goes",
+"mods/ram/comet.js",
+"compassWords(this.lit, one, p.dock ?? null)",
+"compassWords(this.lit, one)"
+],
+[
+"CAP2CR-38 (CAP-2Cc, REV-CAP-2C's issue 5) the cap's plan asks whether a pane is alone forgetting what it closes",
+"mods/ram/main.js",
+"      if (!this.cometAlone(p, live, going)) { going.add(p.pane); shut.push(p); }",
+"      if (!this.cometAlone(p, live)) { going.add(p.pane); shut.push(p); }"
+],
+[
+"CAP2CR-39 (CAP-2Cc, REV-CAP-2C's issue 4) cometCap writes no let-go entry",
+"mods/ram/main.js",
+"    if (left.length) {\n      const v = shared(COMET_LETGO)",
+"    if (false) {\n      const v = shared(COMET_LETGO)"
+]
+]

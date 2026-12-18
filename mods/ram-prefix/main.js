@@ -205,8 +205,18 @@ export const MONITOR = "comet", MONITOR_BACK = "comet.back";
 // after one, what the key opened has the keyboard (part L-RAM5: ^b s over
 // the monitor, the monitor took it from Herdr's settings, and Esc no longer
 // closed them). A key that opens nothing (QUIET) counts as none. And only
-// when nothing is left open over the monitor (part L-RAM7: overlaysLeft()).
+// when nothing is left open over the monitor (part L-RAM7: overlaysLeft()),
+// or when the top one left is comet's own settings window (COMET_WINDOW).
 export const MONITOR_KB = "comet.kb";
+// Comet's settings window: a dialog of comet's mod, so "comet" in Herdr's
+// status (comet's only overlay: its settings.js openSettings()). Herdr hands
+// its frame the keyboard as the bar goes, so its keys went nowhere after ^b
+// then Esc; it takes the keyboard back on a newer MONITOR_KB, and comet's
+// monitor takes nothing while one is open (comet's part SHOW-M5:
+// settings.js keepKeys(), main.js claim()), so the stamp goes then too
+// (part L-RAM9). (With comet before SHOW-M5 the monitor took the keyboard
+// from under the window, and Esc no longer closed it: the two go together.)
+const COMET_WINDOW = "comet";
 // The bar closing over one of RAM's dialogs gives the dialog the keyboard
 // back the same way. Herdr hands it to the top dialog's frame, not to what
 // the dialog's mod holds (v0.1.21 window.rs restore_focus(): `dialog.focus`),
@@ -275,7 +285,8 @@ function closesSpace(c) {
 // process; its `overlays`: each one's mod, bottom to top, window.rs status)
 // and writes RAM_KB only when the top one left is RAM's ("ram") or none is,
 // MONITOR_KB only when none is (the monitor takes the keyboard from under
-// any, comet's own settings window too: comet main.js render()). Toasts never
+// any other) or the top one is comet's settings window (COMET_WINDOW: part
+// L-RAM9, with comet's SHOW-M5). Toasts never
 // hold the keyboard (Herdr's own, the layout's: ram.json's ram-toast; RAM's
 // notice, a card's whole text, is a dialog of its own mod, ram-notice, so it
 // counts as on top: part L-RAM8), nor do Herdr's own windows (What's new,
@@ -837,7 +848,8 @@ export default class Prefix extends View {
   // and the layouts stop marking a space. Still navigating means Herdr closed it
   // for Esc (a popup's Esc never reaches on_key_down): back to where it started.
   // The finder's line goes with it. Over comet's monitor, the monitor takes the
-  // keyboard back (MONITOR_KB); over a dialog of RAM's, that one (RAM_KB); each
+  // keyboard back (MONITOR_KB), or comet's settings window over it
+  // (COMET_WINDOW); over a dialog of RAM's, that one (RAM_KB); each
   // only when no key ran, or one that opens nothing (RAN, finish(); QUIET):
   // after another, what it opened has it. And only when none of Herdr's own is
   // left on top (overlaysLeft()).
@@ -860,7 +872,7 @@ export default class Prefix extends View {
     // close decides: a stamp now, the answer's or the fallback's, would hand
     // the keyboard to what's under it; part L-RAM8.)
     if (barOpens !== opens) return;
-    if (monitor && (!left || !left.length)) setShared(MONITOR_KB, { at: Date.now() });
+    if (monitor && (!left || !left.length || left[left.length - 1] === COMET_WINDOW)) setShared(MONITOR_KB, { at: Date.now() });
     if (!left || !left.length || left[left.length - 1] === "ram") setShared(RAM_KB, { at: Date.now(), n: `bar${++barCloses}` });
   }
 

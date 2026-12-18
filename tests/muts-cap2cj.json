@@ -1,0 +1,14 @@
+[
+ [
+  "CAP2CJR-0 comment only (must survive)",
+  "mods/ram/comet.js",
+  "// count it as any comet pane and leave the closing one, as comet's do.)",
+  "// count it as any comet pane and leave the closing one,  as comet's do.)"
+ ],
+ [
+  "CAP2CJR-1 cometCap drops only the first record naming a pane it closed: after comet's pick, the older record of the pane kept outlives it",
+  "mods/ram/main.js",
+  "      try { run(\"pane.close\", { pane: p.pane }); gone.push(p); for (const t of tokensOf(p.pane)) delete next[t]; }",
+  "      try { run(\"pane.close\", { pane: p.pane }); gone.push(p); for (const t of tokensOf(p.pane).slice(0, 1)) delete next[t]; }"
+ ]
+]

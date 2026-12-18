@@ -1,0 +1,398 @@
+[
+ [
+  "control: a comment changed (must SURVIVE)",
+  "mods/ram/halves.js",
+  "// The divider's height (its dashed line halfway down it).",
+  "// The divider's height."
+ ],
+ [
+  "F1 revert: the divider's line a top border (a box one pixel tall never draws it)",
+  "mods/ram/halves.js",
+  ".child(div().w_full().h(0).border_b(1).border_dashed().border_color(t.border))",
+  ".child(div().w_full().h(0).border_t(1).border_dashed().border_color(t.border))"
+ ],
+ [
+  "F1: the divider's line without its border",
+  "mods/ram/halves.js",
+  ".child(div().w_full().h(0).border_b(1).border_dashed().border_color(t.border))",
+  ".child(div().w_full().h(0).border_dashed().border_color(t.border))"
+ ],
+ [
+  "F1: every stick's divider draws the scale probes",
+  "mods/ram/main.js",
+  "i === 1 ? this.screen : null, zoom))",
+  "this.screen, zoom))"
+ ],
+ [
+  "F1: the BP view's divider draws no scale probes",
+  "mods/ram/main.js",
+  ".child(divider(\"ram-divider\", t, 14 * U, this.screen, zoom))",
+  ".child(divider(\"ram-divider\", t, 14 * U, null, zoom))"
+ ],
+ [
+  "F1: the main stick's divider draws no scale probes",
+  "mods/ram/all.js",
+  "divider(\"ram-all-divider\", t, 12 * U, this.view.screen, settings()?.zoom),",
+  "divider(\"ram-all-divider\", t, 12 * U, null, settings()?.zoom),"
+ ],
+ [
+  "F1: a divider given its screen draws no probes",
+  "mods/ram/halves.js",
+  ".when(Boolean(screen), el => el.children(screen.probes(zoom)));",
+  ".when(false, el => el.children(screen.probes(zoom)));"
+ ],
+ [
+  "F1: the half px probe in the layout's way (not absolute)",
+  "mods/ram/halves.js",
+  "div().id(\"halves-scale\").absolute().top(0)",
+  "div().id(\"halves-scale\").top(0)"
+ ],
+ [
+  "F1: the half px probe's height not over the zoom",
+  "mods/ram/halves.js",
+  ".w(1).h(0.5 / z)",
+  ".w(1).h(0.5)"
+ ],
+ [
+  "F1: the quarter px probe's height not over the zoom",
+  "mods/ram/halves.js",
+  ".w(1).h(0.25 / z)",
+  ".w(1).h(0.25)"
+ ],
+ [
+  "F2: rows rounded half up (not half toward zero)",
+  "mods/ram/halves.js",
+  "Math.ceil(f32(f32(f32(f32(h) * f32(zoom)) * f32(scale)) - 0.5))",
+  "Math.round(f32(f32(f32(h) * f32(zoom)) * f32(scale)))"
+ ],
+ [
+  "F2: rows counted in f64 (not Herdr's f32)",
+  "mods/ram/halves.js",
+  "Math.ceil(f32(f32(f32(f32(h) * f32(zoom)) * f32(scale)) - 0.5))",
+  "Math.ceil(h * zoom * scale - 0.5)"
+ ],
+ [
+  "F2: a row's px from its pixels by the scale alone",
+  "mods/ram/halves.js",
+  "const unit = scale > 0 ? scale * zoom : 1;",
+  "const unit = scale > 0 ? scale : 1;"
+ ],
+ [
+  "F2 revert: rows at their own heights",
+  "mods/ram/halves.js",
+  "pixels.set(want, d = scale > 0 ? pixelsOf(want, zoom, scale) : want);",
+  "pixels.set(want, d = scale > 0 ? want * scale * zoom : want);"
+ ],
+ [
+  "F2: rows laid out, their heights their own",
+  "mods/ram/halves.js",
+  "tops[i] = sum / unit; hs[i] = d / unit; sum += d;",
+  "tops[i] = sum / unit; hs[i] = want; sum += d;"
+ ],
+ [
+  "F2: a stick's frames at their own heights",
+  "mods/ram/main.js",
+  "const stackHalf = half(hv.stack, { id: `region-stack-${s.id}`, room, zoom, scale: this.screen?.scale,",
+  "const stackHalf = half(hv.stack, { id: `region-stack-${s.id}`, room, zoom,"
+ ],
+ [
+  "F2: a stick's HEAP at its own heights",
+  "mods/ram/main.js",
+  "const heapHalf = half(hv.heap, { id: `region-heap-${s.id}`, room, zoom, scale: this.screen?.scale, bottom: true,",
+  "const heapHalf = half(hv.heap, { id: `region-heap-${s.id}`, room, zoom, bottom: true,"
+ ],
+ [
+  "F2: the BP view's STACK at its own heights",
+  "mods/ram/main.js",
+  ".child(half(this.stackHalf, { id: \"ram-stack\", room, zoom, scale: this.screen?.scale, view: this,",
+  ".child(half(this.stackHalf, { id: \"ram-stack\", room, zoom, view: this,"
+ ],
+ [
+  "F2: the BP view's HEAP at its own heights",
+  "mods/ram/main.js",
+  ".child(half(this.heapHalf, { id: \"ram-heap\", room, zoom, scale: this.screen?.scale, view: this, bottom: true,",
+  ".child(half(this.heapHalf, { id: \"ram-heap\", room, zoom, view: this, bottom: true,"
+ ],
+ [
+  "F2: the main stick's HEAP at its own heights",
+  "mods/ram/all.js",
+  "id: \"ram-all-heap\", room, zoom: settings()?.zoom, scale: this.view.screen?.scale, view: this.view,",
+  "id: \"ram-all-heap\", room, zoom: settings()?.zoom, view: this.view,"
+ ],
+ [
+  "F2: a new scale not drawn",
+  "mods/ram/halves.js",
+  "if (s !== this.scale) { this.scale = s; cx.notify(); }",
+  "if (s !== this.scale) { this.scale = s; }"
+ ],
+ [
+  "F2: drawn again for the same scale",
+  "mods/ram/halves.js",
+  "if (s !== this.scale) { this.scale = s; cx.notify(); }",
+  "this.scale = s; cx.notify();"
+ ],
+ [
+  "F2: the half px probe first (two pixels above a scale of 3)",
+  "mods/ram/halves.js",
+  "const one = this.seen.quarter > 0 ? this.seen.quarter : this.seen.half;",
+  "const one = this.seen.half > 0 ? this.seen.half : this.seen.quarter;"
+ ],
+ [
+  "F2: every scale taken as 120ths",
+  "mods/ram/halves.js",
+  "Math.abs(120 / one - n) > 0.01",
+  "Math.abs(120 / one - n) > 1"
+ ],
+ [
+  "F2: a probe of no pixel keeps what it measured before",
+  "mods/ram/halves.js",
+  "this.seen[probe] = h > 0 && h <= 1 ? h : 0;",
+  "if (h > 0 && h <= 1) this.seen[probe] = h;"
+ ],
+ [
+  "F2: the sticks' copy has no screen",
+  "mods/ram/main.js",
+  "      this.screen = new Screen();\n      // The keyboard, only while one of their HEAP rows",
+  "      // The keyboard, only while one of their HEAP rows"
+ ],
+ [
+  "F2: the side column's copy has no screen",
+  "mods/ram/main.js",
+  "      this.screen = new Screen();\n      this.langs = new LangData();",
+  "      this.langs = new LangData();"
+ ],
+ [
+  "F3 revert: an agent's terminal still tracked as a command",
+  "mods/ram/procs.js",
+  "    if (agentish(t)) continue;\n",
+  ""
+ ],
+ [
+  "F3: a terminal that reports a state isn't an agent's",
+  "mods/ram/procs.js",
+  "Boolean(t && (t.status || t.parent || t.program?.agent))",
+  "Boolean(t && (t.parent || t.program?.agent))"
+ ],
+ [
+  "F3: a program Herdr names an agent isn't one",
+  "mods/ram/procs.js",
+  "Boolean(t && (t.status || t.parent || t.program?.agent))",
+  "Boolean(t && (t.status || t.parent))"
+ ],
+ [
+  "F3: HEAP draws an agent's terminal as a command too",
+  "mods/ram/procs.js",
+  "    if (agents?.has(address)) continue;\n",
+  ""
+ ],
+ [
+  "F3: the scene's agents not handed to the command rows",
+  "mods/ram/main.js",
+  "data.procs = procRows(shared(PROCS), data.spaces, data.panes, view?.tail?.lines ?? {}, data.mapped);",
+  "data.procs = procRows(shared(PROCS), data.spaces, data.panes, view?.tail?.lines ?? {});"
+ ],
+ [
+  "F4: the wheel never asks for a drawing",
+  "mods/ram/halves.js",
+  "if (!shown(was) || !shown(was + dy)) cx.notify();",
+  "if (false) cx.notify();"
+ ],
+ [
+  "F4: the wheel asks for a drawing every step",
+  "mods/ram/halves.js",
+  "if (!shown(was) || !shown(was + dy)) cx.notify();",
+  "cx.notify();"
+ ],
+ [
+  "F5A: Rift's plain folders never looked at",
+  "mods/ram/rift.js",
+  "if (g === null && !p.machine) plain.push([key, f]);",
+  "if (false) plain.push([key, f]);"
+ ],
+ [
+  "F5A: another machine's plain folder read on this computer (Rift)",
+  "mods/ram/rift.js",
+  "if (g === null && !p.machine) plain.push([key, f]);",
+  "if (g === null) plain.push([key, f]);"
+ ],
+ [
+  "F5A: Rift looks while the window is inactive",
+  "mods/ram/rift.js",
+  "if (this.plain?.length && window()?.active) {",
+  "if (this.plain?.length) {"
+ ],
+ [
+  "F5A: Rift looks on every tick",
+  "mods/ram/rift.js",
+  "if (now - (this.plainAt ?? 0) >= PLAIN_MS) { this.plainAt = now; this.view.gitInfo?.lookForGit(this.plain, cx); }",
+  "if (now - (this.plainAt ?? 0) >= 0) { this.plainAt = now; this.view.gitInfo?.lookForGit(this.plain, cx); }"
+ ],
+ [
+  "F5A: Rift's tick doesn't say when its next look is",
+  "mods/ram/rift.js",
+  "      next = Math.min(next, this.plainAt + PLAIN_MS + 1);\n",
+  ""
+ ],
+ [
+  "F5A: Rift hands git.js no folders",
+  "mods/ram/rift.js",
+  "this.view.gitInfo?.lookForGit(this.plain, cx);",
+  "this.view.gitInfo?.lookForGit([], cx);"
+ ],
+ [
+  "F5A: a .git gone isn't forgotten",
+  "mods/ram/git.js",
+  "          seen.set(key, { sig, asked: look ? { sig, n: asked?.sig === sig ? asked.n + 1 : 1, at: now } : asked });",
+  "          if (sig !== null) seen.set(key, { sig, asked: look ? { sig, n: asked?.sig === sig ? asked.n + 1 : 1, at: now } : asked });"
+ ],
+ [
+  "F5A: any read error taken for a git folder",
+  "mods/ram/git.js",
+  "return /no such file|not found|ENOENT/i.test(said) ? { text: null } : { said }; }",
+  "return { said }; }"
+ ],
+ [
+  "F5A: Herdr's null (no file) taken for a git folder",
+  "mods/ram/git.js",
+  "const sig = typeof dot.text === \"string\" ? `file\\0${dot.text}`",
+  "const sig = dot.text !== undefined ? `file\\0${dot.text}`"
+ ],
+ [
+  "F5A: the parent folder's .git read",
+  "mods/ram/git.js",
+  "${String(folder).replace(/\\/+$/, \"\")}/.git",
+  "${String(folder).replace(/\\/[^/]*$/, \"\")}/.git"
+ ],
+ [
+  "F5A: a read on its way never ends",
+  "mods/ram/git.js",
+  "} finally { this.plainBusy = false; }",
+  "} finally { }"
+ ],
+ [
+  "F5A: a git folder found isn't looked at",
+  "mods/ram/git.js",
+  "      if (found.length) this.refresh(found, cx);\n",
+  ""
+ ],
+ [
+  "F5A: looked at every 200 ms",
+  "mods/ram/git.js",
+  "export const PLAIN_MS = 2000;",
+  "export const PLAIN_MS = 200;"
+ ],
+ [
+  "BP: the BP view's look never runs",
+  "mods/ram/main.js",
+  "[\"tails\", () => this.tailsJob(cx)],\n      [\"plain\", () => this.plainJob(cx)]);",
+  "[\"tails\", () => this.tailsJob(cx)]);"
+ ],
+ [
+  "BP: the GIT line's folder kept when the column draws something else",
+  "mods/ram/main.js",
+  "    this.gitPlain = null;\n",
+  ""
+ ],
+ [
+  "BP: another machine's GIT folder read on this computer",
+  "mods/ram/main.js",
+  "const plainDir = s && g === null && !s.machine ? place(s, panes()) : null;",
+  "const plainDir = s && g === null ? place(s, panes()) : null;"
+ ],
+ [
+  "BP: the space's own folder, not where its terminal is",
+  "mods/ram/main.js",
+  "const plainDir = s && g === null && !s.machine ? place(s, panes()) : null;",
+  "const plainDir = s && g === null && !s.machine ? s.folder : null;"
+ ],
+ [
+  "BP: looked at in the SP view too",
+  "mods/ram/main.js",
+  "if (!this.gitPlain || level() !== \"space\" || !window()?.active) return Infinity;",
+  "if (!this.gitPlain || !window()?.active) return Infinity;"
+ ],
+ [
+  "BP: looked at while the window is inactive",
+  "mods/ram/main.js",
+  "if (!this.gitPlain || level() !== \"space\" || !window()?.active) return Infinity;",
+  "if (!this.gitPlain || level() !== \"space\") return Infinity;"
+ ],
+ [
+  "BP: looked at on every tick",
+  "mods/ram/main.js",
+  "if (now - (this.plainAt ?? 0) >= PLAIN_MS) { this.plainAt = now; this.gitInfo.lookForGit([this.gitPlain], cx); }",
+  "if (now - (this.plainAt ?? 0) >= 0) { this.plainAt = now; this.gitInfo.lookForGit([this.gitPlain], cx); }"
+ ],
+ [
+  "BP: its job doesn't say when its next look is",
+  "mods/ram/main.js",
+  "    return this.plainAt + PLAIN_MS + 1;\n",
+  "    return Infinity;\n"
+ ],
+ [
+  "F5B revert: every copy's restarted watch asks for a look",
+  "mods/ram/git.js",
+  "const elsewhere = reload && this.common.heldElsewhere(this, info.top);",
+  "const elsewhere = false;"
+ ],
+ [
+  "F5B: a restarted watch never asks for a look",
+  "mods/ram/git.js",
+  "const elsewhere = reload && this.common.heldElsewhere(this, info.top);",
+  "const elsewhere = reload;"
+ ],
+ [
+  "F5B: a mark that asks no look still asks for one",
+  "mods/ram/git.js",
+  "if (look) for (const k of this.keys) if (this.git[k]?.repo === repo)",
+  "for (const k of this.keys) if (this.git[k]?.repo === repo)"
+ ],
+ [
+  "F6 revert: the main stick's 0x04 docs drawn across the divider",
+  "layouts/ram.svg",
+  "<text x=\"9\" y=\"84.1\" fill=\"#6fe3d3\">0x04</text>",
+  "<text x=\"9\" y=\"85.5\" fill=\"#6fe3d3\">0x04</text>"
+ ],
+ [
+  "F6 revert: web's &3 drawn across the divider",
+  "layouts/ram.svg",
+  "<text x=\"158\" y=\"160.5\" fill=\"#6f9a7e\">&amp;3</text>",
+  "<text x=\"158\" y=\"162.3\" fill=\"#6f9a7e\">&amp;3</text>"
+ ],
+ [
+  "F7 revert: Keys' ⇧-click is a click",
+  "mods/ram/main.js",
+  "key: keysKey(), act: e => { if (e?.modifiers?.shift) openFinder(); else openKeys(); } },",
+  "key: keysKey(), act: () => openKeys() },"
+ ],
+ [
+  "F7: Keys' ⌘-click opens the finder (⇧-click the list)",
+  "mods/ram/main.js",
+  "if (e?.modifiers?.shift) openFinder(); else openKeys();",
+  "if (e?.modifiers?.platform) openFinder(); else openKeys();"
+ ],
+ [
+  "F7: the bar opened without find in its props",
+  "mods/ram/main.js",
+  "  openOverlay({ mod: BAR, ...BAR_OVERLAY, props: { find: true } });",
+  "  openOverlay({ mod: BAR, ...BAR_OVERLAY });"
+ ],
+ [
+  "F7: Keys' label only ^b ?",
+  "mods/ram/main.js",
+  "const keysKey = () => bothKeys(keyText(shortcut(\"app.help\")), keyText(shortcut(\"find\")));",
+  "const keysKey = () => keyText(shortcut(\"app.help\"));"
+ ],
+ [
+  "F7 revert: Keys' hint without its ⇧-click",
+  "mods/ram/main.js",
+  "tip: \"Keys: every key \\u00b7 Click: all keys \\u00b7 \\u21e7-click: find a key\",",
+  "tip: \"Keys: every key \\u00b7 Click: the list\","
+ ],
+ [
+  "F7: the drawing's Keys button without ^b r",
+  "layouts/ram.svg",
+  "<text x=\"33\" y=\"184\" fill=\"#6f9a7e\">^b ?|r</text>",
+  "<text x=\"33\" y=\"184\" fill=\"#6f9a7e\">^b ?</text>"
+ ]
+]

@@ -1,0 +1,164 @@
+[
+ [
+  "r4d-0 a comment only (must survive)",
+  "mods/ram/settings.js",
+  "    // amber, a lit warning icon, comet-core's sentence and where to look for",
+  "    // amber, a lit warning icon, comet-core's words and where to look for"
+ ],
+ [
+  "r4d-1 the word before the icon again (R4c's order)",
+  "mods/ram/main.js",
+  "      const showStatus = Boolean(status) && inner - fixed(4) - statusW - (trackFits ? iconW : 0) >= few;",
+  "      const showStatus = Boolean(status) && inner - fixed(4) - statusW >= few;"
+ ],
+ [
+  "r4d-2 the icon only where the word fits too",
+  "mods/ram/main.js",
+  "      const trackFits = tracked && inner - fixed(3) - few >= iconW;",
+  "      const trackFits = tracked && inner - (status ? fixed(4) + statusW : fixed(3)) - few >= iconW;"
+ ],
+ [
+  "r4d-3 the word without the name's few letters beside the icon",
+  "mods/ram/main.js",
+  "      const showStatus = Boolean(status) && inner - fixed(4) - statusW - (trackFits ? iconW : 0) >= few;",
+  "      const showStatus = Boolean(status) && inner - fixed(4) - statusW - (trackFits ? iconW : 0) >= 0;"
+ ],
+ [
+  "r4d-4 an untracked row leaves room for an icon",
+  "mods/ram/main.js",
+  "      const showStatus = Boolean(status) && inner - fixed(4) - statusW - (trackFits ? iconW : 0) >= few;",
+  "      const showStatus = Boolean(status) && inner - fixed(4) - statusW - iconW >= few;"
+ ],
+ [
+  "r4d-5 the BP view's name doesn't give way",
+  "mods/ram/main.js",
+  "        .child(div().flex_none().max_w(nameMax).truncate().text_size(12.5 * U).font_semibold()",
+  "        .child(div().flex_none().max_w(140 * U).truncate().text_size(12.5 * U).font_semibold()"
+ ],
+ [
+  "r4d-6 the BP name's room ignores the icon",
+  "mods/ram/main.js",
+  "      const nameMax = Math.max(0, Math.min(140 * U, this.size.width - 2 - 20 * U - 7 * U - refW - textW(status, 11 * U)\n        - (tracked ? 12 * U + 5 * 7 * U : 4 * 7 * U)));",
+  "      const nameMax = Math.max(0, Math.min(140 * U, this.size.width - 2 - 20 * U - 7 * U - refW - textW(status, 11 * U)\n        - 4 * 7 * U));"
+ ],
+ [
+  "r4d-7 the BP name's room ignores the state's word",
+  "mods/ram/main.js",
+  "      const nameMax = Math.max(0, Math.min(140 * U, this.size.width - 2 - 20 * U - 7 * U - refW - textW(status, 11 * U)\n        - (tracked ? 12 * U + 5 * 7 * U : 4 * 7 * U)));",
+  "      const nameMax = Math.max(0, Math.min(140 * U, this.size.width - 2 - 20 * U - 7 * U - refW\n        - (tracked ? 12 * U + 5 * 7 * U : 4 * 7 * U)));"
+ ],
+ [
+  "r4d-8 the BP name's room ignores &n",
+  "mods/ram/main.js",
+  "      const nameMax = Math.max(0, Math.min(140 * U, this.size.width - 2 - 20 * U - 7 * U - refW - textW(status, 11 * U)\n        - (tracked ? 12 * U + 5 * 7 * U : 4 * 7 * U)));",
+  "      const nameMax = Math.max(0, Math.min(140 * U, this.size.width - 2 - 20 * U - 7 * U - textW(status, 11 * U)\n        - (tracked ? 12 * U + 5 * 7 * U : 4 * 7 * U)));"
+ ],
+ [
+  "r4d-9 the BP name's room ignores the border",
+  "mods/ram/main.js",
+  "      const nameMax = Math.max(0, Math.min(140 * U, this.size.width - 2 - 20 * U - 7 * U - refW - textW(status, 11 * U)\n        - (tracked ? 12 * U + 5 * 7 * U : 4 * 7 * U)));",
+  "      const nameMax = Math.max(0, Math.min(140 * U, this.size.width - 20 * U - 7 * U - refW - textW(status, 11 * U)\n        - (tracked ? 12 * U + 5 * 7 * U : 4 * 7 * U)));"
+ ],
+ [
+  "r4d-10 the BP name without its 140 px",
+  "mods/ram/main.js",
+  "      const nameMax = Math.max(0, Math.min(140 * U, this.size.width - 2 - 20 * U - 7 * U - refW - textW(status, 11 * U)\n        - (tracked ? 12 * U + 5 * 7 * U : 4 * 7 * U)));",
+  "      const nameMax = Math.max(0, Math.min(1e9, this.size.width - 2 - 20 * U - 7 * U - refW - textW(status, 11 * U)\n        - (tracked ? 12 * U + 5 * 7 * U : 4 * 7 * U)));"
+ ],
+ [
+  "r4d-11 the BP name's room ignores the gaps",
+  "mods/ram/main.js",
+  "      const nameMax = Math.max(0, Math.min(140 * U, this.size.width - 2 - 20 * U - 7 * U - refW - textW(status, 11 * U)\n        - (tracked ? 12 * U + 5 * 7 * U : 4 * 7 * U)));",
+  "      const nameMax = Math.max(0, Math.min(140 * U, this.size.width - 2 - 20 * U - 7 * U - refW - textW(status, 11 * U)\n        - (tracked ? 12 * U : 0)));"
+ ],
+ [
+  "r4d-12 why never read",
+  "mods/ram/settings.js",
+  "      return { list: new Set(out.spaces.map(String)), why: typeof out.why === \"string\" && out.why.trim() ? plain(out.why.trim()) : null };",
+  "      return { list: new Set(out.spaces.map(String)), why: null };"
+ ],
+ [
+  "r4d-13 why not trimmed",
+  "mods/ram/settings.js",
+  "      return { list: new Set(out.spaces.map(String)), why: typeof out.why === \"string\" && out.why.trim() ? plain(out.why.trim()) : null };",
+  "      return { list: new Set(out.spaces.map(String)), why: typeof out.why === \"string\" && out.why ? plain(out.why) : null };"
+ ],
+ [
+  "r4d-14 why not only words",
+  "mods/ram/settings.js",
+  "      return { list: new Set(out.spaces.map(String)), why: typeof out.why === \"string\" && out.why.trim() ? plain(out.why.trim()) : null };",
+  "      return { list: new Set(out.spaces.map(String)), why: out.why.trim() ? plain(out.why.trim()) : null };"
+ ],
+ [
+  "r4d-15 the home left in why",
+  "mods/ram/settings.js",
+  "      return { list: new Set(out.spaces.map(String)), why: typeof out.why === \"string\" && out.why.trim() ? plain(out.why.trim()) : null };",
+  "      return { list: new Set(out.spaces.map(String)), why: typeof out.why === \"string\" && out.why.trim() ? out.why.trim() : null };"
+ ],
+ [
+  "r4d-16 an older engine's answer warns",
+  "mods/ram/settings.js",
+  "      return { list: new Set(out.spaces.map(String)), why: typeof out.why === \"string\" && out.why.trim() ? plain(out.why.trim()) : null };",
+  "      return { list: new Set(out.spaces.map(String)), why: typeof out.why === \"string\" && out.why.trim() ? plain(out.why.trim()) : \"comet-core said nothing about always.json\" };"
+ ],
+ [
+  "r4d-17 a read's why not kept",
+  "mods/ram/settings.js",
+  "            if (got.list) { m.list = got.list; m.why = got.why; m.missing = false; if (m.error?.from === \"read\") m.error = null; }",
+  "            if (got.list) { m.list = got.list; m.missing = false; if (m.error?.from === \"read\") m.error = null; }"
+ ],
+ [
+  "r4d-18 a change's why not kept",
+  "mods/ram/settings.js",
+  "            if (got.list) { m.list = got.list; m.why = got.why; m.missing = false; setShared(COMET_ALWAYS_AT, Date.now()); }",
+  "            if (got.list) { m.list = got.list; m.missing = false; setShared(COMET_ALWAYS_AT, Date.now()); }"
+ ],
+ [
+  "r4d-19 the warning while comet-core is gone",
+  "mods/ram/settings.js",
+  "      warn: m.list && m.why ? `${m.why} \\u00b7 comet-core doctor says how to fix it` : null,",
+  "      warn: m.why ? `${m.why} \\u00b7 comet-core doctor says how to fix it` : null,"
+ ],
+ [
+  "r4d-20 the warning without doctor",
+  "mods/ram/settings.js",
+  "      warn: m.list && m.why ? `${m.why} \\u00b7 comet-core doctor says how to fix it` : null,",
+  "      warn: m.list && m.why ? `${m.why}` : null,"
+ ],
+ [
+  "r4d-21 the warning's hint without its file",
+  "mods/ram/settings.js",
+  "\"settings-warning\", `comet-core won't take always.json: ${s.warn}`, \"\")",
+  "\"settings-warning\", `${s.warn}`, \"\")"
+ ],
+ [
+  "r4d-22 the warning cut short",
+  "mods/ram/settings.js",
+  "      .child(div().id(\"settings-warning-text\").flex_1().min_w(0).text_size(11.5 * U).text_color(AMBER).child(s.warn)) : null;",
+  "      .child(div().id(\"settings-warning-text\").flex_1().min_w(0).text_size(11.5 * U).text_color(AMBER).truncate().child(s.warn)) : null;"
+ ],
+ [
+  "r4d-23 the warning in gray",
+  "mods/ram/settings.js",
+  "      .child(div().id(\"settings-warning-text\").flex_1().min_w(0).text_size(11.5 * U).text_color(AMBER).child(s.warn)) : null;",
+  "      .child(div().id(\"settings-warning-text\").flex_1().min_w(0).text_size(11.5 * U).text_color(t.dim).child(s.warn)) : null;"
+ ],
+ [
+  "r4d-24 the warning not counted for the keyboard's row",
+  "mods/ram/settings.js",
+  "    let i = 2 + (s.warn ? 1 : 0) + (s.said ? 1 : 0);",
+  "    let i = 2 + (s.said ? 1 : 0);"
+ ],
+ [
+  "r4d-25 no warning line",
+  "mods/ram/settings.js",
+  "      ...(warn ? [warn] : []),\n",
+  ""
+ ],
+ [
+  "r4d-26 the warning without its icon",
+  "mods/ram/settings.js",
+  "      .child(svg(ALERT).flex_none().size(14 * U).text_color(AMBER))\n",
+  ""
+ ]
+]

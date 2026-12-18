@@ -1,0 +1,14 @@
+[
+ [
+  "1 e2e revert: check-ignore with the paths as arguments again (real git refuses -z without --stdin)",
+  "mods/ram/git.js",
+  "r = await exec(\"sh\", [\"-c\", IGNORED_SH, \"sh\", ...rels], { cwd: top, on: null });",
+  "r = await exec(\"git\", [...READ, \"check-ignore\", \"-z\", \"--\", ...rels], { cwd: top, on: null });"
+ ],
+ [
+  "1 e2e: the script without --stdin",
+  "mods/ram/git.js",
+  "check-ignore -z --stdin`;",
+  "check-ignore -z`;"
+ ]
+]

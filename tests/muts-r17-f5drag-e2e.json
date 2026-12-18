@@ -1,0 +1,62 @@
+[
+ [
+  "f5drag e2e 8: the same text never that file again (no reuse)",
+  "mods/ram/rift.js",
+  "[ -f \"$p\" ] && [ ! -L \"$p\" ] && [ \"$(cat -- \"$p\"; printf x)\" = \"$(cat -- \"$t\"; printf x)\" ]",
+  "[ -f \"$p\" ] && [ ! -L \"$p\" ] && false"
+ ],
+ [
+  "f5drag e2e 8: a link in Rift's folder taken for a file of Rift's",
+  "mods/ram/rift.js",
+  "[ -f \"$p\" ] && [ ! -L \"$p\" ] && [ \"$(cat",
+  "[ -f \"$p\" ] && [ \"$(cat"
+ ],
+ [
+  "f5drag e2e 8: a folder that's a link written through",
+  "mods/ram/rift.js",
+  "  'if [ -L \"$f\" ] || [ ! -d \"$f\" ] || [ ! -O \"$f\" ]; then rm -f -- \"$t\"; [ \"$how\" = parts ] && rm -f -- \"$@\"; exit 1; fi',\n",
+  ""
+ ],
+ [
+  "f5drag e2e 8: a temp written through a linked folder left there",
+  "mods/ram/rift.js",
+  "then rm -f -- \"$t\"; [ \"$how\" = parts ] && rm -f -- \"$@\"; exit 1; fi',",
+  "then exit 1; fi',"
+ ],
+ [
+  "f5drag e2e 8: the folder left open to others",
+  "mods/ram/rift.js",
+  "  'chmod 700 \"$f\" || exit 1',\n",
+  ""
+ ],
+ [
+  "f5drag e2e 8: the parts of a text over 1 MiB dropped, not joined",
+  "mods/ram/rift.js",
+  "cat -- \"$x\" >> \"$t\" && rm -f -- \"$x\";",
+  "rm -f -- \"$x\";"
+ ],
+ [
+  "f5drag e2e 8: the whole text one argument (as before: E2BIG over 1 MiB on a Mac)",
+  "mods/ram/rift.js",
+  "    const pieces = piecesOf(text, PIECE);",
+  "    const pieces = [text];"
+ ],
+ [
+  "f5drag e2e 8: a drag's file reused for the same text",
+  "mods/ram/rift.js",
+  "const r = await put(NEW_SH, dir, dir, name, text, machine);",
+  "const r = await put(PUT_SH, dir, dir, name, text, machine);"
+ ],
+ [
+  "f5drag e2e 8: pieces after the first make the temp new",
+  "mods/ram/rift.js",
+  "[t, i ? \"more\" : \"new\", \"\", \"\", pieces[i]]",
+  "[t, \"new\", \"\", \"\", pieces[i]]"
+ ],
+ [
+  "f5drag e2e 8: the temp takes its name by a copy beside it (not whole)",
+  "mods/ram/rift.js",
+  "  '  elif ln -- \"$t\" \"$p\" 2>/dev/null; then rm -f -- \"$t\"; printf %s \"$p\"; exit 0',",
+  "  '  elif cp -- \"$t\" \"$p\" 2>/dev/null; then printf %s \"$p\"; exit 0',"
+ ]
+]

@@ -1,0 +1,308 @@
+[
+ [
+  "21 detail: the removed lines left out of a place's detail",
+  "mods/ram/rift.js",
+  "detail: x.lines.map(l => ({ kind: kinds[l.kind]",
+  "detail: x.lines.filter(l => l.kind !== \"-\").map(l => ({ kind: kinds[l.kind]"
+ ],
+ [
+  "21 no detail at all",
+  "mods/ram/rift.js",
+  "      reviewed: reviewed(x.lines), replace_with: null, note: null,\n      detail: x.lines.map(",
+  "      reviewed: reviewed(x.lines), replace_with: null, note: null,\n      gone: x.lines.map("
+ ],
+ [
+  "21 a changed line's partner not brought in",
+  "mods/ram/rift.js",
+  "const mine = new Set(this.withPartners(g.e, picked, true));",
+  "const mine = new Set(picked);"
+ ],
+ [
+  "21 partners as d takes them (reviewed ones stay out)",
+  "mods/ram/rift.js",
+  "const mine = new Set(this.withPartners(g.e, picked, true));",
+  "const mine = new Set(this.withPartners(g.e, picked));"
+ ],
+ [
+  "21 reviewed counts only the added lines",
+  "mods/ram/rift.js",
+  "const reviewed = lines => { const done = lines.filter(changed);",
+  "const reviewed = lines => { const done = lines.filter(l => l.kind === \"+\");"
+ ],
+ [
+  "21 removed lines before an unpicked line dropped (not the run's last)",
+  "mods/ram/rift.js",
+  "if (l.kind !== \"-\") { if (run) append(run.lines, removed); removed = []; run = null; }",
+  "if (l.kind !== \"-\") { removed = []; run = null; }"
+ ],
+ [
+  "21 the diff's last removed lines dropped",
+  "mods/ram/rift.js",
+  "    if (run) append(run.lines, removed);\n    const kinds",
+  "    const kinds"
+ ],
+ [
+  "21 removed lines before a new run dropped",
+  "mods/ram/rift.js",
+  "else runs.push(run = { first: l.new, last: l.new, lines: [...removed, l] });",
+  "else runs.push(run = { first: l.new, last: l.new, lines: [l] });"
+ ],
+ [
+  "21 removed lines inside a run dropped",
+  "mods/ram/rift.js",
+  "if (run && l.new === run.last + 1) { append(run.lines, removed); run.lines.push(l); run.last = l.new; }",
+  "if (run && l.new === run.last + 1) { run.lines.push(l); run.last = l.new; }"
+ ],
+ [
+  "21 a deletion alone gets no place",
+  "mods/ram/rift.js",
+  "if (![...mine].some(l => l.kind !== \"-\")) {",
+  "if (false) {"
+ ],
+ [
+  "21 kinds named otherwise",
+  "mods/ram/rift.js",
+  "const kinds = { \"+\": \"added\", \"-\": \"removed\", \" \": \"same\" };",
+  "const kinds = { \"+\": \"added\", \"-\": \"deleted\", \" \": \"same\" };"
+ ],
+ [
+  "21 old and new swapped",
+  "mods/ram/rift.js",
+  "old: l.old ?? null, new: l.new ?? null, text: l.text ?? \"\",",
+  "old: l.new ?? null, new: l.old ?? null, text: l.text ?? \"\","
+ ],
+ [
+  "21 each line's review left out",
+  "mods/ram/rift.js",
+  "        reviewed: l.reviewed ?? null })) }));",
+  "        reviewed: null })) }));"
+ ],
+ [
+  "22 a drag of lines carries the JSON's file",
+  "mods/ram/rift.js",
+  "    const path = out && this.carries(r) ? (out.lines ? out.dragPath : out.path) : null;\n    return path ?",
+  "    const path = out && this.carries(r) ? out.path : null;\n    return path ?"
+ ],
+ [
+  "22 the drag's file reused by what's in it (not made new)",
+  "mods/ram/rift.js",
+  "this.write(dir, `rift-lines-${textHash}.txt`, text, machine, cx, true, run)",
+  "this.write(dir, `rift-lines-${textHash}.txt`, text, machine, cx, false, run)"
+ ],
+ [
+  "22 let go: the file stays the pick's",
+  "mods/ram/rift.js",
+  "      if (this.drags.get(d.key) === d.path) this.drags.delete(d.key);\n",
+  ""
+ ],
+ [
+  "22 let go: the rows keep dragging the file let go",
+  "mods/ram/rift.js",
+  "      if (this.out?.dragPath === d.path) { this.out = { ...this.out, dragPath: null }; this.outId = null; }\n",
+  ""
+ ],
+ [
+  "22 shift not followed on moves",
+  "mods/ram/rift.js",
+  "    d.at = at ? { x: at.x, y: at.y } : null;\n    this.shiftTo(Boolean(e?.modifiers?.shift), cx);",
+  "    d.at = at ? { x: at.x, y: at.y } : null;"
+ ],
+ [
+  "22 a repeated move (the Mac's) counts",
+  "mods/ram/rift.js",
+  "    if (at && d.at && at.x === d.at.x && at.y === d.at.y) return;\n",
+  ""
+ ],
+ [
+  "22 the keys changing ignored",
+  "mods/ram/rift.js",
+  "modifiers(e, cx) { if (this.dragging) this.shiftTo(Boolean(e?.modifiers?.shift), cx); }",
+  "modifiers(e, cx) { }"
+ ],
+ [
+  "22 main.js: the side column hands no key change to Rift",
+  "mods/ram/main.js",
+  "      .on_modifiers_changed((e, cx) => { if (this.rift && sidePanel(level()) === \"rift\") this.rift.modifiers(e, cx); })\n",
+  ""
+ ],
+ [
+  "22 the release's shift ignored",
+  "mods/ram/rift.js",
+  "    if (e?.modifiers && d.lines && d.code) {\n      const shift = Boolean(e.modifiers.shift);\n      if (shift !== d.shift) { d.shift = shift; d.failed = null; }\n      this.pushDrag(d, cx);\n    }\n",
+  ""
+ ],
+ [
+  "22 a drag at the press (not past 2 px)",
+  "mods/ram/rift.js",
+  "if (!p || !at || Math.hypot(at.x - p.x, at.y - p.y) <= DRAG_FROM) return;",
+  "if (!p || !at) return;"
+ ],
+ [
+  "22 writes not one after another",
+  "mods/ram/rift.js",
+  "    d.flight = want;\n",
+  ""
+ ],
+ [
+  "22 a write that fails says nothing",
+  "mods/ram/rift.js",
+  "        this.error = { code: \"io\", message: `can't write ${d.path}`, help: lastLine(r?.stderr) };\n",
+  ""
+ ],
+ [
+  "22 a press on any row followed",
+  "mods/ram/rift.js",
+  "    const out = this.outShown, path = out && this.carries(r) ? (out.lines ? out.dragPath : out.path) : null;",
+  "    const out = this.outShown, path = out ? (out.lines ? out.dragPath : out.path) : null;"
+ ],
+ [
+  "22 a move without the button doesn't end the drag",
+  "mods/ram/rift.js",
+  "if (e?.pressed_button !== \"left\") { if (this.dragging) this.letGo(null, cx); this.press = null; return; }",
+  "if (e?.pressed_button !== \"left\") { this.press = null; return; }"
+ ],
+ [
+  "22 the bottom line says nothing of a drag",
+  "mods/ram/rift.js",
+  "    else if (this.dragging) {",
+  "    else if (false) {"
+ ],
+ [
+  "22 a drag of files said as lines",
+  "mods/ram/rift.js",
+  "!d.lines ? [\"Dragging the change, as JSON\", \"The change, as JSON\"]",
+  "!d.lines ? [\"Dragging the JSON\", \"The JSON\"]"
+ ],
+ [
+  "22 a click leaves the press to follow",
+  "mods/ram/rift.js",
+  "    // (A click: the press made no drag.)\n    this.press = null;\n    const m = ev?.modifiers ?? {}, i = this.rows.indexOf(r);",
+  "    const m = ev?.modifiers ?? {}, i = this.rows.indexOf(r);"
+ ],
+ [
+  "22 Enter makes a .txt message as a patch",
+  "mods/ram/rift.js",
+  "c.as ?? (/\\.json$/i.test(c.path) ? \"--message\" : \"--patch\")",
+  "(/\\.json$/i.test(c.path) ? \"--message\" : \"--patch\")"
+ ],
+ [
+  "22 a change forgets how it was read",
+  "mods/ram/rift.js",
+  "        as: args[0] };",
+  "        as: null };"
+ ],
+ [
+  "22 a drag's file holding a message read as code",
+  "mods/ram/rift.js",
+  "      if (kind === \"message\" || (kind === \"big\" && r.stdout.trimStart().startsWith(\"{\"))) {",
+  "      if (false) {"
+ ],
+ [
+  "22 a drag's file's path is just text",
+  "mods/ram/rift.js",
+  "  if (/^\\S*\\/rift-out(-\\d+)?\\/rift-lines-[0-9a-f]{8}(-\\d+)?\\.txt$/.test(t)) return \"dragfile\";\n",
+  ""
+ ],
+ [
+  "14 marked lines don't take the clipboard",
+  "mods/ram/rift.js",
+  "    if ((land.where === \"above\" || land.where === \"below\") && this.markedLines().length) return { id: land.id, where: \"over\" };\n",
+  ""
+ ],
+ [
+  "14 let go over the marks: only the line it's on",
+  "mods/ram/rift.js",
+  "land.where === \"list\" ? \"below\" : land.where, cx, null, land.where !== \"over\");",
+  "land.where === \"list\" ? \"below\" : land.where, cx, null, true);"
+ ],
+ [
+  "14 over: said as on",
+  "mods/ram/rift.js",
+  "return `Let go: over ${runWords(runs)} of",
+  "return `Let go: on ${runWords(runs)} of"
+ ],
+ [
+  "14 one copy each unsaid",
+  "mods/ram/rift.js",
+  "${runs.length > 1 ? \" (one copy each)\" : \"\"}`;",
+  "`;"
+ ],
+ [
+  "14 a single line said as lines",
+  "mods/ram/rift.js",
+  "const one = runs.length === 1 && runs[0].first === runs[0].last;",
+  "const one = runs.length === 1;"
+ ],
+ [
+  "14 below: no file named",
+  "mods/ram/rift.js",
+  "return `Let go: ${land.where} line ${line.new} of ${baseName(this.entryOf(r)?.path)}`;",
+  "return `Let go: ${land.where} line ${line.new}`;"
+ ],
+ [
+  "14 a removed line said as a place",
+  "mods/ram/rift.js",
+  "if (!line || line.kind === \"-\" || typeof line.new !== \"number\") return \"Let go: nothing, that line isn't in the file any more\";",
+  "if (!line) return \"Let go: nothing, that line isn't in the file any more\";"
+ ],
+ [
+  "14 marks in several files unsaid",
+  "mods/ram/rift.js",
+  "      if (marked.some(x => this.entryOf(x) !== e)) return \"Let go: nothing, the marks are in several files (mark lines in one)\";\n",
+  ""
+ ],
+ [
+  "14 marked lines gone: said wrong",
+  "mods/ram/rift.js",
+  "if (!runs.length) return \"Let go: nothing, the marked lines aren't in the file any more\";",
+  "if (!runs.length) return \"Let go: over them\";"
+ ],
+ [
+  "14 a change over a line lands on the line",
+  "mods/ram/rift.js",
+  "    if (kind !== \"text\" && kind !== \"codefile\" && kind !== \"dragfile\") return { id: land.id, where: \"list\" };\n",
+  ""
+ ],
+ [
+  "14 while code waits it lands anyway",
+  "mods/ram/rift.js",
+  "    if (this.waits()) return { id: null, where: \"none\" };\n",
+  ""
+ ],
+ [
+  "14 a message on the clipboard said as places",
+  "mods/ram/rift.js",
+  "if (w.kind === \"message\") return \"Let go: Rift reads the message on the clipboard\";",
+  "if (w.kind === \"message\") return \"Let go: Rift opens the file:line places it names\";"
+ ],
+ [
+  "14 the list's text said as a change",
+  "mods/ram/rift.js",
+  "if (land.where === \"list\") return w.kind === \"text\" ? \"Let go: Rift opens the file:line places it names\"",
+  "if (land.where === \"list\") return w.kind === \"text\" ? \"Let go: the clipboard as a change, a message or file:line places\""
+ ],
+ [
+  "14 a path's name unsaid",
+  "mods/ram/rift.js",
+  "    if (w.kind === \"file\") return `Let go: Rift reads ${w.name}`;\n",
+  ""
+ ],
+ [
+  "14 an empty clipboard unsaid",
+  "mods/ram/rift.js",
+  "    if (w.kind === \"empty\") return \"Let go: nothing, the clipboard is empty\";\n",
+  ""
+ ],
+ [
+  "A any JSON with \"rift\" in it is a message",
+  "mods/ram/rift.js",
+  "return Boolean(o) && typeof o === \"object\" && !Array.isArray(o) && Object.prototype.hasOwnProperty.call(o, \"rift\");",
+  "return t.includes('\"rift\"');"
+ ],
+ [
+  "A broken JSON that says it's Rift's is text",
+  "mods/ram/rift.js",
+  "  } catch (_) { return /\"rift\"\\s*:\\s*-?\\d/.test(t); }",
+  "  } catch (_) { return false; }"
+ ]
+]

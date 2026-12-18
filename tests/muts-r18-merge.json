@@ -1,0 +1,380 @@
+[
+ [
+  "merge-0: a comment only (must survive)",
+  "mods/ram/ui.js",
+  "// The parts the pointer came onto in the motion going on, by id. One motion's",
+  "// The parts the pointer came onto in the motion going on (by id). One motion's"
+ ],
+ [
+  "merge-1: the gauge's window: a row's Stop as deep as its row",
+  "mods/ram/usage.js",
+  "stopId, `Stop ${g.name} (pid ${g.pid}) \\u00b7 Click: it asks first`, \"d\", 1)",
+  "stopId, `Stop ${g.name} (pid ${g.pid}) \\u00b7 Click: it asks first`, \"d\", 0)"
+ ],
+ [
+  "merge-2: the gauge's window: a row deeper than its Stop",
+  "mods/ram/usage.js",
+  ".cursor_pointer(), id, tip)",
+  ".cursor_pointer(), id, tip, \"\", 2)"
+ ],
+ [
+  "merge-3: hint(): a leaving asks a timer too",
+  "mods/ram/ui.js",
+  "if (on) { entered.add(id); cx.timer.after(0, () => { entered = new Set(); }); }",
+  "if (on) entered.add(id); cx.timer.after(0, () => { entered = new Set(); });"
+ ],
+ [
+  "merge-4: hint(): the motion's timer repeats",
+  "mods/ram/ui.js",
+  "if (on) { entered.add(id); cx.timer.after(0, () => { entered = new Set(); }); }",
+  "if (on) { entered.add(id); cx.timer.every(0, () => { entered = new Set(); }); }"
+ ],
+ [
+  "merge2-1a: the ^b bar closing over the monitor gives it nothing (as before)",
+  "mods/prefix/main.js",
+  "if (monitor && (!left || !left.length || left[left.length - 1] === COMET_WINDOW)) setShared(MONITOR_KB, { at: Date.now() });",
+  ""
+ ],
+ [
+  "merge2-1b: comet.kb a plain number (the monitor ignores one)",
+  "mods/prefix/main.js",
+  "setShared(MONITOR_KB, { at: Date.now() })",
+  "setShared(MONITOR_KB, Date.now())"
+ ],
+ [
+  "merge2-1c: comet.kb set as the bar closes in any layout",
+  "mods/prefix/main.js",
+  "if (monitor && (!left || !left.length || left[left.length - 1] === COMET_WINDOW)) setShared(MONITOR_KB",
+  "if ((!left || !left.length || left[left.length - 1] === COMET_WINDOW)) setShared(MONITOR_KB"
+ ],
+ [
+  "merge2-1d: comet.kb's at never newer",
+  "mods/prefix/main.js",
+  "setShared(MONITOR_KB, { at: Date.now() })",
+  "setShared(MONITOR_KB, { at: 1 })"
+ ],
+ [
+  "merge2-1e: comet.kb set as the bar opens over the monitor",
+  "mods/prefix/main.js",
+  "    this.done = false;\n",
+  "    this.done = false;\n    if (shared(\"layout\") === MONITOR) setShared(MONITOR_KB, { at: Date.now() });\n"
+ ],
+ [
+  "merge2-2a: the gauge calls Linux this PC (as before)",
+  "mods/ram/usage.js",
+  "\"this Mac\" : \"this computer\";",
+  "\"this Mac\" : \"this PC\";"
+ ],
+ [
+  "merge2-4a: the sticks' &n column 26 * U, whatever its numbers (as before)",
+  "mods/ram/main.js",
+  "    let numW = NUM_W;\n    for (const f of s.floors) numW = Math.max(numW, textW(REF(f.index, false), 11 * U) + 2 * U);\n",
+  "    const numW = NUM_W;\n"
+ ],
+ [
+  "merge2-4b: the &n column drawn 26 * U, its frames' room counted with its width",
+  "mods/ram/main.js",
+  ".child(div().w(numW).flex_none().text_size(11 * U)",
+  ".child(div().w(NUM_W).flex_none().text_size(11 * U)"
+ ],
+ [
+  "merge2-4c: the frames' room counts the &n column as 26 * U",
+  "mods/ram/main.js",
+  "const frameRoom = inner - SP_W - numW - 2 * BLOCK_GAP;",
+  "const frameRoom = inner - SP_W - NUM_W - 2 * BLOCK_GAP;"
+ ],
+ [
+  "merge2-4d: the &n column as wide as the stick's first frame's",
+  "mods/ram/main.js",
+  "for (const f of s.floors) numW = Math.max(",
+  "for (const f of s.floors.slice(0, 1)) numW = Math.max("
+ ],
+ [
+  "merge2-4e: the &n column no px over its text",
+  "mods/ram/main.js",
+  "numW = Math.max(numW, textW(REF(f.index, false), 11 * U) + 2 * U);",
+  "numW = Math.max(numW, textW(REF(f.index, false), 11 * U));"
+ ],
+ [
+  "merge2-4f: the &n column under 100 narrower than 26 * U",
+  "mods/ram/main.js",
+  "    let numW = NUM_W;\n",
+  "    let numW = 0;\n"
+ ],
+ [
+  "finish-2a: errorWords() strips nothing (as before: Herdr's call name shown)",
+  "mods/ram/ui.js",
+  "export const errorWords = e => String(e?.message ?? e).replace(/^`[\\w$/.-]+\\.[\\w$]+`: /, \"\");",
+  "export const errorWords = e => String(e?.message ?? e);"
+ ],
+ [
+  "finish-2b: errorWords() strips every call name, not only the one at the start",
+  "mods/ram/ui.js",
+  "export const errorWords = e => String(e?.message ?? e).replace(/^`[\\w$/.-]+\\.[\\w$]+`: /, \"\");",
+  "export const errorWords = e => String(e?.message ?? e).replace(/`[\\w$/.-]+\\.[\\w$]+`: /g, \"\");"
+ ],
+ [
+  "finish-2c: errorWords() strips any backquoted word, a call's name or not",
+  "mods/ram/ui.js",
+  "export const errorWords = e => String(e?.message ?? e).replace(/^`[\\w$/.-]+\\.[\\w$]+`: /, \"\");",
+  "export const errorWords = e => String(e?.message ?? e).replace(/^`[^`]+`: /, \"\");"
+ ],
+ [
+  "finish-2d: errorWords() of a thrown string: nothing",
+  "mods/ram/ui.js",
+  "export const errorWords = e => String(e?.message ?? e).replace(",
+  "export const errorWords = e => String(e?.message ?? \"\").replace("
+ ],
+ [
+  "finish-2e: ^b g's card: Herdr's whole words",
+  "mods/ram/main.js",
+  "          if (!tool.own) await hc([\"label\", made.terminal, `${tool.label}=${folder}`]);\n        }\n      } catch (e) { fail(errorWords(e)); }",
+  "          if (!tool.own) await hc([\"label\", made.terminal, `${tool.label}=${folder}`]);\n        }\n      } catch (e) { fail(String(e?.message ?? e)); }"
+ ],
+ [
+  "finish-2f: the clipboard editor's card: Herdr's whole words",
+  "mods/ram/main.js",
+  "          await hc([\"label\", made.terminal, `${CLIP_LABEL}=${path}`]);\n        }\n      } catch (e) { fail(errorWords(e)); }",
+  "          await hc([\"label\", made.terminal, `${CLIP_LABEL}=${path}`]);\n        }\n      } catch (e) { fail(String(e?.message ?? e)); }"
+ ],
+ [
+  "finish-2g: the gauge's reading: Herdr's whole words (and dash never seen missing)",
+  "mods/ram/main.js",
+  "        error = errorWords(e);\n        this.dashGone(shell, error);",
+  "        error = String(e?.message ?? e);\n        this.dashGone(shell, error);"
+ ],
+ [
+  "finish-2h: the sampler's start: Herdr's whole words (dash never seen missing)",
+  "mods/ram/main.js",
+  "      this.dashGone(shell, errorWords(e));",
+  "      this.dashGone(shell, String(e?.message ?? e));"
+ ],
+ [
+  "finish-2i: Stop's note: Herdr's whole words",
+  "mods/ram/main.js",
+  "      } catch (e) { said = `failed ${errorWords(e)}`; }",
+  "      } catch (e) { said = `failed ${String(e?.message ?? e)}`; }"
+ ],
+ [
+  "finish-2j: Files' folder read: Herdr's whole words",
+  "mods/ram/files.js",
+  "      try { r = await exec(\"sh\", [\"-c\", LIST, \"sh\", dir], { on: loc.machine, timeout: 20000 }); }\n      catch (e) { err = errorWords(e); }",
+  "      try { r = await exec(\"sh\", [\"-c\", LIST, \"sh\", dir], { on: loc.machine, timeout: 20000 }); }\n      catch (e) { err = String(e?.message ?? e); }"
+ ],
+ [
+  "finish-2k: Files: another machine's home: Herdr's whole words",
+  "mods/ram/files.js",
+  "        if (!dir) err = lastLine(r.stderr) || `No home folder on ${machineLabel(machine)}`;\n      } catch (e) { err = errorWords(e); }",
+  "        if (!dir) err = lastLine(r.stderr) || `No home folder on ${machineLabel(machine)}`;\n      } catch (e) { err = String(e?.message ?? e); }"
+ ],
+ [
+  "finish-2l: Files: a command's footer: Herdr's whole words",
+  "mods/ram/files.js",
+  "on, timeout: o.timeout ?? 600000 }); }\n    catch (e) { err = errorWords(e); }",
+  "on, timeout: o.timeout ?? 600000 }); }\n    catch (e) { err = String(e?.message ?? e); }"
+ ],
+ [
+  "finish-2m: Files' preview: Herdr's whole words",
+  "mods/ram/files.js",
+  "      } catch (e) { this.note = errorWords(e); }",
+  "      } catch (e) { this.note = String(e?.message ?? e); }"
+ ],
+ [
+  "finish-2n: Files' jump window: Herdr's whole words",
+  "mods/ram/files.js",
+  "    try { r = await exec(\"sh\", [\"-c\", script, \"sh\", dir], { on: machine ?? null, timeout: 60000 }); }\n    catch (e) { err = errorWords(e); }",
+  "    try { r = await exec(\"sh\", [\"-c\", script, \"sh\", dir], { on: machine ?? null, timeout: 60000 }); }\n    catch (e) { err = String(e?.message ?? e); }"
+ ],
+ [
+  "finish-2o: GIT's dialog: Herdr's whole words",
+  "mods/ram/gitinit.js",
+  "      } catch (e) { this.error = errorWords(e); }",
+  "      } catch (e) { this.error = String(e?.message ?? e); }"
+ ],
+ [
+  "finish-2p: Rift's sh: Herdr's whole words",
+  "mods/ram/rift.js",
+  "  catch (e) { return { code: -1, stdout: \"\", stderr: errorWords(e) }; }",
+  "  catch (e) { return { code: -1, stdout: \"\", stderr: String(e?.message ?? e) }; }"
+ ],
+ [
+  "finish-2q: Rift's temp written by Herdr: Herdr's whole words",
+  "mods/ram/rift.js",
+  "    return { code: 1, stdout: \"\", stderr: errorWords(e) };",
+  "    return { code: 1, stdout: \"\", stderr: String(e?.message ?? e) };"
+ ],
+ [
+  "finish-2r: Rift's program: Herdr's whole words on the bottom line",
+  "mods/ram/rift.js",
+  "    catch (e) { return fail({ code: \"exec\", message: errorWords(e) }); }",
+  "    catch (e) { return fail({ code: \"exec\", message: String(e?.message ?? e) }); }"
+ ],
+ [
+  "finish-2s: Rift's drag file written again: Herdr's whole words",
+  "mods/ram/rift.js",
+  "e => ({ code: 1, stderr: errorWords(e) }))",
+  "e => ({ code: 1, stderr: String(e?.message ?? e) }))"
+ ],
+ [
+  "finish-2t: the search's start: Herdr's whole words",
+  "mods/ram/search.js",
+  "      } catch (e) { error = errorWords(e); }",
+  "      } catch (e) { error = String(e?.message ?? e); }"
+ ],
+ [
+  "finish-2u: the replace's plan: Herdr's whole words",
+  "mods/ram/search.js",
+  "    catch (e) { return `its plan couldn't be written: ${errorWords(e)}`; }",
+  "    catch (e) { return `its plan couldn't be written: ${String(e?.message ?? e)}`; }"
+ ],
+ [
+  "finish-2v: the replace's script: Herdr's whole words",
+  "mods/ram/search.js",
+  "    catch (e) { return errorWords(e); }",
+  "    catch (e) { return String(e?.message ?? e); }"
+ ],
+ [
+  "finish-2w: undo's script: Herdr's whole words",
+  "mods/ram/search.js",
+  "          } catch (e) { why = errorWords(e); }",
+  "          } catch (e) { why = String(e?.message ?? e); }"
+ ],
+ [
+  "finish-2x: the search's preview (sed): Herdr's whole words",
+  "mods/ram/search.js",
+  "    } catch (e) { return { a, b, lines: [], error: errorWords(e) }; }",
+  "    } catch (e) { return { a, b, lines: [], error: String(e?.message ?? e) }; }"
+ ],
+ [
+  "finish-2y: the Monitor section: Herdr's whole words (as the PC saw)",
+  "mods/ram/settings.js",
+  "      const why = errorWords(e);",
+  "      const why = String(e?.message ?? e);"
+ ],
+ [
+  "finish-s2a: the question's close says nothing (the window never takes the keyboard back: as before)",
+  "mods/ram/usage.js",
+  "    this.answered = true;\n    setShared(USAGE_ASKED, { at: Date.now(), n: ++asksClosed });\n",
+  "    this.answered = true;\n"
+ ],
+ [
+  "finish-s2b: the window takes the keyboard at every draw, not once a close",
+  "mods/ram/usage.js",
+  "if (asked?.at >= this.at && askedId !== this.askedId) {",
+  "if (asked?.at >= this.at) {"
+ ],
+ [
+  "finish-s2c: a question closed before the window opened counts too",
+  "mods/ram/usage.js",
+  "if (asked?.at >= this.at && askedId !== this.askedId) {",
+  "if (asked && askedId !== this.askedId) {"
+ ],
+ [
+  "finish-s2d: the window takes the keyboard in its draw (Herdr refuses: not in render)",
+  "mods/ram/usage.js",
+  "this.askedId = askedId; cx.timer.after(0, () => this.takeKeys()); }",
+  "this.askedId = askedId; this.takeKeys(); }"
+ ],
+ [
+  "finish-s2e: only an answer (y, n, Enter, a button) says the question closed, not Esc or a click outside",
+  "mods/ram/usage.js",
+  "    if (yes) setShared(USAGE_STOP, { at: Date.now(), pid: p.pid, start: p.start, comm: p.comm, name: p.name, where: p.where });\n    if (p.overlay) closeOverlay(p.overlay);\n  }\n  // Esc is Herdr's (it closes the dialog), and so is a click outside it: both\n  // keep it. However it closes, the window under it takes the keyboard back.\n  close() {\n    this.answered = true;\n    setShared(USAGE_ASKED, { at: Date.now(), n: ++asksClosed });\n  }\n",
+  "    if (yes) setShared(USAGE_STOP, { at: Date.now(), pid: p.pid, start: p.start, comm: p.comm, name: p.name, where: p.where });\n    setShared(USAGE_ASKED, { at: Date.now(), n: ++asksClosed });\n    if (p.overlay) closeOverlay(p.overlay);\n  }\n  // Esc is Herdr's (it closes the dialog), and so is a click outside it: both\n  // keep it. However it closes, the window under it takes the keyboard back.\n  close() {\n    this.answered = true;\n  }\n"
+ ],
+ [
+  "finish-s2f: two closes in one millisecond are one (no count)",
+  "mods/ram/usage.js",
+  "askedId = asked ? `${asked.at}:${asked.n}` : null;",
+  "askedId = asked ? `${asked.at}` : null;"
+ ],
+ [
+  "finish-5a: the corner says the space's name again, not CATALYST",
+  "mods/ram/main.js",
+  ".font_bold().text_color(AMBER).child(CATALYST))",
+  ".font_bold().text_color(AMBER).child(s.name))"
+ ],
+ [
+  "finish-5b: the corner's hint as before (the space's address and name, no CATALYST)",
+  "mods/ram/main.js",
+  "`${CATALYST} \\u00b7 you're in ${s.name} (${ADDR(i)})${s.machine ? \" @\" + s.machine : \"\"} \\u00b7 Click: credits`",
+  "`${ADDR(i)} ${s.name}${s.machine ? \" @\" + s.machine : \"\"} \\u00b7 Click: credits`"
+ ],
+ [
+  "finish-5c: the corner's hint without the space's machine",
+  "mods/ram/main.js",
+  "`${CATALYST} \\u00b7 you're in ${s.name} (${ADDR(i)})${s.machine ? \" @\" + s.machine : \"\"} \\u00b7 Click: credits`",
+  "`${CATALYST} \\u00b7 you're in ${s.name} (${ADDR(i)}) \\u00b7 Click: credits`"
+ ],
+ [
+  "finish-5d: the corner's hint without the space's address",
+  "mods/ram/main.js",
+  "`${CATALYST} \\u00b7 you're in ${s.name} (${ADDR(i)})${s.machine ? \" @\" + s.machine : \"\"} \\u00b7 Click: credits`",
+  "`${CATALYST} \\u00b7 you're in ${s.name}${s.machine ? \" @\" + s.machine : \"\"} \\u00b7 Click: credits`"
+ ],
+ [
+  "finish-5e: CATALYST in the address's cyan, not the name's amber",
+  "mods/ram/main.js",
+  ".font_bold().text_color(AMBER).child(CATALYST))",
+  ".font_bold().text_color(CYAN).child(CATALYST))"
+ ],
+ [
+  "finish-5f: CATALYST not bold (R4e: bold, was semibold)",
+  "mods/ram/main.js",
+  ".text_size(12.5 * U).font_bold().text_color(AMBER).child(CATALYST))",
+  ".text_size(12.5 * U).text_color(AMBER).child(CATALYST))"
+ ],
+ [
+  "finish-5g: the gauge's room counted with the old corner (the space's address and name)",
+  "mods/ram/main.js",
+  "    const name = s ? Math.min(150 * U, shownW(CATALYST, 12.5 * U)) : 0;",
+  "    const name = s ? Math.min(150 * U, textW(ADDR(0), 10.5 * U) + 6 * U + shownW(s.name, 12.5 * U)) : 0;"
+ ],
+ [
+  "finish-5k: the drawing's corner as before (0x02 web)",
+  "layouts/ram.svg",
+  "<text x=\"7\" y=\"14.6\" fill=\"#ffb547\" font-weight=\"bold\">CATALYST</text><text x=\"29.2\" y=\"14.6\" fill=\"#6fe3d3\" font-size=\"3.5\">0x02</text>",
+  "<text x=\"7\" y=\"14.6\" fill=\"#6fe3d3\">0x02</text><text x=\"18.5\" y=\"14.6\" fill=\"#ffb547\">web</text>"
+ ],
+ [
+  "finish-5l: the entry without its part of speech",
+  "mods/ram/credits.js",
+  "        .child(div().flex_none().text_size(TEXT).text_color(t.dim).child(KIND)))\n",
+  "        )\n"
+ ],
+ [
+  "finish-5m: the entry's word not bold",
+  "mods/ram/credits.js",
+  ".text_size(NAME).font_bold().text_color(t.foreground).child(WORD))",
+  ".text_size(NAME).text_color(t.foreground).child(WORD))"
+ ],
+ [
+  "finish-5n: (noun) as bright as the word, not dim",
+  "mods/ram/credits.js",
+  ".text_size(TEXT).text_color(t.dim).child(KIND)))",
+  ".text_size(TEXT).text_color(t.foreground).child(KIND)))"
+ ],
+ [
+  "finish-5o: the dialog not as wide as what the word means (its line left out of the widths)",
+  "mods/ram/credits.js",
+  "  textW(MEANS, TEXT),\n",
+  ""
+ ],
+ [
+  "finish-5p: the word without its middle dots",
+  "mods/ram/credits.js",
+  "const WORD = \"cat\\u00b7a\\u00b7lyst\"",
+  "const WORD = \"catalyst\""
+ ],
+ [
+  "finish-5q: the line it was built to left out",
+  "mods/ram/credits.js",
+  "      .child(div().id(\"credits-built\").flex_none().text_size(TEXT).text_color(t.muted).child(BUILT))\n",
+  ""
+ ],
+ [
+  "finish-5r: what the word means left out",
+  "mods/ram/credits.js",
+  "      .child(div().id(\"credits-means\").flex_none().text_size(TEXT).text_color(t.foreground).child(MEANS))\n",
+  ""
+ ]
+]

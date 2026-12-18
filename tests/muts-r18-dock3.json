@@ -1,0 +1,15 @@
+[
+ ["r18d3-0 a comment only in COMET_INIT's note (must survive)", "mods/ram/comet.js", "// (Comet's part DOCK-2C3) Init, comet-core's own space (comet's tabs.js", "// (Comet's part DOCK-2C3)  Init, comet-core's own space (comet's tabs.js"],
+ ["r18d3-1 (issue 2) a point Herdr no longer has counted open while comet.open lists it", "mods/ram/main.js", "known = new Set([...spaces().map(s => s.id), COMET_INIT]);", "known = new Set([...spaces().map(s => s.id), COMET_INIT, ...openSpaces(shared(COMET_OPEN)).map(s => s.id)]);"],
+ ["r18d3-3 (issue 3) the idle words say nothing recording whatever comet-core records", "mods/ram/main.js", "    const recorded = idle ? this.cometRecorded().map(", "    const recorded = false ? this.cometRecorded().map("],
+ ["r18d3-4 (issue 3) Close every comet counts the spaces Herdr closed too", "mods/ram/main.js", "spaces: core ? this.cometRecorded().length : 0,", "spaces: core ? this.cometAllSpaces().length : 0,"],
+ ["r18d3-5 (issue 3) what comet-core records counts the spaces Herdr closed", "mods/ram/main.js", "    return this.cometAllSpaces().filter(id => id === COMET_INIT || herdr.has(id));", "    return this.cometAllSpaces();"],
+ ["r18d3-6 (issue 3) what comet-core records leaves Init out", "mods/ram/main.js", "    return this.cometAllSpaces().filter(id => id === COMET_INIT || herdr.has(id));", "    return this.cometAllSpaces().filter(id => herdr.has(id));"],
+ ["r18d3-7 (issue 6) Dock says beside the terminal when it goes to this tab's comet", "mods/ram/comet.js", ": \"Go to this tab's comet\",", ": \"Dock beside the terminal\","],
+ ["r18d3-8 (issue 7) no pane focused: the space's first comet, not the one in the tab on screen", "mods/ram/main.js", "    const there = docked.find(e => onScreen && live.get(e.pane)?.tab === onScreen) ?? docked.find(e => tabs.has(live.get(e.pane)?.tab));", "    const there = docked.find(e => tabs.has(live.get(e.pane)?.tab));"],
+ ["r18d3-9 (issue 7) focused() null: the active space's selected tab not taken for the one on screen", "mods/ram/main.js", "onScreen = f?.tab && tabs.has(f.tab) ? f.tab : (sp.tabs ?? []).find(t => t.active)?.id ?? null;", "onScreen = f?.tab && tabs.has(f.tab) ? f.tab : null;"],
+ ["r18d3-10 (issue 8) a closed space named by its raw id", "mods/ram/main.js", "      return h ? h.name || h.id : gone ? `${gone} (closed)` : \"a closed space\";", "      return h ? h.name || h.id : id;"],
+ ["r18d3-11 (issue 8) Init named as a closed space", "mods/ram/main.js", "      if (id === COMET_INIT) return COMET_INIT_NAME;\n", ""],
+ ["r18d3-12 (issue 8) a closed space's comet-core name not used", "mods/ram/main.js", "gone = h ? null : openSpaces(shared(COMET_OPEN)).find(s => s.id === id && s.name !== s.id)?.name;", "gone = null;"],
+ ["r18d4-1 (comet's DOCK-2C4, the review of DOCK-2C3's issue 1) a marked space Herdr closed that comet.open doesn't name: named by its raw id (re-aimed by ALERT-2C; re-aimed by comet's FIX-2Ce: cometNamed)", "mods/ram/main.js", "|| open.get(id)?.name || (byId.has(id) ? id : \"a closed space\");", "|| open.get(id)?.name || id;"]
+]

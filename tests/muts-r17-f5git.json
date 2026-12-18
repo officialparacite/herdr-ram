@@ -1,0 +1,194 @@
+[
+ [
+  "control: a comment changed (must SURVIVE)",
+  "mods/ram/git.js",
+  "// What reading PATH found (lookForGit()): { text } (null: no such file), or",
+  "// What reading PATH found: { text } (null: no such file), or"
+ ],
+ [
+  "1 revert: a .git git refuses looked at at every 2 s read (fix4c's rule)",
+  "mods/ram/git.js",
+  "          const look = sig !== null && this.found(key) === null\n            && (asked?.sig !== sig || asked.n < 2 || now - last >= FALLBACK);",
+  "          const look = sig !== null && this.found(key) === null;"
+ ],
+ [
+  "1: no look once more at the next read (a git init caught halfway stays not a repo for a minute)",
+  "mods/ram/git.js",
+  "asked.n < 2",
+  "asked.n < 1"
+ ],
+ [
+  "1: no look a minute on (a .git refused is never looked at again while it reads the same)",
+  "mods/ram/git.js",
+  "|| asked.n < 2 || now - last >= FALLBACK);",
+  "|| asked.n < 2);"
+ ],
+ [
+  "1: the minute counted from its own ask only (another trigger's look there doesn't do)",
+  "mods/ram/git.js",
+  "const last = Math.max(asked?.at ?? 0, this.checked[key] ?? 0, this.common.looks.get(key)?.at ?? 0);",
+  "const last = asked?.at ?? 0;"
+ ],
+ [
+  "1: a .git that reads otherwise than when git was asked not looked at",
+  "mods/ram/git.js",
+  "&& (asked?.sig !== sig || asked.n < 2",
+  "&& (!asked || asked.n < 2"
+ ],
+ [
+  "1: a .git gone and made again as it was isn't new (what git was asked kept)",
+  "mods/ram/git.js",
+  "asked = was?.sig ? was.asked : null",
+  "asked = was?.asked ?? null"
+ ],
+ [
+  "1: a .git folder with no HEAD (an empty one) asked of git",
+  "mods/ram/git.js",
+  ": !head || head.text === null ? null",
+  ": !head ? null"
+ ],
+ [
+  "1: a .git file's text not read (every .git file reads the same)",
+  "mods/ram/git.js",
+  "const sig = typeof dot.text === \"string\" ? `file\\0${dot.text}`",
+  "const sig = typeof dot.text === \"string\" ? \"file\""
+ ],
+ [
+  "1: a .git folder's HEAD not read (a HEAD that changed reads the same)",
+  "mods/ram/git.js",
+  ": head.said === undefined ? `head\\0${head.text}`",
+  ": head.said === undefined ? \"head\""
+ ],
+ [
+  "1: the once more not per signature (a .git that changed gets none)",
+  "mods/ram/git.js",
+  "n: asked?.sig === sig ? asked.n + 1 : 1",
+  "n: (asked?.n ?? 0) + 1"
+ ],
+ [
+  "1: the BP view's GIT line looked for while the column is hidden",
+  "mods/ram/main.js",
+  "    if (sidebarHidden() === true) return Infinity;\n",
+  ""
+ ],
+ [
+  "1: the column taken for hidden when there's no layout to say",
+  "mods/ram/main.js",
+  "if (sidebarHidden() === true) return Infinity;",
+  "if (sidebarHidden() !== false) return Infinity;"
+ ],
+ [
+  "S: what lookForGit() read never forgotten (plainSeen)",
+  "mods/ram/git.js",
+  "    for (const k of this.plainSeen?.keys() ?? []) if (!this.keys.has(k) || this.git[k]) this.plainSeen.delete(k);\n",
+  ""
+ ],
+ [
+  "S: what lookForGit() read kept for a folder that's a repository now",
+  "mods/ram/git.js",
+  "if (!this.keys.has(k) || this.git[k]) this.plainSeen.delete(k);",
+  "if (!this.keys.has(k)) this.plainSeen.delete(k);"
+ ],
+ [
+  "S: what lookForGit() read kept for a folder no space has",
+  "mods/ram/git.js",
+  "if (!this.keys.has(k) || this.git[k]) this.plainSeen.delete(k);",
+  "if (this.git[k]) this.plainSeen.delete(k);"
+ ],
+ [
+  "6 revert: settled by the list alone (a first ask that failed: [] is every machine connected)",
+  "mods/ram/main.js",
+  "return this.machinesOk === true && (this.machines ?? [])",
+  "return (this.machines ?? [])"
+ ],
+ [
+  "6: hc's exit code not checked for settling",
+  "mods/ram/main.js",
+  "        const r = await hc([\"machine\", \"ls\", \"--json\"]);\n",
+  "        const r = await hc([\"machine\", \"ls\", \"--json\"]); this.machinesOk = true;\n"
+ ],
+ [
+  "6: an older ask's answer taken for hc's word now",
+  "mods/ram/main.js",
+  "if (r.code === 0 && ask === this.machinesAsk) {",
+  "if (r.code === 0) {"
+ ],
+ [
+  "6: an ask doesn't unsettle (one that fails after an answer stays settled)",
+  "mods/ram/main.js",
+  "    this.machinesOk = false;\n",
+  ""
+ ],
+ [
+  "S revert: rev-parse's exit code unread (its top \"\": the numstat, the watch and the learn in no folder)",
+  "mods/ram/git.js",
+  "      if (where.code !== 0 || !top) return refused(where.stderr ?? \"\");\n",
+  ""
+ ],
+ [
+  "S revert: a copy that doesn't poll takes whether or not a copy polls (the side column never shown)",
+  "mods/ram/git.js",
+  "    for (const p of this.pollers) if (p !== by && !p.idling && p.keys.has(k)) return true;\n    return false;",
+  "    return true;"
+ ],
+ [
+  "S: the copy that polls never counted (registered nowhere)",
+  "mods/ram/git.js",
+  "    if (polls) common.pollers.add(this);\n",
+  ""
+ ],
+ [
+  "S: a closed copy that polled still counted",
+  "mods/ram/git.js",
+  "    this.common.pollers.delete(this);\n",
+  ""
+ ],
+ [
+  "S: an idle copy that polls counted",
+  "mods/ram/git.js",
+  "if (p !== by && !p.idling && p.keys.has(k))",
+  "if (p !== by && p.keys.has(k))"
+ ],
+ [
+  "S: a copy that polls counted for a place it doesn't show",
+  "mods/ram/git.js",
+  "if (p !== by && !p.idling && p.keys.has(k))",
+  "if (p !== by && !p.idling)"
+ ],
+ [
+  "S: a poll on its way not waited for (aimed at the next one)",
+  "mods/ram/git.js",
+  "      at = Math.min(at, (fly && fly.by !== this && c.live(fly, LOOK_MAX)) || next <= now ? now + TAKE_MS : next);",
+  "      at = Math.min(at, next <= now ? now + TAKE_MS : next);"
+ ],
+ [
+  "S: a late poll's time in the past (the timer every 20 ms)",
+  "mods/ram/git.js",
+  "      at = Math.min(at, (fly && fly.by !== this && c.live(fly, LOOK_MAX)) || next <= now ? now + TAKE_MS : next);",
+  "      at = Math.min(at, (fly && fly.by !== this && c.live(fly, LOOK_MAX)) ? now + TAKE_MS : next);"
+ ],
+ [
+  "S revert: taken every 250 ms (not aimed at the next poll)",
+  "mods/ram/git.js",
+  "next = (c.looks.get(k)?.at ?? now) + POLL + TAKE_MS;",
+  "next = now;"
+ ],
+ [
+  "S: a watch refused after the tick that asked for it wakes nothing",
+  "mods/ram/git.js",
+  "if (dir === info.top) { this.unwatchable.set(dir, Date.now()); this.watch(info, cx); this.nextDue = 0; this.wake?.(cx, 0); }",
+  "if (dir === info.top) { this.unwatchable.set(dir, Date.now()); this.watch(info, cx); }"
+ ],
+ [
+  "S: a refused watch wakes the timer, but its tick finds nothing due",
+  "mods/ram/git.js",
+  "if (dir === info.top) { this.unwatchable.set(dir, Date.now()); this.watch(info, cx); this.nextDue = 0; this.wake?.(cx, 0); }",
+  "if (dir === info.top) { this.unwatchable.set(dir, Date.now()); this.watch(info, cx); this.wake?.(cx, 0); }"
+ ],
+ [
+  "S: a refused watch makes the tick due, but no timer is asked for",
+  "mods/ram/git.js",
+  "if (dir === info.top) { this.unwatchable.set(dir, Date.now()); this.watch(info, cx); this.nextDue = 0; this.wake?.(cx, 0); }",
+  "if (dir === info.top) { this.unwatchable.set(dir, Date.now()); this.watch(info, cx); this.nextDue = 0; }"
+ ]
+]
