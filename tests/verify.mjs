@@ -1302,19 +1302,21 @@ const st = textOf(tree);
 for (const want of ["0x01", "api", "STACK \u2193  4", "HEAP \u2191  5", "\u25c2BP", "GIT", "herdr", "feat-x", "\u21912", "\u21931",
   "\u00b15", "src/app.ts", "notes.md", "+1 more", "Needs you", "Working"])
   assert(st.includes(want), want);
-// The keys row: at 300 px only its icons (Settings' ^b s|o needs 313 px now: the
-// Find section's sweep says where the keys show); at the BP view's own 340, the keys.
+// The keys row: only its icons at every width (the owner, Dec 15 2026: no key
+// beside an icon, the hint bar has it); each one's hint keeps its key.
 assert(!st.some(x => /^\^b [s?:]/.test(x)), "300 px: the keys row's icons only");
 side.size = { width: 340, height: 700 + SWITCH };
 {
-  const wideKeys = textOf(R(side, { role: "side" }));
-  for (const want of ["^b s|o", "^b ?|r", "^b :"]) assert(wideKeys.includes(want), `340 px: ${want}`);
+  const wide = R(side, { role: "side" }), wideKeys = textOf(wide);
+  for (const want of ["^b s|o", "^b ?|r", "^b :"]) assert(!wideKeys.includes(want), `340 px: no ${want} drawn`);
+  assert.deepEqual(["ram-settings", "ram-keys", "ram-commands"].map(id => hintOn(withId(wide, id)).key), ["^b s|o", "^b ?|r", "^b :"],
+    "340 px: each one's hint says its key");
 }
 side.size = { width: 300, height: 700 + SWITCH };
 // GIT's line says what the meta git line says, right after GIT: repo · branch (the
 // repo name gives way first), then short marks: ↑ to push, ↓ to pull, ± uncommitted.
-// Its key shows when there's room; the hint says it all in words, on one line.
-assert.deepEqual(textOf(withId(tree, "ram-git-line")), ["GIT", "herdr", "\u00b7", "feat-x", "\u21912", "\u21931", "\u00b15", "^b g"]);
+// Its key isn't drawn (it's on the hint bar); the hint says it all in words, on one line.
+assert.deepEqual(textOf(withId(tree, "ram-git-line")), ["GIT", "herdr", "\u00b7", "feat-x", "\u21912", "\u21931", "\u00b15"]);
 assert.equal(tip(withId(tree, "ram-git")),
   "GIT: herdr \u00b7 feat-x: 2 commits to push, 1 commit to pull, 5 uncommitted files \u00b7 Click: lazygit  ^b g");
 const headRow = flatten(withId(tree, "ram-git-line")).find(n => n.kids.some(k => typeof k === "object" && k.kids.includes("herdr")));
@@ -1329,7 +1331,7 @@ assert.equal(textOf(withId(tree, "stack-s0")).at(-1), "\u25c2BP", "BP marks the 
 assert.equal(op(flatten(withId(tree, "stack-s0")).find(n => n.kids.includes("\u25c2BP")), "text_color")[0], "#ffffff", "in BP's white");
 assert.deepEqual(textOf(withId(tree, "stack-s1")).slice(0, 2), ["0x02", "web"]);
 assert.equal(textOf(withId(tree, "stack-s1")).at(-1), "", "the others keep the BP column empty, so names line up");
-assert(st.includes("^b w"), "STACK's row says its key (^b w, navigate) where it fits");
+assert(!st.includes("^b w"), "STACK's row draws no key: ^b w is on the hint bar and in the key list");
 assert.equal(motions(withId(tree, "ram-stack")).length, 0, "nothing blinks in the stack");
 assert(!flatten(withId(tree, "ram-stack")).some(n => idOf(n)?.startsWith?.("led") || (op(n, "size") && op(n, "rounded"))),
   "no status lights in the stack rows");
@@ -3189,7 +3191,7 @@ assert.equal(host.notes.length, 0, "no toast for that");
 assert.equal(host.shared.get("ram.zoom"), "meta", "and the level stays");
 host.shared.set("ram.zoom", "space");
 let gt = R(side, { role: "side" });
-assert.deepEqual(textOf(withId(gt, "ram-git-line")), ["GIT", "not a repo", "^b g"], "GIT's line says it's not a repo");
+assert.deepEqual(textOf(withId(gt, "ram-git-line")), ["GIT", "not a repo"], "GIT's line says it's not a repo");
 host.overlays = [];
 click(gt, "ram-git"); await settle();
 assert.equal(host.overlays.at(-1)?.props?.role, "git-init", "and clicking it asks too");
@@ -3227,8 +3229,7 @@ assert.equal(keysFile[`mod:${BAR}`]["/"], `${BAR}.rg`, "^b / is bound in every l
   assert.deepEqual(textOf(sb), ["/", "search"], "its key, then search, as meta's d diff");
   assert.equal(tip(sb), "Search api \u00b7 Click: the search window, at the terminal you're in  ^b /");
   const row = flatten(st).find(n => n.kids.includes(sb));
-  assert.deepEqual(row.kids.slice(1).map(idOf), [undefined, "ram-rg", "ram-space-new"], "STACK's row: ^b w, search, then +");
-  assert.deepEqual(textOf(row.kids[1]), ["^b w"]);
+  assert.deepEqual(row.kids.slice(1).map(idOf), ["ram-rg", "ram-space-new"], "STACK's row: search, then + (no ^b w drawn)");
   // A click: the window, for the terminal you're in: its folder and its repo's top
   // (git asked there); what you pick goes to it.
   shellPane.cwd = "/repo/api/src";
@@ -7658,15 +7659,16 @@ console.log("PASS: RAM's notification card (the layout's own, mods/ram-toast): H
       [["^b r", "find a key: type what it does, Enter runs it (the bar's keys, fuzzy)"]], "^b r, in words: the finder");
     assert.equal(rows.find(r => r.keys === "^b P")?.what, "show or hide the sticks (SP view)", "^b P: the sticks, the SP view's");
   }
-  // Keys show where their buttons are: GIT, search, STACK's row, Settings (the
-  // views' in their hints).
+  // Keys are on their buttons' hints (GIT, Settings; the views'), not drawn
+  // beside them; search's button keeps its /.
   host.shared.set("ram.zoom", "space");
   const sizeWas = side.size;
   side.size = { width: 340, height: 900 };
   const t5 = R(side, { role: "side" });
   side.size = sizeWas;
-  assert(textOf(withId(t5, "ram-git-line")).includes("^b g") && textOf(withId(t5, "ram-rg")).includes("/") && textOf(t5).includes("^b w")
-    && textOf(withId(t5, "ram-settings")).includes("^b s|o"), "GIT ^b g, search /, STACK ^b w, Settings ^b s|o");
+  assert(hintOn(withId(t5, "ram-git")).key === "^b g" && textOf(withId(t5, "ram-rg")).includes("/")
+    && hintOn(withId(t5, "ram-settings")).key === "^b s|o", "on their hints: GIT ^b g, Settings ^b s|o; search's button keeps its /");
+  assert(!textOf(t5).some(x => /^\^b /.test(x)), "no ^b key drawn beside a button in the side column (the hint bar has them)");
 }
 console.log("PASS: keys: C, < >, { }, I, P, s and o are bound after ^b (e is free; r finds a key), with the rest; the side column shows its keys by their parts");
 
@@ -7913,7 +7915,7 @@ console.log("PASS: CATALYST on screen (R4f): no string in any mod RAM ships (mod
     + " (each view's side column and sticks, follow, notifications)  ^b s|o", "Keys: every key \u00b7 Click: all keys \u00b7 \u21e7-click: find a key  ^b ?|r",
     "Commands: every command \u00b7 Click: the palette  ^b :",
     "Find: search this terminal (its screen and scrollback) \u00b7 Click: the find bar  ^\u21e7F"]);
-  assert.deepEqual(textOf(withId(kt, "ram-find")), ["mods/ram/find.svg", "^\u21e7F"], "its own icon and its key");
+  assert.deepEqual([textOf(withId(kt, "ram-find")), hintOn(withId(kt, "ram-find")).key], [["mods/ram/find.svg"], "^\u21e7F"], "its own icon; its key on the hint only");
   {
     // B2: with a cmd- key for it too (cmd-f, as Herdr's own Mac keys have), a
     // Mac shows \u2318F and Linux ^\u21e7F (Super-F there is the desktop's).
@@ -7923,7 +7925,7 @@ console.log("PASS: CATALYST on screen (R4f): no string in any mod RAM ships (mod
       for (const [platform, want] of [["macos", "\u2318F"], ["linux", "^\u21e7F"]]) {
         host.platform = platform;
         const t2 = R(side, { role: "side" });
-        assert.deepEqual([textOf(withId(t2, "ram-find"))[1], hintOn(withId(t2, "ram-find")).key], [want, want], `B2: the find key on ${platform}: ${want}`);
+        assert.deepEqual([textOf(withId(t2, "ram-find")).length, hintOn(withId(t2, "ram-find")).key], [1, want], `B2: the find key on ${platform}: ${want}, on the hint only`);
       }
     } finally { host.platform = "macos"; host.keys = keysNow; }
     kt = R(side, { role: "side" });
@@ -7934,30 +7936,27 @@ console.log("PASS: CATALYST on screen (R4f): no string in any mod RAM ships (mod
   assert.equal(host.overlays.at(-1)?.props?.role, "keys", "Keys: RAM's key list");
   assert(!host.calls.some(c => c.name === "app.help"), "not Herdr's help");
   assert.notEqual(textOf(withId(kt, "ram-commands"))[0], "mods/ram/find.svg", "not Commands' magnifier");
-  // Each button gets an equal share of the row; the keys show while the widest fits its
-  // share, else only the icons (the hints keep the keys).
+  // Each button gets an equal share of the row and draws only its icon at every
+  // width (no key or word beside it: the hints keep the keys).
   const share = w => (w - 2 - 2 * 4 * 1.25 - 3 * 2 * 1.25) / 4;
   const contentW = n => widthOf({ ...n, ops: n.ops.filter(([k]) => k !== "flex_1") });
-  let shownAt = null;
   for (let w = 240; w <= 420; w += 1) {
     side.size = { width: w, height: 700 };
-    const kids = row(R(side, { role: "side" })).kids, texts = kids.map(n => textOf(n).length);
-    assert(texts.every(n => n === texts[0]), `${w}: all or none`);
-    if (texts[0] === 2) { shownAt ??= w; assert(kids.every(n => contentW(n) <= share(w)), `${w}: each fits its share`); }
-    else assert(shownAt === null, `${w}: once the keys fit they stay`);
+    const kids = row(R(side, { role: "side" })).kids;
+    assert(kids.every(n => textOf(n).length === 1 && /\.svg$/.test(textOf(n)[0])), `${w}: icons only`);
+    assert(kids.every(n => contentW(n) <= share(w)), `${w}: each fits its share`);
   }
-  assert(shownAt > 240 && shownAt <= 340, `the keys show from ${shownAt} px: the column's least is icons only, its usual width has them`);
   side.size = { width: 240, height: 700 };
   kt = R(side, { role: "side" });
   assert.deepEqual(textOf(row(kt)), ["mods/workspace-chrome/settings.svg", "frame/settings/keyboard.svg", "mods/workspace-chrome/search.svg", "mods/ram/find.svg"],
     "at 240 px: only the icons");
   assert.equal(hintOn(withId(kt, "ram-find")).key, "^\u21e7F", "the hint keeps the key");
-  // With no key for it: its word, and the hint says what it does.
+  // With no key for it: still only its icon, and the hint says what it does.
   host.keys = keysWas.filter(k => k.action !== "terminal.search");
   side.size = { width: 340, height: 700 };
   kt = R(side, { role: "side" });
   assert.deepEqual([textOf(withId(kt, "ram-find")).at(-1), tip(withId(kt, "ram-find"))],
-    ["Find", "Find: search this terminal (its screen and scrollback) \u00b7 Click: the find bar"]);
+    ["mods/ram/find.svg", "Find: search this terminal (its screen and scrollback) \u00b7 Click: the find bar"]);
   host.keys = [{ section: "terminal", keys: "ctrl-shift-f", action: "terminal.search" }, ...host.keys];
   kt = R(side, { role: "side" });
   // The terminal you're in: its find bar, whichever part has the keyboard.
@@ -8020,7 +8019,7 @@ console.log("PASS: Find: the bottom row's fourth button opens Herdr's find bar i
       const row = flatten(t).find(n => n.kids.some(k => idOf(k) === "ram-settings"));
       assert.deepEqual(row.kids.map(idOf), ["ram-settings", "ram-keys", "ram-commands", "ram-find"], `${where}: Settings first, at the bottom left`);
       const st = withId(t, "ram-settings");
-      assert.deepEqual(textOf(st), ["mods/workspace-chrome/settings.svg", "^b s|o"], `${where}: its gear and both its keys`);
+      assert.deepEqual([textOf(st), hintOn(st).key], [["mods/workspace-chrome/settings.svg"], "^b s|o"], `${where}: its gear; both its keys on the hint`);
       assert.equal(tip(st), "Settings: Herdr's and CATALYST's \u00b7 Click: Herdr's settings \u00b7 \u21e7-click: CATALYST's settings"
         + " (each view's side column and sticks, follow, notifications)  ^b s|o", `${where}: its hint says both`);
       host.calls = []; host.overlays = []; host.stopped = false;
@@ -8041,7 +8040,7 @@ console.log("PASS: Find: the bottom row's fourth button opens Herdr's find bar i
     // Each key a mouse way and back: ^b s is the click, ^b o the \u21e7-click; with
     // only one of them bound, the button says that one.
     host.keys = keysWas.filter(k => k.action !== `${BAR}.ram.settings`);
-    assert.deepEqual(textOf(withId(R(side, { role: "side" }), "ram-settings")), ["mods/workspace-chrome/settings.svg", "^b s"], "RAM's unbound: ^b s");
+    assert.equal(hintOn(withId(R(side, { role: "side" }), "ram-settings")).key, "^b s", "RAM's unbound: ^b s");
     host.keys = keysWas;
     // The preview drawing (Settings' picture of the SP view): no sliders button on
     // the strip (its clipboard, SP\u25b8 and BP\u25b8 to the right edge), Settings' two keys
@@ -9263,7 +9262,7 @@ console.log("PASS: ^b r turns the ^b bar into a line you type in (every layout):
       host.shared.set("ram.zoom", lvl); host.platform = platform;
       side.size = { width: 390, height: 800 };
       const t = R(side, { role: "side" }), kb = withId(t, "ram-keys");
-      assert.deepEqual(textOf(kb), ["frame/settings/keyboard.svg", "^b ?|r"], `${where}: Keys: its icon and both its keys`);
+      assert.deepEqual([textOf(kb), hintOn(kb).key], [["frame/settings/keyboard.svg"], "^b ?|r"], `${where}: Keys: its icon; both its keys on the hint`);
       assert.equal(tip(kb), "Keys: every key \u00b7 Click: all keys \u00b7 \u21e7-click: find a key  ^b ?|r", `${where}: its hint says both`);
       host.calls = []; host.overlays = [];
       kb.handlers.on_click({ click_count: 1, modifiers: mods() }, cx);
@@ -9303,7 +9302,7 @@ console.log("PASS: ^b r turns the ^b bar into a line you type in (every layout):
     try {
       host.shared.set("ram.zoom", "space"); host.platform = "macos";
       const kb = withId(R(side, { role: "side" }), "ram-keys");
-      assert.deepEqual([textOf(kb)[1], hintOn(kb).key], ["^b ?", "^b ?"], "no key for the finder: Keys shows ^b ? alone");
+      assert.deepEqual([textOf(kb).length, hintOn(kb).key], [1, "^b ?"], "no key for the finder: Keys' hint says ^b ? alone");
       host.calls = []; host.overlays = [];
       kb.handlers.on_click({ click_count: 1, modifiers: mods({ shift: true }) }, cx);
       assert.deepEqual([host.calls, host.overlays], [[], [finderSpec]], "(its \u21e7-click still opens the line)");
@@ -9373,12 +9372,13 @@ if (await has("mods/night-city/main.js"))
   assert(withId(t, "settings-page").kids.length > 3 && withId(t, "settings-page").kids.every(k => op(k, "max_w")?.[0] === 700 * 1.25),
     "its rows keep to a width that reads well (each part of the page, the scroll area's own children)");
   // View: each view's group, the one you're in marked; a row each, with what it
-  // does, its key and its box (ticked: Herdr's check icon).
+  // does and its box (ticked: Herdr's check icon); no keycap on a row (the
+  // owner, Dec 15 2026: no keys beside things; the window's hint line has it).
   const page = () => textOf(withId(SW(), "settings-page"));
   assert.deepEqual(page(), ["View", "What each view shows. Each view keeps its own side column (^b b: the view you're in); the SP view has the sticks too (^b P).",
-    "SP VIEW", "Side column", "The main stick: every space's changed files, agents and commands.", "^b b", CHECK_ICON,
-    "Sticks", "Every space as a stick of memory, under the terminal.", "^b P", CHECK_ICON,
-    "BP VIEW", "current", "Side column", "The space you work in: its stack, heap, machines, git and languages.", "^b b", CHECK_ICON],
+    "SP VIEW", "Side column", "The main stick: every space's changed files, agents and commands.", CHECK_ICON,
+    "Sticks", "Every space as a stick of memory, under the terminal.", CHECK_ICON,
+    "BP VIEW", "current", "Side column", "The space you work in: its stack, heap, machines, git and languages.", CHECK_ICON],
     "everything shows to start with (no peek strip row: it went, round 17 part 3a1, H)");
   const row = id => withId(SW(), `settings-row-${id}`), on = id => textOf(withId(SW(), `settings-${id}`)).includes(CHECK_ICON);
   const IDS = ["side-meta", "sticks", "side-space", "follow", "newtabs", "alerts"];
@@ -9437,7 +9437,7 @@ if (await has("mods/night-city/main.js"))
   assert.deepEqual(outlined(), ["sticks"]);
   key("l");
   assert.deepEqual(page(), ["Behavior", "Where CATALYST takes you, and when.", "SP VIEW", "current",
-    "Follow mode", "When an agent needs you, SP jumps to it (the one waiting longest first), then back once you've answered.", "^b f", CHECK_ICON,
+    "Follow mode", "When an agent needs you, SP jumps to it (the one waiting longest first), then back once you've answered.", CHECK_ICON,
     "BOTH VIEWS", "New tabs", "Where a tab you make goes in its space: at the end, or right after the tab you're on (as Herdr puts it).",
     "at the end", "after this tab"],
     "follow mode (no Open tools in the BP view: tools open in the view you're in), then (R6) new tabs for both views: a choice, no key, no box");
@@ -30479,21 +30479,22 @@ console.log("PASS: Round 17 part 2d2: each copy's jobs on one timer, made when o
       assert.equal(hbt[hbt.indexOf("BP view") - 1], W4[platform], `${platform}: the hint bar writes a direct key with every modifier`);
       const st = R(map, {});
       assert.equal(hintOn(withId(st, "ram-level-space")).key, W4[platform], `${platform}: BP\u25b8's hint`);
-      // The side column's bottom row: Find's label and hint (a terminal key).
+      // The side column's bottom row: Find's hint (a terminal key; none drawn beside its icon).
       host.shared.set("ram.zoom", "space");
       const sizeWas = side.size;
       side.size = { width: 600, height: 900 };
       const sdt = R(side, { role: "side" });
       side.size = sizeWas;
-      assert(textOf(withId(sdt, "ram-find")).includes(w("ctrl-alt-shift-cmd-f")) && hintOn(withId(sdt, "ram-find")).key === w("ctrl-alt-shift-cmd-f"),
-        `${platform}: Find's button and hint: ${w("ctrl-alt-shift-cmd-f")}`);
+      assert(textOf(withId(sdt, "ram-find")).length === 1 && hintOn(withId(sdt, "ram-find")).key === w("ctrl-alt-shift-cmd-f"),
+        `${platform}: Find's hint: ${w("ctrl-alt-shift-cmd-f")}, no key drawn on the button`);
       // A button with a second key (search, ^b / rebound to shift-z here): written Z.
       assert(textOf(withId(sdt, "ram-rg")).includes("Z") && hintOn(withId(sdt, "ram-rg")).key === "^b Z", `${platform}: the search button: Z, ^b Z`);
-      // RAM's settings window: a row's keycap.
+      // RAM's settings window: a row's key, on its hint (no keycap drawn).
       const SETW = { role: "settings", at: 4242, overlay: "o-kw" };
       host.shared.set("ram.settings.top", 4242);
       const sw = view(SETW), swt = R(sw, SETW);
-      assert(textOf(withId(swt, `settings-row-side-space`)).includes(w("ctrl-alt-shift-cmd-b")), `${platform}: the settings' keycap`);
+      assert(hintOn(withId(swt, `settings-row-side-space`)).key === w("ctrl-alt-shift-cmd-b")
+        && !textOf(withId(swt, `settings-row-side-space`)).includes(w("ctrl-alt-shift-cmd-b")), `${platform}: the settings row's key, on its hint only`);
       // RAM's key list.
       const KV = await import(await load("mods/ram/keys.js"));
       const kr = KV.keyRows(host.keys, "", null, platform === "macos").flatMap(g => g.rows);
@@ -32035,7 +32036,7 @@ console.log("PASS: Round 17 part 3fix, the halves as the Linux PC's real app dra
     const tick = async () => { col.tick(cx); await settle(); };
     const again = async () => { col.plainAt -= PLAIN_MS + 1; await tick(); };
     const until = async (fn, what) => { for (let i = 0; i < 300 && !fn(); i++) await new Promise(r => setTimeout(r, 1)); assert(fn(), what); };
-    assert.deepEqual(textOf(withId(BP(), "ram-git-line")), ["GIT", "not a repo", "^b g"], "(the BP view on plain: GIT says it's not a repo)");
+    assert.deepEqual(textOf(withId(BP(), "ram-git-line")), ["GIT", "not a repo"], "(the BP view on plain: GIT says it's not a repo)");
     const reads0 = looks(), runs0 = gitRuns();
     await tick();
     assert(looks() === reads0 + 1 && gitRuns() === runs0 && !(host.reads ?? []).some(r => r.path === "/home/tester/.git"),
@@ -32063,7 +32064,7 @@ console.log("PASS: Round 17 part 3fix, the halves as the Linux PC's real app dra
     host.shared.set("ram.files.on", {});
     // Another machine's space: its folder isn't read here (it's that machine's).
     host.spaces[0].active = false; host.spaces[1].active = true; host.shared.set("ram.frame", "q1");
-    assert.deepEqual(textOf(withId(BP(), "ram-git-line")), ["GIT", "not a repo", "^b g"], "(the BP view on far, another machine's space: not a repo)");
+    assert.deepEqual(textOf(withId(BP(), "ram-git-line")), ["GIT", "not a repo"], "(the BP view on far, another machine's space: not a repo)");
     const allReads = (host.reads ?? []).length;
     await again();
     assert.equal((host.reads ?? []).length, allReads, "another machine's space: nothing read");
@@ -32123,7 +32124,7 @@ console.log("PASS: Round 17 part 3fix, the halves as the Linux PC's real app dra
       const pub2 = col.gitInfo.common.n, drew2 = [await readCounted(), await readCounted()];
       assert.deepEqual([gitRuns() - runsE, col.gitInfo.common.n - pub2, drew2, col.gitInfo.git[K], col.gitInfo.unsure.has(K)], [7, 0, [0, 0], null, true],
         "another user's .git (dubious ownership): after two looks the 2 s reads run no git, publish nothing and draw nothing");
-      assert.deepEqual(textOf(withId(BP(), "ram-git-line")), ["GIT", "not a repo", "^b g"], "(GIT says it's not a repo)");
+      assert.deepEqual(textOf(withId(BP(), "ram-git-line")), ["GIT", "not a repo"], "(GIT says it's not a repo)");
     } finally { host.execHook = null; }
     host.fileErrors = null; delete host.files[HEAD]; host.files[GIT] = null; await again();
     // A 2 s read that lands while git init makes plain's .git (its HEAD written, its objects not

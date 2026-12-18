@@ -376,8 +376,6 @@ export class Settings {
       .child(v_flex().flex_1().min_w(0).gap(3 * U)
         .child(div().text_size(12 * U).text_color(can ? t.foreground : t.muted).child(r.title))
         .child(div().text_size(10.5 * U).text_color(t.dim).child(r.about)))
-      .when(Boolean(key), e => e.child(div().flex_none().h(17 * U).px(5 * U).flex().items_center().rounded(3)
-        .border(1).border_color(t.border).bg(t.raised).text_size(10 * U).text_color(t.muted).child(key)))
       .when(Boolean(choice), e => e.child(h_flex().id(`settings-${r.id}`).flex_none().h(20 * U).rounded(4).border(1).border_color(t.input)
         .overflow_hidden().children((choice ?? []).map((c, k) => {
           const on = c.id === r.picked;

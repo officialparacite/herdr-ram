@@ -4409,13 +4409,12 @@ export default class Ram extends View {
     const label = (text, extra = []) => h_flex().h(SIDE_LABEL_H).flex_none().px(10 * U).gap(5 * U).items_center()
       .child(div().flex_1().text_size(10.5 * U).text_color(t.dim).child(text)).children(extra);
     const count = n => n ? "  " + n : "";
-    // The top row: STACK, its key (^b w, where it fits), search's button (as
-    // meta's main stick has d diff) and + for a new space.
-    const stackText = `STACK \u2193${count(data.spaces.length)}`, navKey = keyText(shortcut("navigate"));
-    const rgW = s ? 10 * U + textW(this.key("rg"), 10 * U) + 4 * U + textW("search", 10 * U) + 2 : 0;
-    const keyFits = Boolean(navKey) && 20 * U + textW(stackText, 10.5 * U) + 3 * 5 * U + rgW + 22 * U + textW(navKey, 10 * U) + 2 <= this.size.width - 2;
+    // The top row: STACK, search's button (as meta's main stick has d diff)
+    // and + for a new space. No key beside it (the owner, Dec 15 2026: "I
+    // don't like how on the ui, it shows the keybinds everywhere. There is an
+    // hint bar now"): ^b w is on the hint bar and in the key list.
+    const stackText = `STACK \u2193${count(data.spaces.length)}`;
     const stackLabel = label(stackText, [
-      ...(keyFits ? [div().flex_none().text_size(10 * U).text_color(t.dim).child(navKey)] : []),
       ...(s ? [this.reach(this.searchButton(s), "ram-rg", { open: cx => this.search(cx, s), hint: "search" })] : []),
       this.reach(this.mini("ram-space-new", "+", "New space \u00b7 Click: push a new space onto the stack", () => run("space.new"), null,
         shortcut("space.new")), "ram-space-new", { open: () => run("space.new"), hint: "new space" })]);
@@ -4628,17 +4627,15 @@ export default class Ram extends View {
       .on_click((_e, cx) => { cx.stop_propagation(); this.openLazygit(s, cx); });
     const top = h_flex().id("ram-git-line").h(GIT_TOP).flex_none().gap(6 * U).items_center().overflow_hidden().text_size(11.5 * U)
       .child(div().flex_none().text_size(10.5 * U).text_color(here ? AMBER : CYAN).child("GIT"));
-    // What the line says, so its key only shows when it fits (the hint has it too).
+    // What the line says. Its key (^b g) is on the hint bar only, not drawn here.
     const said = !g ? [g === undefined ? "checking\u2026" : sum?.old ? "git too old" : "not a repo"]
       : [sum.head?.text, ...sum.marks.map(m => m.short)].filter(Boolean);
-    const need = textW("GIT", 10.5 * U) + said.reduce((n, x) => n + textW(x, 11.5 * U) + 6 * U, 0) + 6 * U + textW(key, 10.5 * U);
-    const keyFits = Boolean(key) && need <= this.size.width - 2 - 20 * U;
     if (!g) top.child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(said[0]));
     else top
       .when(Boolean(sum.head?.text), el => el.child(headGroup(sum.head, t.foreground)))
       .children(marks(sum, 11.5 * U))
       .child(div().flex_1());
-    box.child(top.when(keyFits, el => el.child(div().flex_none().text_size(10.5 * U).text_color(t.dim).child(key))));
+    box.child(top);
     this.reach(box, "ram-git", { open: cx => this.openLazygit(s, cx), hint: "lazygit" });
     if (!g) return box;
     const line = () => h_flex().h(GIT_LINE).flex_none().gap(6 * U).items_center().text_size(11 * U);
@@ -4690,9 +4687,9 @@ export default class Ram extends View {
   }
 
   // The bottom row: Settings, Keys (every key), Commands (the palette) and Find
-  // (findInTerminal), each with its key; when the column is too narrow for the
-  // widest of them in each one's equal share, only their icons (the hints
-  // still say the keys). Settings is both: a click opens Herdr's (^b s), a
+  // (findInTerminal), as icons only: no key or word beside them (the owner,
+  // Dec 15 2026: "just icons are enough no need to add the shortcut next to
+  // it"); the hint bar says each one's words and key. Settings is both: a click opens Herdr's (^b s), a
   // ⇧-click RAM's (^b o, settings.js): ⌘-click marks things elsewhere in RAM
   // and OmniWM takes ⌥, and a click carries the modifiers held as the button
   // goes up, on the Mac and on Linux alike (GPUI's ClickEvent). So is Keys:
@@ -4711,15 +4708,12 @@ export default class Ram extends View {
       { id: "find", icon: "mods/ram/find.svg", label: "Find", tip: "Find: search this terminal (its screen and scrollback) \u00b7 Click: the find bar",
         key: terminalKey("terminal.search"), act: () => this.findInTerminal() },
     ];
-    const widest = Math.max(...items.map(x => 14 * U + 5 * U + textW(x.key || x.label, 11 * U)));
-    const icons = compact || items.length * widest + 2 * 4 * U + (items.length - 1) * 2 * U > this.size.width - 2;
     const item = x => h_flex().id(`ram-${x.id}`).flex_1().h(KEY_H).gap(5 * U).items_center().justify_center().rounded(2)
       .cursor_pointer().hover(st => st.bg(t.hover))
       .when(true, el => hint(el, `ram-${x.id}`, x.tip, x.key))
       .on_mouse_down("left", stop)
       .on_click((e, cx) => { cx.stop_propagation(); x.act(e); })
-      .child(svg(x.icon).size(14 * U).flex_none().text_color(t.muted))
-      .when(!icons, el => el.child(div().text_size(11 * U).text_color(t.dim).child(x.key || x.label)));
+      .child(svg(x.icon).size(14 * U).flex_none().text_color(t.muted));
     return h_flex().flex_none().px(4 * U).py(KEY_PAD).gap(2 * U).border_t(1).border_color(t.border).children(items.map(item));
   }
 
