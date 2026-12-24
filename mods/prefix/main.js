@@ -345,6 +345,19 @@ function runCommand(text) {
   // In RAM the key list is RAM's own (it has Files' keys too, which keys.json
   // doesn't know); elsewhere Herdr's.
   if (name === "app.help" && shared("layout") === "ram") return run("ram.keys", {});
+  if (name === "pane.split" && !focused()?.pane) {
+    const { tab } = here();
+    const pane = tab ? panes().find((p) => p.tab === tab.id)?.pane : null;
+    if (pane) {
+      try {
+        run("layout.hide", { id: "ram-comet-blocks" });
+        run("layout.show", { id: "ram-terminals" });
+        run("layout.resize", { id: "ram-terminals", weight: 2 });
+      } catch (_) {}
+      run("pane.split", { direction: at < 0 ? "right" : text.slice(at + 1), pane });
+      return;
+    }
+  }
   if (name === "layout.switch") keepBack();
   if (at < 0) return run(name, {});
   const value = text.slice(at + 1);

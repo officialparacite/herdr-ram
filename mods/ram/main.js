@@ -761,9 +761,25 @@ export default class Ram extends View {
     const sp = spaces().find(s => s.active);
     const allPanes = panes();
     const activeTab = sp?.tabs?.find(t => t.active);
-    const tabPane = activeTab ? allPanes.find(x => x.tab === activeTab.id && x.terminal) : null;
+    const tabPanes = activeTab ? allPanes.filter(x => x.tab === activeTab.id) : [];
+    const isSplit = tabPanes.length > 1;
+    const tabPane = tabPanes.find(x => x.terminal) ?? null;
     const tid = f?.terminal ?? tabPane?.terminal;
     if (!tid) return;
+    if (isSplit) {
+      // Split tabs stay in Herdr's native ram-terminals container so all panes stay visible
+      try {
+        run("layout.hide", { id: "ram-comet-blocks" });
+        run("layout.show", { id: "ram-terminals" });
+        run("layout.resize", { id: "ram-terminals", weight: 2 });
+      } catch (_) {}
+      for (const tp of tabPanes) {
+        if (tp.terminal) {
+          exec(`${home()}/.local/bin/comet-core`, ["prompt-mode", "--terminal", tp.terminal, "normal"], { timeout: 2000 }).catch(() => {});
+        }
+      }
+      return;
+    }
     const liveTerms = new Set(allPanes.map(x => x.terminal).filter(Boolean));
     const prev = shared("comet.term.classic");
     const map = {};
@@ -788,7 +804,7 @@ export default class Ram extends View {
         run("layout.hide", { id: "ram-comet-blocks" });
         run("layout.show", { id: "ram-terminals" });
         run("layout.resize", { id: "ram-terminals", weight: 2 });
-        run("agent.focus", { terminal: tid });
+        if (p?.pane) run("pane.focus", { pane: p.pane });
       }
     } catch (_) { /* layout transitioning */ }
     exec(`${home()}/.local/bin/comet-core`, ["prompt-mode", "--terminal", tid, (!nowClassic && !isAgent) ? "quiet" : "normal"], { timeout: 2000 }).catch(() => {});
