@@ -738,6 +738,7 @@ export default class Ram extends View {
         else if (c === "keys") openKeys();
         else if (c === "clip") this.editClip(cx);
         else if (c === "usage") this.toggleUsage(cx);
+        else if (c === "term") this.toggleCometTerm(cx);
         cx.notify();
       }
     });
@@ -751,6 +752,46 @@ export default class Ram extends View {
         if (c === "focus") run("pane.go", { direction: dir });
       }
     });
+  }
+
+  // ^b t: toggle the focused terminal between the unified modern view and classic normal terminal.
+  // Any newly opened terminal/tab starts in the unified modern view by default.
+  toggleCometTerm(_cx) {
+    const f = focused();
+    const sp = spaces().find(s => s.active);
+    const allPanes = panes();
+    const activeTab = sp?.tabs?.find(t => t.active);
+    const tabPane = activeTab ? allPanes.find(x => x.tab === activeTab.id && x.terminal) : null;
+    const tid = f?.terminal ?? tabPane?.terminal;
+    if (!tid) return;
+    const liveTerms = new Set(allPanes.map(x => x.terminal).filter(Boolean));
+    const prev = shared("comet.term.classic");
+    const map = {};
+    if (prev && typeof prev === "object") {
+      for (const [k, v] of Object.entries(prev)) {
+        if (v === true && liveTerms.has(k)) map[k] = true;
+      }
+    }
+    const nowClassic = map[tid] !== true;
+    if (nowClassic) map[tid] = true;
+    else delete map[tid];
+    setShared("comet.term.classic", map);
+
+    const p = allPanes.find(x => x.terminal === tid) ?? null;
+    const isAgent = Boolean(p?.program?.agent || p?.status);
+    try {
+      if (!nowClassic && !isAgent) {
+        run("layout.show", { id: "ram-comet-blocks" });
+        run("layout.resize", { id: "ram-comet-blocks", weight: 1 });
+        run("layout.hide", { id: "ram-terminals" });
+      } else {
+        run("layout.hide", { id: "ram-comet-blocks" });
+        run("layout.show", { id: "ram-terminals" });
+        run("layout.resize", { id: "ram-terminals", weight: 2 });
+        run("agent.focus", { terminal: tid });
+      }
+    } catch (_) { /* layout transitioning */ }
+    exec(`${home()}/.local/bin/comet-core`, ["prompt-mode", "--terminal", tid, (!nowClassic && !isAgent) ? "quiet" : "normal"], { timeout: 2000 }).catch(() => {});
   }
 
   // ^b F, ^b d and ^b S: the side column's Files, Rift or its stack (the
@@ -4895,11 +4936,24 @@ export default class Ram extends View {
     if (role === "comet-menu") return this.cometMenu.render();
     if (role === "comet-compass") return this.compassView.render();
     if (role === "hint") return this.hintBar();
-    if (role === "side") return this.side(cx);
+    if (role === "side") {
+      const req = shared("ram.rift.openFile");
+      if (req && Number(req.at) > (this.lastRiftOpenReq || 0)) {
+        this.lastRiftOpenReq = Number(req.at);
+        cx.timer.after(0, cx => { this.sideShow("rift"); this.openInRift(req, cx); });
+      }
+      return this.side(cx);
+    }
     if (role === "rams") return this.rams(cx);
     const lvl = level(), data = readScene(this);
     this.applyLevel(lvl, cx);
     this.applySticks(cx);
+    if (!this.cometTermBooted) {
+      this.cometTermBooted = true;
+      cx.timer.after(0, () => {
+        try { run("layout.show", { id: "ram-comet-blocks" }); } catch (_) {}
+      });
+    }
     // A drag of the side column's edge (Herdr publishes the layout as it
     // ends) or its show or hide: seen as the strip draws again.
     if (window()?.active) this.watchSide(lvl);

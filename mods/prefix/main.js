@@ -393,7 +393,7 @@ const LABELS = {
   "agent.next": "next", "agent.prev": "prev", "lazygit": "lazygit", "rg": "search",
   "ram.meta": "SP\u25b8", "ram.space": "BP\u25b8", "ram.follow": "follow",
   "ram.bp": "BP here", "ram.peek": "sticks", "ram.changes": "rift", "ram.settings": "settings", "ram.credits": "credits",
-  "ram.files": "files", "ram.stack": "stack", "ram.clip": "clipboard", "ram.usage": "usage",
+  "ram.files": "files", "ram.stack": "stack", "ram.clip": "clipboard", "ram.usage": "usage", "ram.term": "classic terminal",
   "app.palette": "palette", "app.help": "all keys", "find": "find a key", "app.settings": "settings",
   "layout.toggle:sidebar": "sidebar", "layout.switch": "layout", "app.zoom_in": "bigger",
   "app.zoom_out": "smaller", "app.zoom_reset": "normal size", "passthrough": "send ^b",

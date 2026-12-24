@@ -75,12 +75,23 @@
           "resizable": false,
           "children": [
             {
+              "id": "ram-comet-blocks",
+              "type": "block",
+              "size": {
+                "weight": 1
+              },
+              "min": 140,
+              "content": {
+                "mod": "comet-term"
+              }
+            },
+            {
               "id": "ram-terminals",
               "type": "block",
               "size": {
                 "weight": 2
               },
-              "min": 120,
+              "min": 64,
               "content": {
                 "tab": "active",
                 "pane": {
