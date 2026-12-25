@@ -65,6 +65,9 @@ import { MONITOR, COMET_OPEN, COMET_MARK, COMET_BACK, COMET_PANES, COMET_INIT, C
   COMET_TRACK, TRACK_DRAG, trackOf, trackDragOf, trackLabel,
   EXECS_MS, EXECS_GAP, EXECS_AGAIN_MS, EXECS_HOLD_MS, EXECS_PIPE_MS, EXECS_START_MS, execsArgs } from "./comet.js";
 
+const COMET_TERM_BAR = "comet.term.bar";
+const COMET_TERM_ACTIVE = "comet.term.active";
+
 // Shared COMET_ALWAYS_AT as a number (ms; 0 while nobody wrote one).
 const alwaysStamp = () => Number(shared(COMET_ALWAYS_AT)) || 0;
 
@@ -533,6 +536,7 @@ export default class Ram extends View {
       if ((shared(HINT) ?? []).length) setShared(HINT, []);
       if (shared(FILES_BAR)) setShared(FILES_BAR, null);
       if (shared(RIFT_BAR)) setShared(RIFT_BAR, null);
+      if (shared(COMET_TERM_BAR)) setShared(COMET_TERM_BAR, null);
       if (shared(MENU_HINT)) setShared(MENU_HINT, null);
       if (shared(USAGE_NOTE)) setShared(USAGE_NOTE, null);
       if (shared(EDITOR_ASKING)) setShared(EDITOR_ASKING, null);
@@ -740,7 +744,7 @@ export default class Ram extends View {
         else if (c === "credits") openCredits();
         else if (c === "settings") openSettings();
         else if (c === "files" || c === "stack") this.sideShow(c);
-        else if (c === "keys") openKeys();
+        else if (c === "keys") openKeys(shared(COMET_TERM_BAR) || shared(COMET_TERM_ACTIVE) ? "comet-term" : null);
         else if (c === "clip") this.editClip(cx);
         else if (c === "usage") this.toggleUsage(cx);
         else if (c === "term") this.toggleCometTerm(cx);
@@ -4837,7 +4841,7 @@ export default class Ram extends View {
         tip: "Settings: Herdr's and CATALYST's \u00b7 Click: Herdr's settings \u00b7 \u21e7-click: CATALYST's settings (each view's side column and sticks, follow, notifications)",
         key: settingsKey(), act: e => { if (e?.modifiers?.shift) openSettings(); else run("app.settings"); } },
       { id: "keys", icon: "frame/settings/keyboard.svg", label: "Keys", tip: "Keys: every key \u00b7 Click: all keys \u00b7 \u21e7-click: find a key",
-        key: keysKey(), act: e => { if (e?.modifiers?.shift) openFinder(); else openKeys(); } },
+        key: keysKey(), act: e => { if (e?.modifiers?.shift) openFinder(); else openKeys(shared(COMET_TERM_BAR) || shared(COMET_TERM_ACTIVE) ? "comet-term" : null); } },
       { id: "commands", icon: "mods/workspace-chrome/search.svg", label: "Commands", tip: "Commands: every command \u00b7 Click: the palette",
         key: keyText(shortcut("app.palette")), act: () => run("app.palette") },
       { id: "find", icon: "mods/ram/find.svg", label: "Find", tip: "Find: search this terminal (its screen and scrollback) \u00b7 Click: the find bar",
@@ -4890,8 +4894,8 @@ export default class Ram extends View {
     const note = h ? null : freshNote(shared(USAGE_NOTE));
     if (note) return row.child(div().id("ram-hint-note").flex_1().min_w(0).truncate().text_size(HINT_TEXT).text_color(noteColor(note, t))
       .child(note.text));
-    // The panel that has the keyboard puts its own keys here (Files, Rift).
-    const panel = shared(FILES_BAR) ?? shared(RIFT_BAR);
+    // The panel that has the keyboard puts its own keys here (Files, Rift, comet-term).
+    const panel = shared(FILES_BAR) ?? shared(RIFT_BAR) ?? shared(COMET_TERM_BAR);
     if (panel && !h) return this.filesBar(row, panel, t);
     if (h) return row
       .when(Boolean(h.key), el => el.child(div().flex_none().text_size(HINT_TEXT).font_semibold().text_color(AMBER).child(h.key)))
@@ -4917,7 +4921,8 @@ export default class Ram extends View {
       + textW("\u2026", HINT_TEXT) + 12 * U;
     let used = textW(files.badge, 10 * U) + 8 * U + 12 * U;
     const room = this.size.width - 2 * 12 * U - tail;
-    const fit = (files.keys ?? []).filter(([k, what]) => {
+    const keysShown = (files.keys ?? []).map(([k, what]) => [keyText(k), what]);
+    const fit = keysShown.filter(([k, what]) => {
       const w = textW(k, HINT_TEXT) + 5 * U + textW(what, HINT_TEXT) + 12 * U;
       if (used + w > room) return false;
       used += w;
@@ -4925,7 +4930,7 @@ export default class Ram extends View {
     });
     return row.child(badge)
       .children(fit.map(([k, what]) => keyPart(k, what)))
-      .when(fit.length < (files.keys ?? []).length, el => el.child(div().flex_none().text_size(HINT_TEXT).text_color(t.dim).child("\u2026")))
+      .when(fit.length < keysShown.length, el => el.child(div().flex_none().text_size(HINT_TEXT).text_color(t.dim).child("\u2026")))
       .child(div().flex_1())
       .when(Boolean(allKey), el => el.child(keyPart(allKey, "all keys")));
   }

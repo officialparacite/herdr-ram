@@ -14900,7 +14900,7 @@ const listOf = n => {
     ["ctrl-insert", "terminal.copy"], ["ctrl-shift-c", "terminal.copy"]].map(([keys, action]) => ({ section: "terminal", keys, action }));
   const withTerm = host.keys.some(k => k.section === "terminal") ? host.keys : [...host.keys, ...TERM];
   assert.deepEqual(KV.keyRows(withTerm, "", null, true).map(g => g.name),
-    ["CATALYST", "Spaces", "Tabs", "Panes", "Agents", "Terminal", "Window", "Files", "Rift"],
+    ["CATALYST", "Spaces", "Tabs", "Panes", "Agents", "Terminal", "Window", "Files", "Rift", "comet-term"],
     "else RAM's first, then the panels'");
   assert.equal(KV.keyRows(host.keys, "", "rift", true)[0].name, "Rift", "asked from Rift, its keys come first");
   const riftRows = KV.keyRows(host.keys, "", "rift", true)[0].rows;

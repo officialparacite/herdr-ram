@@ -12,6 +12,7 @@ import { AMBER, CYAN, U, stop, hint, hintLine, keys, props, setShared, shared, t
 import { FILE_KEYS, LINUX_ONLY, MAC_ONLY, rowKeys } from "./filekeys.js";
 import { writeKey } from "./keytext.js";
 import { RIFT_KEYS, riftRowKeys } from "./riftkeys.js";
+import { COMET_TERM_KEYS } from "./comettermkeys.js";
 
 export const KEYS_TOP = "ram.keys.top";
 // FIRST: the section to put first ("files" when Files had the keyboard).
@@ -127,12 +128,18 @@ export function keyRows(all, filter = "", first = null, mac = window()?.platform
   const rift = RIFT_KEYS.map(x => ({ group: "Rift",
     keys: [riftRowKeys(x, mac).filter(here).map(k => writeKey(k, mac)).join("  ")], what: x[2],
     where: "in Rift (a click in it, ^b d or ^b h)", sub: x[3] }));
-  const all2 = [...rows.values(), ...files, ...rift];
-  const extra = first === "rift" ? ["Rift", "Files"] : ["Files", "Rift"];
-  const names = first === "files" || first === "rift" ? [...extra, ...GROUPS.map(([n]) => n)]
+  // comet-term's own prompt, completion, picker, and vi-mode keys.
+  const cometTerm = COMET_TERM_KEYS.map(x => ({ group: "comet-term",
+    keys: [x[0].map(k => writeKey(k, mac)).join("  ")], what: x[1],
+    where: "in comet-term", sub: x[2] }));
+  const all2 = [...rows.values(), ...files, ...rift, ...cometTerm];
+  const extra = first === "rift" ? ["Rift", "Files", "comet-term"]
+    : first === "comet-term" ? ["comet-term", "Files", "Rift"]
+    : ["Files", "Rift", "comet-term"];
+  const names = first === "files" || first === "rift" || first === "comet-term" ? [...extra, ...GROUPS.map(([n]) => n)]
     : [...GROUPS.map(([n]) => n), ...extra];
   const out = [];
-  const ONLY = { files: "Files", rift: "Rift" };
+  const ONLY = { files: "Files", rift: "Rift", "comet-term": "comet-term" };
   for (const name of only ? [ONLY[only] ?? only] : names) {
     const mine = all2.filter(r => r.group === name).map(r => ({ keys: r.keys.join("  "), what: r.what, where: r.where, sub: r.sub ?? null }))
       .filter(r => !f || r.keys.toLowerCase().includes(f) || r.what.toLowerCase().includes(f) || name.toLowerCase().includes(f)
@@ -244,7 +251,7 @@ export class KeysView {
     const head = h_flex().id("keys-head").h(40 * U).flex_none().px(16 * U).gap(10 * U).items_center().border_b(1).border_color(t.border)
       .child(svg("frame/settings/keyboard.svg").size(15 * U).flex_none().text_color(AMBER))
       .child(div().flex_none().text_size(13 * U).font_semibold().text_color(t.foreground)
-        .child(this.only === "rift" ? "Rift's keys" : this.only === "files" ? "Files' keys" : "Keys"))
+        .child(this.only === "rift" ? "Rift's keys" : this.only === "files" ? "Files' keys" : this.only === "comet-term" ? "comet-term's keys" : "Keys"))
       .child(div().id("keys-field").flex_1().min_w(0).h(24 * U).px(8 * U).flex().items_center().rounded(3)
         .border(1).border_color(t.input).bg(t.background ?? t.chrome).cursor_text()
         .child(Input.new(this.input).h_full().text_size(11.5 * U).text_color(t.foreground)))
