@@ -24,10 +24,23 @@ export const WAITING = new Set(["nvim", "vim", "hx", "emacs", "nano", "micro", "
   "yazi", "ranger", "lf", "nnn", "k9s"]);
 // Interpreters: a REPL when they run with nothing after them.
 const REPL = new Set(["python", "node", "ruby", "lua", "julia", "R", "scala", "ocaml", "deno", "bun", "php", "perl"]);
+const SHELL_BUILTINS = new Set(["cd", "clear", "exit", "zi", "ff"]);
 const base = s => String(s ?? "").split("/").pop().replace(/^-+/, "");
 // An agent's terminal (it reports a state: Herdr lists it in agents()), one
 // whose program Herdr names an agent, or a sub-agent's.
 export const agentish = t => Boolean(t && (t.status || t.parent || t.program?.agent));
+
+// Whether T is running the `comet-core shell` PTY wrapper (treated as a shell
+// rather than a permanently "Working" command in HEAP).
+export function isCometShell(t) {
+  if (!t) return false;
+  const fg = t.foreground ?? {};
+  const argv = Array.isArray(fg.argv) && fg.argv.length ? fg.argv : Array.isArray(t.argv) ? t.argv : [];
+  const first = base(argv[0]);
+  const key = base(t.program?.key || t.program?.name || first);
+  if (key !== "comet-core" && first !== "comet-core") return false;
+  return !argv[1] || argv[1] === "shell";
+}
 
 // What a terminal runs as a command: { pid, name }, or null.
 export function command(t) {
@@ -35,6 +48,7 @@ export function command(t) {
   const p = t.program;
   if (!p?.key || p.shell || p.agent) return null;
   if (TOOL_LABELS.some(k => t.labels?.[k])) return null;
+  if (isCometShell(t)) return null;
   const fg = t.foreground ?? {};
   const argv = Array.isArray(fg.argv) && fg.argv.length ? fg.argv : Array.isArray(t.argv) ? t.argv : [];
   const first = base(argv[0]);
@@ -98,8 +112,9 @@ export function execCounts(e) {
 // tab ids on screen now (their commands that ended are seen). LINES: the last
 // output lines read (Tail), kept with a command when it ends. HELD: the
 // commands comet saw start that Herdr hasn't named yet (atPrompt()), by
-// terminal, or null.
-export function track(prev, terms, paneList, shown, lines, now, held = null) {
+// terminal, or null. SHELL_CMDS: running non-TUI commands reported by
+// `comet-core running-cmds` for `comet-core shell` tabs, by terminal, or null.
+export function track(prev, terms, paneList, shown, lines, now, held = null, shellCmds = null) {
   const tabOf = new Map(paneList.filter(p => p.terminal).map(p => [p.terminal, p.tab]));
   const next = {};
   for (const t of terms) {
@@ -110,12 +125,36 @@ export function track(prev, terms, paneList, shown, lines, now, held = null) {
     // its first report (a script, an agent Herdr doesn't know by name) is
     // dropped then, never kept as a command that ended.
     if (agentish(t)) continue;
-    const run = command(t), was = prev?.[t.address];
+    let run = command(t);
+    if (!run && isCometShell(t) && shellCmds?.[t.address]) {
+      const sc = shellCmds[t.address];
+      const cmdText = String(sc.cmd ?? "").trim();
+      const tok = base(cmdText.split(/\s+/)[0]);
+      if (tok && !WAITING.has(tok) && !SHELL_BUILTINS.has(tok)) {
+        run = {
+          pid: sc.pid ?? -Number(sc.id || 0),
+          name: tok,
+          cmd: cmdText,
+          since: Number(sc.since) || now,
+          line: typeof sc.line === "string" && sc.line ? sc.line : null,
+          shell: true,
+        };
+      }
+    }
+    const was = prev?.[t.address];
     if (run) {
       // (One comet showed first is Herdr's now: its name and line, from when comet saw it start.)
       const early = was && !was.done && was.comet ? was : null;
-      next[t.address] = was && !was.done && was.pid === run.pid && !early ? was
-        : { pid: run.pid, name: run.name, cmd: commandLine(t), since: early?.pid === run.pid ? early.since : now, done: null, line: lines?.[t.address] ?? null };
+      const cmdStr = run.cmd ?? commandLine(t);
+      const lineStr = run.shell ? (run.line ?? null) : (lines?.[t.address] ?? null);
+      next[t.address] = was && !was.done && was.pid === run.pid && was.cmd === cmdStr && !early
+        ? (was.line !== lineStr ? { ...was, line: lineStr } : was)
+        : {
+          pid: run.pid, name: run.name, cmd: cmdStr,
+          since: early?.pid === run.pid ? early.since : (run.since ?? now),
+          done: null, line: lineStr,
+          ...(run.shell ? { shell: true } : {}),
+        };
       continue;
     }
     const e = held?.get(t.address);
@@ -159,7 +198,7 @@ export function procRows(state, spaceList, paneList, lines = {}, agents = null) 
     const s = where.s, at = where.i, tab = s.tabs[at];
     out.push({ address, pane: p.pane, space: s.id, space_name: s.name, machine: s.machine ?? null,
       tab: tab.id, tab_name: tab.name, tab_index: at + 1, status: e.done ? "done" : "working",
-      title: (e.done ? e.line : lines[address] ?? e.line) ?? "", program: { name: e.name }, cmd: typeof e.cmd === "string" ? e.cmd : "",
+      title: (e.done || e.shell ? e.line : lines[address] ?? e.line) ?? "", program: { name: e.name }, cmd: typeof e.cmd === "string" ? e.cmd : "",
       proc: true, child: false, since: e.since ?? 0, focused: false });
   }
   return out;

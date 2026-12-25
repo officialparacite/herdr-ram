@@ -46,7 +46,7 @@ import { AMBER, CYAN, GREEN, RED, ROM, ROM_LINE, ROM_BG, ROM_HOVER, U, CELL, LED
   panes, terminals, props, theme, window, settings, shared, setShared, focused, once, beginFrame, endFrame, ownProps, Ticker, BAR, errorWords,
   NEW_TAB_WAIT, NEW_TAB_MS, NEW_MENU_MS, newTabsLast, newTabWait, isMac } from "./ui.js";
 import { SP, BP, FRAME, CAME, GOTO, RET, live, spPlace, bpTab, frameSpace, bpPlace, show, goTo } from "./pointers.js";
-import { PROCS, Tail, track, sameProcs, procRows, atPrompt, execCounts, execLine } from "./procs.js";
+import { PROCS, Tail, track, sameProcs, procRows, atPrompt, execCounts, execLine, isCometShell } from "./procs.js";
 import { GitInit, TOOL_OPEN } from "./gitinit.js";
 import { SearchView, openSearch } from "./search.js";
 import { Credits, openCredits, STRIP_NAME as CATALYST } from "./credits.js";
@@ -701,6 +701,11 @@ export default class Ram extends View {
     this.execsDone = 0;
     this.execsStamp = null;
     this.execsHeld = new Map();
+    // Active non-TUI commands running inside `comet-core shell` tabs (for HEAP).
+    this.shellCmds = null;
+    this.shellCmdsBusy = false;
+    this.shellCmdsDone = 0;
+    this.shellCmdsErr = false;
     // Commands for keys or the CLI (every copy hears them; this one acts):
     // ram.meta (meta at SP; again: the space level), ram.space (the space level
     // at the bright BP), ram.git (lazygit, in the space on screen), ram.rg
@@ -866,7 +871,8 @@ export default class Ram extends View {
       ["plain", () => this.plainJob(cx)]);
     else if (role === "rams") jobs.push(["exits", () => this.exitsJob(cx)], ["tails", () => this.tailsJob(cx)], ["halves", () => this.halvesJob()]);
     else if (!role) jobs.push(["layout", () => this.layoutJob(cx)], ["clip", () => this.clipJob(cx)], ["tails", () => this.tailsJob(cx)],
-      ["usage", () => this.usageJob(cx)], ["comet", () => this.cometJob(cx)], ["execs", () => this.execsJob(cx)]);
+      ["usage", () => this.usageJob(cx)], ["comet", () => this.cometJob(cx)], ["execs", () => this.execsJob(cx)],
+      ["shellCmds", () => this.shellCmdsJob(cx)]);
     let next = Infinity, failed = null;
     for (const [name, job] of jobs) {
       try {
@@ -1697,8 +1703,53 @@ export default class Ram extends View {
     const tab = window()?.active ? shownTab() : null;
     const terms = terminals(), now = Date.now();
     this.pruneHeld(terms, now);
-    const next = track(prev, terms, panes(), new Set(tab ? [tab.id] : []), this.tail.lines, now, this.execsHeld ?? null);
+    const next = track(prev, terms, panes(), new Set(tab ? [tab.id] : []), this.tail.lines, now, this.execsHeld ?? null, this.shellCmds ?? null);
     if (!sameProcs(prev, next)) setShared(PROCS, next);
+  }
+
+  // Poll `comet-core running-cmds` while the window is active and at least one
+  // `comet-core shell` tab exists so HEAP shows real running commands (and
+  // hides idle shell tabs + interactive TUIs).
+  shellCmdsJob(cx) {
+    if (this.cometClosed || window()?.active !== true) return Infinity;
+    const hasShell = terminals().some(isCometShell);
+    if (!hasShell) {
+      if (this.shellCmds) { this.shellCmds = null; this.trackProcs(); }
+      return Infinity;
+    }
+    if (this.shellCmdsBusy) return Infinity;
+    const activeCount = this.shellCmds ? Object.keys(this.shellCmds).length : 0;
+    const now = Date.now(), gap = this.shellCmdsErr ? 5000 : (activeCount > 0 ? 400 : 1000);
+    const due = this.shellCmdsDone + gap;
+    if (now < due) return due;
+    this.shellCmdsBusy = true;
+    cx.spawn(async cx => {
+      let cmds = null, ok = false;
+      try {
+        const r = await exec(`${home()}/.local/bin/comet-core`, ["running-cmds"], { timeout: 1500 });
+        if (r?.code === 0 && r.stdout?.trim()) {
+          const parsed = JSON.parse(r.stdout.trim());
+          if (parsed?.kind === "running_cmds" && parsed.cmds && typeof parsed.cmds === "object") {
+            cmds = parsed.cmds;
+            ok = true;
+          }
+        }
+      } catch (_) { /* comet-core down: degrade cleanly to hiding idle comet-core */ }
+      finally {
+        this.shellCmdsBusy = false;
+        this.shellCmdsDone = Date.now();
+        this.shellCmdsErr = !ok;
+      }
+      if (this.cometClosed) return;
+      const next = ok ? cmds : null;
+      if (JSON.stringify(next) !== JSON.stringify(this.shellCmds)) {
+        this.shellCmds = next;
+        this.trackProcs();
+      }
+      const nextGap = !ok ? 5000 : (next && Object.keys(next).length > 0 ? 400 : 1000);
+      this.ticks?.wake(cx, this.shellCmdsDone + nextGap);
+    });
+    return Infinity;
   }
 
   // ---- HEAP's commands as comet saw them start (R4h; comet.js EXECS_*, procs.js atPrompt())
@@ -1813,7 +1864,7 @@ export default class Ram extends View {
   readTails(cx, only = null) {
     const state = shared(PROCS) ?? {};
     const keep = new Set(Object.keys(state));
-    if (!Object.values(state).some(e => !e.done)) { this.tail.tick([], keep, cx); return; }
+    if (!Object.values(state).some(e => !e.done && !e.shell)) { this.tail.tick([], keep, cx); return; }
     const ps = panes(), all = spaces(), spaceId = only ? only() : null;
     // (Each terminal's pane and each tab's space, found once for every command.)
     const paneOf = new Map(), spaceOfTab = new Map();
@@ -1825,7 +1876,7 @@ export default class Ram extends View {
       const p = paneOf.get(address);
       return p ? spaceOfTab.get(p.tab) ?? null : null;
     };
-    const want = Object.entries(state).filter(([address, e]) => !e.done && (spaceId === null || spaceOf(address) === spaceId)).map(([a]) => a);
+    const want = Object.entries(state).filter(([address, e]) => !e.done && !e.shell && (spaceId === null || spaceOf(address) === spaceId)).map(([a]) => a);
     this.tail.tick(want, keep, cx);
   }
 
