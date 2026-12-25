@@ -53,7 +53,7 @@ import { Credits, openCredits, STRIP_NAME as CATALYST } from "./credits.js";
 import { Settings, openSettings, COMET_ALWAYS_AT, METER } from "./settings.js";
 import { Files, FileMenu, FileAsk, FilePreview, FileJump, filesOn, setFilesOn, FILES_BAR } from "./files.js";
 import { Rift, RiftError, RiftMenu, RiftAsk, riftOn, setRiftOn, RIFT_BAR, CLIP_DRAG, outDir, writeOut, hash, MAX_OUT } from "./rift.js";
-import { KeysView, openKeys } from "./keys.js";
+import { KeysView, openKeys, KEYS_TOP } from "./keys.js";
 import { Half, half, divider, DIVIDER_H, Screen, goldPins, pinsFit, PIN_W, PIN_GAP, PIN_PAD } from "./halves.js";
 import { GAUGE, USAGE_SH, USAGE_MS, BASE_MS, STOP_SH, STOP_WAIT, NOTE_MS, USAGE_STOP, USAGE_NOTE, USAGE_TOP, GAUGE_W, UsageView, UsageAsk,
   openUsage, usageOpen, parseReading, busiest, gaugeWords, freshNote, noteColor, memPct, gauge, SAMPLE_SH, SAMPLES, SAMPLER_STALE,
@@ -745,6 +745,7 @@ export default class Ram extends View {
         else if (c === "settings") openSettings();
         else if (c === "files" || c === "stack") this.sideShow(c);
         else if (c === "keys") openKeys(shared(COMET_TERM_BAR) || shared(COMET_TERM_ACTIVE) ? "comet-term" : null);
+        else if (c === "keys-close") setShared(KEYS_TOP, Date.now());
         else if (c === "clip") this.editClip(cx);
         else if (c === "usage") this.toggleUsage(cx);
         else if (c === "term") this.toggleCometTerm(cx);
