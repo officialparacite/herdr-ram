@@ -25,7 +25,16 @@ export const WAITING = new Set(["nvim", "vim", "hx", "emacs", "nano", "micro", "
 // Interpreters: a REPL when they run with nothing after them.
 const REPL = new Set(["python", "node", "ruby", "lua", "julia", "R", "scala", "ocaml", "deno", "bun", "php", "perl"]);
 const SHELL_BUILTINS = new Set(["cd", "clear", "exit", "zi", "ff"]);
+const CMD_WRAPPERS = new Set(["env", "command", "nohup", "time"]);
 const base = s => String(s ?? "").split("/").pop().replace(/^-+/, "");
+function realCmdToken(cmdText) {
+  const parts = String(cmdText ?? "").trim().split(/\s+/);
+  for (const p of parts) {
+    if (!p || /^[A-Za-z_][A-Za-z0-9_]*=/.test(p) || CMD_WRAPPERS.has(p)) continue;
+    return base(p);
+  }
+  return "";
+}
 // An agent's terminal (it reports a state: Herdr lists it in agents()), one
 // whose program Herdr names an agent, or a sub-agent's.
 export const agentish = t => Boolean(t && (t.status || t.parent || t.program?.agent));
@@ -129,7 +138,7 @@ export function track(prev, terms, paneList, shown, lines, now, held = null, she
     if (!run && isCometShell(t) && shellCmds?.[t.address]) {
       const sc = shellCmds[t.address];
       const cmdText = String(sc.cmd ?? "").trim();
-      const tok = base(cmdText.split(/\s+/)[0]);
+      const tok = realCmdToken(cmdText);
       if (tok && !WAITING.has(tok) && !SHELL_BUILTINS.has(tok)) {
         run = {
           pid: sc.pid ?? -Number(sc.id || 0),

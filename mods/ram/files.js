@@ -506,11 +506,14 @@ export class Files {
     if (!prog?.srcs?.length || !prog?.destPaths?.length || !cx?.spawn || !cx?.timer?.after) return;
     const sleep = (c, ms) => new Promise(res => c.timer.after(ms, res));
     cx.spawn(async c => {
-      await sleep(c, PROBE_DELAY_MS);
-      if (job.done) return;
+      // Measure source bytes immediately so fast cross-filesystem `mv` does not
+      // unlink files before `totalBytes` is captured.
       const total = await this.probeBytes(prog.srcs, prog.srcOn !== undefined ? prog.srcOn : on);
       if (job.done || total <= 0) return;
       job.totalBytes = total;
+      const elapsed0 = Date.now() - job.started;
+      if (elapsed0 < PROBE_DELAY_MS) await sleep(c, PROBE_DELAY_MS - elapsed0);
+      if (job.done) return;
       let prevBytes = 0, prevAt = job.started, emaBps = 0;
       while (!job.done) {
         const done = await this.probeBytes(prog.destPaths, on);
@@ -1102,8 +1105,18 @@ export class Files {
     const from = this.dirNow();
     if (!names.length || !to || sameDir(from, to)) return;
     const srcs = names.map(n => join(from, n));
-    const destPaths = names.map(n => join(to, n));
+    const on = this.loc?.machine ?? null;
+    const entryMap = new Map(this.entries.map(e => [e.name, e]));
     cx.spawn(async cx => {
+      let destPaths = names.map(n => join(to, n));
+      try {
+        const pairArgs = names.flatMap(n => [entryMap.get(n)?.dir ? "d" : "f", n]);
+        const nr = await exec("sh", ["-c", NAMES, "sh", "0", to, ...pairArgs], { on, timeout: 5000 });
+        if (nr?.code === 0) {
+          const resolved = lines(nr.stdout).filter(l => l[0] === "to" && l[1]).map(l => l[1]);
+          if (resolved.length === names.length) destPaths = resolved;
+        }
+      } catch (_) { /* best-effort collision prediction */ }
       const r = await this.runCmd(`mv ${names.map(q).join(" ")} ${q(shownPath(to, from, this.homeOf(this.loc?.machine)))}/`,
         ["sh", "-c", PUT, "sh", "mv", "0", to, ...srcs],
         {

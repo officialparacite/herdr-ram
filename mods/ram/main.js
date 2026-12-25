@@ -537,6 +537,7 @@ export default class Ram extends View {
       if (shared(FILES_BAR)) setShared(FILES_BAR, null);
       if (shared(RIFT_BAR)) setShared(RIFT_BAR, null);
       if (shared(COMET_TERM_BAR)) setShared(COMET_TERM_BAR, null);
+      if (shared(COMET_TERM_ACTIVE)) setShared(COMET_TERM_ACTIVE, false);
       if (shared(MENU_HINT)) setShared(MENU_HINT, null);
       if (shared(USAGE_NOTE)) setShared(USAGE_NOTE, null);
       if (shared(EDITOR_ASKING)) setShared(EDITOR_ASKING, null);
