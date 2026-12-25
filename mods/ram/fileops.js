@@ -395,5 +395,23 @@ export const BACK = [
   'done',
 ].join("\n");
 
+// Total bytes of the given files/folders (missing paths contribute 0 so
+// destination progress probes stay safe before the first file is created).
+// Uses GNU `du -sb` on Linux for exact byte counts, falling back to `du -sk` * 1024 on BSD/macOS.
+export const BYTES = [
+  'tot=0',
+  'for p; do',
+  '  [ -e "$p" ] || [ -L "$p" ] || continue',
+  '  if n=$(du -sb -- "$p" 2>/dev/null); then',
+  '    n=${n%%\t*}',
+  '    tot=$((tot + n))',
+  '  elif n=$(du -sk -- "$p" 2>/dev/null); then',
+  '    n=${n%%\t*}',
+  '    tot=$((tot + n * 1024))',
+  '  fi',
+  'done',
+  'printf \'%s\\n\' "$tot"',
+].join("\n");
+
 // A script's lines: [kind, a, b] (put, old, to).
 export const lines = out => String(out ?? "").split("\n").filter(Boolean).map(l => l.split("\t"));

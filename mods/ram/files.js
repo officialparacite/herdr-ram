@@ -25,11 +25,11 @@
 // "file-preview"), the rest in Quick Look.
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex, InputState, Input, EditorState, Editor, ScrollHandle } from "gpui-base";
-import { exec, readTextFile, watchFolder, home, run, openOverlay, closeOverlay } from "herdr";
+import { exec, readTextFile, watchFolder, home, run, notify, openOverlay, closeOverlay } from "herdr";
 import { AMBER, CYAN, GREEN, RED, ROM, U, stop, textW, commas, hint, hintLine, sameDir, menuAt, menuWidth, shareMenuHint, theme,
   settings, shared, setShared, props, spaces, window, rendering, keyText, errorWords, NO_EDITOR, editorOn, editorTrouble, newTab } from "./ui.js";
 import { openSearch } from "./search.js";
-import { LIST, TRASH, PUT, NAMES, LINK, CREATE, RENAME, BACK, CLIP_FILES, lines, parseList, sortEntries, SORTS, bytes, dateText, fullDate,
+import { LIST, TRASH, PUT, NAMES, LINK, CREATE, RENAME, BACK, CLIP_FILES, BYTES, lines, parseList, sortEntries, SORTS, bytes, dateText, fullDate,
   icon, iconOf, q, join, clean, parentOf, baseName, stemOf, shownPath, relPath, crumbParts, typedPath, matcher, splitMatches,
   isText } from "./fileops.js";
 import { CHORDS, spell, entryOf, chordKeys, barKeys } from "./filekeys.js";
@@ -46,7 +46,8 @@ export function setFilesOn(lvl, on) { setShared(FILES_ON, { ...(shared(FILES_ON)
 // Sizes (design px, U times): the top row, the path, the column headers, a
 // row, the footer, the which-key box's own row, the size and date columns,
 // the icons. LIMIT: rows shown.
-export const TOP_H = 30 * U, CRUMB_H = 24 * U, HEAD_H = 20 * U, ROW_H = 22 * U, FOOT_H = 44 * U, WHICH_ROW = 16 * U;
+export const TOP_H = 30 * U, CRUMB_H = 24 * U, HEAD_H = 20 * U, ROW_H = 22 * U, FOOT_H = 44 * U, PROG_H = 34 * U, WHICH_ROW = 16 * U;
+const TRANSFER_TIMEOUT_MS = 7200000, PROBE_DELAY_MS = 250, PROBE_EVERY_MS = 600, NOTIFY_AFTER_MS = 800, MAX_JOBS = 32;
 // The which-key box's rows at most (the list keeps the rest of the column).
 const WHICH_MAX = 4;
 const SIZE_W = 48 * U, DATE_W = 60 * U, ICON_W = 15 * U, MARK_W = 3 * U, LIMIT = 5000;
@@ -65,6 +66,14 @@ const EDIT = '[ -n "${VISUAL:-$EDITOR}" ] || { ' + NO_EDITOR + '; }; eval "exec 
 // The preview's language by extension, as Herdr's Files has it.
 const LANG = { ts: "js", tsx: "js", mts: "js", cts: "js", jsx: "js", mjs: "js", toml: "yaml", jsonc: "json", svelte: "html", vue: "html" };
 const count = (n, one, many = `${one}s`) => `${commas(n)} ${n === 1 ? one : many}`;
+const fmtDuration = secs => {
+  const s = Math.max(0, Math.floor(secs));
+  if (s < 60) return `${s}s`;
+  const m = Math.floor(s / 60), rem = s % 60;
+  if (m < 60) return `${m}m ${String(rem).padStart(2, "0")}s`;
+  const h = Math.floor(m / 60);
+  return `${h}h ${String(m % 60).padStart(2, "0")}m`;
+};
 const lastLine = s => String(s ?? "").trim().split("\n").pop() ?? "";
 const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
 const machineLabel = m => m ?? (window()?.platform === "macos" ? "This Mac" : "This computer");
@@ -183,7 +192,9 @@ export class Files {
     this.typing = null;       // a line to type: { kind, state, value, at, title }
     this.clip = null;         // { mode: "copy" | "cut", machine, dir, names, folders }
     this.ran = null;          // what ran: { cmd, machine, err }
-    this.job = null;          // while it runs: { what, started }
+    this.job = null;          // primary running job (first of this.jobs, or set directly by tests)
+    this.jobs = [];           // all active jobs (bounded to MAX_JOBS)
+    this.nextJobId = 1;
     this.flash = null;        // a short notice: { text, until }
     this.undos = [];          // the last UNDOS actions: { what, moves, made, trashed }
     this.filter = "";         // f: only names that match show
@@ -345,10 +356,17 @@ export class Files {
     }
     if (this.flash) { if (now > this.flash.until) { this.flash = null; cx.notify(); } else next = Math.min(next, this.flash.until + 1); }
     if (shared(FILES_BAR)) { if (!this.keyboard()) this.dropBar(); else next = Math.min(next, now + 250); }
-    const secs = this.job ? Math.floor((now - this.job.started) / 1000) : -1;
+    const active = this.activeJobs();
+    const headJob = active[0] ?? null;
+    const secs = headJob ? Math.floor((now - headJob.started) / 1000) : -1;
     if (secs !== (this.jobSecs ?? -1)) { this.jobSecs = secs; cx.notify(); }
-    if (this.job) next = Math.min(next, this.job.started + (secs + 1) * 1000);
+    if (headJob) next = Math.min(next, headJob.started + (secs + 1) * 1000);
     return next;
+  }
+
+  activeJobs() {
+    if (this.jobs.length) return this.jobs;
+    return this.job ? [this.job] : [];
   }
 
   // After a listing: the cursor on what was asked for (a new name, what was
@@ -472,19 +490,102 @@ export class Files {
   // the footer saying WHAT while it runs and SAID ($ SAID) after, or what
   // went wrong. Then the folder reloads, marking O.select (O.rename: and
   // renaming it). Answers { ok, out } (out: the script's lines).
+  async probeBytes(paths, on) {
+    if (!paths?.length) return 0;
+    try {
+      const r = await exec("sh", ["-c", BYTES, "sh", ...paths], { on, timeout: 15000 });
+      if (r?.code === 0) {
+        const n = Number(String(r.stdout ?? "").trim());
+        return Number.isFinite(n) && n >= 0 ? n : 0;
+      }
+    } catch (_) { /* best-effort progress probe */ }
+    return 0;
+  }
+
+  startProgressProbe(job, prog, on, cx) {
+    if (!prog?.srcs?.length || !prog?.destPaths?.length || !cx?.spawn || !cx?.timer?.after) return;
+    const sleep = (c, ms) => new Promise(res => c.timer.after(ms, res));
+    cx.spawn(async c => {
+      await sleep(c, PROBE_DELAY_MS);
+      if (job.done) return;
+      const total = await this.probeBytes(prog.srcs, prog.srcOn !== undefined ? prog.srcOn : on);
+      if (job.done || total <= 0) return;
+      job.totalBytes = total;
+      let prevBytes = 0, prevAt = job.started, emaBps = 0;
+      while (!job.done) {
+        const done = await this.probeBytes(prog.destPaths, on);
+        if (job.done) break;
+        const now = Date.now();
+        const clamped = Math.min(total, done);
+        const dt = Math.max(0.05, (now - prevAt) / 1000);
+        const delta = clamped - prevBytes;
+        if (delta > 0) {
+          const inst = delta / dt;
+          emaBps = emaBps > 0 ? (0.35 * inst + 0.65 * emaBps) : inst;
+        } else if (clamped > 0 && now > job.started) {
+          emaBps = clamped / Math.max(0.2, (now - job.started) / 1000);
+        }
+        prevBytes = clamped;
+        prevAt = now;
+        job.doneBytes = clamped;
+        job.pct = Math.min(99, Math.floor((clamped / total) * 100));
+        job.bps = emaBps;
+        job.eta = emaBps > 0 && total > clamped ? Math.ceil((total - clamped) / emaBps) : 0;
+        c.notify();
+        await sleep(c, PROBE_EVERY_MS);
+      }
+    });
+  }
+
   async runCmd(said, argv, o, cx) {
     const on = o.local ? null : o.on !== undefined ? o.on : this.loc?.machine ?? null;
-    const job = { what: o.what, started: Date.now() };
+    const job = {
+      id: this.nextJobId++,
+      what: o.what,
+      started: Date.now(),
+      done: false,
+      totalBytes: 0,
+      doneBytes: 0,
+      pct: null,
+      bps: 0,
+      eta: 0,
+    };
+    if (this.jobs.length >= MAX_JOBS) this.jobs.shift();
+    this.jobs.push(job);
+    this.job = this.jobs[0];
     cx.notify();
-    this.job = job;
+    if (o.progress) this.startProgressProbe(job, o.progress, on, cx);
     let r = null, err = null;
     try { r = await exec(argv[0], argv.slice(1), { cwd: o.cwd ?? (on === (this.loc?.machine ?? null) ? this.dirNow() : undefined), on, timeout: o.timeout ?? 600000 }); }
     catch (e) { err = errorWords(e); }
-    finally { if (this.job === job) this.job = null; }
+    finally {
+      job.done = true;
+      const idx = this.jobs.indexOf(job);
+      if (idx >= 0) this.jobs.splice(idx, 1);
+      this.job = this.jobs[0] ?? null;
+    }
     const ok = r?.code === 0;
-    this.saidRan(said, on, ok ? null : err || lastLine(r?.stderr) || `exit ${r?.code}`);
+    const errText = ok ? null : err || lastLine(r?.stderr) || `exit ${r?.code}`;
+    this.saidRan(said, on, errText);
     if (ok && o.select) this.selectAfter = o.select;
     if (ok && o.rename) this.pendingRename = o.rename;
+    if (o.notifyDone) {
+      const elapsedMs = Date.now() - job.started;
+      const big = job.totalBytes >= 5 * 1024 * 1024;
+      const label = o.doneTitle ?? (o.what?.startsWith("Moving") ? "Move" : "Copy");
+      const where = o.dest ? this.tilde(o.dest, on) : "";
+      if (!ok) {
+        notify({ title: `${label} failed`, body: `${o.what}${where ? ` → ${where}` : ""}: ${errText}`, level: "error", timeout: 8000 });
+      } else if (elapsedMs >= NOTIFY_AFTER_MS || big || o.alwaysNotify) {
+        const sz = job.totalBytes > 0 ? bytes(job.totalBytes) : "";
+        const dur = elapsedMs < 1000 ? `${Math.max(0.1, elapsedMs / 1000).toFixed(1)}s` : fmtDuration(elapsedMs / 1000);
+        const detail = [sz, dur].filter(Boolean).join(" in ");
+        const items = o.what.replace(/^(Copying|Moving) /, "");
+        const body = `${items}${detail ? ` (${detail})` : ""}${where ? ` \u2192 ${where}` : ""}`;
+        notify({ title: `${label} complete`, body, level: "info", timeout: 5000 });
+        this.say(`${label} complete${detail ? ` \u00b7 ${detail}` : ""}`, cx);
+      }
+    }
     if (o.reload !== false) this.load(cx);
     cx.notify();
     return { ok, out: ok ? lines(r.stdout) : [] };
@@ -898,6 +999,24 @@ export class Files {
     }
     this.doPaste(false, cx);
   }
+  predictDestPaths(dest, names, folders, srcDir, force) {
+    const existing = sameDir(dest, this.dirNow()) ? new Set(this.entries.map(e => e.name)) : new Set();
+    const isSame = sameDir(srcDir, dest);
+    const dirSet = new Set(folders ?? []);
+    return names.map(name => {
+      if (force || (!isSame && !existing.has(name))) return join(dest, name);
+      const isDir = dirSet.has(name);
+      const dot = isDir ? -1 : name.lastIndexOf(".");
+      const base = dot > 0 ? name.slice(0, dot) : name;
+      const ext = dot > 0 ? name.slice(dot) : "";
+      let k = 1;
+      while (existing.has(`${base}_${k}${ext}`)) k++;
+      const chosen = `${base}_${k}${ext}`;
+      existing.add(chosen);
+      return join(dest, chosen);
+    });
+  }
+
   doPaste(force, cx) {
     const c = this.clip, dest = this.dirNow();
     if (!c || !dest) return;
@@ -908,8 +1027,18 @@ export class Files {
       let ok = false;
       if (same) {
         const mv = c.mode === "cut";
+        const destPaths = this.predictDestPaths(dest, c.names, c.folders, c.dir, force);
         const r = await this.runCmd(`${mv ? "mv" : "cp -R"} ${srcs.map(p => this.typed(p, on)).join(" ")} .`,
-          ["sh", "-c", PUT, "sh", mv ? "mv" : "cp", force ? "1" : "0", dest, ...srcs], { what, reload: false }, cx);
+          ["sh", "-c", PUT, "sh", mv ? "mv" : "cp", force ? "1" : "0", dest, ...srcs],
+          {
+            what,
+            reload: false,
+            timeout: TRANSFER_TIMEOUT_MS,
+            notifyDone: true,
+            doneTitle: mv ? "Move" : "Copy",
+            dest,
+            progress: { srcs, destPaths },
+          }, cx);
         ok = r.ok;
         if (ok) {
           const made = r.out.filter(l => l[0] === "put").map(l => l[2]);
@@ -943,8 +1072,17 @@ export class Files {
     // One scp per file, so each lands under the name it was given.
     const pairs = srcs.map((p, k) => [this.scpPath(c.machine, p), this.scpPath(on, targets[k])]);
     let ok = true;
-    for (const [from, to] of pairs) {
-      const r = await this.runCmd(said, [...argv, from, to], { what: `${what} to ${machineLabel(on)}`, local: true, reload: false }, cx);
+    for (let k = 0; k < pairs.length; k++) {
+      const [from, to] = pairs[k];
+      const r = await this.runCmd(said, [...argv, from, to], {
+        what: `${what} to ${machineLabel(on)}`,
+        local: true,
+        reload: false,
+        timeout: TRANSFER_TIMEOUT_MS,
+        notifyDone: k === pairs.length - 1,
+        doneTitle: c.mode === "cut" ? "Move" : "Copy",
+        dest,
+      }, cx);
       if (!r.ok) { ok = false; break; }
     }
     this.selectAfter = targets.map(baseName);
@@ -964,9 +1102,18 @@ export class Files {
     const from = this.dirNow();
     if (!names.length || !to || sameDir(from, to)) return;
     const srcs = names.map(n => join(from, n));
+    const destPaths = names.map(n => join(to, n));
     cx.spawn(async cx => {
       const r = await this.runCmd(`mv ${names.map(q).join(" ")} ${q(shownPath(to, from, this.homeOf(this.loc?.machine)))}/`,
-        ["sh", "-c", PUT, "sh", "mv", "0", to, ...srcs], { what: `Moving ${count(names.length, "item")}` }, cx);
+        ["sh", "-c", PUT, "sh", "mv", "0", to, ...srcs],
+        {
+          what: `Moving ${count(names.length, "item")}`,
+          timeout: TRANSFER_TIMEOUT_MS,
+          notifyDone: true,
+          doneTitle: "Move",
+          dest: to,
+          progress: { srcs, destPaths },
+        }, cx);
       if (r.ok) this.remember(`move ${count(names.length, "item")}`, { moves: this.undoFrom(r.out) });
     });
   }
@@ -1478,8 +1625,11 @@ export class Files {
     this.keepSorted(cx);
     const t = theme(), list = this.list(), kb = this.keyboard();
     this.shareBar(cx);
+    const active = this.activeJobs();
+    const progH = active.length ? PROG_H : 0;
     const whichH = this.chord ? 1 + 4 * U + this.whichRows(width).rows.length * WHICH_ROW : 0;
-    const listH = Math.max(ROW_H, height - TOP_H - CRUMB_H - HEAD_H - FOOT_H - whichH - 3);    this.fits = Math.max(1, Math.floor(listH / ROW_H));
+    const listH = Math.max(ROW_H, height - TOP_H - CRUMB_H - HEAD_H - FOOT_H - progH - whichH - 3);
+    this.fits = Math.max(1, Math.floor(listH / ROW_H));
     this.top = clamp(this.top, 0, Math.max(0, list.length - this.fits));
     const cols = { size: width >= SIZE_FROM, date: width >= DATE_FROM };
     return v_flex().id("ram-files").w_full().h(height).flex_none().overflow_hidden()
@@ -1495,6 +1645,7 @@ export class Files {
       .child(this.headers(cols, t))
       .child(this.rows(list, listH, cols, kb, t))
       .when(Boolean(this.chord), el => el.child(this.whichKey(width, t)))
+      .when(active.length > 0, el => el.child(this.progressBar(active, width, t)))
       .child(this.footer(list, t));
   }
 
@@ -1906,11 +2057,58 @@ export class Files {
       .child(status).child(second);
   }
 
+  progressBar(active, width, t) {
+    const j = active[0];
+    const now = Date.now();
+    const elapsed = Math.max(0, (now - j.started) / 1000);
+    const hasPct = typeof j.pct === "number" && j.totalBytes > 0;
+    const stats = hasPct
+      ? `${j.pct}% \u00b7 ${bytes(j.doneBytes)} / ${bytes(j.totalBytes)}${j.bps > 0 ? ` \u00b7 ${bytes(j.bps)}/s` : ""}`
+      : fmtDuration(elapsed);
+    const trackW = Math.max(40, Math.round(width - 16 * U));
+    let fillEl;
+    if (hasPct) {
+      const w = Math.max(4 * U, Math.min(trackW, Math.round((trackW * j.pct) / 100)));
+      fillEl = div().id("files-progress-fill").absolute().left(0).top(0).w(w).h(5 * U).rounded_full().bg(AMBER);
+    } else {
+      const w = Math.max(16 * U, Math.round(trackW * 0.28));
+      const phase = ((now - j.started) / 900) * Math.PI;
+      const x = Math.round(((Math.sin(phase) + 1) / 2) * Math.max(0, trackW - w));
+      fillEl = div().id("files-progress-fill").absolute().left(x).top(0).w(w).h(5 * U).rounded_full().bg(AMBER);
+    }
+    const extra = active.length > 1 ? ` (+${active.length - 1} more)` : "";
+    const etaText = hasPct && j.eta > 0 ? ` \u00b7 ~${fmtDuration(j.eta)} left` : "";
+    const tip = `${j.what}${extra}: ${stats}${etaText}`;
+    const box = v_flex().id("files-progress").h(PROG_H).flex_none().px(8 * U).py(4 * U).gap(4 * U)
+      .border_t(1).border_color(t.border)
+      .child(
+        h_flex().h(14 * U).flex_none().gap(6 * U).items_center()
+          .child(div().size(6 * U).flex_none().rounded_full().bg(AMBER))
+          .child(div().flex_1().min_w(0).truncate().text_size(10 * U).font_weight(600).text_color(AMBER).child(j.what))
+          .when(active.length > 1, el => el.child(div().flex_none().px(4 * U).rounded(3).bg(t.border).text_size(9 * U).text_color(CYAN).child(`+${active.length - 1}`)))
+          .child(div().flex_none().text_size(9.5 * U).text_color(t.muted).whitespace_nowrap().child(stats))
+      )
+      .child(
+        div().id("files-progress-track").relative().w(trackW).h(5 * U).rounded_full().bg(t.border).overflow_hidden()
+          .child(fillEl)
+      );
+    return hint(box, "files-progress", tip);
+  }
+
   ranLine(t) {
-    const j = this.job, f = this.flash, r = this.ran;
+    const active = this.activeJobs();
+    const j = active[0] ?? null, f = this.flash, r = this.ran;
     const at = m => m ? `${m} $ ` : "$ ";
     let text = "", color = t.dim, said = "";
-    if (j) { text = `${j.what}\u2026 ${Math.floor((Date.now() - j.started) / 1000)} s`; color = AMBER; said = `${j.what}: running (up to 10 minutes)`; }
+    if (j) {
+      const secs = Math.floor((Date.now() - j.started) / 1000);
+      const more = active.length > 1 ? ` (+${active.length - 1})` : "";
+      text = typeof j.pct === "number" && j.totalBytes > 0
+        ? `${j.what}${more} \u00b7 ${j.pct}% \u00b7 ${fmtDuration(secs)}`
+        : `${j.what}${more}\u2026 ${secs} s`;
+      color = AMBER;
+      said = `${j.what}${more}: running`;
+    }
     else if (f) { text = f.text; color = t.muted; said = f.text; }
     else if (r?.err) { text = r.err; color = RED; said = `${at(r.machine)}${r.cmd} \u00b7 ${r.err}`; }
     else if (r) { text = `${at(r.machine)}${r.cmd}`; said = `Ran ${r.machine ? `on ${r.machine}` : "here"}: ${r.cmd}`; }

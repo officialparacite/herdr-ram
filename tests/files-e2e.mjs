@@ -30,7 +30,7 @@ const before = new Set(leftovers());
 const hostError = (fn, e) => new Error(`\`herdr.${fn}\`: ${e?.message ?? e}`);
 let inflight = 0;
 const host = globalThis.__files = {
-  props: {}, shared: new Map(), calls: [], overlays: [], spaces: [], inputs: [], clipboard: null, execs: [],
+  props: {}, shared: new Map(), calls: [], overlays: [], notes: [], spaces: [], inputs: [], clipboard: null, execs: [],
   exec(command, args = [], opts = {}) {
     host.execs.push({ command, args, opts });
     // Files' Mac clipboard (CLIP_FILES) on the clipboard itself (its board
@@ -90,7 +90,7 @@ const stub = url(`
   export const props = () => host.props, theme = () => host.colors, settings = () => ({ zoom: 1, font_family: "JetBrains Mono" });
   export const shared = k => host.shared.get(k), setShared = (k, v) => { host.shared.set(k, v); return null; };
   export const run = (name, args) => { host.calls.push({ name, args }); return null; };
-  export const closeOverlay = () => null, openOverlay = spec => { host.overlays.push(spec); return "o1"; }, notify = () => "n1";
+  export const closeOverlay = () => null, openOverlay = spec => { host.overlays.push(spec); return "o1"; }, notify = n => { host.notes.push(n); return "n1"; };
   export const home = () => process.env.HOME, keys = () => [], panes = () => [], focused = () => null, spaces = () => host.spaces;
   export const terminals = () => [], agents = () => [];
   export const window = () => ({ active: true, platform: host.platform, buttons: false });
@@ -567,6 +567,88 @@ try {
     rmSync(at("brief"), { recursive: true });
     files.load(cx); await settle();
     assert.deepEqual([files.error, files.list()], ["No such folder", []]);
+  });
+  await ok("BYTES measures exact bytes for folders with spaces and ignores missing paths", async () => {
+    const dir = at("Srivatsa + Tamilselvi Wedding HD");
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, "clip 01 + HD.mp4"), Buffer.alloc(4096, 0x41));
+    writeFileSync(join(dir, "clip 02.mp4"), Buffer.alloc(2048, 0x42));
+    const r = await host.exec("sh", ["-c", O.BYTES, "sh", join(dir, "clip 01 + HD.mp4"), join(dir, "clip 02.mp4"), join(dir, "does-not-exist.mp4")]);
+    assert.equal(r.code, 0, r.stderr);
+    assert.equal(Number(r.stdout.trim()), 6144);
+    const rd = await host.exec("sh", ["-c", O.BYTES, "sh", dir]);
+    assert.equal(rd.code, 0, rd.stderr);
+    assert(Number(rd.stdout.trim()) >= 6144, `dir bytes=${rd.stdout.trim()}`);
+  });
+  await ok("multi-job progress bar renders active jobs, +N badge, and survives concurrent finish", async () => {
+    await show(root);
+    const findId = (n, id) => {
+      if (!n || typeof n !== "object") return null;
+      if (n.ops?.some(op => op[0] === "id" && op[1] === id)) return n;
+      for (const k of n.kids ?? []) { const f = findId(k, id); if (f) return f; }
+      return null;
+    };
+    const textsOf = n => {
+      if (typeof n === "string") return [n];
+      if (!n || typeof n !== "object") return [];
+      return (n.kids ?? []).flatMap(textsOf);
+    };
+    // Idle: no progress bar
+    assert.equal(findId(files.render(340, 500, cx), "files-progress"), null);
+    // Start a slow job #1 (0.9s) and a quick job #2 concurrently
+    host.notes = [];
+    const p1 = files.runCmd("cp -R big .", ["sh", "-c", "sleep 0.9"], {
+      what: "Copying 1 item", reload: false, notifyDone: true, doneTitle: "Copy", dest: root,
+    }, cx);
+    const p2 = files.runCmd("mv a b", ["sh", "-c", "sleep 0.05"], {
+      what: "Moving 1 item", reload: false, notifyDone: true, doneTitle: "Move", dest: root,
+    }, cx);
+    assert.equal(files.jobs.length, 2, "both concurrent jobs tracked");
+    files.jobs[0].totalBytes = 10 * 1024 * 1024;
+    files.jobs[0].doneBytes = 4 * 1024 * 1024;
+    files.jobs[0].pct = 40;
+    files.jobs[0].bps = 2 * 1024 * 1024;
+    const tree2 = files.render(340, 500, cx);
+    const prog2 = findId(tree2, "files-progress");
+    assert(prog2, "files-progress rendered while jobs active");
+    assert(findId(prog2, "files-progress-fill"), "progress bar fill rendered");
+    const txt2 = textsOf(prog2).join(" ");
+    assert(txt2.includes("+1") && txt2.includes("40%"), `expected +1 and 40% in ${txt2}`);
+    await p2;
+    assert.equal(files.jobs.length, 1, "finishing job #2 must NOT clear running job #1");
+    assert.equal(files.job, files.jobs[0], "primary job stays job #1");
+    assert.equal(host.notes.length, 0, "quick 50ms move must not spam completion toast");
+    await p1;
+    assert.deepEqual([files.jobs.length, files.job], [0, null], "all jobs cleared when finished");
+    assert.equal(findId(files.render(340, 500, cx), "files-progress"), null, "progress bar hidden when idle");
+    assert.equal(host.notes.length, 1, "slow copy fires completion toast");
+    assert.equal(host.notes[0].title, "Copy complete");
+    assert.equal(host.notes[0].level, "info");
+    // Failure notification on a failing transfer
+    host.notes = [];
+    await files.runCmd("cp -R nope .", ["sh", "-c", "echo 'disk full' >&2; exit 1"], {
+      what: "Copying 1 item", reload: false, notifyDone: true, doneTitle: "Copy", dest: root,
+    }, cx);
+    assert.equal(host.notes.length, 1, "failed transfer fires error toast");
+    assert.equal(host.notes[0].title, "Copy failed");
+    assert.equal(host.notes[0].level, "error");
+    assert(host.notes[0].body.includes("disk full"), host.notes[0].body);
+  });
+  await ok("live progress probe tracks bytes on a real copy", async () => {
+    const srcDir = at("prog-src"), dstDir = at("prog-dst");
+    mkdirSync(srcDir, { recursive: true });
+    mkdirSync(dstDir, { recursive: true });
+    writeFileSync(join(srcDir, "payload.bin"), Buffer.alloc(6 * 1024 * 1024, 0x5a));
+    await show(srcDir);
+    files.marks = new Set(["payload.bin"]);
+    files.yank("copy", cx);
+    await show(dstDir);
+    host.notes = [];
+    files.paste(false, cx);
+    await settle();
+    ranOk();
+    assert.equal(statSync(join(dstDir, "payload.bin")).size, 6 * 1024 * 1024);
+    assert.deepEqual([files.jobs.length, files.job], [0, null]);
   });
 } finally {
   try { chmodSync(at("locked"), 0o755); } catch (_) { /* gone */ }
