@@ -49,7 +49,7 @@ export const COMET_TERM_KEYS = [
   [["|"], "pipe block output into a command (chains stages)", "Block Mode & Filter"],
   [["H", "L"], "step backward / forward through pipe stages", "Block Mode & Filter"],
   [["d"], "toggle unified diff against previous stage", "Block Mode & Filter"],
-  [["f"], "toggle fullscreen block view (loads up to 10k lines)", "Block Mode & Filter"],
+  [["f"], "toggle fullscreen block view", "Block Mode & Filter"],
   [["x", "backspace"], "drop current pipe stage and step back", "Block Mode & Filter"],
   [["c"], "clear block's regex filter, or reset pipe chain to original", "Block Mode & Filter"],
   [["space"], "mark / unmark line and move down", "Block Mode & Filter"],
