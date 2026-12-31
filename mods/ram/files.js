@@ -41,6 +41,7 @@ import { openKeys } from "./keys.js";
 export const FILES_ON = "ram.files.on", FILES_WHERE = "ram.files.where", FILES_DO = "ram.files.do",
   FILES_HIDDEN = "ram.files.hidden", FILES_SORT = "ram.files.sort", FILES_BAR = "ram.files.bar",
   FILES_DRAG = "ram.files.drag";
+const MATRIX_DRAG = "ram.matrix.drag";
 const COMET_TERM_ACTIVE = "comet.term.active";
 export const filesOn = lvl => shared(FILES_ON)?.[lvl] === true;
 export function setFilesOn(lvl, on) { setShared(FILES_ON, { ...(shared(FILES_ON) ?? {}), [lvl]: on }); }
@@ -1648,15 +1649,23 @@ export class Files {
     this.fits = Math.max(1, Math.floor(listH / ROW_H));
     this.top = clamp(this.top, 0, Math.max(0, list.length - this.fits));
     const cols = { size: width >= SIZE_FROM, date: width >= DATE_FROM };
+    const mDrag = shared(MATRIX_DRAG);
+    if (!mDrag && this.matrixDropOver) this.matrixDropOver = false;
     return v_flex().id("ram-files").w_full().h(height).flex_none().overflow_hidden()
+      .when(Boolean(this.matrixDropOver), el => el.border(1).border_color(GREEN))
       // A press in Files that no part kept (the footer, the which-key box).
       .on_mouse_down("left", () => this.claim())
       .on_mouse_down("right", () => this.claim())
       // A drag of Files' own ends wherever the button goes up, over a
       // terminal too (dragAway(), dragEnd()).
-      .on_window_mouse_move((e, cx) => { this.notePointer(e); this.dragAway(e, cx); })
-      .on_window_mouse_up("left", (_e, cx) => {
+      .on_window_mouse_move((e, cx) => {
+        this.notePointer(e);
+        this.dragAway(e, cx);
+        this.onMatrixDragMove(e, cx);
+      })
+      .on_window_mouse_up("left", (e, cx) => {
         if (this.view.drag?.kind === "files") cx.timer.after(0, cx => this.dragEnd(cx));
+        this.onMatrixDragUp(e, cx);
         const dragAt = shared(FILES_DRAG)?.at;
         if (dragAt) cx.timer.after(60, () => { if (shared(FILES_DRAG)?.at === dragAt) setShared(FILES_DRAG, null); });
       })
@@ -2006,6 +2015,63 @@ export class Files {
     if (this.view.drag?.kind !== "files") return;
     this.view.drag = null;
     cx.notify();
+  }
+
+  onMatrixDragMove(e, cx) {
+    const md = shared(MATRIX_DRAG);
+    if (!md || !md.path || this.remote()) {
+      if (this.matrixDropOver) { this.matrixDropOver = false; cx.notify(); }
+      return;
+    }
+    if (e?.pressed_button !== "left") {
+      if (this.matrixDropOver) { this.matrixDropOver = false; cx.notify(); }
+      return;
+    }
+    const px = Number(e?.position?.x ?? 0), py = Number(e?.position?.y ?? 0);
+    const moved = Math.hypot(px - (Number(md.fromX) || 0), py - (Number(md.fromY) || 0)) >= 6;
+    const l = e?.local_position, b = e?.bounds;
+    const over = Boolean(moved && l && b && l.x >= 0 && l.y >= 0 && l.x < b.width && l.y < b.height);
+    if (over !== this.matrixDropOver) {
+      this.matrixDropOver = over;
+      cx.notify();
+    }
+  }
+
+  onMatrixDragUp(e, cx) {
+    const md = shared(MATRIX_DRAG);
+    const wasOver = Boolean(this.matrixDropOver);
+    this.matrixDropOver = false;
+    if (!md || !md.path || this.remote()) {
+      if (wasOver) cx.notify();
+      return;
+    }
+    const px = Number(e?.position?.x ?? 0), py = Number(e?.position?.y ?? 0);
+    const moved = Math.hypot(px - (Number(md.fromX) || 0), py - (Number(md.fromY) || 0)) >= 6;
+    const l = e?.local_position, b = e?.bounds;
+    const hasCoords = Boolean(l && b && Number.isFinite(l.x) && Number.isFinite(l.y) && Number.isFinite(b.width) && Number.isFinite(b.height));
+    const inside = hasCoords && l.x >= 0 && l.y >= 0 && l.x < b.width && l.y < b.height;
+    if (!(hasCoords ? (moved && inside) : wasOver)) {
+      if (wasOver) cx.notify();
+      return;
+    }
+    try { setShared(MATRIX_DRAG, null); } catch (_) {}
+    const destDir = this.dirNow();
+    if (!destDir) return;
+    const rawName = String(md.name || "matrix-script.sh").replace(/[^A-Za-z0-9._-]/g, "-");
+    const baseNameSafe = rawName && !rawName.startsWith(".") ? (rawName.endsWith(".sh") ? rawName : `${rawName}.sh`) : "matrix-script.sh";
+    const srcPath = String(md.path);
+    cx.spawn(async c => {
+      const sh = 'src="$1"; dir="$2"; name="$3"; stem="${name%.sh}"; dst="$dir/$name"; n=2; while [ -e "$dst" ]; do dst="$dir/${stem}-${n}.sh"; n=$((n+1)); done; cp -- "$src" "$dst" && chmod 0755 "$dst" && printf "%s" "$(basename "$dst")"';
+      const r = await exec("bash", ["-c", sh, "_", srcPath, destDir, baseNameSafe], { timeout: 4000 });
+      if (r?.code === 0) {
+        const saved = (r.stdout || baseNameSafe).trim();
+        this.ran = { text: `Saved ${saved}`, at: Date.now() };
+        this.show(this.loc, c);
+      } else {
+        this.ran = { text: `Save failed: ${(r?.stderr || "").trim() || "error"}`, err: true, at: Date.now() };
+        c.notify();
+      }
+    });
   }
 
   // The line being typed, in a row (a rename) or in the footer.

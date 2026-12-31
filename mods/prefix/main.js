@@ -233,6 +233,8 @@ const COMET_WINDOW = "comet";
 export const RAM_KB = "ram.kb.took";
 const COMET_TERM_ACTIVE = "comet.term.active";
 const COMET_TERM_BAR = "comet.term.bar";
+const MATRIX_OPEN = "matrix.open";
+const MATRIX_BAR = "matrix.bar";
 // Keys that only move, show or size what's under the bar count as no key run
 // (part L-RAM6): no overlay opens, so Herdr leaves the keyboard with the top
 // dialog's frame (in comet's layout, the window), and the bar's close hands it
@@ -580,6 +582,7 @@ export default class Prefix extends View {
     this.ran = false;
     this.nav = null;
     this.fromComet = Boolean(shared(COMET_TERM_BAR));
+    this.fromMatrix = Boolean(shared(MATRIX_BAR));
     this.originTerm = focused()?.terminal ?? null;
     this.focusComet = false;
     this.switchedTarget = false;
@@ -919,7 +922,12 @@ export default class Prefix extends View {
     const wantComet = this.focusComet
       || (this.usedNav && !this.navLeft && (!this.navBacked || this.fromComet))
       || (!this.usedNav && this.fromComet && stayedSameTerm);
-    if ((!left || !left.length) && shared(COMET_TERM_ACTIVE) === true && wantComet && (this.focusComet || !sideTook)) {
+    const mOpen = shared(MATRIX_OPEN);
+    const curTab = focused()?.tab ?? null;
+    const matrixOnCur = Boolean(mOpen && typeof mOpen === "object" && (!mOpen.tab || !curTab || mOpen.tab === curTab));
+    if ((!left || !left.length) && matrixOnCur && !sideTook && (this.fromMatrix || (!this.usedNav && stayedSameTerm))) {
+      try { run("matrix.focus", {}); } catch (_) {}
+    } else if ((!left || !left.length) && shared(COMET_TERM_ACTIVE) === true && wantComet && (this.focusComet || !sideTook)) {
       try { run("comet-term.focus", {}); } catch (_) {}
     }
   }
