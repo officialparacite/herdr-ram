@@ -231,6 +231,8 @@ const COMET_WINDOW = "comet";
 // the typing went to the settings). And only when the top one left is RAM's
 // (part L-RAM7: overlaysLeft()).
 export const RAM_KB = "ram.kb.took";
+const COMET_TERM_ACTIVE = "comet.term.active";
+const COMET_TERM_BAR = "comet.term.bar";
 // Keys that only move, show or size what's under the bar count as no key run
 // (part L-RAM6): no overlay opens, so Herdr leaves the keyboard with the top
 // dialog's frame (in comet's layout, the window), and the bar's close hands it
@@ -577,6 +579,13 @@ export default class Prefix extends View {
     // MONITOR_KB).
     this.ran = false;
     this.nav = null;
+    this.fromComet = Boolean(shared(COMET_TERM_BAR));
+    this.originTerm = focused()?.terminal ?? null;
+    this.focusComet = false;
+    this.switchedTarget = false;
+    this.usedNav = false;
+    this.navLeft = false;
+    this.navBacked = false;
     // The finder's line while ^b r has it open: { q, at (the cursor), pick (the
     // chosen row), top (the first row shown), wheel }; else null.
     this.finding = null;
@@ -619,7 +628,14 @@ export default class Prefix extends View {
   finish(c, cx) {
     if (this.done) return;
     this.done = true;
-    this.ran = !QUIET.has(String(c).split(":")[0]);
+    const base = String(c).split(":")[0];
+    this.ran = !QUIET.has(base);
+    if (c === "pane.go:left") this.fromComet = false;
+    else if (c === "pane.go:right" && shared(COMET_TERM_ACTIVE) === true) this.focusComet = true;
+    else if (base === "tab.next" || base === "tab.prev" || base === "tab.select"
+        || base === "space.next" || base === "space.prev" || base === "agent.next" || base === "agent.prev") {
+      this.switchedTarget = true;
+    }
     if ((c === "lazygit" || c === "rg") && shared("layout") !== "ram" && cx) {
       cx.spawn(async () => {
         try { await (c === "rg" ? searchHere() : lazygitHere()); } finally { this.hide(); }
@@ -656,6 +672,9 @@ export default class Prefix extends View {
     const tab = here.tabs.find((t) => t.id === f?.tab) ?? here.tabs.find((t) => t.active) ?? null;
     this.origin = { space: here.id, tab: tab?.id ?? null, pane: f?.pane ?? null };
     this.moved = false;
+    this.usedNav = true;
+    this.navLeft = false;
+    this.navBacked = false;
     this.navTab = tab?.id ?? null;
     this.pointAt(here.id);
   }
@@ -675,7 +694,12 @@ export default class Prefix extends View {
     else if (is("k", "up")) this.moveNav(-1);
     else if (is("h", "left")) this.moveTab(-1);
     else if (is("l", "right")) this.moveTab(1);
-    else if (pane) { this.moved = true; run("pane.go", { direction: pane[2] }); }
+    else if (pane) {
+      this.moved = true;
+      if (pane[2] === "left") this.navLeft = true;
+      else if (pane[2] === "right") this.navLeft = false;
+      run("pane.go", { direction: pane[2] });
+    }
     else if (is("escape")) this.back();
     else this.stay();
   }
@@ -690,6 +714,7 @@ export default class Prefix extends View {
     const next = list[(((i + by) % list.length) + list.length) % list.length];
     this.pointAt(next.id);
     this.moved = true;
+    this.navLeft = false;
     this.navTab = showSpace(next);
   }
 
@@ -704,6 +729,7 @@ export default class Prefix extends View {
     const next = tabs[(((i + by) % tabs.length) + tabs.length) % tabs.length];
     this.navTab = next.id;
     this.moved = true;
+    this.navLeft = false;
     run("tab.select", { id: next.id });
   }
 
@@ -719,6 +745,7 @@ export default class Prefix extends View {
   // when it moved at all.
   back() {
     const o = this.origin, moved = this.moved;
+    this.navBacked = true;
     this.endNav();
     if (o && moved) {
       const s = spaces().find((x) => x.id === o.space);
@@ -885,7 +912,16 @@ export default class Prefix extends View {
     // the keyboard to what's under it; part L-RAM8.)
     if (barOpens !== opens) return;
     if (monitor && (!left || !left.length || left[left.length - 1] === COMET_WINDOW)) setShared(MONITOR_KB, { at: Date.now() });
+    const prevTook = shared(RAM_KB);
+    const sideTook = Boolean(prevTook && typeof prevTook.n === "number" && Date.now() - (Number(prevTook.at) || 0) < 350);
     if (!left || !left.length || left[left.length - 1] === "ram") setShared(RAM_KB, { at: Date.now(), n: `bar${++barCloses}` });
+    const stayedSameTerm = !this.switchedTarget || (focused()?.terminal ?? null) === this.originTerm;
+    const wantComet = this.focusComet
+      || (this.usedNav && !this.navLeft && (!this.navBacked || this.fromComet))
+      || (!this.usedNav && this.fromComet && stayedSameTerm);
+    if ((!left || !left.length) && shared(COMET_TERM_ACTIVE) === true && wantComet && (this.focusComet || !sideTook)) {
+      try { run("comet-term.focus", {}); } catch (_) {}
+    }
   }
 
   cancel() {

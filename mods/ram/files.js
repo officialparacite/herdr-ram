@@ -39,7 +39,9 @@ import { openKeys } from "./keys.js";
 // is ({ meta, "space:<id>": { machine, dir } }), what a menu, the preview or
 // a jump window picked, hidden files, and the sort ({ key, desc }).
 export const FILES_ON = "ram.files.on", FILES_WHERE = "ram.files.where", FILES_DO = "ram.files.do",
-  FILES_HIDDEN = "ram.files.hidden", FILES_SORT = "ram.files.sort", FILES_BAR = "ram.files.bar";
+  FILES_HIDDEN = "ram.files.hidden", FILES_SORT = "ram.files.sort", FILES_BAR = "ram.files.bar",
+  FILES_DRAG = "ram.files.drag";
+const COMET_TERM_ACTIVE = "comet.term.active";
 export const filesOn = lvl => shared(FILES_ON)?.[lvl] === true;
 export function setFilesOn(lvl, on) { setShared(FILES_ON, { ...(shared(FILES_ON) ?? {}), [lvl]: on }); }
 
@@ -1563,6 +1565,7 @@ export class Files {
       // terminal (the user's ask: it takes one thing off at a time). A find's
       // lit names go first, as yazi's Esc does.
       case "escape":
+        if (shared(FILES_DRAG)) setShared(FILES_DRAG, null);
         if (this.find) this.find = null;
         else if (this.visual) this.visual = null;
         else if (this.chord) this.chord = null;
@@ -1652,7 +1655,11 @@ export class Files {
       // A drag of Files' own ends wherever the button goes up, over a
       // terminal too (dragAway(), dragEnd()).
       .on_window_mouse_move((e, cx) => { this.notePointer(e); this.dragAway(e, cx); })
-      .on_window_mouse_up("left", (_e, cx) => { if (this.view.drag?.kind === "files") cx.timer.after(0, cx => this.dragEnd(cx)); })
+      .on_window_mouse_up("left", (_e, cx) => {
+        if (this.view.drag?.kind === "files") cx.timer.after(0, cx => this.dragEnd(cx));
+        const dragAt = shared(FILES_DRAG)?.at;
+        if (dragAt) cx.timer.after(60, () => { if (shared(FILES_DRAG)?.at === dragAt) setShared(FILES_DRAG, null); });
+      })
       .child(this.topRow(t))
       .child(this.crumbs(width, t))
       .child(this.headers(cols, t))
@@ -1733,6 +1740,7 @@ export class Files {
           if (dd?.kind !== "files" || dd.over !== id) return;
           this.view.drag = null;
           this.press = null;
+          if (shared(FILES_DRAG)) setShared(FILES_DRAG, null);
           this.moveInto(dd.names, x.path, cx);
           cx.notify();
         })
@@ -1780,7 +1788,10 @@ export class Files {
     const box = v_flex().id("files-list").relative().flex_1().min_h(0).overflow_hidden()
       .on_mouse_down("left", (_e, cx) => { this.marks = new Set(); this.visual = null; cx.notify(); })
       .on_mouse_down("right", (_e, cx) => { this.marks = new Set(); this.menu("folder", cx); this.claim(); })
-      .on_mouse_up("left", () => { this.press = null; })
+      .on_mouse_up("left", () => {
+        this.press = null;
+        if (!this.view.drag && shared(FILES_DRAG)) setShared(FILES_DRAG, null);
+      })
       .on_mouse_move((_e, cx) => { const d = this.view.drag; if (d?.kind === "files" && d.over) { d.over = null; cx.notify(); } })
       .on_scroll_wheel((e, cx) => {
         const z = Number(settings()?.zoom) || 1, dy = e?.delta_lines ? e.delta_lines.y : (e?.delta?.y ?? 0) / (ROW_H * z);
@@ -1853,6 +1864,7 @@ export class Files {
         if (!e.dir || m.platform || m.shift || m.control || (ev?.click_count ?? 1) > 1 || this.dragMoved) return;
         cx.stop_propagation();
         this.press = null;
+        if (shared(FILES_DRAG)) setShared(FILES_DRAG, null);
         this.go(join(ctx.dir, name), cx);
       })
       .on_mouse_move((ev, cx) => this.moved(e, ev, cx))
@@ -1911,8 +1923,19 @@ export class Files {
       this.marks = new Set(list.slice(lo, hi + 1).map(x => x.name));
     } else {
       if (!this.marks.has(name)) this.marks = new Set([name]);
-      this.press = { name, x: ev?.position?.x ?? 0, y: ev?.position?.y ?? 0 };
-      if (again && !e.dir) { this.press = null; this.startRename(cx, name); }
+      const px = ev?.position?.x ?? 0, py = ev?.position?.y ?? 0;
+      this.press = { name, x: px, y: py };
+      if (again && !e.dir) {
+        this.press = null;
+        if (shared(FILES_DRAG)) setShared(FILES_DRAG, null);
+        this.startRename(cx, name);
+      } else if (shared(COMET_TERM_ACTIVE) === true) {
+        const dir = this.dirNow();
+        const names = (this.marks.has(name) && this.marks.size > 1)
+          ? list.filter(x => this.marks.has(x.name)).map(x => x.name)
+          : [name];
+        setShared(FILES_DRAG, { paths: names.map(n => join(dir, n)), at: Date.now(), fromX: px, fromY: py });
+      }
     }
     this.at = name;
     this.atIndex = i;
@@ -1951,6 +1974,7 @@ export class Files {
   dropOn(e, dir, cx, ev = null) {
     const d = this.view.drag, p = this.press;
     this.press = null;
+    if (shared(FILES_DRAG)) setShared(FILES_DRAG, null);
     if (d?.kind !== "files") {
       const m = ev?.modifiers ?? {};
       if (p?.name !== e.name || m.platform || m.shift || m.control || (ev?.click_count ?? 1) !== 1) return;
@@ -1972,6 +1996,7 @@ export class Files {
   // in it is where it would land.
   dragAway(e, cx) {
     const d = this.view.drag;
+    if (e?.pressed_button !== "left" && shared(FILES_DRAG)) setShared(FILES_DRAG, null);
     if (d?.kind !== "files") return;
     if (e?.pressed_button !== "left") { this.dragEnd(cx); return; }
     const l = e?.local_position, b = e?.bounds;

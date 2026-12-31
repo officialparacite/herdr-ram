@@ -51,7 +51,7 @@ import { GitInit, TOOL_OPEN } from "./gitinit.js";
 import { SearchView, openSearch } from "./search.js";
 import { Credits, openCredits, STRIP_NAME as CATALYST } from "./credits.js";
 import { Settings, openSettings, COMET_ALWAYS_AT, METER } from "./settings.js";
-import { Files, FileMenu, FileAsk, FilePreview, FileJump, filesOn, setFilesOn, FILES_BAR } from "./files.js";
+import { Files, FileMenu, FileAsk, FilePreview, FileJump, filesOn, setFilesOn, FILES_BAR, FILES_DRAG } from "./files.js";
 import { Rift, RiftError, RiftMenu, RiftAsk, riftOn, setRiftOn, RIFT_BAR, CLIP_DRAG, outDir, writeOut, hash, MAX_OUT } from "./rift.js";
 import { KeysView, openKeys, KEYS_TOP } from "./keys.js";
 import { Half, half, divider, DIVIDER_H, Screen, goldPins, pinsFit, PIN_W, PIN_GAP, PIN_PAD } from "./halves.js";
@@ -674,8 +674,9 @@ export default class Ram extends View {
     this.tail = new Tail();
     // The clipboard (Herdr has no event for it: clipJob()), and the
     // clipboard's editors that quit (clipBack()).
-    // A drag of the clipboard left over from before.
+    // A drag of the clipboard or Files left over from before.
     if (shared(CLIP_DRAG)) setShared(CLIP_DRAG, null);
+    if (shared(FILES_DRAG)) setShared(FILES_DRAG, null);
     // Comet's icon (cometButton()): a press on it (and its drag: cometDrag),
     // the keyboard it holds while dragged (so Esc stops the drag instead of
     // reaching the terminal), where its list opens (under it: a click carries
@@ -3475,6 +3476,7 @@ export default class Ram extends View {
     const tab = activeSpace()?.tabs.find(t => t.active);
     if (tab?.zoomed) { this.kbTake(); return; }
     for (let i = 0; i < Math.max(1, Number(tab?.panes) || 1); i++) run("pane.go", { direction: "left" });
+    if (shared(COMET_TERM_ACTIVE) === true) this.kbTake();
   }
 
   // Each view keeps whether its side column had the keyboard (the user's
@@ -3583,6 +3585,11 @@ export default class Ram extends View {
   // whether or not Herdr knows the column had it.
   kbLeave() {
     this.kb = null;
+    if (shared(COMET_TERM_ACTIVE) === true) {
+      run("pane.go", { direction: "right" });
+      try { run("comet-term.focus", {}); } catch (_) {}
+      return;
+    }
     const f = focused();
     if (f?.pane) run("pane.focus", { pane: f.pane });
     else if (f?.terminal) run("pane.focus", { terminal: f.terminal });
