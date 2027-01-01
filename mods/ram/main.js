@@ -68,10 +68,7 @@ import { MONITOR, COMET_OPEN, COMET_MARK, COMET_BACK, COMET_PANES, COMET_INIT, C
 const COMET_TERM_BAR = "comet.term.bar";
 const COMET_TERM_ACTIVE = "comet.term.active";
 const MATRIX_OPEN = "matrix.open";
-const MATRIX_SCRATCH = "matrix.scratch";
-const MATRIX_DRAG = "ram.matrix.drag";
 const MATRIX_BAR = "matrix.bar";
-const MATRIX_ICON = "mods/matrix/icons/matrix.svg";
 
 // Shared COMET_ALWAYS_AT as a number (ms; 0 while nobody wrote one).
 const alwaysStamp = () => Number(shared(COMET_ALWAYS_AT)) || 0;
@@ -1964,76 +1961,6 @@ export default class Ram extends View {
   // copy_on_select), so the button needs no copy of its own. A clipboard
   // too big for a file of Rift's (clipBig) is neither dragged nor edited,
   // and the hint says so.
-  matrixButton(t) {
-    const mOpen = shared(MATRIX_OPEN);
-    const scratch = shared(MATRIX_SCRATCH);
-    const curTab = focused()?.tab ?? spaces().find(s => s.active)?.tabs?.find(x => x.active)?.id ?? "";
-    const isOpen = Boolean(mOpen && typeof mOpen === "object" && (!mOpen.tab || !curTab || mOpen.tab === curTab));
-    const hasFile = Boolean(scratch && typeof scratch.path === "string" && scratch.path);
-    const color = isOpen ? CYAN : hasFile ? GREEN : null;
-    const tip = isOpen
-      ? "Matrix canvas is open on this tab \u00b7 Click: close Matrix and return to terminal"
-      : hasFile
-        ? `Matrix (${scratch.name}) \u00b7 Click: open visual bash canvas \u00b7 Drag: onto Files to save .sh, onto Terminal to insert path`
-        : "Matrix visual bash canvas \u00b7 Click: open scratch canvas in-place";
-    const dragging = Boolean(shared(MATRIX_DRAG));
-    const el = hint(div().id("ram-matrix-btn").size(26 * U).flex_none().flex().items_center().justify_center().rounded(2)
-      .border(1).border_color(color ?? NO_BOX)
-      .when(isOpen, b => b.bg(CYAN + "1f"))
-      .when(!isOpen && hasFile, b => b.bg(GREEN + "1f"))
-      .cursor_pointer().hover(st => st.bg(t.hover)), "ram-matrix-btn", tip)
-      .when(dragging, b => b.on_window_mouse_up("left", (_e, cx) => {
-        const at = shared(MATRIX_DRAG)?.at;
-        if (at) cx.timer.after(60, () => { if (shared(MATRIX_DRAG)?.at === at) setShared(MATRIX_DRAG, null); });
-      }))
-      .on_mouse_down("left", (e, cx) => {
-        cx.stop_propagation();
-        if (hasFile) {
-          const px = Number(e?.position?.x ?? 0), py = Number(e?.position?.y ?? 0);
-          setShared(MATRIX_DRAG, { path: scratch.path, name: scratch.name || "matrix-script.sh", at: Date.now(), fromX: px, fromY: py });
-          cx.notify();
-        }
-      })
-      .on_click((_e, cx) => {
-        cx.stop_propagation();
-        if (shared(MATRIX_DRAG)) setShared(MATRIX_DRAG, null);
-        if (isOpen) {
-          setShared(MATRIX_OPEN, null);
-          setShared(MATRIX_BAR, null);
-          run("layout.hide", { id: "ram-matrix" });
-          if (shared(COMET_TERM_ACTIVE) === true) {
-            run("layout.show", { id: "ram-comet-blocks" });
-            try { run("comet-term.focus", {}); } catch (_) {}
-          }
-        } else {
-          const sp = spaces().find(s => s.active);
-          const f = focused();
-          const tab = curTab || f?.tab || "";
-          const cwd = f?.cwd || sp?.folder || "";
-          setShared(MATRIX_OPEN, {
-            tab,
-            terminal: f?.terminal || "",
-            blockId: null,
-            mode: "scratch",
-            cmd: null,
-            cwd,
-            spoolPath: null,
-            editedStage: false,
-            startCollapsed: false,
-            at: Date.now(),
-          });
-          run("layout.hide", { id: "ram-comet-blocks" });
-          run("layout.hide", { id: "ram-terminals" });
-          run("layout.show", { id: "ram-matrix" });
-          run("layout.resize", { id: "ram-matrix", weight: 1 });
-          try { run("matrix.focus", {}); } catch (_) {}
-        }
-        cx.notify();
-      })
-      .child(svg(MATRIX_ICON).size(14 * U).flex_none().text_color(color ?? t.muted));
-    return hasFile ? el.drag_paths([scratch.path], { on: null }) : el;
-  }
-
   clipButton(t) {
     const has = this.clipHas === true, editing = clipEditing(), fresh = this.clipFresh(), big = has && this.clipBig === true;
     const file = has && this.clipFile?.text === this.clipText ? this.clipFile.path : null;
