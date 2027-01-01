@@ -1938,7 +1938,6 @@ export default class Ram extends View {
     return h_flex().id("ram-levels").flex_none().gap(6 * U).items_center()
       .when(Boolean(form), el => el.child(this.usageGauge(form)))
       .when(Boolean(comet), el => el.child(this.cometButton(t, comet)))
-      .child(this.matrixButton(t))
       .child(this.clipButton(t))
       .child(button("ram-level-meta", "SP\u25b8", lvl === "meta", AMBER, () => this.goMeta(),
         `SP view${inIt(lvl === "meta")}: ${spSays} \u00b7 Click: ${lvl === "meta" ? "the BP view" : "go there"}${follow ? " \u00b7 Follow is on" : ""}`,
