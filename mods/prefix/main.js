@@ -46,7 +46,7 @@
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { run, props, closeOverlay, openOverlay, nextCommand, keys, commands, focused, panes, hc, theme, shared,
-  setShared, spaces, terminals, exec, notify, home, window, settings } from "herdr";
+  setShared, spaces, terminals, exec, notify, window, settings } from "herdr";
 import { writeKey, editLine } from "./keytext.js";
 
 // This mod's folder name: its keys.json section is mod:<NAME>, its actions <NAME>.<command>,
@@ -273,7 +273,9 @@ const OPENS_WAIT_MS = 400;
 // either (part L-RAM9).
 function closesSpace(c) {
   if (c !== "pane.close" && c !== "tab.close") return false;
-  if (c === "pane.close" && !focused()?.pane) return false;
+  const { tab } = here();
+  const hasPane = Boolean(focused()?.pane || (shared(COMET_TERM_ACTIVE) === true && tab && panes().some((p) => p.tab === tab.id)));
+  if (c === "pane.close" && !hasPane) return false;
   const tabs = spaces().find((x) => x.active)?.tabs ?? [];
   return tabs.length === 1 && (c === "tab.close" || panes().filter((p) => p.tab === tabs[0].id).length === 1);
 }
@@ -339,9 +341,15 @@ function runCommand(text) {
     return;
   }
   if (name === "passthrough") {
-    const term = focused()?.terminal;
+    const { tab } = here();
+    const term = focused()?.terminal ?? (tab ? panes().find((p) => p.tab === tab.id)?.terminal : null);
     if (term) hc(["keys", term, "ctrl+b"]).catch(() => {});
     return;
+  }
+  if (name === "pane.close" && !focused()?.pane && shared(COMET_TERM_ACTIVE) === true) {
+    const { tab } = here();
+    const pane = tab ? panes().find((p) => p.tab === tab.id)?.pane : null;
+    if (pane) return run("pane.close", { pane });
   }
   if (name === "worktree") return newWorktree();
   if (name === "lazygit") return shared("layout") === "ram" ? run("ram.git", {}) : lazygitHere();
@@ -593,7 +601,7 @@ export default class Prefix extends View {
     // MONITOR_KB).
     this.ran = false;
     this.nav = null;
-    const sideFocused = Boolean(shared("ram.files.bar") || shared("ram.rift.bar"));
+    const sideFocused = Boolean(shared("ram.files.bar") || shared("ram.rift.bar") || shared("ram.side.kb"));
     this.fromComet = Boolean(shared(COMET_TERM_BAR) || (shared(COMET_TERM_ACTIVE) === true && !sideFocused));
     this.fromMatrix = Boolean(shared(MATRIX_BAR));
     this.originTerm = focused()?.terminal ?? null;
@@ -613,6 +621,7 @@ export default class Prefix extends View {
     cx.spawn(async (cx) => {
       for (;;) {
         const c = await nextCommand();
+        if (typeof c !== "string") break;
         if (c === "focus") { this.handle.focus(); continue; }
         this.dispatch(c, cx);
         if (!this.done) cx.notify();
@@ -654,7 +663,7 @@ export default class Prefix extends View {
       this.fromMatrix = false;
     } else if (c === "pane.go:right") {
       const mOpen = shared(MATRIX_OPEN);
-      const curTab = focused()?.tab ?? null;
+      const curTab = here().tab?.id ?? null;
       if (mOpen && typeof mOpen === "object" && (!mOpen.tab || !curTab || mOpen.tab === curTab)) {
         this.focusMatrix = true;
       } else if (shared(COMET_TERM_ACTIVE) === true) {
@@ -928,6 +937,7 @@ export default class Prefix extends View {
     // give it to the top dialog's frame (restore_focus() on GPUI's focus-lost);
     // part L-RAM8.)
     this.refocus?.cancel?.();
+    try { this.handle?.release?.(); } catch (_) { /* gone */ }
     this.finding = null;
     if (this.nav) this.back();
     this.endNav();
@@ -947,7 +957,7 @@ export default class Prefix extends View {
       || (this.usedNav && !this.navLeft && (!this.navBacked || this.fromComet))
       || (!this.usedNav && !this.switchedTarget && this.fromComet);
     const mOpen = shared(MATRIX_OPEN);
-    const curTab = focused()?.tab ?? null;
+    const curTab = here().tab?.id ?? null;
     const matrixOnCur = Boolean(mOpen && typeof mOpen === "object" && (!mOpen.tab || !curTab || mOpen.tab === curTab));
     const wantMatrix = this.focusMatrix
       || (this.usedNav && !this.navLeft && (!this.navBacked || this.fromMatrix))

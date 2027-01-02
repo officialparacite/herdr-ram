@@ -42,7 +42,7 @@ import { AllStick } from "./all.js";
 import { LangData, LangView, INCLUDE, LANG_W, summarize, langBar } from "./langs.js";
 import { AMBER, CYAN, GREEN, RED, ROM, ROM_LINE, ROM_BG, ROM_HOVER, U, CELL, LED, STATUS, RANK, ADDR, REF, stop, textW,
   keyText, tipOf, shortcut, terminalKey, led, fault, finished, finishedW, DONE_BG, BP_ON, RET_DIM, marks, headGroup, navigating,
-  sameDir, ago, hint, hintNow, keyPart, HINT, HINT_TEXT, MENU_HINT, menuAt, beginHints, endHints, EDITOR_SH, editorOn, editorEarly, editorTrouble, EDITOR_ASKING, editorAsking, KB_TOOK, agents, spaces,
+  sameDir, hint, hintNow, keyPart, HINT, HINT_TEXT, MENU_HINT, menuAt, beginHints, endHints, EDITOR_SH, editorOn, editorEarly, editorTrouble, EDITOR_ASKING, editorAsking, KB_TOOK, agents, spaces,
   panes, terminals, props, theme, window, settings, shared, setShared, focused, once, beginFrame, endFrame, ownProps, Ticker, BAR, errorWords,
   NEW_TAB_WAIT, NEW_TAB_MS, NEW_MENU_MS, newTabsLast, newTabWait, isMac } from "./ui.js";
 import { SP, BP, FRAME, CAME, GOTO, RET, live, spPlace, bpTab, frameSpace, bpPlace, show, goTo } from "./pointers.js";
@@ -69,6 +69,8 @@ const COMET_TERM_BAR = "comet.term.bar";
 const COMET_TERM_ACTIVE = "comet.term.active";
 const MATRIX_OPEN = "matrix.open";
 const MATRIX_BAR = "matrix.bar";
+const SIDE_KB = "ram.side.kb";
+const keysFirst = () => shared(FILES_BAR) ? "files" : shared(RIFT_BAR) ? "rift" : (shared(COMET_TERM_BAR) || shared(COMET_TERM_ACTIVE) ? "comet-term" : null);
 
 // Shared COMET_ALWAYS_AT as a number (ms; 0 while nobody wrote one).
 const alwaysStamp = () => Number(shared(COMET_ALWAYS_AT)) || 0;
@@ -605,6 +607,7 @@ export default class Ram extends View {
       cx.spawn(async cx => {
         for (;;) {
           const c = await nextCommand();
+          if (typeof c !== "string") break;
           // ^b S gives the keyboard to the terminal. Herdr hands it back here
           // as the key bar closes (the column had it when the bar opened), just
           // after "stack": that one is passed on instead of taken.
@@ -625,6 +628,8 @@ export default class Ram extends View {
           // pick started the line (Rift's magnifier: Find…, Filter…).
           const line = this.typingLine();
           if (line) line.state.focus(); else this.handle.focus();
+          this.syncSideKb(true);
+          this.ticks?.wake(cx, Date.now() + 250);
           this.tookKeys();
           cx.notify();
         }
@@ -729,6 +734,7 @@ export default class Ram extends View {
     cx.spawn(async cx => {
       for (;;) {
         const c = await nextCommand();
+        if (typeof c !== "string") break;
         const lvl = level();
         if (c === "focus") { run("pane.go", { direction: "down" }); continue; }
         if (c === "meta" || c === "zoom") this.goMeta();
@@ -748,7 +754,7 @@ export default class Ram extends View {
         else if (c === "credits") openCredits();
         else if (c === "settings") openSettings();
         else if (c === "files" || c === "stack") this.sideShow(c);
-        else if (c === "keys") openKeys(shared(COMET_TERM_BAR) || shared(COMET_TERM_ACTIVE) ? "comet-term" : null);
+        else if (c === "keys") openKeys(keysFirst());
         else if (c === "keys-close") setShared(KEYS_TOP, Date.now());
         else if (c === "clip") this.editClip(cx);
         else if (c === "usage") this.toggleUsage(cx);
@@ -763,6 +769,7 @@ export default class Ram extends View {
     cx.spawn(async () => {
       for (;;) {
         const c = await nextCommand();
+        if (typeof c !== "string") break;
         if (c === "focus") run("pane.go", { direction: dir });
       }
     });
@@ -909,9 +916,9 @@ export default class Ram extends View {
     // reads what changed meanwhile (on this computer its folder's watch said
     // so; another machine's folder is read again).)
     const hidden = role === "side" && sidebarHidden() === true;
-    if (hidden) { this.files?.dropBar(); this.rift?.hide(); }
+    if (hidden) { this.files?.dropBar(); this.rift?.hide(); this.syncSideKb(false); }
     if (role === "side") jobs.push(["LANG", () => this.langJob(cx)], ["Files", () => hidden ? Infinity : this.files?.tick(cx) ?? Infinity],
-      ["Rift", () => this.rift?.tick(cx) ?? Infinity], ["machines", () => this.machinesJob(cx)], ["tails", () => this.tailsJob(cx)],
+      ["Rift", () => this.rift?.tick(cx) ?? Infinity], ["sideKb", () => this.sideKbJob()], ["machines", () => this.machinesJob(cx)], ["tails", () => this.tailsJob(cx)],
       ["plain", () => this.plainJob(cx)]);
     else if (role === "rams") jobs.push(["exits", () => this.exitsJob(cx)], ["tails", () => this.tailsJob(cx)], ["halves", () => this.halvesJob()]);
     else if (!role) jobs.push(["layout", () => this.layoutJob(cx)], ["clip", () => this.clipJob(cx)], ["tails", () => this.tailsJob(cx)],
@@ -3474,11 +3481,24 @@ export default class Ram extends View {
   // keys row shows the keys for the outlined part instead.
   kbStart() { this.kbList = []; }
 
+  // Publish whether the side column currently holds keyboard focus (used by
+  // prefix and comet-term so Stack focus isn't stolen back to the terminal).
+  syncSideKb(on) {
+    const val = Boolean(on);
+    if (Boolean(shared(SIDE_KB)) !== val) setShared(SIDE_KB, val);
+  }
+  sideKbJob() {
+    const on = Boolean(!sidebarHidden() && this.kbOn());
+    this.syncSideKb(on);
+    return on ? Date.now() + 250 : Infinity;
+  }
+
   // Whether this column has the keyboard (a moment's grace while it arrives).
   kbOn() {
     if (!this.kb) return false;
     if (this.handle?.is_focused?.() || Date.now() - this.kb.since < 500) return true;
     this.kb = null;
+    this.syncSideKb(false);
     return false;
   }
   // The keyboard comes here (a rename that ended: Herdr already has it here).
@@ -3486,6 +3506,7 @@ export default class Ram extends View {
     if (!this.handle) return;
     this.kb = { at: this.kb?.at ?? 0, since: Date.now() };
     this.handle.focus();
+    this.syncSideKb(true);
     this.tookKeys();
   }
   // The line being typed in the panel the view you're in shows (Rift's or
@@ -3624,6 +3645,7 @@ export default class Ram extends View {
   // whether or not Herdr knows the column had it.
   kbLeave() {
     this.kb = null;
+    this.syncSideKb(false);
     const mOpen = shared(MATRIX_OPEN);
     const curTab = focused()?.tab ?? spaces().find(s => s.active)?.tabs?.find(x => x.active)?.id ?? "";
     if (mOpen && typeof mOpen === "object" && (!mOpen.tab || !curTab || mOpen.tab === curTab)) {
@@ -4441,7 +4463,7 @@ export default class Ram extends View {
     cx.timer.after(0, () => {
       setShared(RIFT_CLAIM, when);
       // (The keyboard Herdr gave that tab's terminal isn't the column's.)
-      if (!this.handle?.is_focused?.()) this.kb = null;
+      if (!this.handle?.is_focused?.()) { this.kb = null; this.syncSideKb(false); }
       this.kbClaim();
     });
   }
@@ -4896,7 +4918,7 @@ export default class Ram extends View {
         tip: "Settings: Herdr's and CATALYST's \u00b7 Click: Herdr's settings \u00b7 \u21e7-click: CATALYST's settings (each view's side column and sticks, follow, notifications)",
         key: settingsKey(), act: e => { if (e?.modifiers?.shift) openSettings(); else run("app.settings"); } },
       { id: "keys", icon: "frame/settings/keyboard.svg", label: "Keys", tip: "Keys: every key \u00b7 Click: all keys \u00b7 \u21e7-click: find a key",
-        key: keysKey(), act: e => { if (e?.modifiers?.shift) openFinder(); else openKeys(shared(COMET_TERM_BAR) || shared(COMET_TERM_ACTIVE) ? "comet-term" : null); } },
+        key: keysKey(), act: e => { if (e?.modifiers?.shift) openFinder(); else openKeys(keysFirst()); } },
       { id: "commands", icon: "mods/workspace-chrome/search.svg", label: "Commands", tip: "Commands: every command \u00b7 Click: the palette",
         key: keyText(shortcut("app.palette")), act: () => run("app.palette") },
       { id: "find", icon: "mods/ram/find.svg", label: "Find", tip: "Find: search this terminal (its screen and scrollback) \u00b7 Click: the find bar",
@@ -5104,7 +5126,13 @@ export default class Ram extends View {
     this.takeStop(cx);
     this.takeComet(cx);
     this.cometAlwaysMoved(cx);
-    cx.spawn(async () => this.trackProcs());
+    if (!this._procsQueued) {
+      this._procsQueued = true;
+      cx.spawn(async () => {
+        this._procsQueued = false;
+        if (!this.cometClosed) this.trackProcs();
+      });
+    }
     // agent.next / prev: needs-you first, then the rest in space order.
     const rank = a => RANK[a.status] ?? 4;
     setAgentOrder([...data.list].filter(a => !a.child).sort((a, b) => rank(a) - rank(b)).map(a => a.address));
@@ -5119,6 +5147,7 @@ export default class Ram extends View {
     this.ticks?.stop();
     if (role === "rams") this.save();
     if (role === "search") await this.searchView?.close();
+    if (role === "file-menu") this.fileMenu?.close?.();
     if (role === "file-preview") this.previewView?.close();
     if (role === "file-jump") this.jumpView?.close();
     if (role === "file-ask") this.askView?.close();
@@ -5129,7 +5158,17 @@ export default class Ram extends View {
     if (role === "comet-menu") this.cometMenu?.close();
     if (role === "comet-compass") this.compassView?.close();
     if (role === "keys") this.keysView?.close();
-    if (role === "side") { this.files?.hide(); this.rift?.hide(); }
+    if (role === "side") { this.files?.hide(); this.rift?.hide(); this.syncSideKb(false); }
+    for (const h of [this.handle, this.stickKeys, this.cometKeys, this.sticksScroll, this.stackHalf?.handle, this.heapHalf?.handle]) {
+      try { h?.release?.(); } catch (_) { /* gone */ }
+    }
+    if (this.halves) {
+      for (const hv of this.halves.values()) {
+        try { hv.stack?.handle?.release?.(); } catch (_) { /* gone */ }
+        try { hv.heap?.handle?.release?.(); } catch (_) { /* gone */ }
+      }
+      this.halves.clear();
+    }
     // (The strip's: a Mac's sampler stops with it, one starting too; exec started in close() runs.
     // A press or drag of comet's icon ends; what an ask of comet-core learns after goes nowhere.)
     if (!role) { this.cometClosed = true; this.cometEnd(null); }

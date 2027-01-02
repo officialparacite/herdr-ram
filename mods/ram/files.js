@@ -268,6 +268,7 @@ export class Files {
     this.unwatch();
     this.dropBar();
     this.dropTyping();
+    for (const s of this.toRelease?.splice(0) ?? []) try { s.release(); } catch (_) { /* gone */ }
   }
   unwatch() {
     this.watching?.pending?.cancel?.();
@@ -1071,6 +1072,7 @@ export class Files {
     if (!named.ok) return false;
     const olds = named.out.filter(l => l[0] === "old").reverse().map(l => [l[2], l[1]]);
     const targets = named.out.filter(l => l[0] === "to").map(l => l[1]);
+    if (targets.length !== srcs.length) return false;
     const three = c.machine && on ? ["-3"] : [];
     const argv = ["scp", ...three, "-r", "-o", "BatchMode=yes", "--"];
     const said = `scp ${three.length ? "-3 " : ""}-r ${srcs.map(p => this.typed(p, c.machine, true)).join(" ")} `
@@ -1161,7 +1163,7 @@ export class Files {
   }
   doRemove(forGood, names, cx) {
     const dir = this.dirNow(), srcs = names.map(n => join(dir, n));
-    const deep = names.some(n => { const e = this.byName(n); return e?.dir && !e.link; });
+    const deep = names.some(n => { const e = this.entries.find(x => x.name === n); return e?.dir && !e.link; });
     if (this.clip && (this.clip.machine ?? null) === (this.loc?.machine ?? null) && sameDir(this.clip.dir, dir)) {
       this.clip.names = this.clip.names.filter(n => !names.includes(n));
       if (!this.clip.names.length) this.clip = null;
@@ -1938,7 +1940,7 @@ export class Files {
         this.press = null;
         if (shared(FILES_DRAG)) setShared(FILES_DRAG, null);
         this.startRename(cx, name);
-      } else if (shared(COMET_TERM_ACTIVE) === true) {
+      } else if (!this.remote() && (shared(COMET_TERM_ACTIVE) === true || Boolean(shared("matrix.open")))) {
         const dir = this.dirNow();
         const names = (this.marks.has(name) && this.marks.size > 1)
           ? list.filter(x => this.marks.has(x.name)).map(x => x.name)
@@ -2020,7 +2022,8 @@ export class Files {
   onMatrixDragMove(e, cx) {
     const md = shared(MATRIX_DRAG);
     const stale = Boolean(md?.at && Date.now() - Number(md.at) > 30000);
-    if (!md || !md.path || stale || this.remote()) {
+    const hasPayload = Boolean(md && (md.path || typeof md.body === "string"));
+    if (!hasPayload || stale || this.remote()) {
       if (stale) { try { setShared(MATRIX_DRAG, null); } catch (_) {} }
       if (this.matrixDropOver) { this.matrixDropOver = false; cx.notify(); }
       return;
@@ -2047,7 +2050,8 @@ export class Files {
     const wasOver = Boolean(this.matrixDropOver);
     this.matrixDropOver = false;
     const stale = Boolean(md?.at && Date.now() - Number(md.at) > 30000);
-    if (!md || !md.path || stale || this.remote() || (e?.button && e.button !== "left")) {
+    const hasPayload = Boolean(md && (md.path || typeof md.body === "string"));
+    if (!hasPayload || stale || this.remote() || (e?.button && e.button !== "left")) {
       if (stale) { try { setShared(MATRIX_DRAG, null); } catch (_) {} }
       if (wasOver) cx.notify();
       return;
@@ -2066,18 +2070,29 @@ export class Files {
     if (!destDir) return;
     const rawName = String(md.name || "matrix-script.sh").replace(/[^A-Za-z0-9._-]/g, "-");
     const baseNameSafe = rawName && !rawName.startsWith(".") ? (rawName.endsWith(".sh") ? rawName : `${rawName}.sh`) : "matrix-script.sh";
-    const srcPath = String(md.path);
+    const inlineBody = typeof md.body === "string" ? md.body : null;
+    const srcPath = inlineBody === null ? String(md.path) : "";
     cx.spawn(async c => {
-      const sh = 'src="$1"; dir="$2"; name="$3"; stem="${name%.sh}"; dst="$dir/$name"; n=2; while [ -e "$dst" ]; do dst="$dir/${stem}-${n}.sh"; n=$((n+1)); done; cp -- "$src" "$dst" && chmod 0755 "$dst" && printf "%s" "$(basename "$dst")"';
-      const r = await exec("bash", ["-c", sh, "_", srcPath, destDir, baseNameSafe], { timeout: 4000 });
+      let r = null, errMsg = "";
+      try {
+        if (inlineBody !== null) {
+          const sh = 'umask 077; body="$1"; dir="$2"; name="$3"; stem="${name%.sh}"; dst="$dir/$name"; n=2; while [ -e "$dst" ] || [ -L "$dst" ]; do dst="$dir/${stem}-${n}.sh"; n=$((n+1)); done; printf "%s" "$body" > "$dst" && chmod 0700 "$dst" && printf "%s" "$(basename "$dst")"';
+          r = await exec("bash", ["-c", sh, "_", inlineBody, destDir, baseNameSafe], { timeout: 4000 });
+        } else {
+          const sh = 'umask 077; src="$1"; dir="$2"; name="$3"; stem="${name%.sh}"; dst="$dir/$name"; n=2; while [ -e "$dst" ] || [ -L "$dst" ]; do dst="$dir/${stem}-${n}.sh"; n=$((n+1)); done; cp -- "$src" "$dst" && chmod 0700 "$dst" && printf "%s" "$(basename "$dst")"';
+          r = await exec("bash", ["-c", sh, "_", srcPath, destDir, baseNameSafe], { timeout: 4000 });
+        }
+      } catch (err) {
+        errMsg = errorWords(err);
+      }
       if (r?.code === 0) {
         const saved = (r.stdout || baseNameSafe).trim();
-        this.saidRan(`cp ${baseNameSafe}`, null);
+        this.saidRan(inlineBody !== null ? `save ${baseNameSafe}` : `cp ${baseNameSafe}`, null);
         this.say(`Saved ${saved}`, c);
-        this.show(this.loc, c);
+        this.load(c);
       } else {
-        const errMsg = (r?.stderr || "").trim() || "save failed";
-        this.saidRan(`cp ${baseNameSafe}`, null, errMsg);
+        errMsg = errMsg || (r?.stderr || "").trim() || "save failed";
+        this.saidRan(inlineBody !== null ? `save ${baseNameSafe}` : `cp ${baseNameSafe}`, null, errMsg);
         c.notify();
       }
     });
@@ -2259,6 +2274,10 @@ export class FileMenu {
     this.handle.focus();
     this.scroll = ScrollHandle.new();
   }
+  close() {
+    try { this.scroll?.release?.(); } catch (_) { /* gone */ }
+    try { this.handle?.release?.(); } catch (_) { /* gone */ }
+  }
   items() { const p = props() ?? {}; return p.mode === "openwith" ? openWithItems(p) : menuItems(p); }
   pick(it) {
     if (!it || it.off) return;
@@ -2332,7 +2351,10 @@ export class FileAsk {
     if (o) closeOverlay(o);
   }
   // Esc is Herdr's (it closes the dialog), and so is a click outside it: both say no.
-  close() { if (!this.answered) { this.answered = true; setShared(FILES_DO, { at: Date.now(), action: "no", arg: null }); } }
+  close() {
+    if (!this.answered) { this.answered = true; setShared(FILES_DO, { at: Date.now(), action: "no", arg: null }); }
+    try { this.handle?.release?.(); } catch (_) { /* gone */ }
+  }
   key(e, cx) {
     const k = e.key, ch = e.key_char;
     if (k === "enter" || ch === "y") this.answer(true);
@@ -2418,6 +2440,7 @@ export class FilePreview {
   close() {
     this.closed = true;
     try { this.code?.release(); } catch (_) { /* gone */ }
+    try { this.handle?.release?.(); } catch (_) { /* gone */ }
     this.code = null;
   }
   key(e, cx) {
@@ -2478,25 +2501,33 @@ export class FileJump {
     this.wheel = 0;
     this.note = null;
     this.loading = true;
+    this.closed = false;
     this.file = null;
     this.seq = 0;
     this.input = InputState.new({ placeholder: this.p.kind === "zoxide" ? "a folder you use\u2026" : "a file or folder here\u2026" });
     // Each change ranks the list again, in a task of its own: the change's own
     // cx is gone once fzf has answered (Herdr: "cx is no longer valid"), and
     // the list then never redrew.
-    this.input.on("change", (_e, cx) => { cx.spawn(async cx => this.filter(cx)); });
+    this.input.on("change", (_e, cx) => { if (!this.closed) cx.spawn(async cx => this.filter(cx)); });
     this.input.focus();
     this.handle = cx.focus_handle();
-    cx.spawn(async cx => { await this.read(cx); cx.notify(); });
+    cx.spawn(async cx => { await this.read(cx); if (!this.closed) cx.notify(); });
   }
   // The keyboard back (main.js keepKeys()): to the field.
-  takeKeys() { this.input.focus(); }
+  takeKeys() { if (!this.closed) this.input.focus(); }
   async read(cx) {
     const { kind, dir, machine } = this.p;
     const script = kind === "zoxide" ? ZOXIDE_SH : FD_SH;
     let r = null, err = null;
     try { r = await exec("sh", ["-c", script, "sh", dir], { on: machine ?? null, timeout: 60000 }); }
     catch (e) { err = errorWords(e); }
+    if (this.closed) {
+      if (r?.code === 0) {
+        const f = r.stdout.split("\n").shift() ?? null;
+        if (f) exec("rm", ["-f", "--", f], { on: machine ?? null, timeout: 20000 }).catch(() => null);
+      }
+      return;
+    }
     if (r?.code === 0) {
       const out = r.stdout.split("\n");
       this.file = out.shift() ?? null;    // the list's own file, for fzf
@@ -2510,7 +2541,9 @@ export class FileJump {
   // fzf --filter: it ranks the lines for the text typed (so the order is
   // fzf's own, out of the list's file). Without fzf, the lines that contain it.
   async filter(cx) {
-    const text = this.input.value();
+    if (this.closed) return;
+    let text = "";
+    try { text = this.input.value(); } catch (_) { return; }
     const seq = ++this.seq;
     if (!text) { this.rows = this.all; this.cursor = 0; this.top = 0; cx.notify(); return; }
     let rows = null;
@@ -2521,7 +2554,7 @@ export class FileJump {
         else if (r.code === 1) rows = [];
       } catch (_) { rows = null; }
     }
-    if (seq !== this.seq) return;
+    if (this.closed || seq !== this.seq) return;
     if (rows === null) { const m = matcher(text); rows = this.all.filter(x => m(x)); }
     this.rows = rows;
     this.cursor = 0;
@@ -2545,7 +2578,9 @@ export class FileJump {
   }
   // Its list's file goes with it.
   close() {
+    this.closed = true;
     try { this.input?.release(); } catch (_) { /* gone */ }
+    try { this.handle?.release?.(); } catch (_) { /* gone */ }
     const f = this.file;
     this.file = null;
     if (f) exec("rm", ["-f", "--", f], { on: this.p.machine ?? null, timeout: 20000 }).catch(() => null);

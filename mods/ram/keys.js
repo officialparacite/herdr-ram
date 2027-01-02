@@ -52,6 +52,7 @@ const WORDS = {
   "ram.git": "lazygit", "ram.rg": "search", "ram.keys": "every key (this list)",
   "ram.clip": "the clipboard in $EDITOR (saved, it goes back on the clipboard)",
   "ram.usage": "CPU and memory: the busiest programs, Stop for your terminals' ones (again: close it)",
+  "ram.term": "toggle modern or classic terminal",
   "pane.go": d => d === "left" ? "the pane to the left (in CATALYST: the side column)" : `the pane ${DIRS[d] ?? d}`,
   "pane.swap": d => `swap with the pane ${DIRS[d] ?? d}`,
   "pane.split": d => d === "right" ? "split: a new pane to the right" : d === "down" ? "split: a new pane below" : `split ${d}`,
@@ -150,7 +151,6 @@ export function keyRows(all, filter = "", first = null, mac = window()?.platform
 }
 
 const ROW = 22 * U;
-const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
 export class KeysView {
   constructor(cx) {
     this.first = props()?.first ?? null;
@@ -225,6 +225,7 @@ export class KeysView {
     this.leaving = true;
     try { this.input?.release(); } catch (_) { /* gone */ }
     try { this.scroll?.release(); } catch (_) { /* gone */ }
+    try { this.handle?.release?.(); } catch (_) { /* gone */ }
   }
   item(it, i, t) {
     if (it.kind === "group") return div().id(`keys-${it.key}`).h(ROW).flex_none().px(10 * U).pb(3 * U).flex().items_end()
