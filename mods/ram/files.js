@@ -1668,7 +1668,6 @@ export class Files {
     const cols = { size: width >= SIZE_FROM, date: width >= DATE_FROM };
     const mDrag = shared(MATRIX_DRAG);
     if (!mDrag && this.matrixDropOver) this.matrixDropOver = false;
-    const hasDrag = Boolean(this.view.drag?.kind === "files" || mDrag || this.matrixDropOver || shared(FILES_DRAG));
     return v_flex().id("ram-files").w_full().h(height).flex_none().overflow_hidden()
       .when(Boolean(this.matrixDropOver), el => el.border(1).border_color(GREEN))
       // A press in Files that no part kept (the footer, the which-key box).
@@ -1678,7 +1677,7 @@ export class Files {
       // terminal too (dragAway(), dragEnd()).
       .on_window_mouse_move((e, cx) => {
         this.notePointer(e);
-        if (hasDrag || this.view.drag?.kind === "files" || this.matrixDropOver) {
+        if (this.view.drag?.kind === "files" || this.matrixDropOver || shared(MATRIX_DRAG) || shared(FILES_DRAG)) {
           this.dragAway(e, cx);
           this.onMatrixDragMove(e, cx);
         }
