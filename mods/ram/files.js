@@ -2019,7 +2019,9 @@ export class Files {
 
   onMatrixDragMove(e, cx) {
     const md = shared(MATRIX_DRAG);
-    if (!md || !md.path || this.remote()) {
+    const stale = Boolean(md?.at && Date.now() - Number(md.at) > 30000);
+    if (!md || !md.path || stale || this.remote()) {
+      if (stale) { try { setShared(MATRIX_DRAG, null); } catch (_) {} }
       if (this.matrixDropOver) { this.matrixDropOver = false; cx.notify(); }
       return;
     }
@@ -2041,7 +2043,9 @@ export class Files {
     const md = shared(MATRIX_DRAG);
     const wasOver = Boolean(this.matrixDropOver);
     this.matrixDropOver = false;
-    if (!md || !md.path || this.remote()) {
+    const stale = Boolean(md?.at && Date.now() - Number(md.at) > 30000);
+    if (!md || !md.path || stale || this.remote() || (e?.button && e.button !== "left")) {
+      if (stale) { try { setShared(MATRIX_DRAG, null); } catch (_) {} }
       if (wasOver) cx.notify();
       return;
     }

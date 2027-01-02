@@ -780,6 +780,14 @@ export default class Ram extends View {
     const tabPane = tabPanes.find(x => x.terminal) ?? null;
     const tid = f?.terminal ?? tabPane?.terminal;
     if (!tid) return;
+    // If Matrix is open on the active tab, close/hide Matrix first so ram-matrix and ram-terminals never stack
+    const mOpen = shared(MATRIX_OPEN);
+    if (mOpen && typeof mOpen === "object" && (!mOpen.tab || !activeTab?.id || mOpen.tab === activeTab.id)) {
+      try { setShared(MATRIX_OPEN, null); } catch (_) {}
+      try { setShared(MATRIX_BAR, null); } catch (_) {}
+      try { setShared("matrix.vis.sync", Date.now()); } catch (_) {}
+      try { run("layout.hide", { id: "ram-matrix" }); } catch (_) {}
+    }
     if (isSplit) {
       // Split tabs stay in Herdr's native ram-terminals container so all panes stay visible
       try {
@@ -3478,7 +3486,9 @@ export default class Ram extends View {
     const tab = activeSpace()?.tabs.find(t => t.active);
     if (tab?.zoomed) { this.kbTake(); return; }
     for (let i = 0; i < Math.max(1, Number(tab?.panes) || 1); i++) run("pane.go", { direction: "left" });
-    if (shared(COMET_TERM_ACTIVE) === true) this.kbTake();
+    const mOpen = shared(MATRIX_OPEN);
+    const matrixOnCur = Boolean(mOpen && typeof mOpen === "object" && (!mOpen.tab || !tab?.id || mOpen.tab === tab.id));
+    if (shared(COMET_TERM_ACTIVE) === true || matrixOnCur) this.kbTake();
   }
 
   // Each view keeps whether its side column had the keyboard (the user's
@@ -5040,6 +5050,17 @@ export default class Ram extends View {
     this.applySticks(cx);
     if (!this.cometTermBooted) {
       this.cometTermBooted = true;
+      const mOpen = shared(MATRIX_OPEN);
+      if (mOpen && typeof mOpen === "object" && mOpen.tab) {
+        const alive = spaces().some(s => (s.tabs ?? []).some(t => t.id === mOpen.tab));
+        if (!alive && spaces().length > 0) {
+          try { setShared(MATRIX_OPEN, null); } catch (_) {}
+          try { setShared(MATRIX_BAR, null); } catch (_) {}
+        }
+      }
+      // Herdr persists `layout.hide("ram-comet-blocks")` across restarts (e.g.
+      // restarting on an Agent tab) and will not mount a hidden block's mod;
+      // show it once on startup so `comet-term` mounts and reconciles layout.
       cx.timer.after(0, () => {
         try { run("layout.show", { id: "ram-comet-blocks" }); } catch (_) {}
       });

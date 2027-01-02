@@ -354,6 +354,13 @@ function runCommand(text) {
     const pane = tab ? panes().find((p) => p.tab === tab.id)?.pane : null;
     if (pane) {
       try {
+        const mOpen = shared(MATRIX_OPEN);
+        if (mOpen && typeof mOpen === "object" && (!mOpen.tab || !tab?.id || mOpen.tab === tab.id)) {
+          setShared(MATRIX_OPEN, null);
+          setShared(MATRIX_BAR, null);
+          setShared("matrix.vis.sync", Date.now());
+          run("layout.hide", { id: "ram-matrix" });
+        }
         run("layout.hide", { id: "ram-comet-blocks" });
         run("layout.show", { id: "ram-terminals" });
         run("layout.resize", { id: "ram-terminals", weight: 2 });
@@ -585,6 +592,7 @@ export default class Prefix extends View {
     this.fromMatrix = Boolean(shared(MATRIX_BAR));
     this.originTerm = focused()?.terminal ?? null;
     this.focusComet = false;
+    this.focusMatrix = false;
     this.switchedTarget = false;
     this.usedNav = false;
     this.navLeft = false;
@@ -633,9 +641,18 @@ export default class Prefix extends View {
     this.done = true;
     const base = String(c).split(":")[0];
     this.ran = !QUIET.has(base);
-    if (c === "pane.go:left") this.fromComet = false;
-    else if (c === "pane.go:right" && shared(COMET_TERM_ACTIVE) === true) this.focusComet = true;
-    else if (base === "tab.next" || base === "tab.prev" || base === "tab.select"
+    if (c === "pane.go:left") {
+      this.fromComet = false;
+      this.fromMatrix = false;
+    } else if (c === "pane.go:right") {
+      const mOpen = shared(MATRIX_OPEN);
+      const curTab = focused()?.tab ?? null;
+      if (mOpen && typeof mOpen === "object" && (!mOpen.tab || !curTab || mOpen.tab === curTab)) {
+        this.focusMatrix = true;
+      } else if (shared(COMET_TERM_ACTIVE) === true) {
+        this.focusComet = true;
+      }
+    } else if (base === "tab.next" || base === "tab.prev" || base === "tab.select"
         || base === "space.next" || base === "space.prev" || base === "agent.next" || base === "agent.prev") {
       this.switchedTarget = true;
     }
@@ -925,7 +942,10 @@ export default class Prefix extends View {
     const mOpen = shared(MATRIX_OPEN);
     const curTab = focused()?.tab ?? null;
     const matrixOnCur = Boolean(mOpen && typeof mOpen === "object" && (!mOpen.tab || !curTab || mOpen.tab === curTab));
-    if ((!left || !left.length) && matrixOnCur && !sideTook && (this.fromMatrix || (!this.usedNav && stayedSameTerm))) {
+    const wantMatrix = this.focusMatrix
+      || (this.usedNav && !this.navLeft && (!this.navBacked || this.fromMatrix))
+      || (!this.usedNav && this.fromMatrix && stayedSameTerm);
+    if ((!left || !left.length) && matrixOnCur && wantMatrix && (this.focusMatrix || !sideTook)) {
       try { run("matrix.focus", {}); } catch (_) {}
     } else if ((!left || !left.length) && shared(COMET_TERM_ACTIVE) === true && wantComet && (this.focusComet || !sideTook)) {
       try { run("comet-term.focus", {}); } catch (_) {}

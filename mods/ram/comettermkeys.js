@@ -11,6 +11,7 @@ export const COMET_TERM_KEYS = [
   [["ctrl-l"], "clear command blocks", "Prompt"],
   [["ctrl-g"], "dismiss suggestions or block focus", "Prompt"],
   [["ctrl-b t"], "toggle classic Ghostty / modern comet-term view", "Prompt"],
+  [["ctrl-b v", "ctrl-b s"], "split terminal pane right / down", "Prompt"],
 
   [["tab"], "complete / next suggestion", "Completion & Ghost Text"],
   [["shift-tab"], "previous suggestion", "Completion & Ghost Text"],
@@ -57,6 +58,7 @@ export const COMET_TERM_KEYS = [
   [["y"], "yank selected / marked / current line to clipboard", "Block Mode & Filter"],
   [["Y"], "copy entire block (command + full output)", "Block Mode & Filter"],
   [["r"], "pull block's command (with active pipe chain) into prompt", "Block Mode & Filter"],
+  [["enter"], "open block in Matrix (chains as Container pipe stage)", "Block Mode & Filter"],
   [["e"], "open output in $EDITOR (saving creates an edited stage)", "Block Mode & Filter"],
   [["i", "q", "escape"], "clear selection/filter, or return to prompt", "Block Mode & Filter"],
 ];
