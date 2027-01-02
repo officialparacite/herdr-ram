@@ -576,14 +576,14 @@ export class Files {
     this.saidRan(said, on, errText);
     if (ok && o.select) this.selectAfter = o.select;
     if (ok && o.rename) this.pendingRename = o.rename;
-    if (o.notifyDone) {
+    if (o.notifyDone || (o.notifyFail && !ok)) {
       const elapsedMs = Date.now() - job.started;
       const big = job.totalBytes >= 5 * 1024 * 1024;
       const label = o.doneTitle ?? (o.what?.startsWith("Moving") ? "Move" : "Copy");
       const where = o.dest ? this.tilde(o.dest, on) : "";
       if (!ok) {
         notify({ title: `${label} failed`, body: `${o.what}${where ? ` → ${where}` : ""}: ${errText}`, level: "error", timeout: 8000 });
-      } else if (elapsedMs >= NOTIFY_AFTER_MS || big || o.alwaysNotify) {
+      } else if (o.notifyDone && (elapsedMs >= NOTIFY_AFTER_MS || big || o.alwaysNotify)) {
         const sz = job.totalBytes > 0 ? bytes(job.totalBytes) : "";
         const dur = elapsedMs < 1000 ? `${Math.max(0.1, elapsedMs / 1000).toFixed(1)}s` : fmtDuration(elapsedMs / 1000);
         const detail = [sz, dur].filter(Boolean).join(" in ");
@@ -1079,6 +1079,7 @@ export class Files {
       + (on ? `${this.typed(dest, on, true)}/` : ".");
     // One scp per file, so each lands under the name it was given.
     const pairs = srcs.map((p, k) => [this.scpPath(c.machine, p), this.scpPath(on, targets[k])]);
+    const doneTargets = [];
     let ok = true;
     for (let k = 0; k < pairs.length; k++) {
       const [from, to] = pairs[k];
@@ -1088,20 +1089,27 @@ export class Files {
         reload: false,
         timeout: TRANSFER_TIMEOUT_MS,
         notifyDone: k === pairs.length - 1,
+        notifyFail: true,
         doneTitle: c.mode === "cut" ? "Move" : "Copy",
         dest,
       }, cx);
       if (!r.ok) { ok = false; break; }
+      doneTargets.push(targets[k]);
     }
-    this.selectAfter = targets.map(baseName);
+    this.selectAfter = (doneTargets.length ? doneTargets : targets).map(baseName);
     this.load(cx);
-    if (!ok) return false;
+    if (!ok) {
+      if (olds.length || doneTargets.length) {
+        this.remember(`${what.toLowerCase()} to ${machineLabel(on)}`, { on, dir: dest, moves: olds, made: doneTargets });
+      }
+      return false;
+    }
     this.remember(`${what.toLowerCase()} to ${machineLabel(on)}`, { on, dir: dest, moves: olds, made: targets });
     if (c.mode !== "cut") return true;
     // A cut between machines: the originals to the Trash there (never rm).
     const r = await this.runCmd(`trash ${srcs.map(p => this.typed(p, c.machine)).join(" ")}`, ["sh", "-c", TRASH, "sh", ...srcs],
       { what: `Moving the originals on ${machineLabel(c.machine)} to the ${trashName()}`, on: c.machine, cwd: c.dir, reload: false }, cx);
-    if (r.ok) this.remember(`${what.toLowerCase()}: the originals to the ${trashName()}`, { on: c.machine, dir: c.dir, moves: this.undoFrom(r.out) });
+    if (r.ok) this.remember(`${what.toLowerCase()}: the originals to the ${trashName()}`, { on: c.machine, dir: c.dir, moves: r.out.map(l => [l[1], l[0]]) });
     this.load(cx);
     return r.ok;
   }
@@ -1163,20 +1171,27 @@ export class Files {
   }
   doRemove(forGood, names, cx) {
     const dir = this.dirNow(), srcs = names.map(n => join(dir, n));
+    const locMachine = this.loc?.machine ?? null;
     const deep = names.some(n => { const e = this.entries.find(x => x.name === n); return e?.dir && !e.link; });
-    if (this.clip && (this.clip.machine ?? null) === (this.loc?.machine ?? null) && sameDir(this.clip.dir, dir)) {
-      this.clip.names = this.clip.names.filter(n => !names.includes(n));
-      if (!this.clip.names.length) this.clip = null;
-    }
+    const pruneClip = () => {
+      if (this.clip && (this.clip.machine ?? null) === locMachine && sameDir(this.clip.dir, dir)) {
+        this.clip.names = this.clip.names.filter(n => !names.includes(n));
+        if (!this.clip.names.length) this.clip = null;
+      }
+    };
     cx.spawn(async cx => {
       if (forGood) {
-        await this.runCmd(`rm ${deep ? "-r " : ""}${names.map(q).join(" ")}`, ["rm", ...(deep ? ["-r"] : []), "--", ...srcs],
+        const r = await this.runCmd(`rm ${deep ? "-r " : ""}${names.map(q).join(" ")}`, ["rm", ...(deep ? ["-r"] : []), "--", ...srcs],
           { what: `Deleting ${count(names.length, "item")}` }, cx);
+        if (r.ok) pruneClip();
         return;
       }
       const r = await this.runCmd(`trash ${names.map(q).join(" ")}`, ["sh", "-c", TRASH, "sh", ...srcs],
         { what: `Moving ${count(names.length, "item")} to the ${trashName()}` }, cx);
-      if (r.ok) this.remember(`${trashName()} ${count(names.length, "item")}`, { moves: r.out.map(l => [l[1], l[0]]) });
+      if (r.ok) {
+        pruneClip();
+        this.remember(`${trashName()} ${count(names.length, "item")}`, { moves: r.out.map(l => [l[1], l[0]]) });
+      }
     });
   }
   // u (⌘Z): the last action back, on the machine it happened on. What the
@@ -1653,6 +1668,7 @@ export class Files {
     const cols = { size: width >= SIZE_FROM, date: width >= DATE_FROM };
     const mDrag = shared(MATRIX_DRAG);
     if (!mDrag && this.matrixDropOver) this.matrixDropOver = false;
+    const hasDrag = Boolean(this.view.drag?.kind === "files" || mDrag || this.matrixDropOver || shared(FILES_DRAG));
     return v_flex().id("ram-files").w_full().h(height).flex_none().overflow_hidden()
       .when(Boolean(this.matrixDropOver), el => el.border(1).border_color(GREEN))
       // A press in Files that no part kept (the footer, the which-key box).
@@ -1662,8 +1678,10 @@ export class Files {
       // terminal too (dragAway(), dragEnd()).
       .on_window_mouse_move((e, cx) => {
         this.notePointer(e);
-        this.dragAway(e, cx);
-        this.onMatrixDragMove(e, cx);
+        if (hasDrag || this.view.drag?.kind === "files" || this.matrixDropOver) {
+          this.dragAway(e, cx);
+          this.onMatrixDragMove(e, cx);
+        }
       })
       .on_window_mouse_up("left", (e, cx) => {
         if (this.view.drag?.kind === "files") cx.timer.after(0, cx => this.dragEnd(cx));
@@ -1940,12 +1958,17 @@ export class Files {
         this.press = null;
         if (shared(FILES_DRAG)) setShared(FILES_DRAG, null);
         this.startRename(cx, name);
-      } else if (!this.remote() && (shared(COMET_TERM_ACTIVE) === true || Boolean(shared("matrix.open")))) {
-        const dir = this.dirNow();
-        const names = (this.marks.has(name) && this.marks.size > 1)
-          ? list.filter(x => this.marks.has(x.name)).map(x => x.name)
-          : [name];
-        setShared(FILES_DRAG, { paths: names.map(n => join(dir, n)), at: Date.now(), fromX: px, fromY: py });
+      } else if (!this.remote()) {
+        const mOpen = shared("matrix.open");
+        const curTab = spaces().find(s => s.active)?.tabs?.find(t => t.active)?.id ?? null;
+        const matrixHere = Boolean(mOpen && typeof mOpen === "object" && (!mOpen.tab || !curTab || mOpen.tab === curTab));
+        if (shared(COMET_TERM_ACTIVE) === true || matrixHere) {
+          const dir = this.dirNow();
+          const names = (this.marks.has(name) && this.marks.size > 1)
+            ? list.filter(x => this.marks.has(x.name)).map(x => x.name)
+            : [name];
+          setShared(FILES_DRAG, { paths: names.map(n => join(dir, n)), at: Date.now(), fromX: px, fromY: py });
+        }
       }
     }
     this.at = name;
@@ -2375,7 +2398,7 @@ export class FileAsk {
       .on_key_down((e, cx) => this.key(e, cx))
       .child(v_flex().flex_1().min_h(0).p(16 * U).gap(8 * U)
         .child(h_flex().flex_none().gap(8 * U).items_center()
-          .child(svg(icon(danger ? "trash" : "trash")).size(16 * U).flex_none().text_color(danger ? RED : AMBER))
+          .child(svg(icon("trash")).size(16 * U).flex_none().text_color(danger ? RED : AMBER))
           .child(div().flex_1().min_w(0).text_size(13.5 * U).font_semibold().text_color(t.foreground).child(p.text ?? "")))
         .when(Boolean(p.note), el => el.child(div().flex_none().text_size(11 * U).text_color(danger ? RED : t.dim).child(p.note)))
         .child(v_flex().id("file-ask-items").flex_1().min_h(0).overflow_y_scrollbar().gap(1 * U)

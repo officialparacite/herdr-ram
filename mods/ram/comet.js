@@ -673,7 +673,11 @@ export class CometMenu {
     cx.stop_propagation();
     cx.notify();
   }
-  close() { shareMenuHint(null); }
+  close() {
+    shareMenuHint(null);
+    try { this.handle?.release?.(); } catch (_) { /* gone */ }
+    try { this.scroll?.release?.(); } catch (_) { /* gone */ }
+  }
   // The lit row's words show in the window's hint bar (a menu never covers it).
   render() {
     const t = theme(), list = this.items(), p = props() ?? {};
@@ -755,7 +759,11 @@ export class CometCompass {
     closeOverlay(props()?.overlay);
   }
   // Closed (Esc, a click outside, a pick): its words leave the hint bar.
-  close() { shareMenuHint(null); }
+  close() {
+    shareMenuHint(null);
+    try { this.handle?.release?.(); } catch (_) { /* gone */ }
+    try { this.scroll?.release?.(); } catch (_) { /* gone */ }
+  }
   render() {
     const t = theme(), p = props() ?? {}, one = p.one === true, mid = COMPASS_D / 2, a = COMPASS_ARROW;
     const area = compassArea(p.area), m = area ? compassMid(p.mid, area) : { x: mid, y: mid };

@@ -625,7 +625,8 @@ export class UsageView {
   close() {
     this.leaving = true;
     this.ticks.stop();
-    try { this.scroller?.release(); } catch (_) { /* gone */ }
+    try { this.scroller?.release?.(); } catch (_) { /* gone */ }
+    try { this.handle?.release?.(); } catch (_) { /* gone */ }
     if (GAUGE.window === this.at) GAUGE.window = null;
   }
   // The rows: the busiest, in order; while held, the held ones in their
@@ -822,6 +823,7 @@ export class UsageAsk {
   // keep it. However it closes, the window under it takes the keyboard back.
   close() {
     this.answered = true;
+    try { this.handle?.release?.(); } catch (_) { /* gone */ }
     setShared(USAGE_ASKED, { at: Date.now(), n: ++asksClosed });
   }
   key(e, cx) {

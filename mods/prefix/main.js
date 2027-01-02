@@ -244,7 +244,7 @@ const MATRIX_BAR = "matrix.bar";
 // (RAN). A command missing here keeps the keyboard where Herdr put it.
 const QUIET = new Set(["tab.next", "tab.prev", "tab.select", "tab.left", "tab.right", "space.next", "space.prev",
   "space.earlier", "space.later", "pane.go", "pane.swap", "pane.zoom", "agent.next", "agent.prev", "layout.toggle",
-  "app.zoom_in", "app.zoom_out", "app.zoom_reset"]);
+  "app.zoom_in", "app.zoom_out", "app.zoom_reset", "passthrough"]);
 // Herdr's own popups and dialogs a key opens: its palette, a rename prompt,
 // its settings (part L-RAM6), its "Close space?" and, outside RAM, its keys
 // list (app.help, finish(); part L-RAM7: the question focuses itself only as
@@ -604,7 +604,7 @@ export default class Prefix extends View {
     const sideFocused = Boolean(shared("ram.files.bar") || shared("ram.rift.bar") || shared("ram.side.kb"));
     this.fromComet = Boolean(shared(COMET_TERM_BAR) || (shared(COMET_TERM_ACTIVE) === true && !sideFocused));
     this.fromMatrix = Boolean(shared(MATRIX_BAR));
-    this.originTerm = focused()?.terminal ?? null;
+    this.originTab = here().tab?.id ?? null;
     this.focusComet = false;
     this.focusMatrix = false;
     this.switchedTarget = false;
@@ -953,18 +953,19 @@ export default class Prefix extends View {
     const prevTook = shared(RAM_KB);
     const sideTook = Boolean(prevTook && typeof prevTook.n === "number" && Date.now() - (Number(prevTook.at) || 0) < 350);
     if (!left || !left.length || left[left.length - 1] === "ram") setShared(RAM_KB, { at: Date.now(), n: `bar${++barCloses}` });
-    const wantComet = this.focusComet
-      || (this.usedNav && !this.navLeft && (!this.navBacked || this.fromComet))
-      || (!this.usedNav && !this.switchedTarget && this.fromComet);
     const mOpen = shared(MATRIX_OPEN);
     const curTab = here().tab?.id ?? null;
+    const actuallySwitched = Boolean(this.switchedTarget && curTab !== this.originTab);
+    const wantComet = this.focusComet
+      || (this.usedNav && !this.navLeft && (!this.navBacked || this.fromComet))
+      || (!this.usedNav && !actuallySwitched && this.fromComet);
     const matrixOnCur = Boolean(mOpen && typeof mOpen === "object" && (!mOpen.tab || !curTab || mOpen.tab === curTab));
     const wantMatrix = this.focusMatrix
       || (this.usedNav && !this.navLeft && (!this.navBacked || this.fromMatrix))
-      || (!this.usedNav && !this.switchedTarget && this.fromMatrix);
+      || (!this.usedNav && !actuallySwitched && this.fromMatrix);
     if ((!left || !left.length) && matrixOnCur && wantMatrix && (this.focusMatrix || !sideTook)) {
       try { run("matrix.focus", {}); } catch (_) {}
-    } else if ((!left || !left.length) && !this.switchedTarget && shared(COMET_TERM_ACTIVE) === true && wantComet && (this.focusComet || !sideTook)) {
+    } else if ((!left || !left.length) && !actuallySwitched && shared(COMET_TERM_ACTIVE) === true && wantComet && (this.focusComet || !sideTook)) {
       try { run("comet-term.focus", {}); } catch (_) {}
     }
   }

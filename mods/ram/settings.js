@@ -92,6 +92,11 @@ export class Settings {
     this.mon = { list: null, why: null, missing: false, error: null, want: new Map(), queue: [], seq: 0, again: false, busy: false };
   }
 
+  close() {
+    try { this.handle?.release?.(); } catch (_) { /* gone */ }
+    try { this.scroll?.release?.(); } catch (_) { /* gone */ }
+  }
+
   // The sections, each in groups by view (LEVEL: the view a group is about).
   // A row: id, title, about (what it does), whether it's on, how to change it,
   // the ctrl-b key that changes it (NOW: in the view you're in, it does), and

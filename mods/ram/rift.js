@@ -1182,6 +1182,10 @@ export class Rift {
     // them is read back when the list is read again (shown again, or git).
     for (const a of this.acts) if (a.need) a.need.clear();
     this.settleActs(null);
+    if (this.typing?.state) {
+      try { this.typing.state.release(); } catch (_) { /* gone */ }
+      this.typing = null;
+    }
     this.dropBar();
   }
 
@@ -5937,7 +5941,10 @@ export class RiftAsk {
     if (o) closeOverlay(o);
   }
   // Esc is Herdr's (it closes the dialog), and so is a click outside it: both say no.
-  close() { if (!this.answered) { this.answered = true; setShared(RIFT_DO, { at: Date.now(), action: "no", arg: null }); } }
+  close() {
+    if (!this.answered) { this.answered = true; setShared(RIFT_DO, { at: Date.now(), action: "no", arg: null }); }
+    try { this.handle?.release?.(); } catch (_) { /* gone */ }
+  }
   key(e, cx) {
     const k = e.key, ch = e.key_char;
     if (k === "enter" || ch === "y") this.answer(true);
@@ -5998,6 +6005,9 @@ export class RiftError {
   leave() {
     const o = props()?.overlay;
     if (o) closeOverlay(o);
+  }
+  close() {
+    try { this.handle?.release?.(); } catch (_) { /* gone */ }
   }
   key(e, cx) {
     const k = e.key, ks = e.keystroke ?? k;
@@ -6142,6 +6152,11 @@ export class RiftMenu {
     this.scroll = ScrollHandle.new();
   }
   items() { return riftMenuItems(props() ?? {}); }
+  close() {
+    shareMenuHint(null);
+    try { this.handle?.release?.(); } catch (_) { /* gone */ }
+    try { this.scroll?.release?.(); } catch (_) { /* gone */ }
+  }
   pick(it) {
     if (!it || it.off) return;
     setShared(RIFT_DO, { at: Date.now(), action: it.id, arg: it.arg ?? null });

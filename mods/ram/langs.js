@@ -292,6 +292,11 @@ export class LangView {
     });
   }
 
+  close() {
+    try { this.handle?.release?.(); } catch (_) { /* gone */ }
+    try { this.scroller?.release?.(); } catch (_) { /* gone */ }
+  }
+
   // A mode, from the start of its list.
   to(mode, lang = this.lang) { this.mode = mode; this.lang = lang; this.at = 0; }
 

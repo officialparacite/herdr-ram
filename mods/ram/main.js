@@ -540,6 +540,8 @@ export default class Ram extends View {
       if ((shared(HINT) ?? []).length) setShared(HINT, []);
       if (shared(FILES_BAR)) setShared(FILES_BAR, null);
       if (shared(RIFT_BAR)) setShared(RIFT_BAR, null);
+      if (shared(SIDE_KB)) setShared(SIDE_KB, false);
+      if (shared(MATRIX_BAR)) setShared(MATRIX_BAR, null);
       if (shared(COMET_TERM_BAR)) setShared(COMET_TERM_BAR, null);
       if (shared(COMET_TERM_ACTIVE)) setShared(COMET_TERM_ACTIVE, false);
       if (shared(MENU_HINT)) setShared(MENU_HINT, null);
@@ -1770,7 +1772,7 @@ export default class Ram extends View {
     }
     if (this.shellCmdsBusy) return Infinity;
     const activeCount = this.shellCmds ? Object.keys(this.shellCmds).length : 0;
-    const now = Date.now(), gap = this.shellCmdsErr ? 5000 : (activeCount > 0 ? 400 : 1000);
+    const now = Date.now(), gap = this.shellCmdsErr ? 5000 : (activeCount > 0 ? 400 : 3000);
     const due = this.shellCmdsDone + gap;
     if (now < due) return due;
     this.shellCmdsBusy = true;
@@ -1797,7 +1799,7 @@ export default class Ram extends View {
         this.shellCmds = next;
         this.trackProcs();
       }
-      const nextGap = !ok ? 5000 : (next && Object.keys(next).length > 0 ? 400 : 1000);
+      const nextGap = !ok ? 5000 : (next && Object.keys(next).length > 0 ? 400 : 3000);
       this.ticks?.wake(cx, this.shellCmdsDone + nextGap);
     });
     return Infinity;
@@ -5087,9 +5089,19 @@ export default class Ram extends View {
     if (role === "hint") return this.hintBar();
     if (role === "side") {
       const req = shared("ram.rift.openFile");
-      if (req && Number(req.at) > (this.lastRiftOpenReq || 0)) {
-        this.lastRiftOpenReq = Number(req.at);
-        cx.timer.after(0, cx => { this.sideShow("rift"); this.openInRift(req, cx); });
+      const reqAt = Number(req?.at || 0);
+      if (req && reqAt > (this.lastRiftOpenReq || 0)) {
+        this.lastRiftOpenReq = reqAt;
+        const fresh = Date.now() - reqAt < 30000;
+        cx.timer.after(0, cx => {
+          if (shared("ram.rift.openFile")?.at === req.at) {
+            try { setShared("ram.rift.openFile", null); } catch (_) {}
+          }
+          if (fresh) {
+            this.sideShow("rift");
+            this.openInRift(req, cx);
+          }
+        });
       }
       return this.side(cx);
     }
@@ -5100,17 +5112,19 @@ export default class Ram extends View {
     if (!this.cometTermBooted) {
       this.cometTermBooted = true;
       const mOpen = shared(MATRIX_OPEN);
-      if (mOpen && typeof mOpen === "object" && mOpen.tab) {
-        const alive = spaces().some(s => (s.tabs ?? []).some(t => t.id === mOpen.tab));
-        if (!alive && spaces().length > 0) {
-          try { setShared(MATRIX_OPEN, null); } catch (_) {}
-          try { setShared(MATRIX_BAR, null); } catch (_) {}
-        }
-      }
+      const staleMatrix = Boolean(
+        mOpen && typeof mOpen === "object" && mOpen.tab
+        && spaces().length > 0
+        && !spaces().some(s => (s.tabs ?? []).some(t => t.id === mOpen.tab))
+      );
       // Herdr persists `layout.hide("ram-comet-blocks")` across restarts (e.g.
       // restarting on an Agent tab) and will not mount a hidden block's mod;
       // show it once on startup so `comet-term` mounts and reconciles layout.
       cx.timer.after(0, () => {
+        if (staleMatrix) {
+          try { setShared(MATRIX_OPEN, null); } catch (_) {}
+          try { setShared(MATRIX_BAR, null); } catch (_) {}
+        }
         try { run("layout.show", { id: "ram-comet-blocks" }); } catch (_) {}
       });
     }
@@ -5145,20 +5159,28 @@ export default class Ram extends View {
     // What its git had on its way, the other copies do (git.js COMMON).
     this.gitInfo?.close();
     this.ticks?.stop();
+    try { this.pulseTask?.cancel?.(); } catch (_) { /* gone */ }
+    this.pulseTask = null;
     if (role === "rams") this.save();
+    if (role === "lang") this.langView?.close?.();
+    if (role === "git-init") this.gitView?.close?.();
+    if (role === "credits") this.creditsView?.dispose?.();
+    if (role === "settings") this.settingsView?.close?.();
     if (role === "search") await this.searchView?.close();
     if (role === "file-menu") this.fileMenu?.close?.();
     if (role === "file-preview") this.previewView?.close();
     if (role === "file-jump") this.jumpView?.close();
     if (role === "file-ask") this.askView?.close();
     if (role === "rift-ask") this.riftAsk?.close();
+    if (role === "rift-error") this.riftError?.close?.();
+    if (role === "rift-menu") this.riftMenu?.close?.();
     if (role === "usage") this.usageView?.close();
     if (role === "usage-ask") this.usageAsk?.close();
     if ((role === "rift-menu" || role === "file-menu") && shared(MENU_HINT)) setShared(MENU_HINT, null);
     if (role === "comet-menu") this.cometMenu?.close();
     if (role === "comet-compass") this.compassView?.close();
     if (role === "keys") this.keysView?.close();
-    if (role === "side") { this.files?.hide(); this.rift?.hide(); this.syncSideKb(false); }
+    if (role === "side") { this.files?.hide(); this.rift?.hide(); this.all?.close?.(); this.syncSideKb(false); }
     for (const h of [this.handle, this.stickKeys, this.cometKeys, this.sticksScroll, this.stackHalf?.handle, this.heapHalf?.handle]) {
       try { h?.release?.(); } catch (_) { /* gone */ }
     }

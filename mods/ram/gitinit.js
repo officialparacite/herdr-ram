@@ -79,6 +79,11 @@ export class GitInit {
     });
   }
 
+  close() {
+    try { this.handle?.release?.(); } catch (_) { /* gone */ }
+    try { this.branch?.release?.(); } catch (_) { /* gone */ }
+  }
+
   // A path as you'd type it: ~ for your home (on this computer).
   where(path) {
     const h = home(), p = props() ?? {};

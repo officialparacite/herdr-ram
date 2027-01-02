@@ -51,6 +51,10 @@ export class Credits {
     if (o) closeOverlay(o);
   }
 
+  dispose() {
+    try { this.handle?.release?.(); } catch (_) { /* gone */ }
+  }
+
   // Enter closes it too (Esc is Herdr's: it closes any dialog).
   key(e, cx) {
     if (e.keystroke !== "enter" && e.keystroke !== "escape") return;

@@ -949,7 +949,7 @@ export class SearchView {
     try { cx.bind_keys?.(BINDINGS); } catch (_) { /* tab and shift-tab still come as keys, if at all */ }
     // ram-search's tab: this pane, so a pick can close it (the keyboard is here).
     if (!p.overlay) cx.timer.after(60, () => { this.ownPane ??= focused()?.terminal ? null : focused()?.pane ?? null; });
-    cx.timer.every(POLL, cx => this.poll(cx));
+    this._pollTimer = cx.timer.every(POLL, cx => this.poll(cx));
     this.search(cx);
   }
 
@@ -1514,6 +1514,9 @@ export class SearchView {
   async close() {
     if (this.closed) return;
     this.closed = true;
+    try { this._pollTimer?.cancel?.(); } catch (_) { /* gone */ }
+    this._pollTimer = null;
+    try { this.handle?.release?.(); } catch (_) { /* gone */ }
     this.save();
     await this.stop(this.run ?? this.shown, this.p.list ?? "", this.rdir ?? "");
   }

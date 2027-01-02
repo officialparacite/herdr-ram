@@ -59,6 +59,11 @@ export class AllStick {
     this.heapHalf = new Half(ScrollHandle.new());
   }
 
+  close() {
+    try { this.treeHalf?.handle?.release?.(); } catch (_) { /* gone */ }
+    try { this.heapHalf?.handle?.release?.(); } catch (_) { /* gone */ }
+  }
+
   toggleFold(id) {
     if (this.fold.has(id)) this.fold.delete(id); else this.fold.add(id);
     localStorage.setItem("ram.all.fold", JSON.stringify([...this.fold]));
