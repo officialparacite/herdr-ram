@@ -11,7 +11,7 @@ export const COMET_TERM_KEYS = [
   [["ctrl-l"], "clear command blocks", "Prompt"],
   [["ctrl-g"], "dismiss suggestions or block focus", "Prompt"],
   [["ctrl-b t"], "toggle classic Ghostty / modern comet-term view", "Prompt"],
-  [["ctrl-b v", "ctrl-b s"], "split terminal pane right / down", "Prompt"],
+  [["ctrl-b v", "ctrl-b -"], "split terminal pane right / down", "Prompt"],
 
   [["tab"], "complete / next suggestion", "Completion & Ghost Text"],
   [["shift-tab"], "previous suggestion", "Completion & Ghost Text"],

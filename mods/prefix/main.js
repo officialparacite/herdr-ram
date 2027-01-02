@@ -349,24 +349,29 @@ function runCommand(text) {
   // In RAM the key list is RAM's own (it has Files' keys too, which keys.json
   // doesn't know); elsewhere Herdr's.
   if (name === "app.help" && shared("layout") === "ram") return run("ram.keys", {});
-  if (name === "pane.split" && !focused()?.pane) {
+  if (name === "pane.split") {
     const { tab } = here();
-    const pane = tab ? panes().find((p) => p.tab === tab.id)?.pane : null;
-    if (pane) {
-      try {
-        const mOpen = shared(MATRIX_OPEN);
-        if (mOpen && typeof mOpen === "object" && (!mOpen.tab || !tab?.id || mOpen.tab === tab.id)) {
-          setShared(MATRIX_OPEN, null);
-          setShared(MATRIX_BAR, null);
-          setShared("matrix.vis.sync", Date.now());
-          run("layout.hide", { id: "ram-matrix" });
-        }
-        run("layout.hide", { id: "ram-comet-blocks" });
-        run("layout.show", { id: "ram-terminals" });
-        run("layout.resize", { id: "ram-terminals", weight: 2 });
-      } catch (_) {}
-      run("pane.split", { direction: at < 0 ? "right" : text.slice(at + 1), pane });
-      return;
+    try {
+      const mOpen = shared(MATRIX_OPEN);
+      if (mOpen && typeof mOpen === "object" && (!mOpen.tab || !tab?.id || mOpen.tab === tab.id)) {
+        setShared(MATRIX_OPEN, null);
+        setShared(MATRIX_BAR, null);
+        const prevSync = Number(shared("matrix.vis.sync") || 0);
+        setShared("matrix.vis.sync", Math.max(Date.now(), prevSync + 1));
+        run("layout.hide", { id: "ram-matrix" });
+      }
+    } catch (_) {}
+    if (!focused()?.pane) {
+      const pane = tab ? panes().find((p) => p.tab === tab.id)?.pane : null;
+      if (pane) {
+        try {
+          run("layout.hide", { id: "ram-comet-blocks" });
+          run("layout.show", { id: "ram-terminals" });
+          run("layout.resize", { id: "ram-terminals", weight: 2 });
+        } catch (_) {}
+        run("pane.split", { direction: at < 0 ? "right" : text.slice(at + 1), pane });
+        return;
+      }
     }
   }
   if (name === "layout.switch") keepBack();
@@ -588,7 +593,8 @@ export default class Prefix extends View {
     // MONITOR_KB).
     this.ran = false;
     this.nav = null;
-    this.fromComet = Boolean(shared(COMET_TERM_BAR));
+    const sideFocused = Boolean(shared("ram.files.bar") || shared("ram.rift.bar"));
+    this.fromComet = Boolean(shared(COMET_TERM_BAR) || (shared(COMET_TERM_ACTIVE) === true && !sideFocused));
     this.fromMatrix = Boolean(shared(MATRIX_BAR));
     this.originTerm = focused()?.terminal ?? null;
     this.focusComet = false;
@@ -617,6 +623,8 @@ export default class Prefix extends View {
   // A prefix key's action (see "How keys arrive" above). In navigate mode it
   // stands for the key it's bound to, and in the finder for what it types.
   dispatch(c, cx) {
+    if (c === "cancel") { this.cancel(); return; }
+    if (c === "stay") { this.stay(); return; }
     if (this.finding) this.findKey(typedEvent(keysFor(c)), cx);
     else if (this.nav) this.navKey(keysFor(c));
     else if (c === "navigate") this.startNav();
@@ -935,19 +943,18 @@ export default class Prefix extends View {
     const prevTook = shared(RAM_KB);
     const sideTook = Boolean(prevTook && typeof prevTook.n === "number" && Date.now() - (Number(prevTook.at) || 0) < 350);
     if (!left || !left.length || left[left.length - 1] === "ram") setShared(RAM_KB, { at: Date.now(), n: `bar${++barCloses}` });
-    const stayedSameTerm = !this.switchedTarget || (focused()?.terminal ?? null) === this.originTerm;
     const wantComet = this.focusComet
       || (this.usedNav && !this.navLeft && (!this.navBacked || this.fromComet))
-      || (!this.usedNav && this.fromComet && stayedSameTerm);
+      || (!this.usedNav && !this.switchedTarget && this.fromComet);
     const mOpen = shared(MATRIX_OPEN);
     const curTab = focused()?.tab ?? null;
     const matrixOnCur = Boolean(mOpen && typeof mOpen === "object" && (!mOpen.tab || !curTab || mOpen.tab === curTab));
     const wantMatrix = this.focusMatrix
       || (this.usedNav && !this.navLeft && (!this.navBacked || this.fromMatrix))
-      || (!this.usedNav && this.fromMatrix && stayedSameTerm);
+      || (!this.usedNav && !this.switchedTarget && this.fromMatrix);
     if ((!left || !left.length) && matrixOnCur && wantMatrix && (this.focusMatrix || !sideTook)) {
       try { run("matrix.focus", {}); } catch (_) {}
-    } else if ((!left || !left.length) && shared(COMET_TERM_ACTIVE) === true && wantComet && (this.focusComet || !sideTook)) {
+    } else if ((!left || !left.length) && !this.switchedTarget && shared(COMET_TERM_ACTIVE) === true && wantComet && (this.focusComet || !sideTook)) {
       try { run("comet-term.focus", {}); } catch (_) {}
     }
   }

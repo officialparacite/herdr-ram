@@ -2026,6 +2026,9 @@ export class Files {
       return;
     }
     if (e?.pressed_button !== "left") {
+      if (md.at && Date.now() - Number(md.at) > 300) {
+        try { setShared(MATRIX_DRAG, null); } catch (_) {}
+      }
       if (this.matrixDropOver) { this.matrixDropOver = false; cx.notify(); }
       return;
     }
@@ -2069,10 +2072,12 @@ export class Files {
       const r = await exec("bash", ["-c", sh, "_", srcPath, destDir, baseNameSafe], { timeout: 4000 });
       if (r?.code === 0) {
         const saved = (r.stdout || baseNameSafe).trim();
-        this.ran = { text: `Saved ${saved}`, at: Date.now() };
+        this.saidRan(`cp ${baseNameSafe}`, null);
+        this.say(`Saved ${saved}`, c);
         this.show(this.loc, c);
       } else {
-        this.ran = { text: `Save failed: ${(r?.stderr || "").trim() || "error"}`, err: true, at: Date.now() };
+        const errMsg = (r?.stderr || "").trim() || "save failed";
+        this.saidRan(`cp ${baseNameSafe}`, null, errMsg);
         c.notify();
       }
     });

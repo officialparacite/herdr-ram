@@ -777,17 +777,22 @@ export default class Ram extends View {
     const activeTab = sp?.tabs?.find(t => t.active);
     const tabPanes = activeTab ? allPanes.filter(x => x.tab === activeTab.id) : [];
     const isSplit = tabPanes.length > 1;
-    const tabPane = tabPanes.find(x => x.terminal) ?? null;
-    const tid = f?.terminal ?? tabPane?.terminal;
-    if (!tid) return;
+    const tabPane = (f?.terminal ? tabPanes.find(x => x.terminal === f.terminal) : null)
+      ?? tabPanes.find(x => x.terminal)
+      ?? null;
+    const tid = tabPane?.terminal ?? null;
     // If Matrix is open on the active tab, close/hide Matrix first so ram-matrix and ram-terminals never stack
     const mOpen = shared(MATRIX_OPEN);
     if (mOpen && typeof mOpen === "object" && (!mOpen.tab || !activeTab?.id || mOpen.tab === activeTab.id)) {
       try { setShared(MATRIX_OPEN, null); } catch (_) {}
       try { setShared(MATRIX_BAR, null); } catch (_) {}
-      try { setShared("matrix.vis.sync", Date.now()); } catch (_) {}
+      try {
+        const prevSync = Number(shared("matrix.vis.sync") || 0);
+        setShared("matrix.vis.sync", Math.max(Date.now(), prevSync + 1));
+      } catch (_) {}
       try { run("layout.hide", { id: "ram-matrix" }); } catch (_) {}
     }
+    if (!tid) return;
     if (isSplit) {
       // Split tabs stay in Herdr's native ram-terminals container so all panes stay visible
       try {
@@ -802,6 +807,30 @@ export default class Ram extends View {
       }
       return;
     }
+
+    // Refuse to flip non-Comet, remote SSH, agent, editor, or alt-screen tabs into comet-term
+    const p = tabPane;
+    const isAgent = Boolean(p?.program?.agent || p?.status);
+    const isAlt = Boolean(p && p.terminal && p.scroll === null);
+    const tInfo = terminals().find(x => x.address === tid) ?? null;
+    const rootArgv = Array.isArray(tInfo?.argv) && tInfo.argv.length ? tInfo.argv : [];
+    const fgArgv = Array.isArray(tInfo?.foreground?.argv) && tInfo.foreground.argv.length ? tInfo.foreground.argv : [];
+    const rootBase = String(rootArgv[0] ?? "").split("/").pop().replace(/^-+/, "").toLowerCase();
+    const fgBase = String(fgArgv[0] ?? "").split("/").pop().replace(/^-+/, "").toLowerCase();
+    const isCometRoot = rootBase === "comet-core" && (!rootArgv[1] || rootArgv[1] === "shell");
+    const isNonShellComet =
+      (rootBase === "comet-core" && rootArgv[1] && rootArgv[1] !== "shell")
+      || (fgBase === "comet-core" && (fgArgv[1] === "block-edit" || fgArgv[1] === "prompt-edit"));
+    const isScriptWrapper = (rootBase === "sh" || rootBase === "bash") && rootArgv[1] === "-c";
+    const progName = String(p?.program?.name ?? "").toLowerCase();
+    const canToggleComet = Boolean(
+      p && p.terminal && !sp?.machine && !isAgent && !isAlt && !isNonShellComet && !isScriptWrapper && (
+        isCometRoot
+        || (rootArgv.length === 0 && (progName === "comet-core" || p.program?.shell === true))
+      )
+    );
+    if (!canToggleComet) return;
+
     const liveTerms = new Set(allPanes.map(x => x.terminal).filter(Boolean));
     const prev = shared("comet.term.classic");
     const map = {};
@@ -815,10 +844,8 @@ export default class Ram extends View {
     else delete map[tid];
     setShared("comet.term.classic", map);
 
-    const p = allPanes.find(x => x.terminal === tid) ?? null;
-    const isAgent = Boolean(p?.program?.agent || p?.status);
     try {
-      if (!nowClassic && !isAgent) {
+      if (!nowClassic) {
         run("layout.show", { id: "ram-comet-blocks" });
         run("layout.resize", { id: "ram-comet-blocks", weight: 1 });
         run("layout.hide", { id: "ram-terminals" });
@@ -829,7 +856,7 @@ export default class Ram extends View {
         if (p?.pane) run("pane.focus", { pane: p.pane });
       }
     } catch (_) { /* layout transitioning */ }
-    exec(`${home()}/.local/bin/comet-core`, ["prompt-mode", "--terminal", tid, (!nowClassic && !isAgent) ? "quiet" : "normal"], { timeout: 2000 }).catch(() => {});
+    exec(`${home()}/.local/bin/comet-core`, ["prompt-mode", "--terminal", tid, !nowClassic ? "quiet" : "normal"], { timeout: 2000 }).catch(() => {});
   }
 
   // ^b F, ^b d and ^b S: the side column's Files, Rift or its stack (the
